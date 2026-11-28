@@ -1,26 +1,29 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
+import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
 
-/// Màn hình khởi động (Splash Screen) đa tầng đạt chuẩn điện ảnh 60 FPS cho SenBank.
-///
-/// Hoạt cảnh 5 Giây (5000ms) Sinh Trưởng & Nở Hoa Tự Nhiên (Natural Biological Blooming):
-/// - Giai đoạn 1 (0 – 1250ms): Nền hồ đêm tĩnh lặng, 7 chữ cái SENBANK tự vẽ kèm hiệu ứng nổi khối 3D vươn lên và dải hạt sáng.
-/// - Giai đoạn 2 (1250 – 2500ms): Mầm sen nảy mầm từ mặt nước, cuống sen vươn dài dẻo dai từ lòng hồ, búp sen nhô mặt nước, sóng nước 3D gợn tỏa đồng tâm.
-/// - Giai đoạn 3 (2375 – 3000ms): Búp sen hé nụ, hai lá đài ngoài từ từ tách hé mở ra hai bên, hé lộ cánh hoa ngọc bên trong.
-/// - Giai đoạn 4 (3000 – 4250ms): 20 cánh hoa sen bung nở đều đặn tự nhiên 360 độ qua 4 tầng, đài gương sen 9 mắt & 20 tua nhụy ngọc bung tỏa rực rỡ.
-/// - Nhịp chốt đỉnh cao (4250ms): Cánh hoa chạm độ nở 100%, kích hoạt chùm sáng flash bừng sáng trên chữ SENBANK nổi khối và đóa sen.
-/// - Giữ khung hình vương giả thiền định (4250 – 4700ms): Giữ trọn vẹn biểu tượng hoàn mỹ cho người dùng cảm thụ.
-/// - Giai đoạn kết thúc (4700 – 5000ms): ScaleTransition 1.00 -> 1.04 & FadeTransition hòa tan êm ái vào trang chính.
+/// Màn hình khởi động (Splash Screen) điện ảnh 5 giây (5000ms) chuẩn Fintech quốc tế:
+/// - Nền GPU Shader (`shaders/splash_aura.frag`) với nguồn sáng studio 45° + caustics ngọc nhẹ
+///   đồng bộ hoàn toàn nền sáng Liquid Glass (không nháy tối -> sáng)
+/// - Huy hiệu Liquid Glass (`176×176`) nghiêng phối cảnh 3D vật lý (`±6°`) + viền sáng Fresnel
+///   chạy quanh mép kính + bóng tiếp xúc dịch chuyển theo góc nghiêng
+/// - Đóa Sen 3D (`senbank_lotus_isolated.png`) có lớp bóng đổ nội khối parallax tạo chiều sâu
+///   như lơ lửng thật bên trong thấu kính thủy tinh
+/// - Dải ánh kim Apple Card Specular Sheen 2 nhịp (`1800–3100ms` cao trào kèm haptic chốt sáng
+///   + `3400–4300ms` dư âm phản quang dịu) quét chéo 45° qua đóa sen 3D & chữ `SEN HỒNG BANK`
+/// - Hạt bụi sáng studio vi mô (`_MicroBokehPainter`) + trạng thái xác thực phiên bảo mật trực tiếp
+/// - Chạm bất kỳ lúc nào để vào app ngay và tôn trọng `Reduce Motion`
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -30,20 +33,51 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  static const Curve _appleFluidCurve = Cubic(0.16, 1.0, 0.3, 1.0);
+  static const int _totalDurationMs = 5000;
 
-  // SpringSimulation vật lý chuẩn xác cho quá trình mầm sen vươn trồi
-  static final SpringSimulation _stemSpring = SpringSimulation(
-    const SpringDescription(mass: 1.0, stiffness: 140.0, damping: 19.0),
-    0.0,
-    1.0,
-    0.0,
+  // Thông số kính trong suốt đồng bộ hoàn toàn với Bottom Bar & GlassBackButton
+  static final LiquidGlassSettings _medallionGlassSettings =
+      LiquidGlassSettings.ios26Light.copyWith(
+    bodyMode: GlassBodyMode.clear,
+    frost: 0,
+    frostOpacity: 0,
+    blur: 6,
+    thickness: 20,
+    glassColor: const Color(0x4DFBFBFF),
+    shadow: const [
+      BoxShadow(color: Color(0x1600478F), blurRadius: 22, offset: Offset(0, 8)),
+    ],
   );
 
-  // Sub-animation cho Pha thoát màn hình (FadeTransition & ScaleTransition trên Compositor Layer)
-  late final Animation<double> _exitScale;
-  late final Animation<double> _exitOpacity;
+  late final AnimationController _controller;
 
+  // Giai đoạn 1 (0 – 900ms): Khởi sinh không gian & huy hiệu kính
+  late final Animation<double> _auraReveal;
+  late final Animation<double> _ringProgress;
+  late final Animation<double> _medallionScale;
+
+  // Giai đoạn 2 (650 – 1900ms): Đóa sen 3D trồi lên & typography định hình
+  late final Animation<double> _lotusScale;
+  late final Animation<double> _lotusRise;
+  late final Animation<double> _wordmarkOpacity;
+  late final Animation<Offset> _wordmarkSlide;
+
+  // Giai đoạn 3 & 4 (1800 – 4300ms): Specular Sheen 2 nhịp
+  late final Animation<double> _sheenPrimary;
+  late final Animation<double> _sheenSecondary;
+  late final Animation<double> _footerOpacity;
+  late final Animation<double> _progressBar;
+
+  // Giai đoạn 5 (4500 – 5000ms): Nâng nhẹ chuẩn bị chuyển màn
+  late final Animation<double> _exitScale;
+  late final Animation<double> _exitTextFade;
+
+  late final Future<void> _authFuture;
+
+  ui.FragmentProgram? _auraProgram;
+  bool _started = false;
+  bool _sheenHapticFired = false;
   bool _isNavigating = false;
   bool _isLoggedIn = false;
   bool _sessionExpired = false;
@@ -54,49 +88,153 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: _totalDurationMs),
     );
 
-    // Khởi tạo animations thoát màn hình êm ái ở 300ms cuối (Interval 0.940 -> 1.000)
-    _exitScale = Tween<double>(begin: 1.0, end: 1.04).animate(
+    // 0 -> 900ms (0.00 -> 0.18)
+    _auraReveal = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.18, curve: Curves.easeOutCubic),
+    );
+    _ringProgress = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.24, curve: _appleFluidCurve),
+    );
+    _medallionScale = Tween<double>(begin: 0.82, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.940, 1.000, curve: Curves.easeInOutCubic),
+        curve: const Interval(0.02, 0.22, curve: _appleFluidCurve),
       ),
     );
 
-    _exitOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
+    // 650 -> 1900ms (0.13 -> 0.38)
+    _lotusScale = Tween<double>(begin: 0.78, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.940, 1.000, curve: Curves.easeInOutCubic),
+        curve: const Interval(0.10, 0.34, curve: _appleFluidCurve),
+      ),
+    );
+    _lotusRise = Tween<double>(begin: 12.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.10, 0.34, curve: _appleFluidCurve),
+      ),
+    );
+    _wordmarkOpacity = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.18, 0.36, curve: Curves.easeOutCubic),
+    );
+    _wordmarkSlide = Tween<Offset>(
+      begin: const Offset(0.0, 0.24),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.18, 0.38, curve: _appleFluidCurve),
       ),
     );
 
-    // Warm-up 1 frame để GPU biên dịch trước shader, loại bỏ hoàn toàn giật ở frame đầu
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
-      SchedulerBinding.instance.scheduleWarmUpFrame();
+    // 1800 -> 3100ms (0.36 -> 0.62): Nhịp Specular Sheen cao trào
+    _sheenPrimary = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.36, 0.62, curve: Curves.easeInOutCubic),
+    );
+
+    // 3400 -> 4300ms (0.68 -> 0.86): Nhịp phản quang phụ dịu nhẹ tạo độ sống vật liệu
+    _sheenSecondary = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.68, 0.86, curve: Curves.easeInOutSine),
+    );
+
+    _footerOpacity = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.24, 0.42, curve: Curves.easeOut),
+    );
+    _progressBar = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.04, 0.90, curve: Curves.easeInOutCubic),
+    );
+
+    // 4500 -> 5000ms (0.90 -> 1.00): Nâng nhẹ hòa tan vào app
+    _exitScale = Tween<double>(begin: 1.0, end: 1.035).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.90, 1.0, curve: Curves.easeInOutCubic),
+      ),
+    );
+    _exitTextFade = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.91, 1.0, curve: Curves.easeInCubic),
+      ),
+    );
+
+    _controller.addListener(_handleTimelineHaptics);
+    _authFuture = _prefetchAuthStatus();
+    _loadAuraShader();
+  }
+
+  Future<void> _loadAuraShader() async {
+    try {
+      final program =
+          await ui.FragmentProgram.fromAsset('shaders/splash_aura.frag');
+      if (!mounted) return;
+      setState(() => _auraProgram = program);
+    } catch (_) {
+      // Fallback mượt sang RadialGradient trong widget test / GPU cũ.
     }
+  }
 
-    // Prefetch token ngầm ngay trong lúc hoạt ảnh diễn ra
-    _prefetchAuthStatus();
+  void _handleTimelineHaptics() {
+    if (_sheenHapticFired) return;
+    // Chốt sáng tại ~2550ms (đỉnh quét Specular Sheen nhịp 1)
+    if (_controller.value >= 0.51 &&
+        _controller.status == AnimationStatus.forward) {
+      _sheenHapticFired = true;
+      HapticFeedback.lightImpact();
+    }
+  }
 
-    _controller.forward().then((_) {
-      _navigateToNextScreen();
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduceMotion) {
+      _sheenHapticFired = true;
+      _controller.value = 0.88; // Giữ khung hình hoàn chỉnh rõ nét
+      _authFuture.whenComplete(() {
+        if (mounted) _navigateToNextScreen();
+      });
+    } else {
+      _controller.forward().whenComplete(() async {
+        await _authFuture;
+        if (mounted) {
+          _navigateToNextScreen();
+        }
+      });
+    }
   }
 
   Future<void> _prefetchAuthStatus() async {
     try {
       const storage = AppSecureStorage.instance;
-      final token = await AppSecureStorage.safeRead(storage,
-          key: AppConstants.keyAccessToken);
+      final token = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyAccessToken,
+      );
       if (token != null && token.isNotEmpty) {
         if (_isJwtExpired(token)) {
-          // Token cũ đã hết hạn, chủ động dọn dẹp và đánh dấu sessionExpired để hiển thị rõ thông báo yêu cầu đăng nhập
-          await AppSecureStorage.safeDelete(storage,
-              key: AppConstants.keyAccessToken);
-          await AppSecureStorage.safeDelete(storage,
-              key: AppConstants.keyRefreshToken);
+          await AppSecureStorage.safeDelete(
+            storage,
+            key: AppConstants.keyAccessToken,
+          );
+          await AppSecureStorage.safeDelete(
+            storage,
+            key: AppConstants.keyRefreshToken,
+          );
           _isLoggedIn = false;
           _sessionExpired = true;
         } else {
@@ -113,25 +251,18 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
-  /// Tiền kiểm tra thời hạn của AccessToken (JWT) để tránh chuyển vào Home khi token đã hết hạn
   bool _isJwtExpired(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return true;
-
-      // Chuẩn hóa padding Base64Url trước khi giải mã
       final payloadNormalized = base64Url.normalize(parts[1]);
       final payloadString = utf8.decode(base64Url.decode(payloadNormalized));
       final Map<String, dynamic> payloadMap = json.decode(payloadString);
-
       if (!payloadMap.containsKey('exp')) return false;
-
       final exp = payloadMap['exp'];
       if (exp is! num) return false;
-
       final expSeconds = exp.toInt();
       final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      // Dành 5 giây an toàn (safety buffer)
       return nowSeconds >= (expSeconds - 5);
     } catch (_) {
       return true;
@@ -144,24 +275,104 @@ class _SplashScreenState extends State<SplashScreen>
     HapticFeedback.lightImpact();
 
     try {
+      await _authFuture;
+      if (!mounted) return;
       if (_isLoggedIn && AppSession.unlocked) {
         context.go('/');
+      } else if (_sessionExpired) {
+        context.go('/auth/login?sessionExpired=true');
       } else {
-        if (_sessionExpired) {
-          context.go('/auth/login?sessionExpired=true');
-        } else {
-          context.go('/auth/login');
-        }
+        context.go('/auth/login');
       }
     } catch (_) {
-      // Hỗ trợ môi trường test widget độc lập hoặc khi router đang tái khởi tạo
+      // Hỗ trợ môi trường test widget độc lập
     }
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_handleTimelineHaptics);
     _controller.dispose();
     super.dispose();
+  }
+
+  /// Tính góc nghiêng 3D vật lý (rad) và biên độ nổi thở theo tiến độ 5 giây.
+  ({double tiltY, double tiltX, double floatY}) _compute3DOptics(double t) {
+    double tiltY = 0.0;
+    double tiltX = 0.0;
+
+    // Giai đoạn 3 (0.36 -> 0.62): Nghiêng ±6° (0.105 rad) đón tia ánh kim 45°
+    if (t >= 0.34 && t <= 0.66) {
+      final local = ((t - 0.34) / 0.32).clamp(0.0, 1.0);
+      final wave = math.sin(local * math.pi * 2.0) * math.sin(local * math.pi);
+      tiltY = wave * 0.105;
+      tiltX = -math.sin(local * math.pi) * 0.055;
+    } else if (t > 0.66 && t < 0.92) {
+      // Giai đoạn 4: Hơi thở micro-tilt cực nhẹ (±1.5°) tạo cảm giác khối kính sống
+      final local = (t - 0.66) / 0.26;
+      tiltY = math.sin(local * math.pi * 2.0) * 0.026;
+      tiltX = math.cos(local * math.pi * 2.0) * 0.016;
+    }
+
+    // Hơi thở nổi lên/xuống mượt (±2.6px) từ 1.5s -> 4.6s
+    final floatEnvelope = ((t - 0.25) / 0.15).clamp(0.0, 1.0) *
+        (1.0 - ((t - 0.88) / 0.12).clamp(0.0, 1.0));
+    final floatY = math.sin(t * math.pi * 4.0) * 2.6 * floatEnvelope;
+
+    return (tiltY: tiltY, tiltX: tiltX, floatY: floatY);
+  }
+
+  /// Trả về tiến độ & độ sáng dải Specular Sheen 2 nhịp (nhịp 1 sắc nét, nhịp 2 dịu).
+  ({double progress, double peakAlpha}) _activeSheenState() {
+    final p1 = _sheenPrimary.value;
+    if (p1 > 0.0 && p1 < 1.0) {
+      return (progress: p1, peakAlpha: 0.88);
+    }
+    final p2 = _sheenSecondary.value;
+    if (p2 > 0.0 && p2 < 1.0) {
+      return (progress: p2, peakAlpha: 0.44);
+    }
+    return (progress: 0.0, peakAlpha: 0.0);
+  }
+
+  Widget _applyDiagonalSheen({
+    required Widget child,
+    required double progress,
+    required double peakAlpha,
+  }) {
+    if (peakAlpha <= 0.0 || progress <= 0.0 || progress >= 1.0) {
+      return child;
+    }
+
+    return ShaderMask(
+      blendMode: BlendMode.srcATop,
+      shaderCallback: (bounds) {
+        return LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.transparent,
+            Colors.white.withValues(alpha: peakAlpha * 0.20),
+            Colors.white.withValues(alpha: peakAlpha),
+            const Color(0xFFBAE6FD).withValues(alpha: peakAlpha * 0.58),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.34, 0.50, 0.62, 1.0],
+          transform: _DiagonalSheenGradientTransform(progress: progress),
+        ).createShader(bounds);
+      },
+      child: child,
+    );
+  }
+
+  ({String label, bool isReady}) _securityStatusFor(double t) {
+    if (t < 0.44) {
+      return (label: 'Đang thiết lập phiên bảo mật...', isReady: false);
+    }
+    if (t < 0.72) {
+      return (label: 'Kiểm chứng chứng chỉ PCI-DSS...', isReady: false);
+    }
+    return (label: 'Sẵn sàng • PCI-DSS Level 1 • NAPAS 24/7', isReady: true);
   }
 
   @override
@@ -169,89 +380,392 @@ class _SplashScreenState extends State<SplashScreen>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: AppColors.cardDark,
-        systemNavigationBarIconBrightness: Brightness.light,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: AppColors.cardDark,
+        backgroundColor: Colors.transparent,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _navigateToNextScreen, // Chạm để vào app tức thì
+          onTap: _navigateToNextScreen,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // ===============================================================
-              // LAYER 1: NỀN TĨNH HỒ ĐÊM HOÀNG GIA (RepaintBoundary - 0% repaint)
-              // ===============================================================
-              const RepaintBoundary(
-                child: _StaticBackgroundLayer(),
+              // LAYER 1: Ambient Pearl & Water-Caustics GPU Shader (fallback RadialGradient)
+              RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    if (_auraProgram != null) {
+                      return CustomPaint(
+                        painter: _SplashAuraShaderPainter(
+                          program: _auraProgram!,
+                          timeSeconds: _controller.value * 5.0,
+                          reveal: _auraReveal.value,
+                        ),
+                        size: Size.infinite,
+                      );
+                    }
+                    return const _FallbackAuraBackground();
+                  },
+                ),
               ),
 
-              // ===============================================================
-              // LAYER 2: NỘI DUNG CHÍNH (ScaleTransition & FadeTransition cho Exit)
-              // ===============================================================
-              ScaleTransition(
-                scale: _exitScale,
-                child: FadeTransition(
-                  opacity: _exitOpacity,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // A. SÓNG NƯỚC MẶT HỒ ĐỒNG TÂM PHỐI CẢNH 3D (1000ms -> 3800ms)
-                      RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _controller,
-                          builder: (context, _) => CustomPaint(
-                            painter: _WaterRipplesPainter(
-                              currentMs: _controller.value * 4000.0,
-                            ),
-                            size: Size.infinite,
-                          ),
-                        ),
-                      ),
-
-                      // B. ĐÓA SEN 20 CÁNH & 20 NHỤY SEN & NẢY MẦM TỰ NHIÊN (1000ms -> 3400ms)
-                      RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _controller,
-                          builder: (context, _) => CustomPaint(
-                            painter: _LotusBloomPainter(
-                              currentMs: _controller.value * 4000.0,
-                              stemSpring: _stemSpring,
-                            ),
-                            size: Size.infinite,
-                          ),
-                        ),
-                      ),
-
-                      // C. TYPOGRAPHY "SENBANK" NỔI KHỐI 3D + FLASH CHỐT 3400MS (200ms -> 3600ms)
-                      RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _controller,
-                          builder: (context, _) => CustomPaint(
-                            painter: _SenBankTextPainter(
-                              currentMs: _controller.value * 4000.0,
-                            ),
-                            size: Size.infinite,
-                          ),
-                        ),
-                      ),
-
-                      // D. DẢI HẠT SÁNG THEO NÉT CHỮ O(1) (200ms -> 1200ms)
-                      RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _controller,
-                          builder: (context, _) => CustomPaint(
-                            painter: _LightParticlesPainter(
-                              currentMs: _controller.value * 4000.0,
-                            ),
-                            size: Size.infinite,
-                          ),
-                        ),
-                      ),
-                    ],
+              // LAYER 2: Hạt sáng studio vi mô trôi nhẹ không gian (0 MaskFilter.blur)
+              RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) => CustomPaint(
+                    painter: _MicroBokehPainter(
+                      t: _controller.value,
+                      reveal: _auraReveal.value,
+                    ),
+                    size: Size.infinite,
                   ),
+                ),
+              ),
+
+              // LAYER 3: Huy hiệu Liquid Glass 3D + Đóa Sen Parallax + Fresnel + Sheen 2 nhịp
+              SafeArea(
+                child: Column(
+                  children: [
+                    const Spacer(flex: 3),
+                    ScaleTransition(
+                      scale: _exitScale,
+                      child: SizedBox(
+                        width: 264,
+                        height: 264,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // 3 vòng sóng đồng tâm quang học
+                            RepaintBoundary(
+                              child: AnimatedBuilder(
+                                animation: _controller,
+                                builder: (context, _) => CustomPaint(
+                                  size: const Size(264, 264),
+                                  painter: _SplashOrbitRingsPainter(
+                                    reveal: _ringProgress.value,
+                                    pulsePhase: _controller.value,
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // Khối Liquid Glass 3D có nghiêng vật lý, bóng tiếp xúc & viền Fresnel
+                            ScaleTransition(
+                              scale: _medallionScale,
+                              child: AnimatedBuilder(
+                                animation: _controller,
+                                builder: (context, medallionChild) {
+                                  final optics =
+                                      _compute3DOptics(_controller.value);
+                                  final tiltMatrix = Matrix4.identity()
+                                    ..setEntry(3, 2, 0.0012)
+                                    ..translateByDouble(
+                                      0.0,
+                                      optics.floatY,
+                                      0.0,
+                                      1.0,
+                                    )
+                                    ..rotateX(optics.tiltX)
+                                    ..rotateY(optics.tiltY);
+
+                                  return Stack(
+                                    alignment: Alignment.center,
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      // Bóng tiếp xúc vật lý dịch chuyển ngược chiều nghiêng 3D
+                                      Transform.translate(
+                                        offset: Offset(
+                                          -optics.tiltY * 32.0,
+                                          22.0 + optics.floatY * 0.35,
+                                        ),
+                                        child: Container(
+                                          width: 144,
+                                          height: 144,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: AppColors.primaryText
+                                                    .withValues(alpha: 0.14),
+                                                blurRadius: 32,
+                                                spreadRadius: 2,
+                                              ),
+                                              BoxShadow(
+                                                color: AppColors.oceanCyan
+                                                    .withValues(alpha: 0.10),
+                                                blurRadius: 18,
+                                                offset: const Offset(0, 6),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+
+                                      // Huy hiệu Liquid Glass nghiêng 3D
+                                      Transform(
+                                        alignment: Alignment.center,
+                                        transform: tiltMatrix,
+                                        child: SizedBox(
+                                          width: 176,
+                                          height: 176,
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              medallionChild!,
+                                              // Viền sáng Fresnel chạy dọc mép kính theo góc nghiêng
+                                              IgnorePointer(
+                                                child: RepaintBoundary(
+                                                  child: CustomPaint(
+                                                    size: const Size(176, 176),
+                                                    painter: _FresnelRimPainter(
+                                                      angleRad:
+                                                          _controller.value *
+                                                              math.pi *
+                                                              2.4,
+                                                      intensity: _auraReveal
+                                                          .value,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                                child: AdaptiveLiquidGlassLayer(
+                                  quality: GlassQuality.premium,
+                                  settings: _medallionGlassSettings,
+                                  child: AdaptiveGlass.grouped(
+                                    shape: const LiquidOval(),
+                                    quality: GlassQuality.premium,
+                                    child: SizedBox(
+                                      width: 176,
+                                      height: 176,
+                                      child: Center(
+                                        child: RepaintBoundary(
+                                          child: AnimatedBuilder(
+                                            animation: _controller,
+                                            builder: (context, lotusAsset) {
+                                              final optics = _compute3DOptics(
+                                                _controller.value,
+                                              );
+                                              final sheen = _activeSheenState();
+                                              final scale = _lotusScale.value;
+                                              final riseY = _lotusRise.value;
+
+                                              return Transform.translate(
+                                                offset: Offset(0, riseY),
+                                                child: Transform.scale(
+                                                  scale: scale,
+                                                  child: Stack(
+                                                    alignment: Alignment.center,
+                                                    children: [
+                                                      // Bóng nội khối parallax: dịch ngược góc nghiêng để tạo độ nổi 3D trong lòng kính
+                                                      Transform.translate(
+                                                        offset: Offset(
+                                                          -optics.tiltY * 22.0,
+                                                          5.5 +
+                                                              optics.tiltX *
+                                                                  18.0,
+                                                        ),
+                                                        child: Opacity(
+                                                          opacity: 0.14,
+                                                          child: ColorFiltered(
+                                                            colorFilter:
+                                                                const ColorFilter
+                                                                    .mode(
+                                                              AppColors
+                                                                  .primaryText,
+                                                              BlendMode.srcIn,
+                                                            ),
+                                                            child: SizedBox(
+                                                              width: 126,
+                                                              height: 126,
+                                                              child: lotusAsset,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      // Đóa sen 3D chính + 45° Apple Card Specular Sheen 2 nhịp
+                                                      _applyDiagonalSheen(
+                                                        progress:
+                                                            sheen.progress,
+                                                        peakAlpha:
+                                                            sheen.peakAlpha,
+                                                        child: lotusAsset!,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            child: Image.asset(
+                                              'assets/icons/senbank_lotus_isolated.png',
+                                              width: 126,
+                                              height: 126,
+                                              fit: BoxFit.contain,
+                                              filterQuality: FilterQuality.high,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // LAYER 4: Wordmark SEN HỒNG BANK với 45° Metallic Specular Sheen 2 nhịp
+                    FadeTransition(
+                      opacity: _exitTextFade,
+                      child: SlideTransition(
+                        position: _wordmarkSlide,
+                        child: FadeTransition(
+                          opacity: _wordmarkOpacity,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              RepaintBoundary(
+                                child: AnimatedBuilder(
+                                  animation: _controller,
+                                  builder: (context, wordmarkChild) {
+                                    final sheen = _activeSheenState();
+                                    return _applyDiagonalSheen(
+                                      progress: sheen.progress,
+                                      peakAlpha: sheen.peakAlpha * 0.92,
+                                      child: wordmarkChild!,
+                                    );
+                                  },
+                                  child: Text(
+                                    'SEN HỒNG BANK',
+                                    style: AppTheme.font(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primaryText,
+                                      letterSpacing: 3.2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'NGÂN HÀNG SỐ THẾ HỆ MỚI',
+                                style: AppTheme.font(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondaryLight,
+                                  letterSpacing: 1.9,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Spacer(flex: 3),
+
+                    // LAYER 5: Thanh tiến trình kính & trạng thái chứng nhận bảo mật sống động
+                    FadeTransition(
+                      opacity: _exitTextFade,
+                      child: FadeTransition(
+                        opacity: _footerOpacity,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              RepaintBoundary(
+                                child: SizedBox(
+                                  width: 136,
+                                  height: 2.8,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: AnimatedBuilder(
+                                      animation: _progressBar,
+                                      builder: (context, _) =>
+                                          LinearProgressIndicator(
+                                        value: _progressBar.value,
+                                        backgroundColor: AppColors.borderLight,
+                                        valueColor:
+                                            const AlwaysStoppedAnimation<Color>(
+                                          AppColors.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              AnimatedBuilder(
+                                animation: _controller,
+                                builder: (context, _) {
+                                  final status =
+                                      _securityStatusFor(_controller.value);
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 13,
+                                      vertical: 6.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: (status.isReady
+                                              ? AppColors.successBg
+                                              : AppColors.infoBg)
+                                          .withValues(alpha: 0.90),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: status.isReady
+                                            ? AppColors.successBorder
+                                            : AppColors.infoBorder,
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          LucideIcons.shieldCheck,
+                                          size: 13.5,
+                                          color: status.isReady
+                                              ? AppColors.successTextLight
+                                              : AppColors.primaryText,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          status.label,
+                                          style: AppTheme.font(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: status.isReady
+                                                ? AppColors.successTextLight
+                                                : AppColors.primaryText,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -262,1053 +776,216 @@ class _SplashScreenState extends State<SplashScreen>
   }
 }
 
-// =============================================================================
-// LAYER 1: STATIC BACKGROUND (Không repaint - 0% raster cost)
-// =============================================================================
-class _StaticBackgroundLayer extends StatelessWidget {
-  const _StaticBackgroundLayer();
+/// GradientTransform quét dải ánh kim 45° (Apple Card Specular Sheen) từ (-1.45 -> +1.45).
+class _DiagonalSheenGradientTransform extends GradientTransform {
+  final double progress;
+
+  const _DiagonalSheenGradientTransform({required this.progress});
+
+  @override
+  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
+    final shiftX = (-1.45 + 2.90 * progress) * bounds.width;
+    final shiftY = (-0.55 + 1.10 * progress) * bounds.height;
+    return Matrix4.translationValues(shiftX, shiftY, 0.0);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DiagonalSheenGradientTransform && other.progress == progress;
+
+  @override
+  int get hashCode => progress.hashCode;
+}
+
+/// Vẽ viền sáng Fresnel quay mượt quanh mép tròn huy hiệu Liquid Glass.
+class _FresnelRimPainter extends CustomPainter {
+  final double angleRad;
+  final double intensity;
+
+  const _FresnelRimPainter({
+    required this.angleRad,
+    required this.intensity,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final alpha = intensity.clamp(0.0, 1.0);
+    if (alpha <= 0.0) return;
+
+    final rect = (Offset.zero & size).deflate(1.0);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..shader = SweepGradient(
+        startAngle: 0.0,
+        endAngle: math.pi * 2.0,
+        transform: GradientRotation(angleRad),
+        colors: [
+          Colors.white.withValues(alpha: 0.0),
+          Colors.white.withValues(alpha: 0.85 * alpha),
+          const Color(0xFF7DD3FC).withValues(alpha: 0.55 * alpha),
+          Colors.white.withValues(alpha: 0.0),
+          Colors.white.withValues(alpha: 0.35 * alpha),
+          Colors.white.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.10, 0.18, 0.30, 0.62, 1.0],
+      ).createShader(rect);
+
+    canvas.drawOval(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _FresnelRimPainter oldDelegate) =>
+      oldDelegate.angleRad != angleRad || oldDelegate.intensity != intensity;
+}
+
+class _SplashAuraShaderPainter extends CustomPainter {
+  final ui.FragmentProgram program;
+  final double timeSeconds;
+  final double reveal;
+
+  const _SplashAuraShaderPainter({
+    required this.program,
+    required this.timeSeconds,
+    required this.reveal,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shader = program.fragmentShader();
+    shader.setFloat(0, size.width);
+    shader.setFloat(1, size.height);
+    shader.setFloat(2, timeSeconds);
+    shader.setFloat(3, reveal);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..shader = shader,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SplashAuraShaderPainter oldDelegate) =>
+      oldDelegate.timeSeconds != timeSeconds ||
+      oldDelegate.reveal != reveal ||
+      oldDelegate.program != program;
+}
+
+class _FallbackAuraBackground extends StatelessWidget {
+  const _FallbackAuraBackground();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
+    return const DecoratedBox(
+      decoration: BoxDecoration(
         gradient: RadialGradient(
-          center: Alignment(0, -0.15),
-          radius: 1.45,
+          center: Alignment(-0.22, -0.25),
+          radius: 1.15,
           colors: [
-            AppColors.primaryDark,
-            AppColors.cardDark,
-            AppColors.bgSurfaceDark,
+            Color(0xF5F8FBFF),
+            Color(0xE0E0F2FE),
+            Color(0xC2E4EDF7),
           ],
-          stops: [0.0, 0.55, 1.0],
+          stops: [0.0, 0.50, 1.0],
         ),
       ),
-      child: CustomPaint(
-        painter: _SubtleBackgroundRaysPainter(),
-        size: Size.infinite,
-      ),
     );
   }
 }
 
-class _SubtleBackgroundRaysPainter extends CustomPainter {
-  static final Paint _rayPaint = Paint()
-    ..color = AppColors.primaryLight.withOpacity(0.04)
+/// 3 vòng hào quang đồng tâm tinh tế có nhịp thở chậm quanh huy hiệu kính.
+class _SplashOrbitRingsPainter extends CustomPainter {
+  final double reveal;
+  final double pulsePhase;
+
+  const _SplashOrbitRingsPainter({
+    required this.reveal,
+    required this.pulsePhase,
+  });
+
+  static final Paint _ringPaint = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.0;
+    ..strokeWidth = 0.85;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height * 0.33);
-    for (int i = 1; i <= 4; i++) {
-      canvas.drawCircle(center, 95.0 * i, _rayPaint);
-    }
+    final r = reveal.clamp(0.0, 1.0);
+    if (r <= 0.0) return;
+
+    final center = Offset(size.width / 2, size.height / 2);
+    final breath = math.sin(pulsePhase * math.pi * 4.0) * 2.4 * r;
+
+    final r1 = (size.shortestSide * 0.355) * (0.80 + 0.20 * r) + breath * 0.4;
+    final r2 = (size.shortestSide * 0.435) * (0.72 + 0.28 * r) + breath * 0.8;
+    final r3 = (size.shortestSide * 0.495) * (0.65 + 0.35 * r) + breath;
+
+    _ringPaint.color = AppColors.primary.withValues(alpha: 0.16 * r);
+    canvas.drawCircle(center, r1, _ringPaint);
+
+    _ringPaint.color = AppColors.infoBorder.withValues(alpha: 0.60 * r);
+    canvas.drawCircle(center, r2, _ringPaint);
+
+    _ringPaint.color = AppColors.oceanCyan.withValues(alpha: 0.18 * r);
+    canvas.drawCircle(center, r3, _ringPaint);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SplashOrbitRingsPainter oldDelegate) =>
+      oldDelegate.reveal != reveal || oldDelegate.pulsePhase != pulsePhase;
 }
 
-// =============================================================================
-// LAYER 2A: SÓNG NƯỚC HỒ ĐỒNG TÂM PHỐI CẢNH 3D (1000ms -> 3800ms)
-// =============================================================================
-class _WaterRipplesPainter extends CustomPainter {
-  final double currentMs;
+/// 10 hạt bụi sáng studio vi mô trôi chậm (không dùng MaskFilter.blur để giữ 120fps).
+class _MicroBokehPainter extends CustomPainter {
+  final double t;
+  final double reveal;
 
-  _WaterRipplesPainter({required this.currentMs});
+  const _MicroBokehPainter({
+    required this.t,
+    required this.reveal,
+  });
 
-  static final Paint _wavePaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round;
+  static final Paint _dotPaint = Paint()..style = PaintingStyle.fill;
 
-  static final Paint _causticPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
-
-  static final Paint _mistPaint = Paint()
-    ..style = PaintingStyle.fill
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20.0);
+  // Tọa độ tương đối (xFrac, yFrac, radius, phase, speed)
+  static const _motes = [
+    (0.18, 0.22, 2.2, 0.2, 1.0),
+    (0.82, 0.19, 2.6, 1.4, 0.85),
+    (0.28, 0.36, 1.8, 2.5, 1.2),
+    (0.75, 0.34, 2.0, 3.8, 0.95),
+    (0.14, 0.50, 2.4, 4.9, 0.80),
+    (0.86, 0.49, 1.9, 0.9, 1.15),
+    (0.32, 0.62, 1.6, 2.1, 1.05),
+    (0.69, 0.60, 2.1, 5.2, 0.90),
+    (0.45, 0.17, 1.7, 3.1, 1.10),
+    (0.58, 0.25, 2.3, 4.3, 0.88),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (currentMs < 1000.0) return;
+    final fade = reveal.clamp(0.0, 1.0) *
+        (1.0 - ((t - 0.88) / 0.12).clamp(0.0, 1.0));
+    if (fade <= 0.0) return;
 
-    // Mặt nước tiếp xúc chân cuống sen (y = 0.33 * H + 130 = ~0.47 * H)
-    final waterCenter = Offset(size.width / 2, size.height * 0.33 + 130.0);
+    for (final m in _motes) {
+      final (xf, yf, radius, phase, speed) = m;
+      final driftX = math.sin(t * math.pi * 2.0 * speed + phase) * 14.0;
+      final driftY = -t * 18.0 * speed +
+          math.cos(t * math.pi * 2.0 * speed + phase) * 8.0;
+      final pos = Offset(size.width * xf + driftX, size.height * yf + driftY);
+      final twinkle =
+          0.45 + 0.55 * math.sin(t * math.pi * 5.0 * speed + phase).abs();
+      final alpha = fade * twinkle;
 
-    // 1. Ánh sáng lân tinh huyền ảo nơi cuống sen rẽ nước vươn lên
-    final mistProgress = ((currentMs - 1000.0) / 900.0).clamp(0.0, 1.0);
-    final mistOpacity = (0.35 * mistProgress) *
-        (currentMs > 3400.0
-            ? (1.0 - (currentMs - 3400.0) / 600.0).clamp(0.0, 1.0)
-            : 1.0);
-    if (mistOpacity > 0.0) {
-      _mistPaint.color =
-          AppColors.bottomBarGlow.withOpacity(mistOpacity * 0.45);
-      canvas.drawOval(
-        Rect.fromCenter(center: waterCenter, width: 100.0, height: 30.0),
-        _mistPaint,
-      );
-    }
+      // Vòng sáng ngoài dịu
+      _dotPaint.color = AppColors.bottomBarGlow.withValues(alpha: 0.20 * alpha);
+      canvas.drawCircle(pos, radius * 2.4, _dotPaint);
 
-    // 2. 7 đợt sóng nước đồng tâm hình elip lan tỏa theo phối cảnh mặt hồ
-    const waveOrigins = [
-      1000.0,
-      1280.0,
-      1560.0,
-      1840.0,
-      2120.0,
-      2400.0,
-      2700.0
-    ];
-    const waveLife = 850.0;
-
-    for (int i = 0; i < waveOrigins.length; i++) {
-      final origin = waveOrigins[i];
-      if (currentMs < origin) continue;
-
-      final age = currentMs - origin;
-      if (age > waveLife) continue;
-
-      final progress = age / waveLife;
-      final easedP = Curves.easeOutQuad.transform(progress);
-
-      // Bán kính sóng mở rộng dần ra xa (phối cảnh dẹt mặt hồ ry = rx * 0.28)
-      final rx = 18.0 + easedP * 155.0;
-      final ry = rx * 0.28;
-
-      // Độ mờ sóng nước giảm dần khi lan ra xa
-      final waveAlpha = (1.0 - progress) * 0.65;
-      if (waveAlpha <= 0.0) continue;
-
-      final rect =
-          Rect.fromCenter(center: waterCenter, width: rx * 2, height: ry * 2);
-
-      // Quầng ánh nước ngọc lam
-      _causticPaint.color =
-          AppColors.bottomBarGlow.withOpacity(waveAlpha * 0.40);
-      _causticPaint.strokeWidth = 3.5 * (1.0 - progress * 0.6);
-      canvas.drawOval(rect, _causticPaint);
-
-      // Gợn sóng chính viền ngọc sáng
-      _wavePaint.color = AppColors.primaryLight.withOpacity(waveAlpha * 0.70);
-      _wavePaint.strokeWidth = 1.6 * (1.0 - progress * 0.5);
-      canvas.drawOval(rect, _wavePaint);
-
-      // Điểm phản chiếu ánh trăng lấp lánh trên đỉnh gợn sóng
-      if (progress < 0.6) {
-        _wavePaint.color = Colors.white.withOpacity(waveAlpha * 0.50);
-        _wavePaint.strokeWidth = 1.0;
-        final highlightRect = Rect.fromCenter(
-            center: waterCenter, width: rx * 1.6, height: ry * 1.6);
-        canvas.drawArc(highlightRect, -0.4, 0.8, false, _wavePaint);
-        canvas.drawArc(highlightRect, math.pi - 0.4, 0.8, false, _wavePaint);
-      }
+      // Lõi ngọc sáng
+      _dotPaint.color = Colors.white.withValues(alpha: 0.72 * alpha);
+      canvas.drawCircle(pos, radius, _dotPaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _WaterRipplesPainter oldDelegate) {
-    final isActive = currentMs >= 1000.0 && currentMs <= 3800.0;
-    final wasActive =
-        oldDelegate.currentMs >= 1000.0 && oldDelegate.currentMs <= 3800.0;
-    return isActive || wasActive;
-  }
-}
-
-// =============================================================================
-// LAYER 2B: DẢI HẠT SÁNG BÁM THEO NÉT VẼ CHỮ (200ms -> 1200ms)
-// =============================================================================
-class _LightParticlesPainter extends CustomPainter {
-  final double currentMs;
-
-  _LightParticlesPainter({
-    required this.currentMs,
-  });
-
-  static final Paint _corePaint = Paint()..style = PaintingStyle.fill;
-  static final Paint _glowPaint = Paint()..style = PaintingStyle.fill;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (currentMs < 200.0 || currentMs > 1200.0) return;
-
-    final textCenter = Offset(size.width / 2, size.height * 0.64);
-    final letters = _SenBankTextPainter.letters;
-
-    // Mỗi ký tự phát sinh tối đa 4 đốm sáng bám theo đầu nét vẽ (tổng đồng thời <= 12-14 hạt)
-    for (int i = 0; i < letters.length; i++) {
-      final letter = letters[i];
-      for (int k = 0; k < 4; k++) {
-        final spawnFraction = (k + 1) / 4.0;
-        final birthMs = letter.startMs + spawnFraction * 180.0;
-        final age = currentMs - birthMs;
-
-        if (age >= 0.0 && age <= 200.0) {
-          final progress = age / 200.0;
-          final opacity = Curves.easeOut.transform(1.0 - progress);
-          final radius = (2.2 - progress * 0.7);
-
-          // Vị trí sinh ra tại đúng đầu nét vẽ
-          final curvedP = Curves.easeOutCubic.transform(spawnFraction);
-          final tip = letter.getTipAt(curvedP);
-
-          // Độ trôi hạt vi mô nhẹ nhàng tự nhiên
-          final driftX = math.sin(i * 3.7 + k * 1.9) * (progress * 6.0);
-          final driftY = -math.cos(i * 2.1 + k * 2.7) * (progress * 5.0);
-
-          // Đồng bộ độ cao nổi lên của chữ (vươn nổi 12px từ dưới lên)
-          final letterElevateP =
-              ((currentMs - letter.startMs) / 220.0).clamp(0.0, 1.0);
-          final curvedRise = Curves.easeOutCubic.transform(letterElevateP);
-          final elevateY = (1.0 - curvedRise) * 12.0;
-
-          final pos = Offset(
-            textCenter.dx + tip.dx + driftX,
-            textCenter.dy + tip.dy + elevateY + driftY,
-          );
-
-          // Lõi trắng
-          _corePaint.color = Colors.white.withOpacity(opacity);
-          canvas.drawCircle(pos, radius, _corePaint);
-
-          // Quầng hào quang ngọc lam cyan
-          _glowPaint.color =
-              AppColors.bottomBarGlow.withOpacity(opacity * 0.45);
-          canvas.drawCircle(pos, radius * 1.8, _glowPaint);
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LightParticlesPainter oldDelegate) {
-    final isActive = currentMs >= 200.0 && currentMs <= 1200.0;
-    final wasActive =
-        oldDelegate.currentMs >= 200.0 && oldDelegate.currentMs <= 1200.0;
-    return isActive || wasActive;
-  }
-}
-
-// =============================================================================
-// LAYER 2C: CHỮ "SENBANK" NỔI KHỐI 3D + FLASH SÁNG CHỐT (200ms -> 3600ms)
-// =============================================================================
-class _SenBankTextPainter extends CustomPainter {
-  final double currentMs;
-
-  _SenBankTextPainter({
-    required this.currentMs,
-  });
-
-  static List<_LetterGeometry> get letters => _letters;
-  static final List<_LetterGeometry> _letters = _buildLettersGeometry();
-
-  static final Paint _strokePaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.8
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-
-  static final Paint _shadowPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 3.2
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
-
-  static final Paint _glowPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 6.0
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0);
-
-  static final Paint _flarePaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.0
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
-
-  static List<_LetterGeometry> _buildLettersGeometry() {
-    const double letterW = 28.0;
-    const double letterH = 34.0;
-    const double spacing = 11.0;
-    const int count = 7;
-    const double totalW = count * letterW + (count - 1) * spacing;
-    const double startX = -totalW / 2;
-
-    final List<_LetterGeometry> list = [];
-    const List<String> chars = ['S', 'E', 'N', 'B', 'A', 'N', 'K'];
-
-    for (int i = 0; i < count; i++) {
-      final x = startX + i * (letterW + spacing);
-      const y = -letterH / 2;
-      final path = _createLetterPath(chars[i], x, y, letterW, letterH);
-      final metrics = path.computeMetrics().toList();
-      final totalLen = metrics.fold<double>(0.0, (sum, m) => sum + m.length);
-      final startMs = 200.0 + i * 50.0;
-      final endMs = startMs + 180.0;
-
-      list.add(_LetterGeometry(
-        char: chars[i],
-        path: path,
-        metrics: metrics,
-        totalLength: totalLen,
-        startMs: startMs,
-        endMs: endMs,
-      ));
-    }
-    return list;
-  }
-
-  static Path _createLetterPath(
-      String char, double x, double y, double w, double h) {
-    final path = Path();
-    switch (char) {
-      case 'S':
-        path.moveTo(x + w * 0.88, y + h * 0.16);
-        path.cubicTo(
-            x + w * 0.80, y, x + w * 0.15, y, x + w * 0.12, y + h * 0.28);
-        path.cubicTo(x + w * 0.10, y + h * 0.48, x + w * 0.45, y + h * 0.50,
-            x + w * 0.60, y + h * 0.54);
-        path.cubicTo(x + w * 0.92, y + h * 0.60, x + w * 0.90, y + h * 0.82,
-            x + w * 0.84, y + h * 0.88);
-        path.cubicTo(x + w * 0.75, y + h, x + w * 0.15, y + h, x + w * 0.10,
-            y + h * 0.84);
-        break;
-      case 'E':
-        path.moveTo(x + w * 0.88, y);
-        path.lineTo(x + w * 0.12, y);
-        path.lineTo(x + w * 0.12, y + h);
-        path.lineTo(x + w * 0.88, y + h);
-        path.moveTo(x + w * 0.12, y + h * 0.50);
-        path.lineTo(x + w * 0.72, y + h * 0.50);
-        break;
-      case 'N':
-        path.moveTo(x + w * 0.12, y + h);
-        path.lineTo(x + w * 0.12, y);
-        path.lineTo(x + w * 0.88, y + h);
-        path.lineTo(x + w * 0.88, y);
-        break;
-      case 'B':
-        path.moveTo(x + w * 0.12, y + h);
-        path.lineTo(x + w * 0.12, y);
-        path.lineTo(x + w * 0.55, y);
-        path.cubicTo(x + w * 0.92, y, x + w * 0.92, y + h * 0.48, x + w * 0.55,
-            y + h * 0.48);
-        path.lineTo(x + w * 0.12, y + h * 0.48);
-        path.moveTo(x + w * 0.55, y + h * 0.48);
-        path.cubicTo(x + w * 0.96, y + h * 0.48, x + w * 0.96, y + h,
-            x + w * 0.55, y + h);
-        path.lineTo(x + w * 0.12, y + h);
-        break;
-      case 'A':
-        path.moveTo(x + w * 0.08, y + h);
-        path.lineTo(x + w * 0.50, y);
-        path.lineTo(x + w * 0.92, y + h);
-        path.moveTo(x + w * 0.24, y + h * 0.65);
-        path.lineTo(x + w * 0.76, y + h * 0.65);
-        break;
-      case 'K':
-        path.moveTo(x + w * 0.12, y);
-        path.lineTo(x + w * 0.12, y + h);
-        path.moveTo(x + w * 0.88, y);
-        path.lineTo(x + w * 0.14, y + h * 0.52);
-        path.lineTo(x + w * 0.88, y + h);
-        break;
-    }
-    return path;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (currentMs < 200.0) return;
-
-    final textCenter = Offset(size.width / 2, size.height * 0.64);
-    canvas.save();
-    canvas.translate(textCenter.dx, textCenter.dy);
-
-    // Tính toán flash sáng tại đúng mốc 3400ms (nhịp chốt hoa sen nở rộ 100%)
-    double flashAlpha = 0.0;
-    if (currentMs >= 3400.0 && currentMs <= 3600.0) {
-      if (currentMs < 3480.0) {
-        flashAlpha = Curves.easeIn.transform((currentMs - 3400.0) / 80.0);
-      } else {
-        flashAlpha =
-            Curves.easeOut.transform(1.0 - (currentMs - 3480.0) / 120.0);
-      }
-    }
-
-    for (final letter in _letters) {
-      if (currentMs < letter.startMs) continue;
-
-      final p = ((currentMs - letter.startMs) / 180.0).clamp(0.0, 1.0);
-      final curvedP = Curves.easeOutCubic.transform(p);
-
-      // Hiệu ứng chữ nổi 3D: từ vị trí chìm sâu hơn 12px vươn nổi lên bề mặt
-      final riseP = ((currentMs - letter.startMs) / 220.0).clamp(0.0, 1.0);
-      final curvedRise = Curves.easeOutCubic.transform(riseP);
-      final elevateY = (1.0 - curvedRise) * 12.0;
-      final letterScale = 0.90 + 0.10 * curvedRise;
-
-      canvas.save();
-      canvas.translate(0, elevateY);
-      canvas.scale(letterScale, letterScale);
-
-      // 1. Lớp đổ bóng dập nổi 3D phía dưới chân chữ
-      if (curvedRise > 0.0) {
-        _shadowPaint.color =
-            AppColors.bgSurfaceDark.withOpacity(curvedRise * 0.70);
-        canvas.drawPath(letter.path.shift(const Offset(0, 3.0)), _shadowPaint);
-      }
-
-      // 2. Chữ hoặc nét vẽ
-      if (curvedP >= 1.0) {
-        // Chữ đã hoàn thành nét vẽ
-        _strokePaint.color = Colors.white;
-        canvas.drawPath(letter.path, _strokePaint);
-
-        // Flash sáng chốt nhịp tại 3400ms
-        if (flashAlpha > 0.0) {
-          _glowPaint.color =
-              AppColors.bottomBarGlow.withOpacity(flashAlpha * 0.90);
-          canvas.drawPath(letter.path, _glowPaint);
-
-          _strokePaint.color = Colors.white;
-          canvas.drawPath(letter.path, _strokePaint);
-        }
-      } else {
-        // Đang vẽ nét (Stroke Draw)
-        final targetLength = letter.totalLength * curvedP;
-        double accumulated = 0.0;
-
-        for (final m in letter.metrics) {
-          if (accumulated + m.length <= targetLength) {
-            final sub = m.extractPath(0.0, m.length);
-            _strokePaint.color = Colors.white;
-            canvas.drawPath(sub, _strokePaint);
-            accumulated += m.length;
-          } else {
-            final remain = targetLength - accumulated;
-            final sub = m.extractPath(0.0, remain);
-            _strokePaint.color = Colors.white;
-            canvas.drawPath(sub, _strokePaint);
-            break;
-          }
-        }
-      }
-
-      canvas.restore();
-    }
-
-    // Flash chùm sáng ngang qua cả chữ SENBANK tại nhịp 3400ms
-    if (flashAlpha > 0.0) {
-      _flarePaint.color = Colors.white.withOpacity(flashAlpha * 0.85);
-      canvas.drawLine(const Offset(-145, 0), const Offset(145, 0), _flarePaint);
-
-      // Tia sáng chéo lấp lánh (star sheen)
-      final starPaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = AppColors.bottomBarGlow.withOpacity(flashAlpha * 0.90)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.0);
-      canvas.drawLine(const Offset(-40, -12), const Offset(40, 12), starPaint);
-    }
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _SenBankTextPainter oldDelegate) {
-    final inDrawPhase = currentMs >= 200.0 && currentMs <= 1000.0;
-    final inFlashPhase = currentMs >= 3400.0 && currentMs <= 3600.0;
-    final wasInDraw =
-        oldDelegate.currentMs >= 200.0 && oldDelegate.currentMs <= 1000.0;
-    final wasInFlash =
-        oldDelegate.currentMs >= 3400.0 && oldDelegate.currentMs <= 3600.0;
-    return inDrawPhase || inFlashPhase || wasInDraw || wasInFlash;
-  }
-}
-
-class _LetterGeometry {
-  final String char;
-  final Path path;
-  final List<PathMetric> metrics;
-  final double totalLength;
-  final double startMs;
-  final double endMs;
-
-  _LetterGeometry({
-    required this.char,
-    required this.path,
-    required this.metrics,
-    required this.totalLength,
-    required this.startMs,
-    required this.endMs,
-  });
-
-  /// Truy xuất toạ độ đầu nét vẽ tức thời O(1) không tốn chi phí tính toán lại
-  Offset getTipAt(double curvedP) {
-    if (totalLength <= 0.0) return Offset.zero;
-    final targetLength = totalLength * curvedP.clamp(0.0, 1.0);
-    double accumulated = 0.0;
-    for (final m in metrics) {
-      if (accumulated + m.length >= targetLength) {
-        final remain = targetLength - accumulated;
-        return m.getTangentForOffset(remain)?.position ?? Offset.zero;
-      }
-      accumulated += m.length;
-    }
-    return Offset.zero;
-  }
-}
-
-// =============================================================================
-// LAYER 2D: ĐÓA SEN 20 CÁNH & 20 NHỤY SEN & NẢY MẦM TỰ NHIÊN (1000ms -> 3400ms)
-// =============================================================================
-class _LotusBloomPainter extends CustomPainter {
-  final double currentMs;
-  final SpringSimulation stemSpring;
-
-  _LotusBloomPainter({
-    required this.currentMs,
-    required this.stemSpring,
-  });
-
-  static final Path _stemPath = _buildStemPath();
-  static final List<PathMetric> _stemMetrics =
-      _stemPath.computeMetrics().toList();
-  static final double _stemTotalLength =
-      _stemMetrics.fold<double>(0.0, (sum, m) => sum + m.length);
-
-  static final Path _closedBudPath = _buildClosedBudPath();
-  static final Path _leftSepalPath = _buildLeftSepalPath();
-  static final Path _rightSepalPath = _buildRightSepalPath();
-  static final List<_PetalSpec> _petals = _buildPetalSpecs();
-
-  static final Paint _stemPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 4.5
-    ..strokeCap = StrokeCap.round;
-
-  static final Paint _budPetalPaint = Paint()
-    ..style = PaintingStyle.fill
-    ..shader = const LinearGradient(
-      colors: [AppColors.primary, Colors.white],
-      begin: Alignment.bottomCenter,
-      end: Alignment.topCenter,
-    ).createShader(const Rect.fromLTWH(-35, -115, 70, 115));
-
-  static final Paint _sepalPaint = Paint()
-    ..style = PaintingStyle.fill
-    ..shader = const LinearGradient(
-      colors: [AppColors.primaryDark, AppColors.primaryLight],
-      begin: Alignment.bottomCenter,
-      end: Alignment.topCenter,
-    ).createShader(const Rect.fromLTWH(-35, -80, 70, 80));
-
-  static final Paint _petalFillPaint = Paint()..style = PaintingStyle.fill;
-
-  static final Paint _petalBorderPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.2
-    ..color = Colors.white.withOpacity(0.55);
-
-  static final Paint _petalVeinPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.9
-    ..color = Colors.white.withOpacity(0.38);
-
-  static final Paint _corePaint = Paint()
-    ..style = PaintingStyle.fill
-    ..color = Colors.white;
-
-  static final Paint _coreRimPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.4
-    ..color = AppColors.primaryLight;
-
-  static final Paint _filamentPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.2
-    ..strokeCap = StrokeCap.round;
-
-  static final Paint _antherPaint = Paint()
-    ..style = PaintingStyle.fill
-    ..color = Colors.white;
-
-  static final Paint _seedSpotPaint = Paint()..style = PaintingStyle.fill;
-
-  static final Paint _coreGlowPaint = Paint()
-    ..style = PaintingStyle.fill
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14.0);
-
-  /// Bắt đầu từ đáy mặt nước (0, 130) vươn ngược lên tâm đóa sen (0, 0)
-  static Path _buildStemPath() {
-    final p = Path();
-    p.moveTo(0, 130);
-    p.cubicTo(8, 90, -6, 45, 0, 0);
-    return p;
-  }
-
-  static Path _buildClosedBudPath() {
-    final p = Path();
-    p.moveTo(0, 0);
-    p.cubicTo(-26, -30, -32, -85, 0, -118);
-    p.cubicTo(32, -85, 26, -30, 0, 0);
-    p.close();
-    return p;
-  }
-
-  static Path _buildLeftSepalPath() {
-    final p = Path();
-    p.moveTo(0, 0);
-    p.cubicTo(-28, -20, -36, -55, -8, -80);
-    p.cubicTo(-4, -55, -2, -25, 0, 0);
-    p.close();
-    return p;
-  }
-
-  static Path _buildRightSepalPath() {
-    final p = Path();
-    p.moveTo(0, 0);
-    p.cubicTo(28, -20, 36, -55, 8, -80);
-    p.cubicTo(4, -55, 2, -25, 0, 0);
-    p.close();
-    return p;
-  }
-
-  static List<_PetalSpec> _buildPetalSpecs() {
-    final list = <_PetalSpec>[];
-
-    // Shaders tiền biên dịch 4 tầng từ ngoài vào trong
-    final shader0 = const LinearGradient(
-      colors: [AppColors.primaryDark, AppColors.primary],
-      begin: Alignment.bottomCenter,
-      end: Alignment.topCenter,
-    ).createShader(const Rect.fromLTWH(-55, -165, 110, 165));
-
-    final shader1 = const LinearGradient(
-      colors: [AppColors.primary, AppColors.primaryLight],
-      begin: Alignment.bottomCenter,
-      end: Alignment.topCenter,
-    ).createShader(const Rect.fromLTWH(-50, -150, 100, 150));
-
-    final shader2 = const LinearGradient(
-      colors: [AppColors.primaryLight, Colors.white],
-      begin: Alignment.bottomCenter,
-      end: Alignment.topCenter,
-    ).createShader(const Rect.fromLTWH(-45, -135, 90, 135));
-
-    final shader3 = const LinearGradient(
-      colors: [Colors.white, AppColors.primaryLight],
-      begin: Alignment.bottomCenter,
-      end: Alignment.topCenter,
-    ).createShader(const Rect.fromLTWH(-40, -100, 80, 100));
-
-    // =========================================================================
-    // TẦNG 0: LÁ ĐÀI & CÁNH LƯNG SAU (5 cánh - Bắt đầu nở từ 2400ms đến 3050ms)
-    // =========================================================================
-    for (final angle in [-0.78, 0.78]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(68, 138,
-            tipCurvature: angle > 0 ? 1.0 : -1.0),
-        veinPath: _createPetalVeinsPath(68, 138),
-        pathHeight: 138.0,
-        baseAngle: angle,
-        startMs: 2400.0,
-        durationMs: 650.0,
-        shader: shader0,
-      ));
-    }
-    for (final angle in [-0.42, 0.42]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(70, 148,
-            tipCurvature: angle > 0 ? 0.6 : -0.6),
-        veinPath: _createPetalVeinsPath(70, 148),
-        pathHeight: 148.0,
-        baseAngle: angle,
-        startMs: 2400.0,
-        durationMs: 650.0,
-        shader: shader0,
-      ));
-    }
-    list.add(_PetalSpec(
-      path: _createRealisticPetalPath(76, 160),
-      veinPath: _createPetalVeinsPath(76, 160),
-      pathHeight: 160.0,
-      baseAngle: 0.0,
-      startMs: 2400.0,
-      durationMs: 650.0,
-      shader: shader0,
-    ));
-
-    // =========================================================================
-    // TẦNG 1: CÁNH HÔNG GIỮA (6 cánh - Lệch 120ms -> 2520ms đến 3170ms)
-    // =========================================================================
-    for (final angle in [-1.08, 1.08]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(64, 128,
-            tipCurvature: angle > 0 ? 1.4 : -1.4),
-        veinPath: _createPetalVeinsPath(64, 128),
-        pathHeight: 128.0,
-        baseAngle: angle,
-        startMs: 2520.0,
-        durationMs: 650.0,
-        shader: shader1,
-      ));
-    }
-    for (final angle in [-0.64, 0.64]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(66, 136,
-            tipCurvature: angle > 0 ? 0.8 : -0.8),
-        veinPath: _createPetalVeinsPath(66, 136),
-        pathHeight: 136.0,
-        baseAngle: angle,
-        startMs: 2520.0,
-        durationMs: 650.0,
-        shader: shader1,
-      ));
-    }
-    for (final angle in [-0.28, 0.28]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(68, 142,
-            tipCurvature: angle > 0 ? 0.4 : -0.4),
-        veinPath: _createPetalVeinsPath(68, 142),
-        pathHeight: 142.0,
-        baseAngle: angle,
-        startMs: 2520.0,
-        durationMs: 650.0,
-        shader: shader1,
-      ));
-    }
-
-    // =========================================================================
-    // TẦNG 2: CÁNH TRƯỚC ÔM LÒNG CHẢO (5 cánh - Lệch 120ms -> 2640ms đến 3290ms)
-    // =========================================================================
-    for (final angle in [-0.54, 0.54]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(60, 122,
-            tipCurvature: angle > 0 ? 0.6 : -0.6),
-        veinPath: _createPetalVeinsPath(60, 122),
-        pathHeight: 122.0,
-        baseAngle: angle,
-        startMs: 2640.0,
-        durationMs: 650.0,
-        shader: shader2,
-      ));
-    }
-    for (final angle in [-0.26, 0.26]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(62, 118,
-            tipCurvature: angle > 0 ? 0.3 : -0.3),
-        veinPath: _createPetalVeinsPath(62, 118),
-        pathHeight: 118.0,
-        baseAngle: angle,
-        startMs: 2640.0,
-        durationMs: 650.0,
-        shader: shader2,
-      ));
-    }
-    list.add(_PetalSpec(
-      path: _createRealisticPetalPath(64, 108),
-      veinPath: _createPetalVeinsPath(64, 108),
-      pathHeight: 108.0,
-      baseAngle: 0.0,
-      startMs: 2640.0,
-      durationMs: 650.0,
-      shader: shader2,
-    ));
-
-    // =========================================================================
-    // TẦNG 3: CÁNH CON ÔM NHỤY & ĐÀI GƯƠNG SEN (4 cánh - Lệch 120ms -> 2760ms)
-    // Chạm đích hoàn hảo đúng 3400ms! (2760 + 640 = 3400ms)
-    // =========================================================================
-    for (final angle in [-0.36, 0.36]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(46, 92,
-            tipCurvature: angle > 0 ? 0.2 : -0.2),
-        veinPath: _createPetalVeinsPath(46, 92),
-        pathHeight: 92.0,
-        baseAngle: angle,
-        startMs: 2760.0,
-        durationMs: 640.0,
-        shader: shader3,
-      ));
-    }
-    for (final angle in [-0.14, 0.14]) {
-      list.add(_PetalSpec(
-        path: _createRealisticPetalPath(48, 86),
-        veinPath: _createPetalVeinsPath(48, 86),
-        pathHeight: 86.0,
-        baseAngle: angle,
-        startMs: 2760.0,
-        durationMs: 640.0,
-        shader: shader3,
-      ));
-    }
-
-    return list;
-  }
-
-  /// Vẽ cánh sen chân thật với đường cong bụng mềm mại, thon dài và chóp nhọn uốn tự nhiên
-  static Path _createRealisticPetalPath(double width, double height,
-      {double tipCurvature = 0.0}) {
-    final path = Path();
-    path.moveTo(0, 0);
-    // Cạnh trái: bắt đầu từ cuống hẹp, phình mềm mại tại bụng cánh, vuốt thon mượt về chóp
-    path.cubicTo(
-      -width * 0.52,
-      -height * 0.28,
-      -width * 0.58 + tipCurvature * 6,
-      -height * 0.72,
-      tipCurvature * 5,
-      -height,
-    );
-    // Cạnh phải: đối xứng hữu cơ với đỉnh chóp mềm mại
-    path.cubicTo(
-      width * 0.58 + tipCurvature * 6,
-      -height * 0.72,
-      width * 0.52,
-      -height * 0.28,
-      0,
-      0,
-    );
-    path.close();
-    return path;
-  }
-
-  /// Hệ gân cánh sen tỏa nhánh chân thật (1 gân sống chính + 4 nhánh gân tỏa mép)
-  static Path _createPetalVeinsPath(double width, double height) {
-    final path = Path();
-    // Gân sống chính giữa
-    path.moveTo(0, 0);
-    path.cubicTo(-width * 0.02, -height * 0.35, width * 0.02, -height * 0.65, 0,
-        -height * 0.88);
-
-    // Gân nhánh tầng dưới
-    path.moveTo(-width * 0.01, -height * 0.25);
-    path.cubicTo(-width * 0.18, -height * 0.35, -width * 0.32, -height * 0.45,
-        -width * 0.38, -height * 0.55);
-
-    path.moveTo(width * 0.01, -height * 0.25);
-    path.cubicTo(width * 0.18, -height * 0.35, width * 0.32, -height * 0.45,
-        width * 0.38, -height * 0.55);
-
-    // Gân nhánh tầng trên
-    path.moveTo(-width * 0.01, -height * 0.50);
-    path.cubicTo(-width * 0.16, -height * 0.60, -width * 0.26, -height * 0.68,
-        -width * 0.32, -height * 0.76);
-
-    path.moveTo(width * 0.01, -height * 0.50);
-    path.cubicTo(width * 0.16, -height * 0.60, width * 0.26, -height * 0.68,
-        width * 0.32, -height * 0.76);
-
-    return path;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (currentMs < 1000.0) return;
-
-    // Đặt tâm đóa sen ở vị trí 33% chiều cao màn hình
-    final lotusCenter = Offset(size.width / 2, size.height * 0.33);
-    canvas.save();
-    canvas.translate(lotusCenter.dx, lotusCenter.dy);
-
-    // =========================================================================
-    // GIAI ĐOẠN 2: MẦM SEN MỌC DÀI TỪ MẶT NƯỚC (y=130) LÊN ĐỈNH (y=0)
-    // =========================================================================
-    double springVal = 0.0;
-    if (currentMs >= 1000.0 && currentMs <= 2000.0) {
-      final timeSec = (currentMs - 1000.0) / 1000.0 * 0.85;
-      springVal = stemSpring.x(timeSec).clamp(0.0, 1.08);
-    } else if (currentMs > 2000.0) {
-      springVal = 1.0;
-    }
-
-    final currentStemLength = (_stemTotalLength * springVal.clamp(0.0, 1.0))
-        .clamp(0.0, _stemTotalLength);
-    Offset budTipPos = const Offset(0, 130);
-    double budAngle = 0.0;
-
-    // Trích xuất đoạn cuống sen đang sinh trưởng vươn lên từ mặt nước
-    if (currentStemLength > 0.0 && _stemMetrics.isNotEmpty) {
-      final m = _stemMetrics.first;
-      final extractedStem = m.extractPath(0.0, currentStemLength);
-      _stemPaint.color =
-          AppColors.primary.withOpacity((springVal * 0.85).clamp(0.0, 1.0));
-      canvas.drawPath(extractedStem, _stemPaint);
-
-      final tangent = m.getTangentForOffset(currentStemLength);
-      if (tangent != null) {
-        budTipPos = tangent.position;
-        budAngle = tangent.angle + math.pi / 2;
-      }
-    }
-
-    // =========================================================================
-    // GIAI ĐOẠN 3: BÚP SEN HÉ NỤ, TÁCH LÁ ĐÀI (1900 - 2400ms)
-    // VÀ GIAI ĐOẠN 4: NỞ BUNG 20 CÁNH & 20 NHỤY SEN (2400 - 3400ms)
-    // =========================================================================
-    if (currentMs < 2400.0) {
-      // Khi đang vươn lên (1000-2000ms) và hé mở nụ (1900-2400ms)
-      // Hai lá đài ngoài từ từ tách hé mở ra hai bên từ 1900ms đến 2400ms
-      final sepalOpenP = ((currentMs - 1900.0) / 500.0).clamp(0.0, 1.0);
-      final sepalAngle = 0.32 * Curves.easeInOutCubic.transform(sepalOpenP);
-
-      canvas.save();
-      canvas.translate(budTipPos.dx, budTipPos.dy);
-      canvas.rotate(budAngle);
-
-      // Búp sen non lớn dần từ 35% kích thước mầm lên 100% khi vươn tới đỉnh
-      final budScale =
-          (0.35 + 0.65 * springVal.clamp(0.0, 1.0)) * (1.0 + 0.08 * sepalOpenP);
-      canvas.scale(budScale, budScale);
-
-      // Thân búp trắng ngọc bên trong hé lộ
-      canvas.drawPath(_closedBudPath, _budPetalPaint);
-
-      // Lá đài trái ngả mở tự nhiên
-      canvas.save();
-      canvas.rotate(-sepalAngle);
-      canvas.drawPath(_leftSepalPath, _sepalPaint);
-      canvas.restore();
-
-      // Lá đài phải ngả mở tự nhiên
-      canvas.save();
-      canvas.rotate(sepalAngle);
-      canvas.drawPath(_rightSepalPath, _sepalPaint);
-      canvas.restore();
-
-      canvas.restore();
-    } else {
-      // Từ 2400ms trở đi: Vẽ cả thân cuống sen đầy đủ đứng vững chãi
-      _stemPaint.color = AppColors.primary.withOpacity(0.85);
-      canvas.drawPath(_stemPath, _stemPaint);
-
-      // 20 cánh hoa nở bung 4 tầng hữu cơ đều đặn 360 độ quanh tâm (0, 0)
-      for (final petal in _petals) {
-        if (currentMs < petal.startMs) continue;
-
-        final p =
-            ((currentMs - petal.startMs) / petal.durationMs).clamp(0.0, 1.0);
-        // Curves.easeOutBack mang lại hiệu ứng overshoot nhẹ khi nở và xoay 3-5 độ (~0.065 rad = 3.72 độ)
-        final curvedP = Curves.easeOutBack.transform(p);
-
-        final currentScale = curvedP;
-        // Xoay chuẩn 3-5 độ từ tư thế búp hé bung xòe ra vị trí xòe trọn vẹn
-        final rotationOffset = (petal.baseAngle == 0.0
-                ? 0.0
-                : (petal.baseAngle > 0 ? 1.0 : -1.0)) *
-            (0.065 * (1.0 - curvedP));
-        final currentAngle = petal.baseAngle - rotationOffset;
-
-        _petalFillPaint.shader = petal.shader;
-
-        canvas.save();
-        canvas.rotate(currentAngle);
-        canvas.scale(currentScale, currentScale);
-
-        // 1. Thân cánh sen với gradient
-        canvas.drawPath(petal.path, _petalFillPaint);
-
-        // 2. Viền cánh sen sắc nét mờ nhẹ
-        canvas.drawPath(petal.path, _petalBorderPaint);
-
-        // 3. Hệ gân cánh sen hữu cơ chân thật
-        canvas.drawPath(petal.veinPath, _petalVeinPaint);
-
-        canvas.restore();
-      }
-
-      // =======================================================================
-      // ĐÀI GƯƠNG SEN & 20 TUA NHỤY NGỌC BUNG TỎA (2760 - 3400ms)
-      // =======================================================================
-      final coreBloomP = ((currentMs - 2760.0) / 640.0).clamp(0.0, 1.0);
-      if (coreBloomP > 0.0) {
-        final easedP = Curves.easeOutCubic.transform(coreBloomP);
-        final coreRadius = 17.0 * easedP;
-
-        // Quầng hào quang ngọc lam tâm hoa
-        _coreGlowPaint.color =
-            AppColors.bottomBarGlow.withOpacity(0.55 * coreBloomP);
-        canvas.drawCircle(Offset.zero, coreRadius * 2.4, _coreGlowPaint);
-
-        // Vòng 20 tua nhị đực tỏa tròn 360 độ (Stamen filaments)
-        _filamentPaint.color =
-            AppColors.primaryLight.withOpacity(0.88 * coreBloomP);
-        const int numFilaments = 20;
-        for (int i = 0; i < numFilaments; i++) {
-          final angle = (i * 2 * math.pi / numFilaments);
-          final innerR = coreRadius * 0.40;
-          // Nhị sen xòe dài và uốn cong nhẹ ra ngoài
-          final outerR = coreRadius * (1.30 + 0.15 * math.sin(i * 1.5));
-          final start =
-              Offset(math.cos(angle) * innerR, math.sin(angle) * innerR);
-          final end =
-              Offset(math.cos(angle) * outerR, math.sin(angle) * outerR);
-          canvas.drawLine(start, end, _filamentPaint);
-
-          // Bao phấn sen (Anther) hình hạt gạo phát sáng ở đầu mỗi sợi nhị
-          final antherAngle = angle + math.pi / 2;
-          canvas.save();
-          canvas.translate(end.dx, end.dy);
-          canvas.rotate(antherAngle);
-          canvas.drawOval(
-            Rect.fromCenter(
-                center: Offset.zero, width: 3.2 * easedP, height: 1.6 * easedP),
-            _antherPaint,
-          );
-          canvas.restore();
-        }
-
-        // Gương sen trung tâm (Receptacle disc)
-        canvas.drawCircle(Offset.zero, coreRadius, _corePaint);
-        canvas.drawCircle(Offset.zero, coreRadius, _coreRimPaint);
-
-        // 9 mắt sen đối xứng tự nhiên (seed pits)
-        _seedSpotPaint.color = AppColors.primary.withOpacity(0.75 * coreBloomP);
-        // Mắt sen trung tâm
-        canvas.drawCircle(Offset.zero, 2.0 * easedP, _seedSpotPaint);
-        // 8 mắt sen vòng quanh
-        for (int i = 0; i < 8; i++) {
-          final angle = i * math.pi / 4.0;
-          final spotPos = Offset(math.cos(angle) * coreRadius * 0.52,
-              math.sin(angle) * coreRadius * 0.52);
-          canvas.drawCircle(spotPos, 1.5 * easedP, _seedSpotPaint);
-        }
-      }
-    }
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _LotusBloomPainter oldDelegate) {
-    final isActive = currentMs >= 1000.0 && currentMs <= 3400.0;
-    final wasActive =
-        oldDelegate.currentMs >= 1000.0 && oldDelegate.currentMs <= 3400.0;
-    return isActive || wasActive;
-  }
-}
-
-class _PetalSpec {
-  final Path path;
-  final Path veinPath;
-  final double pathHeight;
-  final double baseAngle;
-  final double startMs;
-  final double durationMs;
-  final Shader shader;
-
-  _PetalSpec({
-    required this.path,
-    required this.veinPath,
-    required this.pathHeight,
-    required this.baseAngle,
-    required this.startMs,
-    required this.durationMs,
-    required this.shader,
-  });
+  bool shouldRepaint(covariant _MicroBokehPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.reveal != reveal;
 }

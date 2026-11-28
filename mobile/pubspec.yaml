@@ -66,6 +66,7 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/mesh_drift.frag
+    - shaders/splash_aura.frag
   assets:
     - assets/images/
     - assets/images/banners/

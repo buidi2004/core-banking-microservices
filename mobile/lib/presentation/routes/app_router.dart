@@ -136,7 +136,7 @@ final GoRouter appRouter = GoRouter(
     return _redirectWithAsyncStorage(path, isPublicRoute);
   },
   routes: [
-    // Màn hình Splash khởi động với hiệu ứng Hoa Sen Nở (Blooming Lotus)
+    // Màn hình Splash khởi động với hiệu ứng Hoa Sen Nở chuẩn Fintech
     GoRoute(
       path: '/splash',
       name: 'splash',
@@ -144,33 +144,12 @@ final GoRouter appRouter = GoRouter(
       pageBuilder: (context, state) => CustomTransitionPage(
         key: state.pageKey,
         child: const SplashScreen(),
-        transitionDuration: const Duration(milliseconds: 500),
-        reverseTransitionDuration: const Duration(milliseconds: 400),
+        transitionDuration: const Duration(milliseconds: 320),
+        reverseTransitionDuration: const Duration(milliseconds: 260),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          // Hiệu ứng hòa tan quang học khi chuyển tiếp vào Trang chủ:
-          // Đóa sen nở phóng nhẹ (1.0 -> 1.05) và mờ dần vào Home (1.0 -> 0.0)
-          final fadeOut = Tween<double>(begin: 1.0, end: 0.0).animate(
-            CurvedAnimation(
-              parent: secondaryAnimation,
-              curve: Curves.easeInOutCubic,
-            ),
-          );
-          final scaleOut = Tween<double>(begin: 1.0, end: 1.05).animate(
-            CurvedAnimation(
-              parent: secondaryAnimation,
-              curve: Curves.easeOutCubic,
-            ),
-          );
-
           return FadeTransition(
             opacity: animation,
-            child: FadeTransition(
-              opacity: fadeOut,
-              child: ScaleTransition(
-                scale: scaleOut,
-                child: child,
-              ),
-            ),
+            child: RepaintBoundary(child: child),
           );
         },
       ),

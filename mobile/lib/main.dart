@@ -79,9 +79,13 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Giải mã sẵn ảnh nền kính và banner trang chủ để chuyển màn không bị khựng khung hình
+      // Giải mã sẵn ảnh nền kính, logo sen 3D và banner trang chủ để chuyển màn không bị khựng khung hình
       precacheImage(
         const AssetImage('assets/images/glass_background_pattern.png'),
+        context,
+      );
+      precacheImage(
+        const AssetImage('assets/icons/senbank_lotus_isolated.png'),
         context,
       );
       final heroSource = HeroBannerNotifier.bannerNotifier.value.source;
@@ -128,9 +132,7 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
       scrollBehavior: const SmoothFintechScrollBehavior(),
       builder: (context, child) {
         final routePath = appRouter.routeInformationProvider.value.uri.path;
-        final lightSurface = routePath != '/' &&
-            routePath != '/splash' &&
-            routePath != '/scan-qr';
+        final lightSurface = routePath != '/' && routePath != '/scan-qr';
         final overlayStyle = SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness:
