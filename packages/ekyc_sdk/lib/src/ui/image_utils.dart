@@ -35,7 +35,7 @@ class EkycImageUtils {
   /// Chuyển 1 frame CameraImage (NV21 / YUV420 / BGRA) sang PNG thu nhỏ để làm auxFrame chống đánh tráo người.
   static Future<Uint8List?> encodeCameraImageAsPng(
     CameraImage image, {
-    int maxWidth = 320,
+    int maxWidth = 480,
     int sensorOrientation = 0,
   }) async {
     try {
@@ -43,7 +43,14 @@ class EkycImageUtils {
       final int srcH = image.height;
       if (srcW <= 0 || srcH <= 0 || image.planes.isEmpty) return null;
 
-      final bool isRotated = sensorOrientation == 90 || sensorOrientation == 270;
+      // Trên iOS (1 plane BGRA8888), AVCaptureVideoDataOutput thường đã xuất sẵn
+      // buffer theo chiều dọc (srcW < srcH) dù sensorOrientation báo 90.
+      final bool isIosAlreadyPortrait =
+          image.planes.length == 1 && image.planes[0].bytesPerRow >= srcW * 4 && srcW < srcH;
+      final int effectiveOrientation =
+          isIosAlreadyPortrait ? 0 : ((sensorOrientation % 360) + 360) % 360;
+
+      final bool isRotated = effectiveOrientation == 90 || effectiveOrientation == 270;
       final int orientedW = isRotated ? srcH : srcW;
       final int orientedH = isRotated ? srcW : srcH;
 
@@ -59,7 +66,7 @@ class EkycImageUtils {
           final oy = dy * step;
           for (int dx = 0; dx < outW; dx++) {
             final ox = dx * step;
-            final (sx, sy) = _mapRotatedCoord(ox, oy, srcW, srcH, sensorOrientation);
+            final (sx, sy) = _mapRotatedCoord(ox, oy, srcW, srcH, effectiveOrientation);
             final srcIdx = sy * plane.bytesPerRow + sx * 4;
             final dstIdx = (dy * outW + dx) * 4;
             if (srcIdx + 3 < plane.bytes.length) {
@@ -81,7 +88,7 @@ class EkycImageUtils {
           final oy = dy * step;
           for (int dx = 0; dx < outW; dx++) {
             final ox = dx * step;
-            final (sx, sy) = _mapRotatedCoord(ox, oy, srcW, srcH, sensorOrientation);
+            final (sx, sy) = _mapRotatedCoord(ox, oy, srcW, srcH, effectiveOrientation);
             final yIdx = sy * yPlane.bytesPerRow + sx;
             final int yVal = yIdx < yPlane.bytes.length ? yPlane.bytes[yIdx] : 128;
 

@@ -222,7 +222,12 @@ class TestEkycRoutes(unittest.TestCase):
         env = _encrypt_payload(
             sess.sessionId,
             sess.nonce,
-            {"selfie": img_b64, "chipPhoto": img_b64, "challengesCompleted": sess.challenges},
+            {
+                "selfie": img_b64,
+                "chipPhoto": img_b64,
+                "auxFrames": [img_b64],
+                "challengesCompleted": sess.challenges,
+            },
         )
         with patch.object(routes, "_post_identity_internal", return_value=True) as mock_cb:
             body = routes.verify(routes.HybridPayload(**env), x_user_id="real-user-001")
@@ -248,7 +253,8 @@ class TestEkycRoutes(unittest.TestCase):
         template = np.zeros((512,), dtype=np.float32)
         template[0] = 1.0
         with patch.object(routes, "_fetch_biometric_template", return_value=template), \
-             patch.object(FacePipeline, "verify_active_liveness_frames", return_value=(True, None)):
+             patch.object(FacePipeline, "verify_active_liveness_frames", return_value=(True, None)), \
+             patch.object(routes, "BIOMETRIC_PROOF_SIGNING_KEY", "test-proof-signing-key-32-bytes-minimum!"):
             body = routes.face_verify_transaction(routes.HybridPayload(**env), x_user_id="real-user-001")
         self.assertEqual(body.decision, "APPROVED")
         self.assertIsNotNone(body.biometricProof)
@@ -272,6 +278,74 @@ class TestEkycRoutes(unittest.TestCase):
             body = routes.face_verify_transaction(routes.HybridPayload(**env), x_user_id="real-user-001")
         self.assertEqual(body.decision, "REJECTED")
         self.assertEqual(body.errorCode, "EKYC_LIVENESS_CHALLENGE_FAILED")
+
+    def test_face_verify_rejects_when_no_enrolled_template(self):
+        """Không có mẫu eKYC gốc → từ chối, KHÔNG tự ghi danh selfie/nâng hạng KYC."""
+        self._init_routes(_StubPipeline(sim=0.88, liveness_live=True, liveness_score=0.96))
+        sess = routes.create_session(
+            routes.SessionRequest(purpose="TRANSACTION_QD2345"),
+            x_user_id="real-user-001",
+        )
+        img_b64 = _dummy_jpeg_b64()
+        env = _encrypt_payload(
+            sess.sessionId,
+            sess.nonce,
+            {"selfie": img_b64, "auxFrames": [img_b64], "challengesCompleted": sess.challenges},
+        )
+        with patch.object(routes, "_fetch_biometric_template", return_value=None), \
+             patch.object(routes, "_post_identity_internal", return_value=True) as mock_cb:
+            body = routes.face_verify_transaction(routes.HybridPayload(**env), x_user_id="real-user-001")
+        self.assertEqual(body.decision, "REJECTED")
+        self.assertEqual(body.errorCode, "EKYC_TEMPLATE_NOT_ENROLLED")
+        self.assertIsNone(body.biometricProof)
+        self.assertIn("chưa có dữ liệu khuôn mặt", body.errorMessage)
+        mock_cb.assert_not_called()
+
+    def test_verify_forwards_nfc_data_and_rejects_on_409_conflict(self):
+        self._init_routes(_StubPipeline(sim=0.90, liveness_live=True, liveness_score=0.95))
+        sess = routes.create_session(routes.SessionRequest(), x_user_id="real-user-001")
+        img_b64 = _dummy_jpeg_b64()
+        nfc = {"source": "NFC_CHIP", "fullName": "NGUYEN VAN A", "documentNumber": "087204012155"}
+        env = _encrypt_payload(
+            sess.sessionId,
+            sess.nonce,
+            {
+                "selfie": img_b64,
+                "chipPhoto": img_b64,
+                "auxFrames": [img_b64],
+                "documentNumber": "087204012155",
+                "nfcData": nfc,
+                "challengesCompleted": sess.challenges,
+            },
+        )
+        with patch.object(
+            routes,
+            "_post_identity_internal",
+            side_effect=routes._IdentityCallbackError(409, "Số CCCD/CMND đã được liên kết với một tài khoản khác"),
+        ) as mock_cb:
+            body = routes.verify(routes.HybridPayload(**env), x_user_id="real-user-001")
+        self.assertEqual(body.decision, "REJECTED")
+        self.assertEqual(body.errorCode, "EKYC_DOCUMENT_ALREADY_REGISTERED")
+        self.assertEqual(mock_cb.call_args[0][1]["nfcData"], nfc)
+
+    def test_verify_rejects_when_identity_sync_returns_false(self):
+        self._init_routes(_StubPipeline(sim=0.90, liveness_live=True, liveness_score=0.95))
+        sess = routes.create_session(routes.SessionRequest(), x_user_id="real-user-001")
+        img_b64 = _dummy_jpeg_b64()
+        env = _encrypt_payload(
+            sess.sessionId,
+            sess.nonce,
+            {
+                "selfie": img_b64,
+                "chipPhoto": img_b64,
+                "auxFrames": [img_b64],
+                "challengesCompleted": sess.challenges,
+            },
+        )
+        with patch.object(routes, "_post_identity_internal", return_value=False):
+            body = routes.verify(routes.HybridPayload(**env), x_user_id="real-user-001")
+        self.assertEqual(body.decision, "REJECTED")
+        self.assertEqual(body.errorCode, "EKYC_IDENTITY_SYNC_FAILED")
 
 
 class TestAlgorithmOptimizations(unittest.TestCase):

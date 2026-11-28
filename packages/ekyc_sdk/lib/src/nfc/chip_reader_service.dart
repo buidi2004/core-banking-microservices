@@ -366,8 +366,7 @@ class ChipReaderService {
     );
 
     try {
-      // ignore: avoid_print
-      print('[SEN HỒNG NFC] Khởi tạo CccdReader (kèm DG13/DG11/DG12/SOD)...');
+      debugPrint('[SEN HỒNG NFC] Khởi tạo CccdReader (kèm DG13/DG11/DG12/SOD)...');
       await reader.connect();
       onProgress?.call(
           0.25, 'Đã nhận thẻ — thiết lập kênh bảo mật $authMethod...');
@@ -375,8 +374,7 @@ class ChipReaderService {
       final data =
           await reader.read(credential, onProgress: (completed, total, stage) {
         final ratio = total > 0 ? completed / total : 0.0;
-        // ignore: avoid_print
-        print(
+        debugPrint(
             '[SEN HỒNG NFC] Tiến trình đọc chip: $stage ($completed/$total, ${(ratio * 100).toStringAsFixed(1)}%)');
         onProgress?.call(0.3 + 0.6 * ratio, _stageLabel(stage));
       });
@@ -388,8 +386,7 @@ class ChipReaderService {
         authMethod: authMethod,
       );
 
-      // ignore: avoid_print
-      print(
+      debugPrint(
           '[SEN HỒNG NFC] Đọc chip xong: DGs=${chipData.dataGroupsRead.join(",")}, '
           'DG2=${chipData.facePhotoBytes?.length ?? 0} bytes, DG13=${chipData.dg13Present}');
       onProgress?.call(1.0, 'Đọc chip thành công');

@@ -42,6 +42,17 @@ pipeline_holder: dict[str, object] = {}
 
 def _validate_security_configuration() -> None:
     if not REQUIRE_AUTH_HEADER:
+        # Callback duyệt eKYC sang identity-service luôn bắt X-Internal-Key
+        # (requireInternalKey từ chối khóa < 32 ký tự) — thiếu khóa cấu hình
+        # nghĩa là mọi hồ sơ APPROVED sẽ bị downgrade REJECTED lúc chạy thật
+        # và khách không bao giờ hoàn tất được đăng ký. Báo động rõ ở startup
+        # để vận hành sửa trước khi nhận traffic.
+        if len(INTERNAL_API_KEY) < 32:
+            logger.critical(
+                "EKYC_INTERNAL_API_KEY chưa cấu hình (<32 ký tự) — mọi callback duyệt "
+                "eKYC sang identity-service sẽ bị 401 và khách hàng KHÔNG THỂ hoàn tất "
+                "đăng ký. Vui lòng đặt biến môi trường EKYC_INTERNAL_API_KEY rồi khởi động lại."
+            )
         return
     if len(INTERNAL_API_KEY) < 32:
         raise RuntimeError("EKYC_INTERNAL_API_KEY phải có tối thiểu 32 ký tự khi bật xác thực gateway")

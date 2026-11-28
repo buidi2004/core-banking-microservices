@@ -12,19 +12,19 @@ import numpy as np
 
 
 class ImageQualityAssessment:
-    MIN_LAPLACIAN_VAR = 35.0
-    MIN_BRIGHTNESS = 50.0
-    MAX_BRIGHTNESS = 220.0
-    MAX_SYMMETRY_DIFF = 0.40
-    MIN_SATURATION = 8.0
-    MAX_SATURATION = 165.0
-    MIN_FACE_RATIO = 0.18
+    MIN_LAPLACIAN_VAR = 18.0
+    MIN_BRIGHTNESS = 40.0
+    MAX_BRIGHTNESS = 228.0
+    MAX_SYMMETRY_DIFF = 0.48
+    MIN_SATURATION = 6.0
+    MAX_SATURATION = 175.0
+    MIN_FACE_RATIO = 0.16
     MAX_FACE_RATIO = 0.85
-    MIN_FACE_WIDTH_PX = 80
-    MIN_INTER_OCULAR_PX = 28.0
-    MAX_ROLL_DEGREES = 16.0
-    MAX_HIGHLIGHT_RATIO = 0.25
-    MAX_SHADOW_RATIO = 0.35
+    MIN_FACE_WIDTH_PX = 72
+    MIN_INTER_OCULAR_PX = 24.0
+    MAX_ROLL_DEGREES = 20.0
+    MAX_HIGHLIGHT_RATIO = 0.30
+    MAX_SHADOW_RATIO = 0.42
 
     @staticmethod
     def _check_occlusion(
@@ -117,6 +117,7 @@ class ImageQualityAssessment:
                 is_colored_mask = (
                     not is_dark_beard
                     and color_shift > 26.0
+                    and lower_std < 15.0
                     and (lower_sat < 28.0 or lower_sat > 110.0 or lower_std < 12.0)
                 )
                 if is_white_or_gray_mask or is_black_smooth_mask or is_colored_mask:

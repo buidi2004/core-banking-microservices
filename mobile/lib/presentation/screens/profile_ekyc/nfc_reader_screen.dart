@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -188,7 +188,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       }
     }
 
-    if ((widget.autoStart || _hasAutoCredentials) &&
+    if (_isNfcAvailable &&
+        (widget.autoStart || _hasAutoCredentials) &&
         _docNumCtrl.text.isNotEmpty &&
         _dobCtrl.text.isNotEmpty &&
         _expiryCtrl.text.isNotEmpty) {
@@ -417,14 +418,27 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     if (!mounted || _isCancelling || _state == NfcScanState.scanning) return;
     final generation = ++_scanGeneration;
     HapticFeedback.mediumImpact();
-    // ignore: avoid_print
-    print('[SEN HỒNG NFC] _startNfcReading() được gọi: mode=$_authMode');
+
+    // Kiểm tra lại tại thời điểm bấm (khách có thể vừa bật/tắt NFC) — tránh
+    // nhảy thẳng vào state lỗi mà không hướng dẫn mở Cài đặt.
+    final nfcReady = await _chipReader.isNfcAvailable();
+    if (!mounted) return;
+    if (!nfcReady) {
+      setState(() {
+        _isNfcAvailable = false;
+        _state = NfcScanState.error;
+        _statusMessage =
+            'Thiết bị chưa bật NFC hoặc không hỗ trợ NFC phần cứng. Vui lòng bật NFC trong Cài đặt máy rồi quét lại!';
+      });
+      return;
+    }
+    setState(() => _isNfcAvailable = true);
+    debugPrint('[SEN HỒNG NFC] _startNfcReading() được gọi: mode=$_authMode');
 
     if (_authMode == NfcAuthMode.can) {
       final can = _canCtrl.text.replaceAll(RegExp(r'\D'), '').trim();
       if (can.length != 6) {
-        // ignore: avoid_print
-        print('[SEN HỒNG NFC] CAN chưa đủ 6 số');
+        debugPrint('[SEN HỒNG NFC] CAN chưa đủ 6 số');
         setState(() {
           _state = NfcScanState.error;
           _statusMessage =
@@ -433,8 +447,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         return;
       }
 
-      // ignore: avoid_print
-      print('[SEN HỒNG NFC] Bắt đầu đọc PACE với CAN');
+      debugPrint('[SEN HỒNG NFC] Bắt đầu đọc PACE với CAN');
       setState(() {
         _state = NfcScanState.scanning;
         _scanProgress = 0.05;
@@ -454,8 +467,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _completeChipRead(data);
       } catch (e) {
         if (!mounted || generation != _scanGeneration) return;
-        // ignore: avoid_print
-        print('[SEN HỒNG NFC] Đọc bằng CAN/PACE thất bại: $e');
+        debugPrint('[SEN HỒNG NFC] Đọc bằng CAN/PACE thất bại: $e');
 
         final docNum = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
         final dob = _normalizeToYYMMDD(_dobCtrl.text.trim());
@@ -470,8 +482,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             docNum.length >= 9 &&
             dob.length == 6 &&
             expiry.length == 6) {
-          // ignore: avoid_print
-          print('[SEN HỒNG NFC] Tự động chuyển tiếp sang giải mã chuẩn BAC...');
+          debugPrint('[SEN HỒNG NFC] Tự động chuyển tiếp sang giải mã chuẩn BAC...');
           setState(() {
             _authMode = NfcAuthMode.bac;
           });
@@ -542,8 +553,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       });
     } catch (e) {
       if (!mounted || generation != _scanGeneration) return;
-      // ignore: avoid_print
-      print('[SEN HỒNG NFC] Lỗi khi đọc BAC: $e');
+      debugPrint('[SEN HỒNG NFC] Lỗi khi đọc BAC: $e');
       setState(() {
         _state = NfcScanState.error;
         _statusMessage = 'Lỗi đọc chip qua BAC: $e';
@@ -551,7 +561,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     }
   }
 
-  Future<void> _persistChipData(CccdChipData data) async {
+  Future<bool> _persistChipData(CccdChipData data) async {
     try {
       const storage = AppSecureStorage.instance;
       final cleanInput = _docNumCtrl.text.replaceAll(RegExp(r'\D'), '');
@@ -674,14 +684,15 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       ProfileRemoteDataSource()
           .updateMe(
             fullName: data.fullName,
-            email: '',
             dob: backendDob,
             address: preferredAddress,
             gender: data.gender,
           )
           .catchError((_) => <String, dynamic>{});
+      return true;
     } catch (e) {
       debugPrint('[SEN HỒNG NFC] Lỗi lưu trữ dữ liệu chip: $e');
+      return false;
     }
   }
 
@@ -1784,6 +1795,30 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               ),
             ),
           ),
+          if (widget.isEkycFlow) ...[
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: TextButton.icon(
+                onPressed: () {
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    context.pop();
+                  }
+                },
+                icon: const Icon(CupertinoIcons.arrow_right_circle,
+                    size: 17, color: AppColors.primaryDark),
+                label: const Text(
+                  'Bỏ qua NFC, tiếp tục Quét khuôn mặt (Bước 3)',
+                  style: TextStyle(
+                      color: AppColors.primaryDark,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5),
+                ),
+              ),
+            ),
+          ],
         ],
       );
     } else if (_state == NfcScanState.scanning) {
@@ -1852,8 +1887,19 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               onPressed: () async {
                 HapticFeedback.mediumImpact();
                 if (_chipData == null) return;
-                await _persistChipData(_chipData!);
+                final persisted = await _persistChipData(_chipData!);
                 if (!mounted) return;
+                if (!persisted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                          'Không thể lưu dữ liệu chip trên thiết bị. Vui lòng thử lại để tránh mất thông tin vừa đọc.'),
+                      backgroundColor: AppColors.error,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                  return;
+                }
                 if (Navigator.of(context).canPop()) {
                   Navigator.of(context).pop(_chipData);
                 } else {

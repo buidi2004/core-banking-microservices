@@ -216,8 +216,8 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
         }
       }
 
-      // Khi ảnh xoay 90 hoặc 270 độ, kích thước chiều rộng/cao trong ML Kit bị hoán đổi
-      final imageRotation = _cameraController?.description.sensorOrientation ?? 0;
+      // Đồng nhất góc xoay cảm biến (có bù hướng cầm máy Android/iOS) giữa ML Kit và auxFrames
+      final imageRotation = _computeEffectiveRotation(image);
       final isRotated = imageRotation == 90 || imageRotation == 270;
       final previewWidth = isRotated ? image.height.toDouble() : image.width.toDouble();
       final previewHeight = isRotated ? image.width.toDouble() : image.height.toDouble();
@@ -302,7 +302,7 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
       final passedStep = _livenessDetector.processFace(face);
       if (passedStep) {
         HapticFeedback.mediumImpact();
-        if (_auxFrames.length < 2) {
+        if (_auxFrames.length < 3) {
           final auxPng = await EkycImageUtils.encodeCameraImageAsPng(
             image,
             sensorOrientation: imageRotation,
@@ -341,7 +341,7 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
     _isFinished = true;
     _awaitingNeutralCapture = false;
     HapticFeedback.heavyImpact();
-    if (_auxFrames.length < 3) {
+    if (_auxFrames.isEmpty) {
       final neutralAux = await EkycImageUtils.encodeCameraImageAsPng(
         image,
         sensorOrientation: imageRotation,
@@ -353,17 +353,62 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
     if (mounted) {
       setState(() => _hintMessage = 'Giữ yên khuôn mặt để chụp ảnh chân dung...');
     }
-    await _cameraController?.stopImageStream();
-    await Future.delayed(const Duration(milliseconds: 120));
-    final bestFrame = await _cameraController?.takePicture();
-    if (bestFrame != null && mounted) {
-      widget.onCompleted?.call(bestFrame);
-      widget.onCompletedWithDetails?.call(
-        bestFrame,
-        List<Uint8List>.unmodifiable(_auxFrames),
-        _livenessDetector.completedChallengeWireNames,
-      );
+    try {
+      await _cameraController?.stopImageStream();
+      await Future.delayed(const Duration(milliseconds: 120));
+      final bestFrame = await _cameraController?.takePicture();
+      if (bestFrame != null) {
+        if (mounted) {
+          widget.onCompleted?.call(bestFrame);
+          widget.onCompletedWithDetails?.call(
+            bestFrame,
+            List<Uint8List>.unmodifiable(_auxFrames),
+            _livenessDetector.completedChallengeWireNames,
+          );
+        }
+        return;
+      }
+    } catch (err) {
+      debugPrint('[eKYC] takePicture thất bại: $err');
     }
+    // Chụp thất bại (CameraX throw sau stopImageStream, file null...) — khôi
+    // phục luồng camera để khách thử lại thay vì treo màn hình không phản hồi.
+    _isFinished = false;
+    _awaitingNeutralCapture = true;
+    _neutralWaitStartedAt = DateTime.now();
+    if (!mounted) return;
+    setState(() => _hintMessage =
+        'Chụp ảnh chưa thành công. Vui lòng nhìn thẳng camera và giữ máy ổn định để thử lại.');
+    try {
+      await _cameraController
+          ?.startImageStream((image) => _processCameraImage(image));
+    } catch (_) {
+      final old = _cameraController;
+      _cameraController = null;
+      await old?.dispose();
+      _initializeCamera();
+    }
+  }
+
+  int _computeEffectiveRotation(CameraImage image) {
+    final controller = _cameraController;
+    if (controller == null) return 0;
+    final camera = controller.description;
+    final sensorOrientation = camera.sensorOrientation;
+    if (Platform.isIOS) {
+      if (image.planes.length == 1 && image.width < image.height) {
+        return 0;
+      }
+      return sensorOrientation;
+    } else if (Platform.isAndroid) {
+      var rotationCompensation = _orientations[controller.value.deviceOrientation] ?? 0;
+      if (camera.lensDirection == CameraLensDirection.front) {
+        return (sensorOrientation + rotationCompensation) % 360;
+      } else {
+        return (sensorOrientation - rotationCompensation + 360) % 360;
+      }
+    }
+    return sensorOrientation;
   }
 
   InputImage? _convertCameraImageToInputImage(CameraImage image) {

@@ -60,7 +60,6 @@ class _EkycCardCameraViewState extends State<EkycCardCameraView> {
         backCamera,
         ResolutionPreset.high,
         enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.jpeg,
       );
       await controller.initialize();
       try {

@@ -249,16 +249,39 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
       final meData = (results[1] is Map)
           ? Map<String, dynamic>.from(results[1] as Map)
           : null;
+      final ocrData = (kycData?['ocrExtractedData'] is Map)
+          ? Map<String, dynamic>.from(kycData!['ocrExtractedData'] as Map)
+          : null;
+      final serverPhotoB64 = kycData?['chipPhotoBase64'] as String?;
+      Uint8List? serverPhoto;
+      if (_chipPhotoBytes == null &&
+          serverPhotoB64 != null &&
+          serverPhotoB64.isNotEmpty) {
+        try {
+          final cleanB64 = serverPhotoB64.replaceAll(RegExp(r'\s+'), '');
+          serverPhoto = base64Decode(cleanB64);
+          await AppSecureStorage.safeWrite(
+            storage,
+            key: AppConstants.keyChipPhotoBase64,
+            value: cleanB64,
+          );
+        } catch (_) {}
+      }
 
       if (mounted) {
         setState(() {
           _kyc = (kycData != null && kycData.isNotEmpty) ? kycData : null;
-          final name = meData?['fullName'] as String? ??
+          if (serverPhoto != null && _chipPhotoBytes == null) {
+            _chipPhotoBytes = serverPhoto;
+          }
+          final name = ocrData?['fullName'] as String? ??
+              meData?['fullName'] as String? ??
               meData?['name'] as String? ??
               (kycData?['fullName'] as String? ?? '');
           if (name.isNotEmpty && _fullName.isEmpty) _fullName = name;
 
-          final cccd = meData?['identityCardNumber'] as String? ??
+          final cccd = ocrData?['documentNumber'] as String? ??
+              meData?['identityCardNumber'] as String? ??
               meData?['documentNumber'] as String? ??
               meData?['idNumber'] as String? ??
               meData?['citizenId'] as String? ??
@@ -270,35 +293,77 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
             _idNumber = cccd;
           }
 
-          final rawDob = meData?['dateOfBirth'] as String? ??
+          final rawDob = ocrData?['dateOfBirth'] as String? ??
+              meData?['dateOfBirth'] as String? ??
               meData?['dob'] as String? ??
               (kycData?['dateOfBirth'] as String? ?? '');
           if (rawDob.isNotEmpty && _dob.isEmpty) {
             _dob = _formatIsoOrDate(rawDob);
           }
 
-          final g = meData?['gender'] as String? ??
+          final g = ocrData?['gender'] as String? ??
+              meData?['gender'] as String? ??
               (kycData?['gender'] as String? ?? '');
           if (g.isNotEmpty && _gender.isEmpty) _gender = g;
 
-          final addr = meData?['address'] as String? ??
+          final addr = ocrData?['placeOfResidence'] as String? ??
+              meData?['address'] as String? ??
               (kycData?['address'] as String? ?? '');
           if (addr.isNotEmpty && addr != 'Việt Nam' && _placeOfResidence.isEmpty) {
             _placeOfResidence = addr;
           }
 
-          final rawIssueDate = meData?['identityCardIssuedDate'] as String? ??
+          final rawIssueDate = ocrData?['issueDate'] as String? ??
+              meData?['identityCardIssuedDate'] as String? ??
               meData?['issuedDate'] as String? ??
               (kycData?['issuedDate'] as String? ?? '');
           if (rawIssueDate.isNotEmpty && _issueDate.isEmpty) {
             _issueDate = _formatIsoOrDate(rawIssueDate);
           }
 
-          final issuedPlace = meData?['identityCardIssuedPlace'] as String? ??
+          final issuedPlace = ocrData?['issuingAuthority'] as String? ??
+              meData?['identityCardIssuedPlace'] as String? ??
               kycData?['issuedPlace'] as String? ??
               '';
           if (issuedPlace.isNotEmpty && _issuingAuthority.isEmpty) {
             _issuingAuthority = issuedPlace;
+          }
+
+          if (ocrData != null) {
+            final oldId = ocrData['oldDocumentNumber'] as String? ?? '';
+            if (oldId.isNotEmpty && _oldIdNumber.isEmpty) _oldIdNumber = oldId;
+            final nat = ocrData['nationality'] as String? ?? '';
+            if (nat.isNotEmpty && _nationality.isEmpty) _nationality = nat;
+            final eth = ocrData['ethnicity'] as String? ?? '';
+            if (eth.isNotEmpty && _ethnicity.isEmpty) _ethnicity = eth;
+            final rel = ocrData['religion'] as String? ?? '';
+            if (rel.isNotEmpty && _religion.isEmpty) _religion = rel;
+            final orig = ocrData['placeOfOrigin'] as String? ?? '';
+            if (orig.isNotEmpty && _placeOfOrigin.isEmpty) _placeOfOrigin = orig;
+            final pid = ocrData['personalIdentification'] as String? ?? '';
+            if (pid.isNotEmpty && _personalIdentification.isEmpty) {
+              _personalIdentification = pid;
+            }
+            final exp = ocrData['expiryDate'] as String? ?? '';
+            if (exp.isNotEmpty && _expiryDate.isEmpty) {
+              _expiryDate = _formatIsoOrDate(exp);
+            }
+            final father = ocrData['fatherName'] as String? ?? '';
+            if (father.isNotEmpty && _fatherName.isEmpty) _fatherName = father;
+            final mother = ocrData['motherName'] as String? ?? '';
+            if (mother.isNotEmpty && _motherName.isEmpty) _motherName = mother;
+            final spouse = ocrData['spouseName'] as String? ?? '';
+            if (spouse.isNotEmpty && _spouseName.isEmpty) _spouseName = spouse;
+            final readAt = ocrData['chipReadAt'] as String? ?? '';
+            if (readAt.isNotEmpty && _chipReadAt.isEmpty) _chipReadAt = readAt;
+            final rawMrz = ocrData['mrzRawLines'];
+            if (rawMrz is List && _mrzRawLines.isEmpty) {
+              _mrzRawLines = rawMrz.map((e) => e.toString()).toList(growable: false);
+            }
+            final dgs = ocrData['dataGroupsRead'];
+            if (dgs is List && _dataGroupsRead.isEmpty) {
+              _dataGroupsRead = dgs.map((e) => e.toString()).join(', ');
+            }
           }
 
           final rawCreated = kycData?['verifiedAt'] as String? ??

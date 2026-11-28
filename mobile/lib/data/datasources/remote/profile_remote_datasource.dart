@@ -68,15 +68,17 @@ class ProfileRemoteDataSource {
   /// - Nếu avatarUrl là base64 → không gọi API, trả lỗi "Backend chưa hỗ trợ upload ảnh"
   Future<Map<String, dynamic>> updateMe({
     required String fullName,
-    required String email,
+    String? email,
     required String dob,
     String? avatarUrl,
     String? address,
     String? gender,
   }) async {
+    // Chỉ gửi các trường có giá trị thật — tránh vô tình ghi đè trắng dữ liệu
+    // profile (email/fullName) nếu backend đổi cách xử lý chuỗi rỗng.
     final Map<String, dynamic> body = {
-      'fullName': fullName,
-      'email': email,
+      if (fullName.trim().isNotEmpty) 'fullName': fullName,
+      if (email != null && email.trim().isNotEmpty) 'email': email,
     };
     if (dob.isNotEmpty) {
       body['dateOfBirth'] = dob;

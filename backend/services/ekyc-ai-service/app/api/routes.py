@@ -131,7 +131,11 @@ def _resolve_user_id(body_user_id: str | None, x_user_id: str | None) -> str:
 def _require_gateway_key(supplied_key: str | None) -> None:
     if not REQUIRE_AUTH_HEADER:
         return
-    if len(INTERNAL_API_KEY) < 32 or supplied_key is None or not hmac.compare_digest(INTERNAL_API_KEY, supplied_key):
+    if (
+        len(INTERNAL_API_KEY) < 32
+        or not isinstance(supplied_key, str)
+        or not hmac.compare_digest(INTERNAL_API_KEY, supplied_key)
+    ):
         raise HTTPException(status_code=401, detail="Yêu cầu xác thực từ API Gateway")
 
 
@@ -265,6 +269,13 @@ def _is_document_expired(expiry_str: str | None) -> bool:
         return False
 
 
+class _IdentityCallbackError(Exception):
+    def __init__(self, status_code: int | None, detail: str | None = None) -> None:
+        super().__init__(detail or f"HTTP {status_code}")
+        self.status_code = status_code
+        self.detail = detail
+
+
 def _post_identity_internal(path: str, payload: dict) -> bool:
     try:
         cb_payload = json.dumps(payload).encode("utf-8")
@@ -277,11 +288,23 @@ def _post_identity_internal(path: str, payload: dict) -> bool:
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=5) as cb_resp:
+        with urllib.request.urlopen(req, timeout=10) as cb_resp:
             return cb_resp.status in (200, 201)
+    except urllib.error.HTTPError as exc:
+        detail: str | None = None
+        try:
+            raw_body = exc.read().decode("utf-8", errors="ignore")
+            if raw_body:
+                parsed = json.loads(raw_body)
+                if isinstance(parsed, dict):
+                    detail = parsed.get("message") or parsed.get("detail") or parsed.get("error")
+        except Exception:
+            detail = None
+        logger.warning("Callback %s sang identity-service thất bại (HTTP %s): %s", path, exc.code, detail or exc)
+        raise _IdentityCallbackError(exc.code, detail) from exc
     except Exception as exc:
         logger.warning("Không thể gọi callback %s sang identity-service: %s", path, exc)
-        return False
+        raise _IdentityCallbackError(None, str(exc)) from exc
 
 
 def _fetch_biometric_template(user_id: str) -> np.ndarray | None:
@@ -327,6 +350,7 @@ def _evaluate_onboarding_decision(
     result: dict,
     challenges_ok: bool,
     has_competing_face: bool = False,
+    challenge_reason: str | None = None,
 ) -> tuple[str, str | None, str | None, str | None]:
     if selfie_primary is None:
         return (
@@ -360,7 +384,7 @@ def _evaluate_onboarding_decision(
         return (
             "REJECTED",
             "EKYC_LIVENESS_CHALLENGE_FAILED",
-            "Chưa hoàn thành đủ thử thách cử động khuôn mặt theo phiên xác thực.",
+            challenge_reason or "Chưa hoàn thành đủ thử thách cử động khuôn mặt theo phiên xác thực.",
             "SELFIE",
         )
     liveness_score = float(liveness.get("score") or 0.0)
@@ -395,6 +419,19 @@ def _evaluate_onboarding_decision(
 
     aux_failed = any(not a.get("matched") for a in (result.get("auxFrames") or []))
     if aux_failed:
+        # Khung phụ chỉ fail khi embedding tồn tại và similarity thấp rõ rệt
+        # (frame không tách được embedding đã được đánh dấu inconclusive ở
+        # _check_aux_frames). Nếu selfie↔chip đã khớp ở mức auto-approve thì
+        # KHÔNG từ chối thẳng — chuyển hậu kiểm để chuyên viên đối chiếu, tránh
+        # từ chối oan khách do góc quay/chất lượng khung phụ.
+        sim_aux = float(result.get("similarity") or 0.0)
+        if sim_aux >= AUTO_APPROVE_THRESHOLD:
+            return (
+                "MANUAL_REVIEW",
+                "EKYC_AUX_FRAME_INCONCLUSIVE",
+                "Ảnh selfie khớp với CCCD nhưng khung hình thử thách chưa đủ độ tin cậy. Hồ sơ chuyển chuyên viên hậu kiểm.",
+                "NONE",
+            )
         return (
             "REJECTED",
             "EKYC_IDENTITY_SWAP_SUSPECTED",
@@ -500,8 +537,14 @@ def verify(
     latency_ms = int((time.perf_counter() - t_start) * 1000)
 
     challenges_ok = _challenges_satisfied(issued_challenges, inner.get("challengesCompleted"))
-    if challenges_ok and aux_frames and aux_analyses:
-        challenges_ok, _ = FacePipeline.verify_active_liveness_frames(
+    challenge_fail_reason: str | None = None
+    if challenges_ok and issued_challenges and not aux_frames:
+        # Đồng bộ với /face-verify: phiên đã phát hành thử thách thì bắt buộc có
+        # khung hình thực chứng, không tin riêng danh sách client tự báo.
+        challenges_ok = False
+        challenge_fail_reason = "Thiếu khung hình thử thách cử động khuôn mặt (auxFrames) theo chuẩn QĐ 2345."
+    elif challenges_ok and aux_frames and aux_analyses:
+        challenges_ok, challenge_fail_reason = FacePipeline.verify_active_liveness_frames(
             issued_challenges,
             selfie_analysis.face,
             [a.face for a in aux_analyses],
@@ -517,6 +560,7 @@ def verify(
         result,
         challenges_ok,
         has_competing_face=has_competing_face,
+        challenge_reason=challenge_fail_reason,
     )
 
     if decision == "REJECTED":
@@ -525,34 +569,77 @@ def verify(
         session_store.reset_failure(user_id)
 
     auto_approved = False
-    if decision == "APPROVED":
-        template_emb = ref_analysis.embedding if ref_analysis.embedding is not None else selfie_analysis.embedding
-        auto_approved = _post_identity_internal(
-            "/api/v1/kyc/internal/auto-approve",
-            {
-                "userId": user_id,
-                "sessionId": body.sessionId,
-                "livenessScore": liveness.get("score"),
-                "similarity": result.get("similarity"),
-                "documentNumber": inner.get("documentNumber", "NFC_VERIFIED"),
-                "verifiedBy": "AI_EKYC_PIPELINE",
-                "faceEmbedding": [round(float(x), 6) for x in template_emb.tolist()] if template_emb is not None else None,
-            },
+    nfc_data = inner.get("nfcData") if isinstance(inner.get("nfcData"), dict) else None
+    if decision in ("APPROVED", "MANUAL_REVIEW"):
+        if selfie_analysis.embedding is not None and ref_analysis.embedding is not None:
+            fused_emb = 0.70 * selfie_analysis.embedding + 0.30 * ref_analysis.embedding
+            template_emb = fused_emb / max(float(np.linalg.norm(fused_emb)), 1e-9)
+        else:
+            template_emb = selfie_analysis.embedding if selfie_analysis.embedding is not None else ref_analysis.embedding
+        cb_path = (
+            "/api/v1/kyc/internal/auto-approve"
+            if decision == "APPROVED"
+            else "/api/v1/kyc/internal/manual-review"
         )
-    elif decision == "MANUAL_REVIEW":
-        template_emb = ref_analysis.embedding if ref_analysis.embedding is not None else selfie_analysis.embedding
-        _post_identity_internal(
-            "/api/v1/kyc/internal/manual-review",
-            {
-                "userId": user_id,
-                "sessionId": body.sessionId,
-                "livenessScore": liveness.get("score"),
-                "similarity": result.get("similarity"),
-                "documentNumber": inner.get("documentNumber", "NFC_PENDING"),
-                "reason": error_message,
-                "faceEmbedding": [round(float(x), 6) for x in template_emb.tolist()] if template_emb is not None else None,
-            },
-        )
+        cb_payload: dict = {
+            "userId": user_id,
+            "sessionId": body.sessionId,
+            "livenessScore": liveness.get("score"),
+            "similarity": result.get("similarity"),
+            # Gửi đúng số giấy tờ thật (null nếu OCR+NFC đều không có) — không
+            # bịa sentinel tại biên giới dịch vụ; phía identity tự quản giá trị
+            # không-null theo ràng buộc DB của nó.
+            "documentNumber": inner.get("documentNumber"),
+            "faceEmbedding": [round(float(x), 6) for x in template_emb.tolist()] if template_emb is not None else None,
+        }
+        if nfc_data:
+            cb_payload["nfcData"] = nfc_data
+        for src_key, dst_key in (
+            ("chipPhoto", "chipPhotoBase64"),
+            ("frontImage", "frontImageBase64"),
+            ("backImage", "backImageBase64"),
+            ("selfie", "selfieBase64"),
+        ):
+            val = inner.get(src_key)
+            if isinstance(val, str) and val:
+                cb_payload[dst_key] = val
+        if decision == "APPROVED":
+            cb_payload["verifiedBy"] = "AI_EKYC_PIPELINE"
+        else:
+            cb_payload["reason"] = error_message
+
+        try:
+            cb_ok = _post_identity_internal(cb_path, cb_payload)
+        except _IdentityCallbackError as cb_exc:
+            cb_ok = False
+            decision = "REJECTED"
+            if cb_exc.status_code == 409:
+                error_code = "EKYC_DOCUMENT_ALREADY_REGISTERED"
+                error_message = cb_exc.detail or "Số CCCD/CMND này đã được liên kết với một tài khoản khác."
+                retry_step = "NONE"
+            elif cb_exc.status_code in (401, 403):
+                # Khóa nội bộ sai/thiếu — lỗi cấu hình vận hành, không phải lỗi
+                # của khách; khách không thể tự khắc phục bằng cách thử lại.
+                logger.critical(
+                    "Callback identity-service bị từ chối xác thực (HTTP %s) — kiểm tra "
+                    "EKYC_INTERNAL_API_KEY/ekyc.internal.api.key ở cả 2 service.",
+                    cb_exc.status_code,
+                )
+                error_code = "EKYC_INTERNAL_KEY_MISCONFIGURED"
+                error_message = "Không thể lưu hồ sơ sinh trắc học lên hệ thống định danh. Vui lòng thử lại."
+                retry_step = "SELFIE"
+            else:
+                error_code = "EKYC_IDENTITY_SYNC_FAILED"
+                error_message = "Không thể lưu hồ sơ sinh trắc học lên hệ thống định danh. Vui lòng thử lại."
+                retry_step = "SELFIE"
+        else:
+            if not cb_ok:
+                decision = "REJECTED"
+                error_code = "EKYC_IDENTITY_SYNC_FAILED"
+                error_message = "Không thể lưu hồ sơ sinh trắc học lên hệ thống định danh. Vui lòng thử lại."
+                retry_step = "SELFIE"
+            elif decision == "APPROVED":
+                auto_approved = True
 
     logger.info(
         "eKYC verify decision=%s err=%s retry=%s auto_approved=%s latency=%dms",
@@ -607,19 +694,33 @@ def face_verify_transaction(
 
     stored_emb = _fetch_biometric_template(user_id)
     if stored_emb is None:
+        # Chưa có mẫu khuôn mặt eKYC gốc: TUYỆT ĐỐI không tự "ghi danh" selfie hiện tại
+        # làm mẫu (selfie tự so với chính nó luôn khớp → ai biết PIN cũng qua
+        # được bước QD 2345 và còn ghi đè mẫu/nâng hạng KYC). Buộc khách thực
+        # hiện eKYC (CCCD + chip NFC + khuôn mặt) trước. Không tính là lần thử
+        # sai vì không phải lỗi sinh trắc của khách.
         latency_ms = int((time.perf_counter() - t_start) * 1000)
+        metrics.record_verify(
+            decision="REJECTED",
+            latency_ms=latency_ms,
+            error_code="EKYC_TEMPLATE_NOT_ENROLLED",
+            auto_approved=False,
+        )
         return VerifyResult(
             sessionId=body.sessionId,
-            liveness={"engine": "MiniFASNetV2", "is_live": False, "score": 0.0},
+            liveness={},
             faceMatch={"matched": False, "similarity": None, "threshold": FACE_MATCH_THRESHOLD},
             decision="REJECTED",
             latencyMs=latency_ms,
-            errorCode="EKYC_NO_BIOMETRIC_TEMPLATE",
-            errorMessage="Tài khoản chưa có dữ liệu khuôn mặt gốc từ eKYC CCCD gắn chip. Vui lòng hoàn tất eKYC trước khi giao dịch từ 10 triệu.",
-            retryStep="EKYC",
+            errorCode="EKYC_TEMPLATE_NOT_ENROLLED",
+            errorMessage=(
+                "Tài khoản chưa có dữ liệu khuôn mặt eKYC. Vui lòng vào Cài đặt → Bảo mật → “Cập nhật lại "
+                "khuôn mặt & chip CCCD” để đăng ký trước khi giao dịch."
+            ),
+            retryStep="NONE",
         )
-
     selfie_analysis, liveness, quality, aux_analyses = _analyze_selfie(selfie, aux_frames=aux_frames)
+
     if aux_analyses is not None:
         result = pipeline.match_embedding(
             selfie,
@@ -693,14 +794,23 @@ def face_verify_transaction(
         retry_step = "SELFIE"
     else:
         decision = "APPROVED"
-        biometric_proof = sign_biometric_proof(
-            BIOMETRIC_PROOF_SIGNING_KEY,
-            user_id=user_id,
-            session_id=body.sessionId,
-            similarity=float(result.get("similarity") or 0.0),
-            liveness_score=float(liveness.get("score") or 0.0),
-            ttl_seconds=BIOMETRIC_PROOF_TTL_SECONDS,
-        )
+        try:
+            biometric_proof = sign_biometric_proof(
+                BIOMETRIC_PROOF_SIGNING_KEY,
+                user_id=user_id,
+                session_id=body.sessionId,
+                similarity=float(result.get("similarity") or 0.0),
+                liveness_score=float(liveness.get("score") or 0.0),
+                ttl_seconds=BIOMETRIC_PROOF_TTL_SECONDS,
+            )
+        except ValueError as exc:
+            # Lỗi cấu hình khóa ký (vận hành), không phải lỗi của khách — trả
+            # 503 rõ ràng thay vì 500 mù mờ để gateway/mobile xử lý nhất quán.
+            logger.critical("Không ký được biometricProof: %s", exc)
+            raise HTTPException(
+                status_code=503,
+                detail="Khóa ký biometricProof chưa cấu hình đúng (EKYC_PROOF_SIGNING_KEY).",
+            ) from exc
 
     if decision == "REJECTED":
         session_store.record_failure(user_id)

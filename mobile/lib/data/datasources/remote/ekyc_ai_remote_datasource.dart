@@ -45,7 +45,11 @@ class EkycAiRemoteDataSource {
     if (uid == null || uid.isEmpty) {
       uid = await AppSecureStorage.safeRead(_storage, key: AppConstants.keyUserId);
     }
-    uid ??= 'anonymous-user';
+    if (uid == null || uid.trim().isEmpty) {
+      throw StateError(
+        'Không tìm thấy định danh tài khoản (userId). Vui lòng đăng nhập lại trước khi thực hiện eKYC.',
+      );
+    }
 
     final response = await _dio.post(
       ApiConstants.ekycAiSession,
@@ -64,17 +68,24 @@ class EkycAiRemoteDataSource {
     required EkycSession session,
     required Uint8List selfieBytes,
     required Uint8List chipPhotoBytes,
+    Uint8List? frontImageBytes,
+    Uint8List? backImageBytes,
     String? documentNumber,
     String? expiryDate,
     List<Uint8List>? auxFrames,
     List<String>? challengesCompleted,
+    Map<String, dynamic>? nfcData,
   }) async {
     final safeSelfie = await _prepareIfLarge(selfieBytes);
     final safeChip = await _prepareIfLarge(chipPhotoBytes);
+    final safeFront = frontImageBytes != null ? await _prepareIfLarge(frontImageBytes) : null;
+    final safeBack = backImageBytes != null ? await _prepareIfLarge(backImageBytes) : null;
 
     final innerPayload = {
       'selfie': base64Encode(safeSelfie),
       'chipPhoto': base64Encode(safeChip),
+      if (safeFront != null) 'frontImage': base64Encode(safeFront),
+      if (safeBack != null) 'backImage': base64Encode(safeBack),
       if (documentNumber != null && documentNumber.isNotEmpty)
         'documentNumber': documentNumber,
       if (expiryDate != null && expiryDate.isNotEmpty)
@@ -83,6 +94,7 @@ class EkycAiRemoteDataSource {
         'auxFrames': auxFrames.take(3).map(base64Encode).toList(),
       if (challengesCompleted != null && challengesCompleted.isNotEmpty)
         'challengesCompleted': challengesCompleted,
+      if (nfcData != null && nfcData.isNotEmpty) 'nfcData': nfcData,
     };
 
     return _postEncryptedVerify(
@@ -136,7 +148,9 @@ class EkycAiRemoteDataSource {
   }
 
   Future<Uint8List> _prepareIfLarge(Uint8List rawBytes) async {
-    if (rawBytes.length <= 512 * 1024) return rawBytes;
+    // Chỉ bỏ qua mảng byte giả lập rất nhỏ trong unit test; mọi ảnh thật từ camera
+    // đều được chuẩn hóa qua EkycImageUtils.prepareImageBytes để khử lỗi xoay ngang EXIF.
+    if (rawBytes.length <= 128) return rawBytes;
     try {
       return await EkycImageUtils.prepareImageBytes(rawBytes, targetWidth: 1080);
     } catch (_) {

@@ -1,4 +1,3 @@
-import 'package:ekyc_sdk/ekyc_sdk.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,15 +10,15 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
-import 'package:sen_hong_bank/data/datasources/remote/ekyc_ai_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_datasource.dart';
-import 'package:sen_hong_bank/data/datasources/remote/biometric_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
+import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
 
 class ConfirmTransferScreen extends StatefulWidget {
   final String recipient;
@@ -28,6 +27,13 @@ class ConfirmTransferScreen extends StatefulWidget {
   final double amount;
   final String note;
 
+  /// Trạng thái "Lưu vào danh bạ" người dùng đã chọn ở màn nhập số tiền
+  /// (nếu không truyền thì mặc định bật — hành vi cũ của màn confirm).
+  final bool initialSaveBeneficiary;
+
+  /// Biệt danh người dùng nhập ở màn nhập số tiền; dùng khi lưu danh bạ.
+  final String? initialAlias;
+
   const ConfirmTransferScreen({
     super.key,
     required this.recipient,
@@ -35,6 +41,8 @@ class ConfirmTransferScreen extends StatefulWidget {
     this.walletId,
     required this.amount,
     required this.note,
+    this.initialSaveBeneficiary = true,
+    this.initialAlias,
   });
 
   @override
@@ -43,6 +51,7 @@ class ConfirmTransferScreen extends StatefulWidget {
 
 class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
   bool _saveBeneficiary = true;
+  String _beneficiaryAlias = '';
   bool _showPinModal = false;
   String _pin = '';
   bool _isSubmitting = false;
@@ -65,6 +74,8 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
     _recipientName = widget.recipient;
     _recipientPhone = widget.phoneNumber ?? '';
     _targetWalletId = widget.walletId ?? '';
+    _saveBeneficiary = widget.initialSaveBeneficiary;
+    _beneficiaryAlias = widget.initialAlias?.trim() ?? '';
     _loadFee();
     _loadWalletAndRecipient();
   }
@@ -93,10 +104,11 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
       if (mounted) setState(() => _isLoadingWallet = false);
     }
 
-    if (_targetWalletId.isEmpty) {
+    if (_targetWalletId.isEmpty || _targetUserId.isEmpty) {
       try {
-        final query =
-            _recipientPhone.isNotEmpty ? _recipientPhone : widget.recipient;
+        final query = _recipientPhone.isNotEmpty
+            ? _recipientPhone
+            : (_targetWalletId.isNotEmpty ? _targetWalletId : widget.recipient);
         final info = await TransferRemoteDataSource().getRecipient(query);
         if (mounted) {
           setState(() {
@@ -105,7 +117,10 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                     .toString();
             _recipientPhone =
                 (info['phoneNumber'] ?? _recipientPhone).toString();
-            _targetWalletId = (info['walletId'] ?? '').toString();
+            final resolvedWalletId = (info['walletId'] ?? '').toString();
+            if (resolvedWalletId.isNotEmpty) {
+              _targetWalletId = resolvedWalletId;
+            }
             // recipient-info trả ownerId => không cần GET /wallets/{id} nữa.
             _targetUserId = (info['ownerId'] ?? '').toString();
           });
@@ -167,7 +182,6 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
       // QĐ 2345/QĐ-NHNN & cấu hình người dùng:
       // - Bắt buộc quét mặt khi giao dịch >= 10.000.000 VND hoặc tổng chi tiêu ngày > 20.000.000 VND
       // - Hoặc khi người dùng bật ngưỡng thấp hơn (Mọi GD / >= 5.000.000 VND)
-      bool needFaceScan = widget.amount >= 10000000;
       double dailySpent = 0;
       String sourceUserId = _sourceUserId;
       try {
@@ -175,19 +189,10 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         dailySpent = wallet.dailySpent;
         if (sourceUserId.isEmpty) sourceUserId = wallet.userId;
       } catch (_) {}
-      if (!needFaceScan && (dailySpent + widget.amount) > 20000000) {
-        needFaceScan = true;
-      }
-      if (!needFaceScan) {
-        try {
-          final bioSettings = await BiometricRemoteDataSource().getSettings();
-          final enabled = bioSettings['biometricPaymentEnabled'] as bool? ?? true;
-          final threshold = (bioSettings['biometricThresholdAmount'] as num?)?.toDouble() ?? 10000000.0;
-          if (enabled && widget.amount >= threshold) {
-            needFaceScan = true;
-          }
-        } catch (_) {}
-      }
+      final needFaceScan = await Qd2345BiometricHelper.isFaceScanRequired(
+        amount: widget.amount,
+        dailySpent: dailySpent,
+      );
 
       // Chuẩn bị danh tính người gửi/nhận trước camera để sau khi cấp biometricToken
       // có thể khởi tạo giao dịch ngay, tránh để token 5 phút bị cũ vì các API tra cứu.
@@ -197,20 +202,32 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
       }
       String targetUserId = _targetUserId;
       if (targetUserId.isEmpty) {
-        final query =
-            _recipientPhone.isNotEmpty ? _recipientPhone : widget.recipient;
+        final query = _recipientPhone.isNotEmpty
+            ? _recipientPhone
+            : (_targetWalletId.isNotEmpty ? _targetWalletId : widget.recipient);
         final recipient = await transferApi.getRecipient(query);
         targetUserId = (recipient['ownerId'] ?? '').toString();
+        final resolvedWalletId = (recipient['walletId'] ?? '').toString();
+        if (_targetWalletId.isEmpty && resolvedWalletId.isNotEmpty) {
+          _targetWalletId = resolvedWalletId;
+        }
       }
+
+      // Xác thực mã PIN trước khi mở camera sinh trắc học để nếu sai PIN
+      // hoặc chưa cài PIN thì báo lỗi ngay, không bắt người dùng quét mặt vô ích.
+      var pinToken = await WalletTransactionRemoteDataSource().verifyPin(pin);
+      final pinVerifiedAt = DateTime.now();
 
       String? biometricToken;
       if (needFaceScan) {
-        biometricToken = await _verifyQd2345BiometricFace();
+        if (!mounted) return;
+        biometricToken = await Qd2345BiometricHelper.verifyFace(context);
+        // Nếu người dùng thao tác camera lâu (>= 4 phút), làm mới pinToken
+        // để đảm bảo token 5 phút không hết hạn trước khi gọi initTransfer.
+        if (DateTime.now().difference(pinVerifiedAt).inSeconds >= 240) {
+          pinToken = await WalletTransactionRemoteDataSource().verifyPin(pin);
+        }
       }
-
-      // Xác thực PIN sát lúc khởi tạo giao dịch để PIN token 5 phút
-      // không hết hạn trong lúc người dùng hoàn tất quét khuôn mặt.
-      final pinToken = await WalletTransactionRemoteDataSource().verifyPin(pin);
 
       final initialized = await transferApi.initTransfer(
         sourceUserId: sourceUserId,
@@ -248,7 +265,9 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         try {
           await BeneficiaryRemoteDataSource().add({
             'beneficiaryWalletId': _targetWalletId,
-            'nickname': _recipientName,
+            'nickname': _beneficiaryAlias.isNotEmpty
+                ? _beneficiaryAlias
+                : _recipientName,
             'bankCode': 'SENHONG',
             'accountNumber': _recipientPhone,
           });
@@ -268,6 +287,16 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         },
       );
       context.go(uri.toString());
+    } on BiometricCancelledException catch (e) {
+      // Khách chủ động đóng camera: không coi là giao dịch thất bại, chỉ nhắc nhẹ.
+      if (mounted) {
+        setState(() => _pin = '');
+        AppAlerts.showInfo(
+          context,
+          '${e.message} Nhập lại mã PIN để thử lại khi sẵn sàng.',
+          title: 'Chưa xác thực khuôn mặt',
+        );
+      }
     } catch (error) {
       HapticFeedback.vibrate();
       if (mounted) {
@@ -298,78 +327,6 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
-  }
-
-  Future<String> _verifyQd2345BiometricFace() async {
-    final aiDs = EkycAiRemoteDataSource();
-    final session = await aiDs.createSession(purpose: 'TRANSACTION_QD2345');
-    if (!mounted) {
-      throw Exception('Màn hình đã đóng trước khi xác thực khuôn mặt.');
-    }
-
-    final captureResult = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-            title: const Text('Xác Thực Khuôn Mặt QĐ 2345'),
-          ),
-          body: SafeArea(
-            child: EkycCameraView(
-              challenges: session.challenges.isNotEmpty
-                  ? session.challenges
-                  : const [LivenessChallenge.blink],
-              onCompletedWithDetails: (bestFrame, auxFrames, completedChallenges) async {
-                final bytes = await bestFrame.readAsBytes();
-                if (mounted) {
-                  Navigator.of(context).pop({
-                    'selfie': bytes,
-                    'auxFrames': auxFrames,
-                    'challenges': completedChallenges,
-                  });
-                }
-              },
-              onCancel: () => Navigator.of(context).pop(),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    if (captureResult == null || captureResult['selfie'] is! Uint8List) {
-      throw Exception('Bạn đã hủy xác thực khuôn mặt bắt buộc theo QĐ 2345/QĐ-NHNN.');
-    }
-
-    final verifyRes = await aiDs.verifyFaceTransaction(
-      session: session,
-      selfieBytes: captureResult['selfie'] as Uint8List,
-      auxFrames: captureResult['auxFrames'] as List<Uint8List>?,
-      challengesCompleted: captureResult['challenges'] as List<String>?,
-    );
-
-    if (verifyRes.decision != EkycDecision.approved ||
-        verifyRes.biometricProof == null ||
-        verifyRes.biometricProof!.isEmpty) {
-      throw Exception(verifyRes.errorMessage ??
-          'Xác thực khuôn mặt không đạt chuẩn QĐ 2345/QĐ-NHNN.');
-    }
-
-    final bioRes = await BiometricRemoteDataSource().verify(
-      metadata: {
-        'biometricProof': verifyRes.biometricProof,
-        'sessionId': verifyRes.sessionId,
-        'similarity': verifyRes.similarity,
-        'livenessScore': verifyRes.livenessScore,
-      },
-    );
-    final token =
-        bioRes['biometricToken']?.toString() ?? bioRes['pinToken']?.toString() ?? '';
-    if (token.isEmpty) {
-      throw Exception('Không nhận được mã xác thực sinh trắc học từ hệ thống.');
-    }
-    return token;
   }
 
   void _onBiometricButtonPressed() {
@@ -771,7 +728,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: Column(
                       children: [
-                        _buildRouterTile(
+                        RouterTile(
                           icon: CupertinoIcons.lock_fill,
                           label: 'Quên hoặc muốn đổi mã PIN thanh toán',
                           onTap: () => context.push('/auth/forgot-pin'),
@@ -780,7 +737,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                             height: 1,
                             indent: 40,
                             color: AppColors.cardBorderLight),
-                        _buildRouterTile(
+                        RouterTile(
                           icon: CupertinoIcons.lock_shield_fill,
                           label: 'Cài đặt an toàn bảo mật & Smart OTP',
                           onTap: () => context.push('/settings/security'),
@@ -789,7 +746,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                             height: 1,
                             indent: 40,
                             color: AppColors.cardBorderLight),
-                        _buildRouterTile(
+                        RouterTile(
                           icon: CupertinoIcons.phone_fill,
                           label: 'Trung tâm trợ giúp khẩn cấp CSKH 24/7',
                           onTap: () => context.push('/support/help-center'),
@@ -831,34 +788,6 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildRouterTile(
-      {required IconData icon,
-      required String label,
-      required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.primary, size: 18),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style:
-                    AppTypography.bodySmall(color: AppColors.textPrimaryLight)
-                        .copyWith(fontWeight: FontWeight.w600, fontSize: 12),
-              ),
-            ),
-            const Icon(CupertinoIcons.chevron_forward,
-                color: AppColors.textMutedLight, size: 14),
-          ],
-        ),
-      ),
     );
   }
 }

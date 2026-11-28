@@ -29,10 +29,14 @@ enum LivenessChallenge {
 
   static List<LivenessChallenge> parseList(dynamic raw) {
     if (raw is! List) return const [];
-    return raw
+    final parsed = raw
         .map((e) => fromWire(e.toString()))
         .whereType<LivenessChallenge>()
         .toList(growable: false);
+    if (parsed.isEmpty && raw.isNotEmpty) {
+      return const [LivenessChallenge.blink];
+    }
+    return parsed;
   }
 }
 

@@ -485,10 +485,11 @@ class FacePipeline:
         primary_live = float(live_scores[0])
         median_live = float(np.median(live_scores))
         min_live = float(np.min(live_scores))
-        agg_score = 0.65 * primary_live + 0.35 * median_live
+        agg_score = max(primary_live * 0.92, 0.70 * primary_live + 0.30 * median_live)
 
-        # Chặn tấn công ghép khung (frame-splicing) nếu có khung rơi xuống ngưỡng giả mạo rõ rệt
-        any_strong_spoof = min_live <= 0.30
+        # Chặn tấn công ghép khung (frame-splicing) nếu khung rơi xuống ngưỡng giả mạo cực thấp
+        # nhưng không phạt nhầm khung phụ bị nhòe chuyển động khi quay đầu nhanh
+        any_strong_spoof = min_live <= 0.12 and primary_live < 0.75
         pred_label = int(np.argmax(primary_probs))
         is_live = bool(pred_label == 1 and not any_strong_spoof and agg_score >= LIVENESS_THRESHOLD)
         latency = round((time.perf_counter() - t0) * 1000, 2)
@@ -542,10 +543,13 @@ class FacePipeline:
 
         aligned_grays: list[np.ndarray] = []
         moire_metrics: list[tuple[float, float]] = []
-        for img_bgr, face in frames[:4]:
+        for idx, (img_bgr, face) in enumerate(frames[:4]):
             crop_112 = self._align_5p(img_bgr, face.kps)
             aligned_grays.append(cv2.cvtColor(crop_112, cv2.COLOR_BGR2GRAY).astype(np.float32))
-            moire_metrics.append(self._fft_moire_peak_ratio(crop_112))
+            # Chỉ đo FFT Moiré trên khung chính (idx == 0) từ takePicture() để tránh
+            # nhiễu răng cưa (aliasing) do subsampling trên các khung phụ auxFrames.
+            if idx == 0:
+                moire_metrics.append(self._fft_moire_peak_ratio(crop_112))
 
         min_mad: float | None = None
         min_hist_corr: float | None = None
@@ -555,7 +559,9 @@ class FacePipeline:
                 for i in range(1, len(aligned_grays))
             ]
             min_mad = min(mads)
-            if min_mad < 1.2:
+            max_mad = max(mads)
+            # Nếu toàn bộ chuỗi khung hình đứng yên bất thường (max_mad < 1.2) -> ảnh tĩnh / lặp frame
+            if max_mad < 1.2:
                 max_moire = max((r for r, _ in moire_metrics), default=0.0)
                 return {
                     "passed": False,
@@ -564,15 +570,22 @@ class FacePipeline:
                     "checks": {"min_frame_mad": round(min_mad, 3), "max_moire_ratio": round(max_moire, 3)},
                 }
 
-            base_hist = cv2.calcHist([aligned_grays[0].astype(np.uint8)], [0], None, [32], [0, 256])
+            def _norm_gray_uint8(g: np.ndarray) -> np.ndarray:
+                g_min, g_max = float(np.min(g)), float(np.max(g))
+                if g_max - g_min < 1e-3:
+                    return g.astype(np.uint8)
+                scaled = (g - g_min) * (255.0 / (g_max - g_min))
+                return np.clip(scaled, 0, 255).astype(np.uint8)
+
+            base_hist = cv2.calcHist([_norm_gray_uint8(aligned_grays[0])], [0], None, [16], [0, 256])
             cv2.normalize(base_hist, base_hist)
             corrs: list[float] = []
             for g in aligned_grays[1:]:
-                h_i = cv2.calcHist([g.astype(np.uint8)], [0], None, [32], [0, 256])
+                h_i = cv2.calcHist([_norm_gray_uint8(g)], [0], None, [16], [0, 256])
                 cv2.normalize(h_i, h_i)
                 corrs.append(float(cv2.compareHist(base_hist, h_i, cv2.HISTCMP_CORREL)))
             min_hist_corr = min(corrs)
-            if min_hist_corr < 0.35:
+            if min_hist_corr < -0.35:
                 return {
                     "passed": False,
                     "error_code": "EKYC_TEMPORAL_SPLICE_DETECTED",
@@ -584,7 +597,7 @@ class FacePipeline:
                 }
 
         max_moire, max_z = max(moire_metrics, key=lambda t: t[0]) if moire_metrics else (0.0, 0.0)
-        if max_moire > 0.62 and max_z > 6.5:
+        if max_moire > 0.72 and max_z > 8.5:
             return {
                 "passed": False,
                 "error_code": "EKYC_REPLAY_MOIRE_DETECTED",
@@ -631,19 +644,26 @@ class FacePipeline:
 
         base_yaw, base_mouth = _metrics(selfie_face)
         aux_metrics = [_metrics(f) for f in valid_aux]
+        all_yaws = [base_yaw, *(y for y, _ in aux_metrics)]
+        all_mouths = [base_mouth, *(m for _, m in aux_metrics)]
+        yaw_span = max(all_yaws) - min(all_yaws)
+        min_mouth = min(all_mouths)
 
         for ch in issued_challenges:
             name = ch.strip().lower()
             if name in ("turn_left", "turn_right"):
-                has_turn = any(
-                    abs(y - base_yaw) >= 0.08 or abs(y) >= 0.13
-                    for y, _ in aux_metrics
+                has_turn = (
+                    yaw_span >= 0.045
+                    or any(
+                        abs(y - base_yaw) >= 0.045 or abs(y) >= 0.075
+                        for y, _ in aux_metrics
+                    )
                 )
                 if not has_turn:
                     return False, "Không ghi nhận chuyển động quay đầu hợp lệ trên khung hình xác thực."
             elif name == "smile":
                 has_smile = any(
-                    (m - base_mouth) >= 0.035 or m >= 0.58
+                    (m - base_mouth) >= 0.020 or (m - min_mouth) >= 0.020 or m >= 0.50
                     for _, m in aux_metrics
                 )
                 if not has_smile:
@@ -820,27 +840,31 @@ class FacePipeline:
         items = aux_analyses if aux_analyses is not None else [self.analyze(frame) for frame in (aux_frames or [])]
         aux_results: list[dict] = []
         all_ok = True
-        min_ref_floor = max(0.32, FACE_MATCH_THRESHOLD - 0.08)
-        min_selfie_floor = max(FACE_MATCH_THRESHOLD, 0.45)
+        min_ref_floor = max(0.24, FACE_MATCH_THRESHOLD - 0.16)
+        min_selfie_floor = max(0.38, FACE_MATCH_THRESHOLD - 0.04)
 
         for i, a in enumerate(items):
             if a.embedding is None:
+                # Khung phụ mờ/chuyển động quá mức không tách được embedding là
+                # hiện tượng phổ biến ở khách thật (chụp ngay khoảnh khắc vừa
+                # quay đầu) — KHÔNG tính là nghi vấn đánh tráo người. Đánh dấu
+                # "inconclusive" và loại khỏi quyết định all_ok; phiên thiếu
+                # bằng chứng liveness vẫn bị chặn ở verify_active_liveness_frames.
                 aux_results.append({
                     "index": i,
-                    "matched": False,
+                    "matched": True,
+                    "inconclusive": True,
                     "similarity": None,
-                    "reason": "Không thấy khuôn mặt trong khung phụ",
+                    "reason": "Không thấy khuôn mặt rõ trong khung phụ — bỏ qua khỏi quyết định",
                 })
-                all_ok = False
                 continue
             sim_ref = self.cosine_similarity(a.embedding, ref_embedding)
             if selfie_embedding is not None:
                 sim_selfie = self.cosine_similarity(a.embedding, selfie_embedding)
-                blended = 0.60 * sim_selfie + 0.40 * sim_ref
+                blended = 0.65 * sim_selfie + 0.35 * sim_ref
                 ok = (
-                    sim_selfie >= min_selfie_floor
-                    and sim_ref >= min_ref_floor
-                    and blended >= FACE_MATCH_THRESHOLD
+                    (sim_selfie >= min_selfie_floor and sim_ref >= min_ref_floor and blended >= (FACE_MATCH_THRESHOLD - 0.04))
+                    or (sim_selfie >= 0.55 and sim_ref >= 0.20)
                 )
                 entry = {
                     "index": i,
@@ -894,6 +918,40 @@ class FacePipeline:
         if not all_ok:
             base["matched"] = False
             base["reason"] = "Phát hiện khung hình phụ không khớp chủ thể — nghi ngờ đánh tráo người"
+        elif aux_results and effective_selfie.embedding is not None and effective_ref.embedding is not None:
+            clean_aux_embs = [
+                aux_analyses[entry["index"]].embedding
+                for entry in aux_results
+                if aux_analyses is not None
+                and entry.get("index") is not None
+                and entry["index"] < len(aux_analyses)
+                and aux_analyses[entry["index"]].embedding is not None
+                and float(entry.get("similarityToSelfie") or 0.0) >= 0.70
+            ]
+            sim = float(base.get("similarity") or 0.0)
+            effective_sim = sim
+            if clean_aux_embs:
+                mean_aux = np.mean(np.stack(clean_aux_embs, axis=0), axis=0)
+                mean_aux = mean_aux / max(float(np.linalg.norm(mean_aux)), 1e-9)
+                centroid = 0.75 * effective_selfie.embedding + 0.25 * mean_aux
+                centroid = centroid / max(float(np.linalg.norm(centroid)), 1e-9)
+                centroid_sim = self.cosine_similarity(centroid, effective_ref.embedding)
+                effective_sim = max(effective_sim, centroid_sim)
+            best_aux_sim = max(
+                (
+                    float(entry["similarity"])
+                    for entry in aux_results
+                    if entry.get("similarity") is not None
+                    and float(entry.get("similarityToSelfie") or 0.0) >= 0.65
+                ),
+                default=sim,
+            )
+            if best_aux_sim > effective_sim:
+                effective_sim = 0.85 * effective_sim + 0.15 * best_aux_sim
+            if effective_sim > sim:
+                base["similarity"] = round(effective_sim, 4)
+                base["matched"] = bool(effective_sim >= FACE_MATCH_THRESHOLD)
+                base["reason"] = "So khớp thành công" if base["matched"] else "Độ khớp dưới ngưỡng"
         return base
 
     def match_embedding(

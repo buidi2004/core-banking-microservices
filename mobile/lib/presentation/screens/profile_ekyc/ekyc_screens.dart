@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -49,6 +50,36 @@ class _EKycScreenState extends State<EKycScreen> {
 
   bool get _isTestEnv =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  // Điều kiện tiên quyết: phải có userId + access token, nếu không phiên eKYC
+  // sẽ rơi vào vòng lặp lỗi vô hạn (AI callback identity bị từ chối với
+  // 'anonymous-user') mà khách không bao giờ hoàn tất được.
+  bool _prereqChecked = false;
+  bool _prereqMissing = false;
+  int _verifySessionRetries = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_isTestEnv) {
+      _checkPrerequisites();
+    } else {
+      _prereqChecked = true;
+    }
+  }
+
+  Future<void> _checkPrerequisites() async {
+    final storage = AppSecureStorage.instance;
+    final uid = await AppSecureStorage.safeRead(storage, key: AppConstants.keyUserId);
+    final token =
+        await AppSecureStorage.safeRead(storage, key: AppConstants.keyAccessToken);
+    if (!mounted) return;
+    setState(() {
+      _prereqChecked = true;
+      _prereqMissing =
+          (uid == null || uid.trim().isEmpty) || (token == null || token.trim().isEmpty);
+    });
+  }
 
   /// Bước 1-2: mở camera chụp thẻ CCCD thật (SDK). Bước 3 do EkycCameraView tự
   /// hoàn tất liveness rồi gọi [_runVerification].
@@ -151,7 +182,12 @@ class _EKycScreenState extends State<EKycScreen> {
           setState(() => _isCapturing = true);
 
           // Tự động quét OCR mặt trước: 12 số CCCD, ngày sinh, hạn dùng, họ tên
-          final frontData = await MrzScanner.scanFrontCard(bytes);
+          FrontCccdResult? frontData;
+          try {
+            frontData = await MrzScanner.scanFrontCard(bytes);
+          } catch (e) {
+            debugPrint('[eKYC] Lỗi OCR mặt trước CCCD: $e');
+          }
           if (mounted) {
             setState(() {
               _isCapturing = false;
@@ -186,17 +222,23 @@ class _EKycScreenState extends State<EKycScreen> {
           });
 
           // Phân tích trọn vẹn mặt sau thẻ (Ngày cấp, Đặc điểm nhận dạng, Nơi cấp, CAN, 3 dòng MRZ)
-          final backData = await MrzScanner.scanBackCard(
-            bytes,
-            frontData: _frontCccdData,
-            knownCccd12: _frontCccdData?.cccdNumber,
-          );
-          final mrz = backData?.mrzResult ??
-              await MrzScanner.scanFromImageBytes(
-                bytes,
-                frontData: _frontCccdData,
-                knownCccd12: _frontCccdData?.cccdNumber,
-              );
+          BackCccdResult? backData;
+          MrzResult? mrz;
+          try {
+            backData = await MrzScanner.scanBackCard(
+              bytes,
+              frontData: _frontCccdData,
+              knownCccd12: _frontCccdData?.cccdNumber,
+            );
+            mrz = backData?.mrzResult ??
+                await MrzScanner.scanFromImageBytes(
+                  bytes,
+                  frontData: _frontCccdData,
+                  knownCccd12: _frontCccdData?.cccdNumber,
+                );
+          } catch (e) {
+            debugPrint('[eKYC] Lỗi OCR mặt sau CCCD: $e');
+          }
 
           if (mounted) {
             setState(() {
@@ -236,6 +278,7 @@ class _EKycScreenState extends State<EKycScreen> {
 
   Future<void> _openFaceCamera() async {
     EkycSession? activeSession;
+    _verifySessionRetries = 0;
     try {
       activeSession = await _aiDataSource.createSession();
       _pendingSession = activeSession;
@@ -255,27 +298,38 @@ class _EKycScreenState extends State<EKycScreen> {
 
     final captureResult = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          body: SafeArea(
-            child: EkycCameraView(
-              challenges: activeSession!.challenges.isNotEmpty
-                  ? activeSession.challenges
-                  : null,
-              onCompletedWithDetails: (bestFrame, auxFrames, completedChallenges) async {
-                final b = await bestFrame.readAsBytes();
-                if (mounted) {
-                  Navigator.of(context).pop({
+        builder: (routeCtx) {
+          // Pop bằng context của chính route camera + chặn pop 2 lần: nếu khách
+          // bấm Hủy đúng lúc ảnh đang được đọc, pop thừa sẽ đóng luôn màn eKYC
+          // (khi mở từ Cài đặt sẽ văng về Cài đặt, mất ảnh CCCD vừa chụp).
+          var closed = false;
+          void close([Map<String, dynamic>? result]) {
+            if (closed || !routeCtx.mounted) return;
+            closed = true;
+            Navigator.of(routeCtx).pop(result);
+          }
+
+          return Scaffold(
+            backgroundColor: Colors.black,
+            body: SafeArea(
+              child: EkycCameraView(
+                challenges: activeSession!.challenges.isNotEmpty
+                    ? activeSession.challenges
+                    : null,
+                onCompletedWithDetails: (bestFrame, auxFrames, completedChallenges) async {
+                  if (closed) return;
+                  final b = await bestFrame.readAsBytes();
+                  close({
                     'selfie': b,
                     'auxFrames': auxFrames,
                     'challenges': completedChallenges,
                   });
-                }
-              },
-              onCancel: () => Navigator.of(context).pop(),
+                },
+                onCancel: close,
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
     if (captureResult != null && mounted) {
@@ -341,16 +395,21 @@ class _EKycScreenState extends State<EKycScreen> {
           ? _chipData!.expiryDate
           : (_mrzResult?.expiryDateYYMMDD ?? _frontCccdData?.expiryDateYYMMDD);
 
+      final nfcData = _buildNfcPayload();
+
       final res = await _aiDataSource.verifyBiometrics(
         session: session,
         selfieBytes: selfieBytes,
         chipPhotoBytes: referenceBytes,
-        documentNumber: _chipData?.documentNumber ??
+        frontImageBytes: _frontIdBytes,
+        backImageBytes: _backIdBytes,
+        documentNumber: _chipData?.displayDocumentNumber ??
             _frontCccdData?.cccdNumber ??
             _mrzResult?.fullCccdNumber,
         expiryDate: expiryDate,
         auxFrames: _auxFrames,
         challengesCompleted: _completedChallenges,
+        nfcData: nfcData,
       );
 
       if (!mounted) return;
@@ -363,7 +422,10 @@ class _EKycScreenState extends State<EKycScreen> {
         HapticFeedback.heavyImpact();
         setState(() => _step = 4);
         if (_chipData != null) {
-          await _persistChipToStorage(_chipData!, markVerified: true);
+          final persisted = await _persistChipToStorage(_chipData!, markVerified: true);
+          if (!persisted && mounted) {
+            _showPersistWarning();
+          }
         } else {
           await AppSecureStorage.safeWrite(
             AppSecureStorage.instance,
@@ -375,7 +437,10 @@ class _EKycScreenState extends State<EKycScreen> {
         HapticFeedback.mediumImpact();
         setState(() => _step = 4);
         if (_chipData != null) {
-          await _persistChipToStorage(_chipData!, markVerified: false);
+          final persisted = await _persistChipToStorage(_chipData!, markVerified: false);
+          if (!persisted && mounted) {
+            _showPersistWarning();
+          }
         }
       } else {
         // Bị từ chối — cho chụp lại selfie (giữ nguyên ảnh thẻ đã chụp)
@@ -393,15 +458,79 @@ class _EKycScreenState extends State<EKycScreen> {
       _pendingSession = null;
       if (!mounted) return;
       setState(() => _isCapturing = false);
+      // Phiên eKYC hết hạn/nonce đã tiêu (401) — tự tạo phiên mới và thử lại
+      // đúng 1 lần để khách không phải làm lại toàn bộ thử thách liveness.
+      if (e is DioException &&
+          e.response?.statusCode == 401 &&
+          _verifySessionRetries < 1) {
+        _verifySessionRetries++;
+        try {
+          _pendingSession = await _aiDataSource.createSession();
+          final selfie = _selfieBytes;
+          if (selfie != null) {
+            setState(() => _isCapturing = true);
+            await _runVerification(selfie);
+            return;
+          }
+        } catch (_) {
+          // Rớt xuống hiển thị lỗi thân thiện bên dưới
+        }
+      }
+      if (!mounted) return;
       // Trung thực: không có backend/camera → báo lỗi, KHÔNG tự "thành công"
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Không thể hoàn tất xác thực: $e'),
+          content: Text(_describeVerifyError(e)),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
         ),
       );
     }
+  }
+
+  void _showPersistWarning() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+            'Xác thực đã thành công nhưng không thể lưu dữ liệu CCCD trên thiết bị. Vui lòng thử đọc lại chip nếu cần dùng offline.'),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 4),
+      ),
+    );
+  }
+
+  /// Chuyển lỗi HTTP/transport từ server xác thực thành thông điệp khách hiểu
+  /// được thay vì in raw DioException ra màn hình.
+  String _describeVerifyError(Object e) {
+    if (e is DioException) {
+      final status = e.response?.statusCode;
+      String? serverMsg;
+      final data = e.response?.data;
+      if (data is Map) {
+        final d = data['detail'] ?? data['message'];
+        if (d != null && d.toString().trim().isNotEmpty) serverMsg = d.toString();
+      } else if (data is String && data.trim().isNotEmpty && data.length < 300) {
+        serverMsg = data;
+      }
+      switch (status) {
+        case 429:
+          return serverMsg ??
+              'Quá nhiều lần xác thực chưa thành công. Vui lòng chờ ít phút rồi thử lại.';
+        case 401:
+          return serverMsg ??
+              'Phiên xác thực đã hết hạn. Vui lòng bấm "Quét lại khuôn mặt" để thực hiện lại.';
+        case 403:
+          return serverMsg ??
+              'Phiên xác thực không thuộc tài khoản hiện tại. Vui lòng đăng nhập lại.';
+        case 503:
+          return 'Dịch vụ xác thực sinh trắc học đang tạm gián đoạn. Vui lòng thử lại sau ít phút.';
+        default:
+          if (serverMsg != null && serverMsg.trim().isNotEmpty) return serverMsg;
+          return 'Không thể kết nối máy chủ xác thực. Vui lòng kiểm tra mạng và thử lại.';
+      }
+    }
+    return 'Không thể hoàn tất xác thực: $e';
   }
 
   Future<void> _readNfcChip({String? docNum, String? dob, String? expiry, bool autoStart = false}) async {
@@ -441,7 +570,84 @@ class _EKycScreenState extends State<EKycScreen> {
     }
   }
 
-  Future<void> _persistChipToStorage(CccdChipData chip, {bool markVerified = false}) async {
+  Map<String, dynamic>? _buildNfcPayload() {
+    if (_chipData != null) {
+      final merged = _chipData!.mergeWithOcr(
+        front: _frontCccdData,
+        back: _backCccdData,
+        mrz: _mrzResult,
+      );
+      return {
+        'source': 'NFC_CHIP',
+        'documentNumber': merged.displayDocumentNumber,
+        if (merged.fullName.isNotEmpty) 'fullName': merged.fullName,
+        if (merged.dateOfBirth.isNotEmpty) 'dateOfBirth': merged.dateOfBirth,
+        if (merged.gender.isNotEmpty) 'gender': merged.gender,
+        if (merged.expiryDate.isNotEmpty) 'expiryDate': merged.expiryDate,
+        if (merged.issueDate != null && merged.issueDate!.isNotEmpty)
+          'issueDate': merged.issueDate,
+        if (merged.placeOfOrigin != null && merged.placeOfOrigin!.isNotEmpty)
+          'placeOfOrigin': merged.placeOfOrigin,
+        if (merged.placeOfResidence != null &&
+            merged.placeOfResidence!.isNotEmpty)
+          'placeOfResidence': merged.placeOfResidence,
+        if (merged.personalIdentification != null &&
+            merged.personalIdentification!.isNotEmpty)
+          'personalIdentification': merged.personalIdentification,
+        if (merged.issuingAuthority != null &&
+            merged.issuingAuthority!.isNotEmpty)
+          'issuingAuthority': merged.issuingAuthority,
+        if (merged.oldDocumentNumber != null &&
+            merged.oldDocumentNumber!.isNotEmpty)
+          'oldDocumentNumber': merged.oldDocumentNumber,
+        if (merged.nationality != null && merged.nationality!.isNotEmpty)
+          'nationality': merged.nationality,
+        if (merged.ethnicity != null && merged.ethnicity!.isNotEmpty)
+          'ethnicity': merged.ethnicity,
+        if (merged.religion != null && merged.religion!.isNotEmpty)
+          'religion': merged.religion,
+        if (merged.fatherName != null && merged.fatherName!.isNotEmpty)
+          'fatherName': merged.fatherName,
+        if (merged.motherName != null && merged.motherName!.isNotEmpty)
+          'motherName': merged.motherName,
+        if (merged.spouseName != null && merged.spouseName!.isNotEmpty)
+          'spouseName': merged.spouseName,
+        if (merged.mrzRawLines.isNotEmpty) 'mrzRawLines': merged.mrzRawLines,
+        if (merged.readAt != null && merged.readAt!.isNotEmpty)
+          'chipReadAt': merged.readAt,
+        if (merged.chipAuthMethod != null && merged.chipAuthMethod!.isNotEmpty)
+          'chipAuthMethod': merged.chipAuthMethod,
+        'sodSignatureValid': merged.sodSignatureValid,
+        'sodVerifiedLocally': merged.sodVerifiedLocally,
+        if (merged.dataGroupsRead.isNotEmpty)
+          'dataGroupsRead': merged.dataGroupsRead,
+      };
+    }
+
+    final docNum = _frontCccdData?.cccdNumber ?? _mrzResult?.fullCccdNumber;
+    final fullName = _frontCccdData?.fullName;
+    final dob = _frontCccdData?.birthDateYYMMDD ?? _mrzResult?.birthDateYYMMDD;
+    final gender = _frontCccdData?.gender ?? _mrzResult?.gender;
+    final expiry = _frontCccdData?.expiryDateYYMMDD ?? _mrzResult?.expiryDateYYMMDD;
+    final origin = _frontCccdData?.placeOfOrigin;
+    final residence = _frontCccdData?.placeOfResidence;
+    if (docNum == null && fullName == null && dob == null) {
+      return null;
+    }
+    return {
+      'source': 'OCR',
+      if (docNum != null && docNum.isNotEmpty) 'documentNumber': docNum,
+      if (fullName != null && fullName.isNotEmpty) 'fullName': fullName,
+      if (dob != null && dob.isNotEmpty) 'dateOfBirth': dob,
+      if (gender != null && gender.isNotEmpty) 'gender': gender,
+      if (expiry != null && expiry.isNotEmpty) 'expiryDate': expiry,
+      if (origin != null && origin.isNotEmpty) 'placeOfOrigin': origin,
+      if (residence != null && residence.isNotEmpty)
+        'placeOfResidence': residence,
+    };
+  }
+
+  Future<bool> _persistChipToStorage(CccdChipData chip, {bool markVerified = false}) async {
     try {
       const storage = AppSecureStorage.instance;
       final merged = chip.mergeWithOcr(
@@ -549,7 +755,12 @@ class _EKycScreenState extends State<EKycScreen> {
             key: AppConstants.keyChipPhotoBase64, value: b64);
         UserAvatarNotifier.update('data:image/jpeg;base64,$b64');
       }
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      // Lưu trữ cục bộ thất bại — trả false để UI báo cho khách biết thay vì
+      // nuốt lỗi im lặng làm mất dữ liệu chip vừa đọc.
+      return false;
+    }
   }
 
   void _showNfcModal() {
@@ -570,7 +781,7 @@ class _EKycScreenState extends State<EKycScreen> {
                 style: AppTypography.titleLarge(color: AppColors.textPrimaryLight)),
             const SizedBox(height: 8),
             const Text(
-              'Áp mặt sau của thẻ CCCD gắn chip sát vào phần lưng phía trên của điện thoại để hệ thống đối chiếu chữ ký số ICAO Bộ Công An.',
+              'Áp mặt sau của thẻ CCCD gắn chip sát vào phần lưng phía trên của điện thoại để hệ thống đọc dữ liệu giấy tờ theo chuẩn ICAO 9303 (DG1/DG2/DG13).',
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 12.5, color: AppColors.textSecondaryLight, height: 1.4),
@@ -696,11 +907,15 @@ class _EKycScreenState extends State<EKycScreen> {
         ],
       ),
       body: SafeArea(
-        child: _step == 4
-            ? (_verificationResult?.decision == EkycDecision.manualReview
-                ? _buildManualReviewView()
-                : _buildSuccessView())
-            : _buildStepView(),
+        child: !_prereqChecked
+            ? const Center(child: CupertinoActivityIndicator())
+            : _prereqMissing
+                ? _buildPrerequisiteErrorView()
+                : (_step == 4
+                    ? (_verificationResult?.decision == EkycDecision.manualReview
+                        ? _buildManualReviewView()
+                        : _buildSuccessView())
+                    : _buildStepView()),
       ),
     );
   }
@@ -1019,6 +1234,55 @@ class _EKycScreenState extends State<EKycScreen> {
     );
   }
 
+  /// Thiếu userId/token → chặn trước thay vì để khách quét xong nhận lỗi
+  /// vô hạn từ backend (phiên gắn 'anonymous-user' không duyệt được).
+  Widget _buildPrerequisiteErrorView() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(CupertinoIcons.exclamationmark_shield_fill,
+                  color: AppColors.error, size: 46),
+            ),
+            const SizedBox(height: 20),
+            Text('Chưa Sẵn Sàng Xác Thực',
+                textAlign: TextAlign.center,
+                style: AppTypography.titleLarge(color: AppColors.textPrimaryLight)
+                    .copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text(
+              'Không tìm thấy phiên đăng nhập hợp lệ trên thiết bị. '
+              'Vui lòng đăng nhập lại tài khoản trước khi thực hiện eKYC để hệ thống '
+              'ghép đúng hồ sơ sinh trắc học với tài khoản của bạn.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 13.5, color: AppColors.textSecondaryLight, height: 1.45),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: () => context.go('/auth/login'),
+                icon: const Icon(CupertinoIcons.lock_rotation_open, size: 18),
+                label: const Text('Đăng nhập lại'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildManualReviewView() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -1050,16 +1314,26 @@ class _EKycScreenState extends State<EKycScreen> {
                 AppTypography.bodyMedium(color: AppColors.textSecondaryLight),
           ),
           const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/profile');
-              }
-            },
-            child: const Text('Về hồ sơ cá nhân'),
-          ),
+          if (widget.isMandatoryOnboarding)
+            ElevatedButton.icon(
+              onPressed: () {
+                final target = widget.nextRoute ?? '/auth/set-pin';
+                context.go(target);
+              },
+              icon: const Icon(CupertinoIcons.lock_shield_fill, size: 18),
+              label: const Text('Tiếp Tục Thiết Lập Mã PIN 6 Số'),
+            )
+          else
+            ElevatedButton(
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/profile');
+                }
+              },
+              child: const Text('Về hồ sơ cá nhân'),
+            ),
           const SizedBox(height: 12),
           OutlinedButton(
             onPressed: () => setState(() => _step = 3),
@@ -1093,7 +1367,7 @@ class _EKycScreenState extends State<EKycScreen> {
                       .copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Text(
-            'Hệ thống đã đối soát thành công thông tin CCCD gắn chip và sinh trắc học khuôn mặt của quý khách.\nTài khoản đã được nâng lên Cấp 2 với hạn mức 100.000.000đ/ngày.',
+            'Hệ thống đã đối soát thành công thông tin CCCD và sinh trắc học khuôn mặt của quý khách.\nTài khoản đã được nâng lên Cấp 2 với hạn mức 100.000.000đ/ngày.',
             textAlign: TextAlign.center,
             style:
                 AppTypography.bodyMedium(color: AppColors.textSecondaryLight),
@@ -1141,7 +1415,7 @@ class _EKycScreenState extends State<EKycScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'SCRFD + ArcFace (512-d) & MiniFASNetV2\nKhớp mặt: ${((_verificationResult?.similarity ?? 0.988) * 100).toStringAsFixed(1)}% | Liveness: Đạt chuẩn QĐ 2345',
+                        'SCRFD + ArcFace (512-d) & MiniFASNetV2\nKhớp mặt: ${_verificationResult?.similarity != null ? "${(_verificationResult!.similarity! * 100).toStringAsFixed(1)}%" : "—"} | Liveness: Đạt chuẩn QĐ 2345',
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: AppColors.textSecondaryLight,

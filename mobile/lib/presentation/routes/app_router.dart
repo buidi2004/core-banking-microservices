@@ -391,12 +391,18 @@ final GoRouter appRouter = GoRouter(
         final amount =
             double.tryParse(state.uri.queryParameters['amount'] ?? '0') ?? 0;
         final note = state.uri.queryParameters['note'] ?? 'Chuyen tien';
+        // Lựa chọn lưu danh bạ + biệt danh được đồng bộ từ màn nhập số tiền
+        final saveBeneficiary =
+            state.uri.queryParameters['saveBeneficiary'] != 'false';
+        final alias = state.uri.queryParameters['alias'];
         return ConfirmTransferScreen(
           recipient: recipient,
           phoneNumber: phoneNumber,
           walletId: walletId,
           amount: amount,
           note: note,
+          initialSaveBeneficiary: saveBeneficiary,
+          initialAlias: alias,
         );
       },
     ),
