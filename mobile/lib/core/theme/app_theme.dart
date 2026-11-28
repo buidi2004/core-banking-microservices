@@ -335,11 +335,13 @@ class AppTheme {
   }
 
   static GlassThemeData get glassTheme {
-    return GlassThemeData.simple(
-      blur: 10,
-      thickness: 30,
-      quality: GlassQuality.standard,
-    );
+    // Preset quang học iOS 26.0 `glassEffect(.regular)` chuẩn của repo
+    // sdegenaar/liquid_glass_widgets. Preset đặt quality = null để từng
+    // widget dùng default riêng: GlassTabBar/GlassAppBar chạy
+    // GlassQuality.premium (khúc xạ paraxial + tán sắc viền trên Impeller)
+    // — trước đây GlassThemeData.simple(quality: standard) ép toàn app về
+    // nhánh standard khiến thanh bar không còn khúc xạ thật.
+    return const GlassThemeData.ios26();
   }
 
   /// Tối ưu scroll behavior cho trải nghiệm trượt mượt mà

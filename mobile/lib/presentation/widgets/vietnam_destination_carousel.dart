@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:sen_hong_bank/core/theme/app_colors.dart';
 
 /// A small editorial carousel featuring real Vietnamese destinations already
 /// included in the app's local image assets.
@@ -151,8 +152,12 @@ class _VietnamDestinationCarouselState
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Color(0xC9000000)],
-                              stops: [.35, 1],
+                              colors: [
+                                Colors.transparent,
+                                Color(0xDCF0F9FF),
+                                Color(0xF5FFFFFF),
+                              ],
+                              stops: [.28, .66, 1],
                             ),
                           ),
                         ),
@@ -268,7 +273,7 @@ class _VietnamDestinationCarouselState
                               Text(
                                 destination.name,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AppColors.textPrimaryLight,
                                   fontSize: 20,
                                   height: 1.15,
                                   fontWeight: FontWeight.w700,
@@ -278,7 +283,7 @@ class _VietnamDestinationCarouselState
                               Text(
                                 destination.detail,
                                 style: const TextStyle(
-                                  color: Color(0xFFF1F5F9),
+                                  color: AppColors.textSecondaryLight,
                                   fontSize: 12,
                                 ),
                               ),
@@ -289,7 +294,7 @@ class _VietnamDestinationCarouselState
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFFE2E8F0),
+                                    color: AppColors.primaryText,
                                     fontSize: 9,
                                   ),
                                 ),
@@ -316,8 +321,8 @@ class _VietnamDestinationCarouselState
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 decoration: BoxDecoration(
                   color: index == _page
-                      ? const Color(0xFF0F766E)
-                      : const Color(0xFFCBD5E1),
+                      ? AppColors.primary
+                      : const Color(0xFFBAE6FD),
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),

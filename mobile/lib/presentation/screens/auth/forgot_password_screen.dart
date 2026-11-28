@@ -7,6 +7,7 @@ import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -65,6 +66,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Quên Mật Khẩu'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -216,16 +218,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-
-              // Security Advisory Card
-              const InlineWarningBanner(
-                title: 'Cảnh báo an ninh ngân hàng',
-                message:
-                    'Sen Hồng Bank KHÔNG BAO GIỜ yêu cầu bạn cung cấp mã OTP, mật khẩu hoặc số thẻ qua điện thoại, email hay mạng xã hội. Tuyệt đối không chia sẻ mã OTP cho bất kỳ ai.',
-                type: AlertType.warning,
-                margin: EdgeInsets.zero,
               ),
               const SizedBox(height: 24),
 
@@ -397,7 +389,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           indent: 40,
                           color: AppColors.cardBorderLight),
                       _buildRouterTile(
-                        icon: CupertinoIcons.lock_shield_fill,
+                        icon: CupertinoIcons.lock_fill,
                         label: 'Chưa tạo mã PIN bảo mật? Thiết lập PIN',
                         onTap: () => context.push('/auth/set-pin'),
                       ),

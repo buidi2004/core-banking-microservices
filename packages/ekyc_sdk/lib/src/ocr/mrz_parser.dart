@@ -266,6 +266,63 @@ class MrzParser {
     return false;
   }
 
+  /// Theo Điều 21 Luật Căn cước công dân 2014 & Luật Căn cước 2023, thẻ CCCD gắn chip
+  /// Việt Nam có hạn sử dụng đến mốc sinh nhật khi công dân đủ **25, 40 và 60 tuổi**
+  /// (cùng ngày/tháng với ngày sinh; nếu cấp trong vòng 2 năm trước mốc tuổi thì được
+  /// tính sang mốc kế tiếp).
+  ///
+  /// Trả về danh sách các mốc `YYMMDD` hợp lệ theo thứ tự ưu tiên cho thẻ đang lưu hành.
+  static List<String> candidateVietnameseCccdExpiryYYMMDDs(
+    String? birthDateYYMMDD, {
+    DateTime? referenceDate,
+  }) {
+    if (birthDateYYMMDD == null) return const [];
+    final clean = birthDateYYMMDD.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(clean)) return const [];
+
+    final yy = int.parse(clean.substring(0, 2));
+    final mm = int.parse(clean.substring(2, 4));
+    final dd = int.parse(clean.substring(4, 6));
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return const [];
+
+    final ref = referenceDate ?? DateTime.now();
+    final nowYy = ref.year % 100;
+    final birthYear = yy > nowYy ? 1900 + yy : 2000 + yy;
+
+    const milestones = <int>[25, 40, 60];
+    final futureCandidates = <String>[];
+    final pastCandidates = <String>[];
+
+    for (final age in milestones) {
+      final expYear = birthYear + age;
+      final expYy = (expYear % 100).toString().padLeft(2, '0');
+      final yymmdd =
+          '$expYy${mm.toString().padLeft(2, '0')}${dd.toString().padLeft(2, '0')}';
+      final expDate = DateTime(expYear, mm, dd, 23, 59, 59);
+      // Thẻ CCCD gắn chip bắt đầu cấp từ 2021; mốc hết hạn hợp lệ từ 2023 trở đi.
+      if (!expDate.isBefore(ref) && expYear >= 2023) {
+        futureCandidates.add(yymmdd);
+      } else if (expYear >= 2023) {
+        pastCandidates.add(yymmdd);
+      }
+    }
+
+    return <String>[...futureCandidates, ...pastCandidates];
+  }
+
+  /// Suy diễn ngày hết hạn (`YYMMDD`) chuẩn Luật CCCD Việt Nam (mốc 25 / 40 / 60 tuổi)
+  /// từ ngày sinh (`YYMMDD`) khi OCR mặt trước bị khuất dòng "Có giá trị đến".
+  static String? inferVietnameseCccdExpiryYYMMDD(
+    String? birthDateYYMMDD, {
+    DateTime? referenceDate,
+  }) {
+    final candidates = candidateVietnameseCccdExpiryYYMMDDs(
+      birthDateYYMMDD,
+      referenceDate: referenceDate,
+    );
+    return candidates.isNotEmpty ? candidates.first : null;
+  }
+
   /// Phân tích 3 dòng MRZ của thẻ CCCD gắn chip Việt Nam (TD1 - 3 dòng x 30 ký tự)
   /// Có hỗ trợ đối soát chéo với thông tin mặt trước [knownCccd12], [knownDob], [knownExpiry].
   static MrzResult? parseTd1Lines(
@@ -771,14 +828,21 @@ class MrzScanner {
 
     String? birthDateYYMMDD;
     final dobMatch = RegExp(
-      r'(?:sinh|date of birth)[\s\S]{0,35}?(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})',
+      r'(?:sinh\w*|date\s*of\s*bi[r]?th)[\s\S]{0,40}?(\d{1,2})[\/\-\.\s](\d{1,2})[\/\-\.\s]?(19\d{2}|20\d{2})',
       caseSensitive: false,
-    ).firstMatch(fullText);
+    ).firstMatch(fullText) ??
+        RegExp(
+          r'(?:sinh\w*|date\s*of\s*bi[r]?th)[\s\S]{0,40}?(\d{2})[\/\-\.\s]?(\d{2})[\/\-\.\s](19\d{2}|20\d{2})',
+          caseSensitive: false,
+        ).firstMatch(fullText);
     if (dobMatch != null) {
-      final d = dobMatch.group(1)!.padLeft(2, '0');
-      final m = dobMatch.group(2)!.padLeft(2, '0');
+      final d = int.tryParse(dobMatch.group(1)!) ?? 0;
+      final m = int.tryParse(dobMatch.group(2)!) ?? 0;
       final y = dobMatch.group(3)!;
-      birthDateYYMMDD = '${y.substring(2, 4)}$m$d';
+      if (d >= 1 && d <= 31 && m >= 1 && m <= 12) {
+        birthDateYYMMDD =
+            '${y.substring(2, 4)}${m.toString().padLeft(2, '0')}${d.toString().padLeft(2, '0')}';
+      }
     }
 
     String? expiryDateYYMMDD;
@@ -787,28 +851,40 @@ class MrzScanner {
       expiryDateYYMMDD = '991231';
     } else {
       final expMatch = RegExp(
-        r'(?:giá trị|hết hạn|expiry|valid until)[\s\S]{0,35}?(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})',
+        r'(?:giá\s*trị|hết\s*hạn|expiry|valid\s*until)[\s\S]{0,40}?(\d{1,2})[\/\-\.\s](\d{1,2})[\/\-\.\s]?(19\d{2}|20\d{2})',
         caseSensitive: false,
-      ).firstMatch(fullText);
+      ).firstMatch(fullText) ??
+          RegExp(
+            r'(?:giá\s*trị|hết\s*hạn|expiry|valid\s*until)[\s\S]{0,40}?(\d{2})[\/\-\.\s]?(\d{2})[\/\-\.\s](19\d{2}|20\d{2})',
+            caseSensitive: false,
+          ).firstMatch(fullText);
       if (expMatch != null) {
-        final d = expMatch.group(1)!.padLeft(2, '0');
-        final m = expMatch.group(2)!.padLeft(2, '0');
+        final d = int.tryParse(expMatch.group(1)!) ?? 0;
+        final m = int.tryParse(expMatch.group(2)!) ?? 0;
         final y = expMatch.group(3)!;
-        expiryDateYYMMDD = '${y.substring(2, 4)}$m$d';
+        if (d >= 1 && d <= 31 && m >= 1 && m <= 12) {
+          expiryDateYYMMDD =
+              '${y.substring(2, 4)}${m.toString().padLeft(2, '0')}${d.toString().padLeft(2, '0')}';
+        }
       }
     }
+    // Nếu mặt trước bị mờ/khuất dòng "Có giá trị đến" ở góc dưới, tự động suy diễn
+    // ngày hết hạn theo mốc tuổi 25/40/60 của Luật CCCD Việt Nam từ Ngày sinh.
+    expiryDateYYMMDD ??=
+        MrzParser.inferVietnameseCccdExpiryYYMMDD(birthDateYYMMDD);
 
-    final fullName = _extractLabeledValue(
+    final rawFullName = _extractLabeledValue(
       lines,
       labelPatterns: [
         RegExp(
-          r'(?:Họ,\s*chữ đệm và tên(?:\s*khai sinh)?|Họ và tên|Full name)',
+          r'(?:Họ,\s*chữ đệm và tên(?:\s*khai sinh)?|Họ và tên|Full\s*na[mnr]e)',
           caseSensitive: false,
         ),
       ],
       stopPatterns: _frontStopLabels,
       maxContinuationLines: 1,
     );
+    final fullName = _sanitizeOcrFullName(rawFullName);
 
     final rawGender = _extractLabeledValue(
       lines,
@@ -892,14 +968,22 @@ class MrzScanner {
 
   static final List<RegExp> _frontStopLabels = [
     RegExp(r'^(?:Số|No\.?)\s*[:\/]', caseSensitive: false),
-    RegExp(r'^(?:Họ|Full name)', caseSensitive: false),
-    RegExp(r'^(?:Ngày sinh|Ngày,\s*tháng|Date of birth)', caseSensitive: false),
-    RegExp(r'^(?:Giới tính|Sex)\b', caseSensitive: false),
-    RegExp(r'^(?:Quốc tịch|Nationality)\b', caseSensitive: false),
-    RegExp(r'^(?:Quê quán|Place of origin)', caseSensitive: false),
-    RegExp(r'^(?:Nơi thường trú|Nơi cư trú|Place of residence)',
+    RegExp(r'^(?:Họ|Full\s*na[mnr]e)', caseSensitive: false),
+    RegExp(
+      r'(?:^(?:Ngày\s*sinh|Ngày,\s*tháng|Date\s*of\s*bi[r]?th)|Ng[àaăâl]{1,2}y\s*sinh\w*|Date\s*of\s*bi[r]?th)',
+      caseSensitive: false,
+    ),
+    RegExp(r'(?:^(?:Giới\s*tính|Sex)\b|Giới\s*tính)', caseSensitive: false),
+    RegExp(r'(?:^(?:Quốc\s*tịch|Nationality)\b|Quốc\s*tịch)',
         caseSensitive: false),
-    RegExp(r'^(?:Có giá trị|Date of expiry)', caseSensitive: false),
+    RegExp(r'(?:^(?:Quê\s*quán|Place\s*of\s*origin)|Quê\s*quán)',
+        caseSensitive: false),
+    RegExp(
+      r'(?:^(?:Nơi\s*thường\s*trú|Nơi\s*cư\s*trú|Place\s*of\s*residence)|Nơi\s*thường\s*trú|Nơi\s*cư\s*trú)',
+      caseSensitive: false,
+    ),
+    RegExp(r'(?:^(?:Có\s*giá\s*trị|Date\s*of\s*expiry)|Có\s*giá\s*trị)',
+        caseSensitive: false),
   ];
 
   static final List<RegExp> _backStopLabels = [
@@ -916,7 +1000,7 @@ class MrzScanner {
   ];
 
   static final RegExp _englishTailStrip = RegExp(
-    r'^(?:\/\s*)?(?:Full name|Date of birth|Sex|Nationality|Place of origin|Place of residence|Place of birth|Personal identification|Date of issue|Date of expiry|Place of issue)\b\s*:?\s*',
+    r'^(?:[\/,;:\-]\s*)?(?:Full\s*na[mnr]e|Date\s*of\s*bi[r]?th|Sex|Nationality|Place\s*of\s*origin|Place\s*of\s*residence|Place\s*of\s*birth|Personal\s*identification|Date\s*of\s*issue|Date\s*of\s*expiry|Place\s*of\s*issue)\b[\s,:\/\-]*',
     caseSensitive: false,
   );
 
@@ -942,29 +1026,37 @@ class MrzScanner {
 
       final parts = <String>[];
       var inlineRest = line.substring(match.end).trim();
-      // Cắt bỏ phần tiêu đề tiếng Anh song ngữ đi kèm, vd `/ Place of origin:`
+      // Cắt bỏ phần tiêu đề tiếng Anh song ngữ đi kèm, vd `/ Place of origin:` hoặc `Full nane,`
       inlineRest = inlineRest.replaceFirst(_englishTailStrip, '').trim();
-      inlineRest = inlineRest.replaceFirst(RegExp(r'^[:\/\-]+\s*'), '').trim();
+      inlineRest =
+          inlineRest.replaceFirst(RegExp(r'^[,;:\/\-]+\s*'), '').trim();
+      inlineRest = _truncateAtStopPattern(inlineRest, stopPatterns);
 
       if (inlineRest.isNotEmpty && !_isEnglishHeaderOnly(inlineRest)) {
         parts.add(inlineRest);
       }
 
-      for (var k = 1; k <= maxContinuationLines + 1 && (i + k) < lines.length; k++) {
+      for (var k = 1;
+          k <= maxContinuationLines + 1 && (i + k) < lines.length;
+          k++) {
+        if (maxContinuationLines <= 1 && parts.isNotEmpty) break;
         final nextLine = lines[i + k].trim();
         if (nextLine.isEmpty) break;
+        // Bỏ qua dòng chỉ chứa nhãn tiếng Anh con (vd: `Full name`, `Full nane`, `Place of origin:`)
+        // TRƯỚC khi kiểm tra stopPatterns để không dừng sớm ở dòng tiêu đề song ngữ.
+        if (_isEnglishHeaderOnly(nextLine)) continue;
         if (stopPatterns.any((sp) => sp.hasMatch(nextLine))) break;
         if (_looksLikeMrzLine(nextLine)) break;
 
-        // Bỏ qua dòng chỉ chứa nhãn tiếng Anh con, vd: `Place of origin:`
-        final stripped = nextLine
+        var stripped = nextLine
             .replaceFirst(_englishTailStrip, '')
-            .replaceFirst(RegExp(r'^[:\/\-]+\s*'), '')
+            .replaceFirst(RegExp(r'^[,;:\/\-]+\s*'), '')
             .trim();
-        if (_isEnglishHeaderOnly(nextLine)) continue;
-        if (stripped.isNotEmpty) {
+        stripped = _truncateAtStopPattern(stripped, stopPatterns);
+        if (stripped.isNotEmpty && !_isEnglishHeaderOnly(stripped)) {
           parts.add(stripped);
-          if (parts.length > maxContinuationLines && parts.join(', ').length > 24) {
+          if (parts.length >= maxContinuationLines &&
+              (maxContinuationLines <= 1 || parts.join(', ').length > 24)) {
             break;
           }
         }
@@ -977,14 +1069,55 @@ class MrzScanner {
     return null;
   }
 
+  static String _truncateAtStopPattern(
+    String text,
+    List<RegExp> stopPatterns,
+  ) {
+    if (text.isEmpty) return text;
+    var earliest = text.length;
+    for (final sp in stopPatterns) {
+      final m = sp.firstMatch(text);
+      if (m != null && m.start > 0 && m.start < earliest) {
+        earliest = m.start;
+      }
+    }
+    if (earliest < text.length) {
+      return text
+          .substring(0, earliest)
+          .replaceAll(RegExp(r'[,;:\/\-\s]+$'), '')
+          .trim();
+    }
+    return text;
+  }
+
+  static String? _sanitizeOcrFullName(String? raw) {
+    if (raw == null) return null;
+    final segments = raw.split(RegExp(r'[,;|\n]+'));
+    final kept = <String>[];
+    for (var seg in segments) {
+      seg = seg
+          .replaceFirst(_englishTailStrip, '')
+          .replaceAll(RegExp(r'^[,;:\/\-\s]+|[,;:\/\-\s]+$'), '')
+          .trim();
+      if (seg.isEmpty || _isEnglishHeaderOnly(seg)) continue;
+      if (_frontStopLabels.any((sp) => sp.hasMatch(seg))) continue;
+      kept.add(seg);
+    }
+    if (kept.isEmpty) return null;
+    return kept.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
   static bool _isEnglishHeaderOnly(String text) {
     final clean = text
-        .replaceAll('/', '')
-        .replaceAll(':', '')
+        .replaceAll(RegExp(r'[\/,:;.\-\(\)]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim()
         .toLowerCase();
     return clean == 'full name' ||
+        clean == 'full nane' ||
+        clean == 'full nare' ||
         clean == 'date of birth' ||
+        clean == 'date of bith' ||
         clean == 'sex' ||
         clean == 'nationality' ||
         clean == 'place of origin' ||
@@ -1005,14 +1138,22 @@ class MrzScanner {
   }
 
   static String? _extractDateDdMmYyyy(String text) {
-    final numeric =
-        RegExp(r'\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})\b')
-            .firstMatch(text);
+    final numeric = RegExp(
+      r'\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](19\d{2}|20\d{2})\b',
+    ).firstMatch(text) ??
+        RegExp(
+          r'\b(\d{1,2})[\/\-\.](\d{2})[\/\-\.]?(19\d{2}|20\d{2})\b',
+        ).firstMatch(text) ??
+        RegExp(
+          r'\b(\d{2})[\/\-\.]?(\d{1,2})[\/\-\.](19\d{2}|20\d{2})\b',
+        ).firstMatch(text);
     if (numeric != null) {
-      final d = numeric.group(1)!.padLeft(2, '0');
-      final m = numeric.group(2)!.padLeft(2, '0');
+      final d = int.tryParse(numeric.group(1)!) ?? 0;
+      final m = int.tryParse(numeric.group(2)!) ?? 0;
       final y = numeric.group(3)!;
-      return '$d/$m/$y';
+      if (d >= 1 && d <= 31 && m >= 1 && m <= 12) {
+        return '${d.toString().padLeft(2, '0')}/${m.toString().padLeft(2, '0')}/$y';
+      }
     }
     final vn = RegExp(
       r'(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})',
@@ -1060,16 +1201,34 @@ extension CccdChipDataOcrMerge on CccdChipData {
       effMrz?.documentNumber,
     ]);
 
-    // Nếu chip chỉ có tên không dấu (DG1 ASCII) và mặt trước có tên có dấu khớp ký tự -> giữ có dấu
+    // Nếu chip chỉ có tên không dấu (DG1 ASCII) và mặt trước có tên có dấu sạch -> giữ có dấu,
+    // nhưng tuyệt đối không ghi đè tên sạch từ chip bằng chuỗi OCR chứa nhãn song ngữ hoặc dính từ.
     var resolvedName = fullName.trim();
-    final frontName = front?.fullName?.trim();
+    final rawFrontName = front?.fullName;
+    final frontHasOcrNoise = rawFrontName != null &&
+        RegExp(
+          r'(?:full\s*na[mnr]e?|họ\s*(?:và|chữ)|ng[àaăâl]{1,3}y?\s*sinh|date\s*of\s*b)',
+          caseSensitive: false,
+        ).hasMatch(rawFrontName);
+    final frontName = MrzScanner._sanitizeOcrFullName(rawFrontName);
     if (frontName != null && frontName.isNotEmpty) {
-      if (resolvedName.isEmpty ||
-          (!_hasVietnameseDiacritics(resolvedName) &&
-              _hasVietnameseDiacritics(frontName))) {
+      final frontCleanTokens =
+          frontName.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+      final resolvedTokens =
+          resolvedName.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+      if (resolvedName.isEmpty) {
+        resolvedName = frontName;
+      } else if (!_hasVietnameseDiacritics(resolvedName) &&
+          _hasVietnameseDiacritics(frontName) &&
+          !frontHasOcrNoise &&
+          frontCleanTokens >= 2 &&
+          frontCleanTokens <= 6 &&
+          (resolvedTokens < 2 || frontCleanTokens == resolvedTokens)) {
         resolvedName = frontName;
       }
-    } else if (resolvedName.isEmpty && effMrz != null && effMrz.fullName.isNotEmpty) {
+    } else if (resolvedName.isEmpty &&
+        effMrz != null &&
+        effMrz.fullName.isNotEmpty) {
       resolvedName = effMrz.fullName;
     }
 

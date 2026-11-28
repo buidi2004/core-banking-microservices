@@ -12,8 +12,8 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class IdentityDocumentScreen extends StatefulWidget {
   const IdentityDocumentScreen({super.key});
@@ -429,6 +429,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Hồ Sơ Căn Cước Công Dân'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -645,14 +646,6 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 20),
-
-                        // Quyết định 2345/QĐ-NHNN Compliance Notice
-                        _buildQd2345Banner(),
-                        const SizedBox(height: 16),
-
-                        // Nghị định 13/2023/NĐ-CP Privacy Box
-                        _buildPrivacyAdvisory(),
                         const SizedBox(height: 24),
 
                         // Action Buttons
@@ -770,7 +763,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
             right: 10,
             bottom: 10,
             child: Icon(
-              CupertinoIcons.shield_fill,
+              CupertinoIcons.lock_circle_fill,
               size: 110,
               color: Colors.white.withValues(alpha: 0.08),
             ),
@@ -1242,26 +1235,6 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildQd2345Banner() {
-    return const InlineWarningBanner(
-      title: 'Tuân Thủ Quyết Định 2345/QĐ-NHNN',
-      message:
-          'Dữ liệu khuôn mặt và chip CCCD đã được khớp sinh trắc học thành công. Bạn đủ điều kiện thực hiện chuyển khoản trên 10 triệu đồng/giao dịch hoặc tổng trên 20 triệu đồng/ngày.',
-      type: AlertType.info,
-      margin: EdgeInsets.zero,
-    );
-  }
-
-  Widget _buildPrivacyAdvisory() {
-    return const InlineWarningBanner(
-      title: 'Bảo Mật Dữ Liệu Theo Nghị Định 13/2023/NĐ-CP',
-      message:
-          'Mọi thông tin danh tính được mã hóa chuẩn phần cứng AES-256 theo quy chuẩn an toàn ngân hàng số và chỉ dùng cho mục đích định danh tài khoản.',
-      type: AlertType.info,
-      margin: EdgeInsets.zero,
     );
   }
 }

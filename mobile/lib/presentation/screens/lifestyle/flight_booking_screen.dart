@@ -11,6 +11,8 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 /// Màn hình Đặt vé máy bay — Vietnam Airlines, Vietjet, Bamboo.
 ///
 /// Luồng chuẩn ngân hàng:
@@ -385,12 +387,7 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: IconButton(
-          tooltip: 'Quay lại',
-          icon:
-              const Icon(CupertinoIcons.chevron_back, color: Color(0xFF0F172A)),
-          onPressed: () => context.pop(),
-        ),
+        leading: GlassBackButton(onTap: () => context.pop()),
       ),
       body: Column(
         children: [
@@ -1169,7 +1166,7 @@ class _FareOptionsSheet extends StatelessWidget {
                               fare.changePolicy),
                           _fareDetail(CupertinoIcons.arrow_uturn_left,
                               fare.refundPolicy),
-                          _fareDetail(CupertinoIcons.star, fare.mileage),
+                          _fareDetail(CupertinoIcons.gift, fare.mileage),
                           const SizedBox(height: 8),
                           Row(
                             children: [

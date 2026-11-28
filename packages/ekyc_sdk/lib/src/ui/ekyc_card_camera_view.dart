@@ -101,15 +101,19 @@ class _EkycCardCameraViewState extends State<EkycCardCameraView> {
     try {
       final file = await _cameraController!.takePicture();
       final bytes = await file.readAsBytes();
-      if (mounted) widget.onCaptured(bytes);
+      if (mounted) {
+        widget.onCaptured(bytes);
+      }
+      return;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Lỗi chụp ảnh: $e')),
         );
       }
-    } finally {
-      if (mounted) setState(() => _isCapturing = false);
+    }
+    if (mounted) {
+      setState(() => _isCapturing = false);
     }
   }
 

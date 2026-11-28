@@ -23,9 +23,9 @@ class IconMapper {
     CupertinoIcons.info_circle_fill: LucideIcons.info,
 
     // Security & Auth
-    CupertinoIcons.lock_shield_fill: LucideIcons.shieldCheck,
-    CupertinoIcons.shield_lefthalf_fill: LucideIcons.shield,
-    CupertinoIcons.checkmark_shield_fill: LucideIcons.shieldCheck,
+    CupertinoIcons.lock_circle_fill: LucideIcons.lock,
+    CupertinoIcons.doc_checkmark_fill: LucideIcons.fileCheck2,
+    CupertinoIcons.checkmark_seal_fill: LucideIcons.badgeCheck,
     CupertinoIcons.lock_fill: LucideIcons.lock,
     CupertinoIcons.lock: LucideIcons.lock,
     CupertinoIcons.eye_fill: LucideIcons.eye,

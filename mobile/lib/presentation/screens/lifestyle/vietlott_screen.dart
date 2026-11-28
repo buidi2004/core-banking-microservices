@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Mua vé số điện toán Vietlott chính hãng qua tài khoản Sen Hồng Bank
 class VietlottScreen extends StatefulWidget {
@@ -293,13 +294,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.arrow_left, color: Color(0xFF1E293B)),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            Navigator.maybePop(context);
-          },
-        ),
+        leading: const GlassBackButton(),
         title: Text(
           'Vé Số Vietlott',
           style: AppTypography.titleMedium(
@@ -319,7 +314,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.checkmark_shield_fill,
+                Icon(CupertinoIcons.checkmark_seal_fill,
                     size: 14, color: AppColors.primary),
                 SizedBox(width: 4),
                 Text(

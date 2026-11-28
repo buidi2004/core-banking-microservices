@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
 
 class RegisterScreen extends StatefulWidget {
   final bool termsAccepted;
@@ -88,6 +89,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Đăng Ký Tài Khoản'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -99,9 +101,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Registration Steps Tracker (4 Steps: 1 Thông tin -> 2 Quét CCCD NFC -> 3 Khuôn mặt 3D -> 4 Tạo mã PIN)
-              FittedBox(
-                fit: BoxFit.scaleDown,
+              // Thẻ đăng ký nguyên khối chất liệu Liquid Glass đồng bộ bottom bar
+              GlassContainer(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+                padding: const EdgeInsets.all(20),
+                settings: kGlassClearMaterial,
+                useOwnLayer: true,
+                quality: GlassQuality.premium,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Registration Steps Tracker (4 Steps: 1 Thông tin -> 2 Quét CCCD NFC -> 3 Khuôn mặt 3D -> 4 Tạo mã PIN)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -304,33 +316,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Anti-fraud security notice
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderLight),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(CupertinoIcons.shield_lefthalf_fill,
-                        color: AppColors.successTextLight, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Quy định NHNN: Mỗi cá nhân chỉ được mở 01 ví chính chủ liên kết với đúng số CCCD gắn chip.',
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondaryLight,
-                            height: 1.35),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
               Row(
                 children: [
                   Checkbox(
@@ -479,6 +464,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       : const Text('Đăng ký tài khoản ví'),
                 ),
               ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 16),
 
               // Login Router Button
@@ -501,58 +489,59 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: 16),
 
               // Auth Navigation Hub Card
-              GlassCard(
-                quality: GlassQuality.minimal,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Column(
-                    children: [
-                      _buildRouterTile(
-                        icon: CupertinoIcons.lock_shield_fill,
-                        label:
-                            'Đã có tài khoản nhưng chưa tạo PIN? Thiết lập PIN',
-                        onTap: () => context.push('/auth/set-pin'),
-                      ),
-                      const Divider(
-                          height: 1,
-                          indent: 40,
-                          color: AppColors.cardBorderLight),
-                      _buildRouterTile(
-                        icon: CupertinoIcons.arrow_counterclockwise_circle_fill,
-                        label: 'Quên mật khẩu đăng nhập? Khôi phục mật khẩu',
-                        onTap: () => context.push('/auth/forgot-password'),
-                      ),
-                      const Divider(
-                          height: 1,
-                          indent: 40,
-                          color: AppColors.cardBorderLight),
-                      _buildRouterTile(
-                        icon: CupertinoIcons.question_circle_fill,
-                        label: 'Quên mã PIN thanh toán? Cấp lại mã PIN',
-                        onTap: () => context.push('/auth/forgot-pin'),
-                      ),
-                      const Divider(
-                          height: 1,
-                          indent: 40,
-                          color: AppColors.cardBorderLight),
-                      _buildRouterTile(
-                        icon: CupertinoIcons.doc_text_fill,
-                        label:
-                            'Xem Điều khoản dịch vụ & Chính sách quyền riêng tư',
-                        onTap: () => context.push('/auth/terms'),
-                      ),
-                      const Divider(
-                          height: 1,
-                          indent: 40,
-                          color: AppColors.cardBorderLight),
-                      _buildRouterTile(
-                        icon: CupertinoIcons.phone_circle_fill,
-                        label: 'Cần hỗ trợ đăng ký? Hotline CSKH 1900 6868',
-                        onTap: () => context.push('/support/help-center'),
-                      ),
-                    ],
-                  ),
+              GlassContainer.card(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                settings: kGlassClearMaterial,
+                useOwnLayer: true,
+                quality: GlassQuality.premium,
+                child: Column(
+                  children: [
+                    _buildRouterTile(
+                      icon: CupertinoIcons.lock_fill,
+                      label:
+                          'Đã có tài khoản nhưng chưa tạo PIN? Thiết lập PIN',
+                      onTap: () => context.push('/auth/set-pin'),
+                    ),
+                    const Divider(
+                        height: 1,
+                        indent: 40,
+                        color: AppColors.cardBorderLight),
+                    _buildRouterTile(
+                      icon: CupertinoIcons.arrow_counterclockwise_circle_fill,
+                      label: 'Quên mật khẩu đăng nhập? Khôi phục mật khẩu',
+                      onTap: () => context.push('/auth/forgot-password'),
+                    ),
+                    const Divider(
+                        height: 1,
+                        indent: 40,
+                        color: AppColors.cardBorderLight),
+                    _buildRouterTile(
+                      icon: CupertinoIcons.question_circle_fill,
+                      label: 'Quên mã PIN thanh toán? Cấp lại mã PIN',
+                      onTap: () => context.push('/auth/forgot-pin'),
+                    ),
+                    const Divider(
+                        height: 1,
+                        indent: 40,
+                        color: AppColors.cardBorderLight),
+                    _buildRouterTile(
+                      icon: CupertinoIcons.doc_text_fill,
+                      label:
+                          'Xem Điều khoản dịch vụ & Chính sách quyền riêng tư',
+                      onTap: () => context.push('/auth/terms'),
+                    ),
+                    const Divider(
+                        height: 1,
+                        indent: 40,
+                        color: AppColors.cardBorderLight),
+                    _buildRouterTile(
+                      icon: CupertinoIcons.phone_circle_fill,
+                      label: 'Cần hỗ trợ đăng ký? Hotline CSKH 1900 6868',
+                      onTap: () => context.push('/support/help-center'),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 20),

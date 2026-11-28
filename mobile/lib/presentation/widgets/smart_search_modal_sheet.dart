@@ -91,7 +91,7 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
       'title': 'Bảo hiểm xã hội',
       'sub': 'Nộp BHXH, BHYT trực tuyến nhanh chóng',
       'keywords': 'bao hiem xa hoi bhxh bhyt bao hiem y te vssid',
-      'icon': CupertinoIcons.shield_fill,
+      'icon': CupertinoIcons.lock_circle_fill,
       'route': '/social-insurance',
     },
     {

@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_dataso
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class BankCardsScreen extends StatefulWidget {
   const BankCardsScreen({super.key});
@@ -470,6 +471,7 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Tài Khoản Ngân Hàng'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),

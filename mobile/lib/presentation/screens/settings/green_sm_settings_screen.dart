@@ -114,7 +114,7 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
           hasToggle: true,
         ),
         _GreenSmItem(
-            icon: LucideIcons200.shieldCheck, title: 'Đăng nhập và bảo mật'),
+            icon: LucideIcons200.badgeCheck, title: 'Đăng nhập và bảo mật'),
         _GreenSmItem(icon: LucideIcons200.heart, title: 'Địa chỉ đã lưu'),
         _GreenSmItem(icon: LucideIcons200.receipt, title: 'Hóa đơn'),
         _GreenSmItem(icon: LucideIcons200.star, title: 'Đánh giá Ứng dụng'),

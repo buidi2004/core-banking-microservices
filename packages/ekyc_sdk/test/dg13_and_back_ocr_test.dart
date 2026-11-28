@@ -295,5 +295,37 @@ Có giá trị đến / Date of expiry: 01/01/2039
       expect(merged.issuingAuthority, 'Cục Cảnh sát QLHC về TTXH');
       expect(merged.mrzRawLines.length, 3);
     });
+
+    test(
+        'parseFrontText và mergeWithOcr loại bỏ nhiễu nhãn OCR như Full nane, Ngly sinhi Date of birth',
+        () {
+      const noisyFrontOcr = '''
+Số / No.: 079099000123
+Họ và tên / Full nane, BÙI VĂN DĨ, Ngly sinhi Date of birth: 15/08/1998
+Giới tính / Sex: Nam
+Có giá trị đến / Date of expiry: 15/08/2038
+''';
+      final front = MrzScanner.parseFrontText(noisyFrontOcr);
+      expect(front.fullName, 'BÙI VĂN DĨ');
+      expect(front.birthDateYYMMDD, '980815');
+
+      const chipOnlyDg1 = CccdChipData(
+        documentNumber: '099000123',
+        fullName: 'BUI VAN DI',
+        dateOfBirth: '15/08/1998',
+        gender: 'Nam',
+        expiryDate: '15/08/2038',
+        sodSignatureValid: true,
+        dg1Present: true,
+      );
+      const corruptedFrontResult = FrontCccdResult(
+        cccdNumber: '079099000123',
+        documentNumber: '099000123',
+        fullName: 'Full nane, BÙI VÀNDĨ, Ngly sinhi Dat...',
+      );
+
+      final merged = chipOnlyDg1.mergeWithOcr(front: corruptedFrontResult);
+      expect(merged.fullName, 'BUI VAN DI');
+    });
   });
 }

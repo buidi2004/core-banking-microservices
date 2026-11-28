@@ -144,12 +144,12 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       highlightText: 'TỪ SEN HỒNG BANK',
       buttonText: ((rules['buttonText'] as String?) ?? 'KHÁM PHÁ').toUpperCase(),
       gradientColors: const [
-        Color(0xFF0F172A),
-        Color(0xF01E293B),
-        Color(0x99334155),
-        Color(0x000F172A),
+        Color(0xFFF7FBFF),
+        Color(0xF2E6F3FF),
+        Color(0x99CBE8FF),
+        Color(0x00E0F2FE),
       ],
-      shadowColor: const Color(0xFF0F172A),
+      shadowColor: AppColors.primary,
       route: (rules['route'] as String?) ?? '/promotions',
       imageAsset: visual['asset'] as String,
       accentColor: visual['accent'] as Color,
@@ -185,8 +185,8 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       indicator: const CarouselIndicator(
         painter: CircularSlideIndicator(
           style: SlideIndicatorStyle(
-            activeColor: Colors.white,
-            inactiveColor: Color(0x66FFFFFF),
+            activeColor: AppColors.primary,
+            inactiveColor: Color(0xCCFFFFFF),
             radius: 3,
             spacing: 8,
             animated: true,
@@ -211,18 +211,23 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       child: Container(
         height: 164,
         decoration: BoxDecoration(
+          color: const Color(0xFFF2F9FF),
           borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.95),
+            width: 0.9,
+          ),
           boxShadow: [
             BoxShadow(
-              color: promo.shadowColor.withOpacity(0.22),
-              blurRadius: 10,
+              color: promo.shadowColor.withOpacity(0.10),
+              blurRadius: 12,
               offset: const Offset(0, 3),
             ),
           ],
         ),
         child: Stack(
           children: [
-            // 1. Ảnh người thật và thương hiệu thời trang chất lượng cao
+            // 1. Ảnh minh họa sản phẩm ngân hàng bên phải
             Positioned.fill(
               child: Image.asset(
                 promo.imageAsset,
@@ -231,7 +236,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
               ),
             ),
 
-            // 2. Lớp gradient cinematic chuyển màu tinh tế để bảo toàn độ tương phản văn bản
+            // 2. Lớp phủ trắng ánh xanh trời sáng tinh khiết bên trái tan mượt sang phải
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -250,7 +255,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
               ),
             ),
 
-            // Ánh sáng màu nhẹ để ảnh và chữ hòa vào cùng hệ thương hiệu.
+            // Ánh sáng xanh nhạt nhẹ đồng bộ thương hiệu
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -258,9 +263,9 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                     begin: Alignment.topRight,
                     end: Alignment.bottomLeft,
                     colors: [
-                      promo.accentColor.withOpacity(0.12),
+                      Colors.white.withOpacity(0.08),
                       Colors.transparent,
-                      Colors.white.withOpacity(0.04),
+                      const Color(0xFFE0F2FE).withOpacity(0.25),
                     ],
                   ),
                 ),
@@ -278,15 +283,15 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Tag huy hiệu thương hiệu thời trang
+                        // Tag huy hiệu trắng sáng viền xanh mảnh
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
+                              horizontal: 7, vertical: 2.5),
                           decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.40),
+                            color: Colors.white.withOpacity(0.95),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.35),
+                              color: AppColors.primary.withOpacity(0.22),
                               width: 0.7,
                             ),
                           ),
@@ -294,7 +299,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(promo.badgeIcon,
-                                  color: AppColors.bottomBarCyan, size: 10),
+                                  color: AppColors.primary, size: 10),
                               const SizedBox(width: 3),
                               Flexible(
                                 child: Text(
@@ -302,7 +307,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: AppColors.primary,
                                     fontSize: 9,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: 0.3,
@@ -314,69 +319,48 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                         ),
                         const SizedBox(height: 5),
 
-                        // Tiêu đề chương trình ưu đãi
+                        // Tiêu đề chương trình ưu đãi rõ nét trên nền sáng
                         Text(
                           promo.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
+                          style: const TextStyle(
+                            color: AppColors.textPrimaryLight,
                             fontSize: 15,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 0.4,
-                            shadows: [
-                              Shadow(
-                                color: Colors.black.withOpacity(0.55),
-                                blurRadius: 4,
-                                offset: const Offset(0, 1.5),
-                              ),
-                            ],
+                            letterSpacing: 0.3,
                           ),
                         ),
 
                         const SizedBox(height: 4),
 
-                        // Dòng phụ: Huy hiệu nổi bật
+                        // Dòng phụ: Huy hiệu xanh nổi bật + chữ xanh rõ nét
                         Row(
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 4.5, vertical: 1.5),
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: AppColors.bottomBarCyan,
-                                borderRadius: BorderRadius.circular(5),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.2),
-                                    blurRadius: 2,
-                                    offset: const Offset(0, 1),
-                                  ),
-                                ],
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 promo.highlightValue,
                                 style: const TextStyle(
-                                  color: Color(0xFF0F172A),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 5),
                             Expanded(
                               child: Text(
                                 promo.highlightText,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AppColors.primaryText,
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w900,
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black54,
-                                      blurRadius: 3,
-                                      offset: Offset(0, 1),
-                                    ),
-                                  ],
+                                  fontWeight: FontWeight.w800,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -411,8 +395,8 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
+                                        color: AppColors.primary,
+                                        fontSize: 10.5,
                                         fontWeight: FontWeight.w800,
                                         letterSpacing: 0.2,
                                       ),
@@ -421,8 +405,8 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                                   const SizedBox(width: 3),
                                   const Icon(
                                     CupertinoIcons.arrow_right,
-                                    size: 9,
-                                    color: Colors.white,
+                                    size: 10,
+                                    color: AppColors.primary,
                                   ),
                                 ],
                               ),
@@ -455,17 +439,18 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
           borderRadius: BorderRadius.circular(22),
           gradient: const LinearGradient(
             colors: [
-              Color(0xFF003847),
-              Color(0xFF004F60),
-              Color(0xFF00667C),
-              Color(0xFF007A94),
+              Color(0xFFF6FBFF),
+              Color(0xFFE6F3FF),
+              Color(0xFFCCE7FF),
+              Color(0xFF93D5FF),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
+          border: Border.all(color: AppColors.infoBorder, width: 0.9),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF0A9396).withOpacity(0.18),
+              color: AppColors.primary.withOpacity(0.08),
               blurRadius: 10,
               offset: const Offset(0, 3),
             ),
@@ -513,7 +498,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                           fit: BoxFit.cover,
                           alignment: Alignment.center,
                         ),
-                        // Gradient mờ ở đáy ảnh
+                        // Gradient trắng xanh nhẹ ở đáy ảnh
                         Positioned(
                           bottom: 0,
                           left: 0,
@@ -524,7 +509,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                               gradient: LinearGradient(
                                 colors: [
                                   Colors.transparent,
-                                  Colors.black.withOpacity(0.75),
+                                  Colors.white.withOpacity(0.82),
                                 ],
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
@@ -576,10 +561,10 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.30),
+                        color: Colors.white.withOpacity(0.92),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.35),
+                          color: AppColors.infoBorder,
                           width: 0.7,
                         ),
                       ),
@@ -587,12 +572,12 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(CupertinoIcons.gift_fill,
-                              color: AppColors.bottomBarCyan, size: 11),
+                              color: AppColors.primary, size: 11),
                           SizedBox(width: 3),
                           Text(
                             'ƯU ĐÃI ĐẶC QUYỀN',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.primary,
                               fontSize: 9,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.4,
@@ -603,26 +588,19 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                     ),
                     const SizedBox(height: 3),
 
-                    // Tiêu đề: GÓI TIẾT KIỆM (chữ trắng 3D nghiêng chéo)
-                    Text(
+                    // Tiêu đề: GÓI TIẾT KIỆM rõ nét trên nền sáng
+                    const Text(
                       'GÓI TIẾT KIỆM',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppColors.textPrimaryLight,
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                        shadows: [
-                          Shadow(
-                            color: Colors.black.withOpacity(0.40),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1.5),
-                          ),
-                        ],
+                        letterSpacing: 0.4,
                       ),
                     ),
                     const SizedBox(height: 2),
 
-                    // Dòng huy hiệu vàng: 100K ƯU ĐÃI (nổi bật rực rỡ)
+                    // Dòng huy hiệu: 100K ƯU ĐÃI
                     Row(
                       children: [
                         Container(
@@ -632,20 +610,12 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                             gradient: const LinearGradient(
                               colors: [
                                 AppColors.primary,
-                                AppColors.primaryDark
+                                AppColors.bottomBarOcean,
                               ],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             ),
                             borderRadius: BorderRadius.circular(6),
-                            boxShadow: [
-                              BoxShadow(
-                                color:
-                                    AppColors.bottomBarOcean.withOpacity(0.35),
-                                blurRadius: 4,
-                                offset: const Offset(0, 1.5),
-                              ),
-                            ],
                           ),
                           child: const Text(
                             '100K',
@@ -661,26 +631,19 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.35),
+                            color: Colors.white.withOpacity(0.92),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.15),
-                              width: 0.5,
+                              color: AppColors.infoBorder,
+                              width: 0.6,
                             ),
                           ),
                           child: const Text(
                             'ƯU ĐÃI',
                             style: TextStyle(
-                              color: Color(0xFFFFEB3B),
-                              fontSize: 12.5,
+                              color: AppColors.primary,
+                              fontSize: 12,
                               fontWeight: FontWeight.w900,
-                              shadows: [
-                                Shadow(
-                                  color: Colors.black45,
-                                  blurRadius: 3,
-                                  offset: Offset(0, 1),
-                                ),
-                              ],
                             ),
                           ),
                         ),
@@ -744,9 +707,8 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
 class _DiagonalWaveBackgroundPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Dải sóng chéo ngọc lam đậm
     final paint1 = Paint()
-      ..color = Colors.white.withOpacity(0.09)
+      ..color = Colors.white.withOpacity(0.40)
       ..style = PaintingStyle.fill;
 
     final path1 = Path();
@@ -758,9 +720,8 @@ class _DiagonalWaveBackgroundPainter extends CustomPainter {
     path1.close();
     canvas.drawPath(path1, paint1);
 
-    // 2. Vệt sáng chéo trắng mờ
     final paint2 = Paint()
-      ..color = Colors.white.withOpacity(0.14)
+      ..color = Colors.white.withOpacity(0.55)
       ..style = PaintingStyle.fill;
 
     final path2 = Path();
@@ -771,9 +732,8 @@ class _DiagonalWaveBackgroundPainter extends CustomPainter {
     path2.close();
     canvas.drawPath(path2, paint2);
 
-    // 3. Vòng tròn trang trí góc trái đáy
     final circlePaint = Paint()
-      ..color = const Color(0xFFFFD54F).withOpacity(0.12)
+      ..color = AppColors.primary.withOpacity(0.08)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(
         Offset(size.width * 0.15, size.height * 0.85), 55, circlePaint);

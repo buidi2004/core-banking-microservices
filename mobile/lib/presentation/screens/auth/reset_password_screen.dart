@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   final String? phone;
@@ -181,6 +182,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Đặt Lại Mật Khẩu'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -223,7 +225,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     fontWeight: FontWeight.bold),
                 decoration: InputDecoration(
                   counterText: '',
-                  prefixIcon: const Icon(CupertinoIcons.checkmark_shield_fill,
+                  prefixIcon: const Icon(CupertinoIcons.checkmark_seal_fill,
                       color: AppColors.primaryLight),
                   hintText: '• • • • • •',
                   hintStyle: const TextStyle(
@@ -387,7 +389,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     color: AppColors.textPrimaryLight,
                     fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(CupertinoIcons.checkmark_shield_fill,
+                  prefixIcon: const Icon(CupertinoIcons.checkmark_seal_fill,
                       color: AppColors.primaryLight),
                   suffixIcon: MorphEyeButton(
                     isHidden: _obscureConfirmPass,
@@ -507,7 +509,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                           indent: 40,
                           color: AppColors.cardBorderLight),
                       _buildRouterTile(
-                        icon: CupertinoIcons.lock_shield_fill,
+                        icon: CupertinoIcons.lock_fill,
                         label: 'Chưa tạo mã PIN bảo mật? Thiết lập PIN',
                         onTap: () => context.push('/auth/set-pin'),
                       ),

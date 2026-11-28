@@ -2,18 +2,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
-import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
-import '../../widgets/user_avatar_widget.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
 class MoreScreen extends StatefulWidget {
@@ -25,64 +20,13 @@ class MoreScreen extends StatefulWidget {
 
 class _MoreScreenState extends State<MoreScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  String _displayName = 'KHÁCH HÀNG SENBANK';
-  String _accountNumber = '';
-  String _kycStatus = 'Hội Viên Sen V-Gold • eKYC Cấp 2';
   String _searchQuery = '';
   int _easterEggTapCount = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadProfile();
-  }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadProfile() async {
-    try {
-      const storage = FlutterSecureStorage();
-      final savedPhone = await storage.read(key: AppConstants.keyPhoneNumber);
-      final savedName = await storage.read(key: AppConstants.keyFullName);
-      if (mounted && (savedPhone != null || savedName != null)) {
-        setState(() {
-          if (savedPhone != null && savedPhone.isNotEmpty) {
-            _accountNumber = savedPhone;
-          }
-          if (savedName != null && savedName.isNotEmpty) {
-            _displayName = savedName.toUpperCase();
-          }
-        });
-      }
-
-      final profile = await ProfileRemoteDataSource().getMe();
-      if (!mounted) return;
-      setState(() {
-        final fullName = profile['fullName'] as String?;
-        if (fullName != null && fullName.isNotEmpty) {
-          _displayName = fullName.toUpperCase();
-        }
-        final phone = profile['phoneNumber'] as String?;
-        if (phone != null && phone.isNotEmpty) {
-          _accountNumber = phone;
-        }
-      });
-
-      final kyc = await ProfileRemoteDataSource().getKycStatus();
-      if (kyc != null && mounted) {
-        final status = kyc['verificationStatus'] as String? ??
-            kyc['status'] as String? ??
-            'VERIFIED';
-        final level = kyc['currentKycTier'] ?? kyc['level'] ?? 2;
-        setState(() {
-          _kycStatus = 'Hội Viên Sen V-Gold • eKYC $level ($status)';
-        });
-      }
-    } catch (_) {}
   }
 
   List<Map<String, dynamic>> _getAllCatalogItems(BuildContext context) {
@@ -320,7 +264,7 @@ class _MoreScreenState extends State<MoreScreen> {
         'id': 'security',
         'title': 'Cài đặt bảo mật & Smart OTP',
         'sub': 'Xác thực sinh trắc học FaceID, PIN 6 số, PKI',
-        'icon': LucideIcons.shieldCheck,
+        'icon': LucideIcons.badgeCheck,
         'iconBg': defaultIconBg,
         'iconColor': defaultIconColor,
         'category': 'Bảo mật & Cấu hình ứng dụng',
@@ -423,6 +367,10 @@ class _MoreScreenState extends State<MoreScreen> {
           'giao dien',
           'giao diện',
           'hinh nen',
+          'hero',
+          'banner',
+          'anh bia',
+          'ảnh bìa',
           'liquid glass',
           'dark mode',
           'theme',
@@ -631,30 +579,23 @@ class _MoreScreenState extends State<MoreScreen> {
         ],
       ),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _loadProfile,
-          color: AppColors.primary,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Cupertino-style Search Bar
-                _buildSearchBar(),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Cupertino-style Search Bar
+              _buildSearchBar(),
 
-                // Search Results Mode
-                if (_searchQuery.isNotEmpty) ...[
-                  _buildSearchResults(filtered),
-                ] else ...[
-                  // User Profile Card (Apple ID Style)
-                  _buildUserCard(context),
-                  const SizedBox(height: 16),
-
-                  // Quick Actions Grid (8 Apple Squircles)
-                  _buildQuickActionsGrid(context),
-                  const SizedBox(height: 20),
+              // Search Results Mode
+              if (_searchQuery.isNotEmpty) ...[
+                _buildSearchResults(filtered),
+              ] else ...[
+                // Quick Actions Grid (8 Apple Squircles)
+                _buildQuickActionsGrid(context),
+                const SizedBox(height: 20),
 
                   // Group 1: Tài chính, Thẻ & Tiết kiệm
                   _buildGroupedSection(
@@ -704,7 +645,6 @@ class _MoreScreenState extends State<MoreScreen> {
                 ],
               ],
             ),
-          ),
         ),
       ),
     );
@@ -869,111 +809,6 @@ class _MoreScreenState extends State<MoreScreen> {
           },
         ),
       ],
-    );
-  }
-
-  Widget _buildUserCard(BuildContext context) {
-    return GlassCard(
-      quality: GlassQuality.minimal,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          context.push('/profile');
-        },
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              UserAvatarWidget(
-                radius: 28,
-                borderColor: AppColors.bottomBarCyan,
-                onTap: () => context.push('/profile'),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            _displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.titleMedium(
-                                    color: AppColors.textPrimaryLight)
-                                .copyWith(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(LucideIcons.badgeCheck,
-                            color: AppColors.successTextLight, size: 16),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'STK: ${_accountNumber.isNotEmpty ? _accountNumber : "Chưa liên kết"}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondaryLight),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        InkWell(
-                          onTap: () {
-                            Clipboard.setData(
-                                ClipboardData(text: _accountNumber));
-                            HapticFeedback.lightImpact();
-                            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                backgroundColor: AppColors.emeraldGreen,
-                                content:
-                                    Text('Đã sao chép STK: $_accountNumber'),
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          },
-                          child: const Icon(LucideIcons.copy,
-                              size: 13, color: AppColors.primary),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        _kycStatus,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(LucideIcons.chevronRight,
-                  color: AppColors.textMutedLight, size: 18),
-            ],
-          ),
-        ),
-      ),
     );
   }
 

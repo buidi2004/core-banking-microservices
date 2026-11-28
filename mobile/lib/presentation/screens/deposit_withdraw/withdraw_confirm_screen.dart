@@ -17,6 +17,7 @@ import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
+import '../../widgets/glass_back_button.dart';
 
 class WithdrawConfirmScreen extends StatefulWidget {
   final double amount;
@@ -140,6 +141,7 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Xác Nhận Rút Tiền'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -153,14 +155,6 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                 child: Column(
                   children: [
-                    const InlineWarningBanner(
-                      title: 'Lưu ý an toàn rút tiền',
-                      message:
-                          'Tiền chỉ được rút về tài khoản ngân hàng chính chủ. Quý khách vui lòng kiểm tra chính xác số tài khoản trước khi nhập mã PIN.',
-                      type: AlertType.info,
-                    ),
-                    const SizedBox(height: 14),
-
                     // Summary Glass Card
                     GlassCard(
                       quality: GlassQuality.minimal,
@@ -296,7 +290,7 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                         children: [
                           Row(
                             children: [
-                              Icon(CupertinoIcons.lock_shield_fill,
+                              Icon(CupertinoIcons.lock_fill,
                                   color: AppColors.successTextLight, size: 16),
                               SizedBox(width: 8),
                               Expanded(

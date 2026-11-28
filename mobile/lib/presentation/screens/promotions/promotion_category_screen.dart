@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../widgets/glass_back_button.dart';
 
 class PromotionCategoryScreen extends StatefulWidget {
   const PromotionCategoryScreen({
@@ -508,11 +509,7 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFFF7F9FC),
         elevation: 0,
-        leading: IconButton(
-          tooltip: 'Quay lại ưu đãi',
-          onPressed: () => context.pop(),
-          icon: const Icon(CupertinoIcons.chevron_back),
-        ),
+        leading: GlassBackButton(onTap: () => context.pop()),
         title: Text(
           theme.title,
           style: const TextStyle(

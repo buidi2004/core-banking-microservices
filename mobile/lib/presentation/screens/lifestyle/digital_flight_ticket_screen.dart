@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Vé Máy Bay Số - Tra cứu chuyến bay, vé điện tử & check-in online
 class DigitalFlightTicketScreen extends StatefulWidget {
@@ -212,13 +213,7 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFFFFFDF9),
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.arrow_left, color: Color(0xFF1E293B)),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            Navigator.maybePop(context);
-          },
-        ),
+        leading: const GlassBackButton(),
         title: Text(
           'Vé Máy Bay Số',
           style: AppTypography.titleMedium(

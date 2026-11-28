@@ -22,99 +22,188 @@ class SmoothFintechPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    // Tôn trọng thiết lập "Giảm chuyển động" (Reduce Motion) của iOS/Android.
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
-      return child;
-    }
+    return _SmoothFintechTransition(
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      child: child,
+    );
+  }
+}
 
-    final primaryCurve = CurvedAnimation(
-      parent: animation,
-      curve: _fluidCurve,
+/// Cây transition được build MỘT LẦN và tái sử dụng giữa các frame.
+///
+/// Framework (`_PageTransitionsThemeTransitions`) gọi [buildTransitions] lại
+/// mỗi frame animation. Bản cũ tạo mới CurvedAnimation/Tween/Stack/gradient
+/// mỗi frame → 14–21 widget rebuild/frame cho cả 2 trang + relayout Stack
+/// (audit: pop frame#0 nặng 2–5× frame thường, nguyên nhân bị "lag nhẹ").
+/// Bản này cache toàn bộ cây: khi build trả về chính widget instance cũ,
+/// Element bỏ qua rebuild và SlideTransition/FadeTransition chỉ cập nhật
+/// transform/opacity layer — giống hệt cách Material Zoom tự tối ưu.
+/// Tween/curve/duration giữ nguyên 100% so với bản cũ (giống hệt về hình ảnh).
+class _SmoothFintechTransition extends StatefulWidget {
+  const _SmoothFintechTransition({
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  State<_SmoothFintechTransition> createState() =>
+      _SmoothFintechTransitionState();
+}
+
+class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
+  CurvedAnimation? _primaryCurve;
+  CurvedAnimation? _secondaryCurve;
+  CurvedAnimation? _fadeIn;
+  Widget? _cachedTree;
+
+  @override
+  void initState() {
+    super.initState();
+    _cachedTree = _buildTree();
+  }
+
+  @override
+  void didUpdateWidget(_SmoothFintechTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Nội dung trang đổi (setState trong page) hoặc route được tái sử dụng
+    // với animation khác → dựng lại cache đúng một lần, không phải mỗi frame.
+    if (widget.child != oldWidget.child ||
+        widget.animation != oldWidget.animation ||
+        widget.secondaryAnimation != oldWidget.secondaryAnimation) {
+      _disposeCurves();
+      _cachedTree = _buildTree();
+    }
+  }
+
+  void _disposeCurves() {
+    _primaryCurve?.dispose();
+    _secondaryCurve?.dispose();
+    _fadeIn?.dispose();
+    _primaryCurve = null;
+    _secondaryCurve = null;
+    _fadeIn = null;
+  }
+
+  Widget _buildTree() {
+    _primaryCurve = CurvedAnimation(
+      parent: widget.animation,
+      curve: SmoothFintechPageTransitionsBuilder._fluidCurve,
       reverseCurve: Curves.easeInCubic,
     );
-
-    final secondaryCurve = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: _fluidCurve,
+    _secondaryCurve = CurvedAnimation(
+      parent: widget.secondaryAnimation,
+      curve: SmoothFintechPageTransitionsBuilder._fluidCurve,
       reverseCurve: Curves.easeInCubic,
+    );
+    _fadeIn = CurvedAnimation(
+      parent: widget.animation,
+      curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeIn),
     );
 
     // 1. Màn hình mới tiến vào: Trượt từ phải 30% + Fade in từ 0.10 lên 1.0
     final slideIn = Tween<Offset>(
       begin: const Offset(0.30, 0.0),
       end: Offset.zero,
-    ).animate(primaryCurve);
+    ).animate(_primaryCurve!);
 
     final fadeIn = Tween<double>(
       begin: 0.10,
       end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: animation,
-      curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
-      reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeIn),
-    ));
+    ).animate(_fadeIn!);
 
     // 2. Màn hình cũ lùi về sau (Spatial Depth Push-Back):
     // Trượt lùi -10% + Co nhẹ về 0.94 + Mờ nhẹ xuống 80%
     final parallaxSlideOut = Tween<Offset>(
       begin: Offset.zero,
       end: const Offset(-0.10, 0.0),
-    ).animate(secondaryCurve);
+    ).animate(_secondaryCurve!);
 
     final parallaxScaleOut = Tween<double>(
       begin: 1.0,
       end: 0.94,
-    ).animate(secondaryCurve);
+    ).animate(_secondaryCurve!);
 
     final parallaxFadeOut = Tween<double>(
       begin: 1.0,
       end: 0.80,
-    ).animate(secondaryCurve);
+    ).animate(_secondaryCurve!);
 
-    return SlideTransition(
-      position: parallaxSlideOut,
-      child: ScaleTransition(
-        scale: parallaxScaleOut,
-        child: FadeTransition(
-          opacity: parallaxFadeOut,
-          child: SlideTransition(
-            position: slideIn,
-            child: FadeTransition(
-              opacity: fadeIn,
-              child: Stack(
-                fit: StackFit.passthrough,
-                children: [
-                  child,
-                  // Đổ bóng quang học mép trái tạo cảm giác chiều sâu nổi khối
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 18,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              Colors.black.withOpacity(0.14),
-                              Colors.black.withOpacity(0.04),
-                              Colors.transparent,
-                            ],
-                            stops: const [0.0, 0.45, 1.0],
+    // RepaintBoundary đầu cây: nội dung tĩnh của trang không bị vẽ lại khi
+    // trang bên cạnh đang animate (pop cách ly repaint 2 trang với nhau).
+    return RepaintBoundary(
+      child: SlideTransition(
+        position: parallaxSlideOut,
+        child: ScaleTransition(
+          scale: parallaxScaleOut,
+          child: FadeTransition(
+            opacity: parallaxFadeOut,
+            child: SlideTransition(
+              position: slideIn,
+              child: FadeTransition(
+                opacity: fadeIn,
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    widget.child,
+                    // Đổ bóng quang học mép trái tạo cảm giác chiều sâu nổi khối
+                    // — tĩnh 100% nên bọc RepaintBoundary: gradient chỉ raster
+                    // một lần, các frame sau chỉ composite layer với transform mới.
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: 18,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                colors: [
+                                  Colors.black.withOpacity(0.14),
+                                  Colors.black.withOpacity(0.04),
+                                  Colors.transparent,
+                                ],
+                                stops: const [0.0, 0.45, 1.0],
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _disposeCurves();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Tôn trọng thiết lập "Giảm chuyển động" (Reduce Motion) của iOS/Android.
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+      return widget.child;
+    }
+    // Trả về chính instance đã cache → Element.updateChild thấy widget giống
+    // hệt frame trước và bỏ qua toàn bộ rebuild của cây transition.
+    return _cachedTree!;
   }
 }
 

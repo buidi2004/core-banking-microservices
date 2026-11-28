@@ -8,6 +8,7 @@ import 'core/network/dio_client.dart';
 import 'core/network/push_notification_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/hero_banner_notifier.dart';
 import 'presentation/routes/app_router.dart';
 import 'presentation/widgets/floating_notification_hud.dart';
 import 'presentation/widgets/user_avatar_widget.dart';
@@ -18,8 +19,9 @@ void main() async {
   // Khôi phục địa chỉ Gateway (Local / GitHub Codespaces) đã lưu nếu có
   await DioClient.initSavedGateway();
 
-  // Nạp avatar đã lưu trong bộ nhớ an toàn
+  // Nạp avatar và hero banner đã lưu trong bộ nhớ
   await UserAvatarNotifier.init();
+  await HeroBannerNotifier.init();
 
   // Pre-warm fragment shader để tránh hiện tượng nháy trắng (warmup jank) lần đầu
   await LiquidGlassWidgets.initialize();
@@ -28,8 +30,9 @@ void main() async {
   runApp(
     LiquidGlassWidgets.wrap(
       brightnessResolver: Theme.maybeBrightnessOf,
-      adaptiveQuality:
-          true, // Cho phép tự động điều chỉnh chất lượng phù hợp với hiệu năng thiết bị
+      // Giữ mặc định false của repo (cờ experimental): nếu bật, benchmark
+      // trên emulator sẽ tự hạ quality premium → standard và mất khúc xạ thật.
+      adaptiveQuality: false,
       theme: AppTheme.glassTheme,
       child: const SenHongApp(),
     ),
@@ -154,7 +157,7 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
                                   shape: BoxShape.circle,
                                 ),
                                 child: const Icon(
-                                  CupertinoIcons.lock_shield_fill,
+                                  CupertinoIcons.lock_fill,
                                   size: 40,
                                   color: AppColors.primary,
                                 ),

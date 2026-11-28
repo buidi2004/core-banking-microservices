@@ -11,6 +11,7 @@ import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
+import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
 import 'user_avatar_widget.dart';
 
 class SideMenuDrawer extends StatefulWidget {
@@ -30,7 +31,7 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
   @override
   void initState() {
     super.initState();
-    _displayName = widget.displayName ?? '';
+    _displayName = DisplayNameSanitizer.clean(widget.displayName);
     _accountNumber = widget.accountNumber ?? '';
     if (_displayName.isEmpty || _accountNumber.isEmpty) {
       _loadProfile();
@@ -55,7 +56,9 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
       if (!mounted) return;
       setState(() {
         if (_displayName.isEmpty) {
-          _displayName = profile['fullName'] as String? ?? '';
+          _displayName = DisplayNameSanitizer.clean(
+            profile['fullName'] as String?,
+          );
         }
         final phone = profile['phoneNumber'] as String?;
         if (phone != null && phone.isNotEmpty) {
@@ -182,7 +185,7 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
                   ),
                   _buildItem(
                     context,
-                    icon: CupertinoIcons.shield_fill,
+                    icon: CupertinoIcons.lock_circle_fill,
                     title: 'Cài đặt bảo mật & Smart OTP',
                     route: '/settings/security',
                   ),

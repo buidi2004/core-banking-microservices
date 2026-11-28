@@ -28,7 +28,7 @@ void main() {
     'Quốc gia': Icons.public, // quả địa cầu dạng đặc đúng ảnh gốc
     'Ngôn ngữ': LucideIcons200.languages,
     'Bật chế độ tối giản': LucideIcons200.slidersHorizontal,
-    'Đăng nhập và bảo mật': LucideIcons200.shieldCheck,
+    'Đăng nhập và bảo mật': LucideIcons200.badgeCheck,
     'Địa chỉ đã lưu': LucideIcons200.heart,
     'Hóa đơn': LucideIcons200.receipt,
     'Đánh giá Ứng dụng': LucideIcons200.star,

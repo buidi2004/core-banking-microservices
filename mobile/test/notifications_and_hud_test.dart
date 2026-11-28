@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
 import 'package:sen_hong_bank/presentation/screens/home/notifications_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/floating_notification_hud.dart';
 
@@ -67,8 +69,19 @@ void main() {
       // Initial frame
       await tester.pump();
 
-      // Verify Header
+      // Verify Header only keeps "Thông Báo" without extra AppBar action buttons
       expect(find.text('Thông Báo'), findsOneWidget);
+      expect(find.byTooltip('Thử thông báo nổi'), findsNothing);
+      expect(find.byTooltip('Đọc tất cả'), findsNothing);
+      expect(find.byTooltip('Cài đặt thông báo'), findsNothing);
+
+      // Verify 3 pill-shaped filter chips exist
+      final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).toList();
+      expect(chips, hasLength(3));
+      for (final chip in chips) {
+        expect(chip.shape, isA<StadiumBorder>());
+        expect(chip.showCheckmark, isFalse);
+      }
 
       // Verify 3 tabs exist
       expect(find.text('Biến động số dư'), findsOneWidget);
@@ -82,6 +95,14 @@ void main() {
       // Switch to Hệ thống tab
       await tester.tap(find.text('Hệ thống'));
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      for (final card
+          in tester.widgetList<GlassContainer>(find.byType(GlassContainer))) {
+        expect(card.quality, GlassQuality.premium);
+        expect(card.useOwnLayer, isTrue);
+        expect(card.settings, kGlassCardClearMaterial);
+      }
     });
   });
 

@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dar
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class ForgotPinScreen extends StatefulWidget {
   final String? phone;
@@ -201,6 +202,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Cấp Lại Mã PIN'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -212,39 +214,6 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
           child: Column(
             children: [
-              // Hướng dẫn OTP Banner
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primary.withOpacity(0.2)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(CupertinoIcons.checkmark_shield_fill,
-                        color: AppColors.primary, size: 22),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Hệ thống xác thực qua mã OTP Gmail & SMS để bảo vệ tài khoản khi cấp lại mã PIN.',
-                        style: TextStyle(
-                            color: AppColors.textPrimaryLight,
-                            fontSize: 12,
-                            height: 1.35),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const InlineWarningBanner(
-                title: 'Bảo mật mã PIN thanh toán',
-                message:
-                    'Mã PIN 6 số là khóa xác thực cho toàn bộ giao dịch ví SenBank. Không chia sẻ mã PIN cho bất kỳ ai và tránh sử dụng ngày tháng năm sinh.',
-                type: AlertType.warning,
-              ),
-              const SizedBox(height: 18),
               _currentStep == 1 ? _buildOtpStep() : _buildPinStep(),
               const SizedBox(height: 20),
 
@@ -266,7 +235,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
                           indent: 40,
                           color: AppColors.cardBorderLight),
                       _buildRouterTile(
-                        icon: CupertinoIcons.lock_shield_fill,
+                        icon: CupertinoIcons.lock_fill,
                         label: 'Quay lại trang Thiết lập mã PIN',
                         onTap: () => context.push('/auth/set-pin'),
                       ),
@@ -339,7 +308,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
               color: AppColors.primary.withOpacity(0.12),
               shape: BoxShape.circle,
             ),
-            child: const Icon(CupertinoIcons.lock_shield_fill,
+            child: const Icon(CupertinoIcons.lock_fill,
                 color: AppColors.primary, size: 36),
           ),
         ),
@@ -399,7 +368,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
                     child: CircularProgressIndicator(
                         color: Colors.white, strokeWidth: 2),
                   )
-                : const Icon(CupertinoIcons.checkmark_shield_fill, size: 18),
+                : const Icon(CupertinoIcons.checkmark_seal_fill, size: 18),
             label: Text(_isLoading ? 'Đang xác thực...' : 'Xác thực mã OTP'),
           ),
         ),

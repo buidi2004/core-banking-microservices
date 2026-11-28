@@ -6,6 +6,8 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 /// Màn hình Vé máy bay đối tác iMedia - Đặt vé máy bay nội địa & quốc tế giá tốt
 class ImediaFlightScreen extends StatefulWidget {
   const ImediaFlightScreen({super.key});
@@ -201,9 +203,8 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFFFFFDF9),
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.arrow_left, color: Color(0xFF1E293B)),
-          onPressed: () {
+        leading: GlassBackButton(
+          onTap: () {
             HapticFeedback.lightImpact();
             Navigator.maybePop(context);
           },

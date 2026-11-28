@@ -5,9 +5,9 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
+import '../../widgets/glass_back_button.dart';
 
 class HelpCenterScreen extends StatefulWidget {
   const HelpCenterScreen({super.key});
@@ -257,6 +257,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Trung Tâm Trợ Giúp'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -286,10 +287,6 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
           children: [
             // 24/7 Emergency Assistance Banner (Khẩn Cấp Khóa Thẻ / TK)
             _buildEmergencyHotlineCard(),
-            const SizedBox(height: 16),
-
-            // Anti-fraud advisory box
-            _buildAntiFraudNotice(),
             const SizedBox(height: 20),
 
             // Quick Support Box
@@ -482,7 +479,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 8),
                   ),
                   onPressed: () => context.push('/cards'),
-                  icon: const Icon(CupertinoIcons.lock_shield_fill, size: 16),
+                  icon: const Icon(CupertinoIcons.lock_fill, size: 16),
                   label: const Text('Khóa thẻ tức thì',
                       style:
                           TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
@@ -514,16 +511,6 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildAntiFraudNotice() {
-    return const InlineWarningBanner(
-      title: 'Cảnh Báo An Ninh: Phòng Chống Gian Lận Lừa Đảo',
-      message:
-          'Ngân hàng Sen Hồng KHÔNG BAO GIỜ yêu cầu khách hàng cung cấp mã OTP, mã PIN, hoặc chuyển tiền vào tài khoản cán bộ công an. Tuyệt đối không bấm vào các đường link lạ.',
-      type: AlertType.warning,
-      margin: EdgeInsets.zero,
     );
   }
 

@@ -249,7 +249,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(CupertinoIcons.shield_lefthalf_fill,
+                      const Icon(CupertinoIcons.lock_circle_fill,
                           size: 18, color: AppColors.emeraldGreen),
                       const SizedBox(width: 8),
                       Expanded(

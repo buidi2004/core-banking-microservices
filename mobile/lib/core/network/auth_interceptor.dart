@@ -321,7 +321,7 @@ class AuthInterceptor extends Interceptor {
                     border: Border.all(color: AppColors.warningBorder),
                   ),
                   child: const Icon(
-                    CupertinoIcons.lock_shield_fill,
+                    CupertinoIcons.lock_fill,
                     color: AppColors.warningText,
                     size: 26,
                   ),

@@ -6,6 +6,8 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 /// Màn hình Mua Thẻ Game & Đăng ký Gói Data Game tốc độ cao không giới hạn
 class GameCardDataScreen extends StatefulWidget {
   const GameCardDataScreen({super.key});
@@ -226,9 +228,8 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFFFFFDF9),
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.arrow_left, color: Color(0xFF1E293B)),
-          onPressed: () {
+        leading: GlassBackButton(
+          onTap: () {
             HapticFeedback.lightImpact();
             Navigator.maybePop(context);
           },

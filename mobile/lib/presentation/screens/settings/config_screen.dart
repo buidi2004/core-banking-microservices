@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/network/dio_client.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import '../../widgets/glass_back_button.dart';
 
 class ConfigScreen extends StatefulWidget {
   const ConfigScreen({super.key});
@@ -349,24 +350,12 @@ class _ConfigScreenState extends State<ConfigScreen> {
       ),
       child: Row(
         children: [
-          GestureDetector(
+          GlassBackButton(
+            iconColor: Colors.white,
             onTap: () {
               HapticFeedback.lightImpact();
               context.pop();
             },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              ),
-              child: const Icon(
-                CupertinoIcons.chevron_left,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
           ),
           const SizedBox(width: 14),
           const Expanded(

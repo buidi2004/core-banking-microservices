@@ -15,6 +15,7 @@ import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasou
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class WithdrawScreen extends StatefulWidget {
   const WithdrawScreen({super.key});
@@ -123,6 +124,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Rút Tiền Về Ngân Hàng'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -267,7 +269,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                 ),
                 child: const Row(
                   children: [
-                    Icon(CupertinoIcons.checkmark_shield_fill,
+                    Icon(CupertinoIcons.checkmark_seal_fill,
                         color: AppColors.successTextLight, size: 28),
                     SizedBox(width: 12),
                     Expanded(

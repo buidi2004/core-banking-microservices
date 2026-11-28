@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Vua Xổ Số - Kết quả xổ số kiến thiết 3 miền, dò vé số thần tốc & quay thử
 class VuaXoSoScreen extends StatefulWidget {
@@ -227,13 +228,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFFFFFDF9),
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.arrow_left, color: Color(0xFF1E293B)),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            Navigator.maybePop(context);
-          },
-        ),
+        leading: const GlassBackButton(),
         title: Text(
           'Vua Xổ Số',
           style: AppTypography.titleMedium(

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.dart';
+import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Tất Cả Dịch Vụ & Tiện Ích Số - Trung tâm dịch vụ hệ sinh thái Sen Hồng Bank
 class AllServicesScreen extends StatefulWidget {
@@ -83,7 +84,7 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
         {
           'name': 'Mở tài khoản số đẹp',
           'sub': 'Tứ quý, lộc phát, ngũ quý',
-          'icon': LucideIcons.star,
+          'icon': LucideIcons.sparkles,
           'route': '/lucky-account',
         },
         {
@@ -124,7 +125,7 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
         {
           'name': 'Bảo hiểm xã hội',
           'sub': 'Đóng VssID, gia hạn BHYT',
-          'icon': LucideIcons.shieldCheck,
+          'icon': LucideIcons.badgeCheck,
           'route': '/social-insurance',
         },
       ],
@@ -145,13 +146,7 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
         backgroundColor: const Color(0xFFFFFDF9),
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: Color(0xFF1E293B)),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            Navigator.maybePop(context);
-          },
-        ),
+        leading: const GlassBackButton(),
         title: const Text(
           'Tất Cả Dịch Vụ',
           style: TextStyle(

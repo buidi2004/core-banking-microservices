@@ -15,6 +15,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class DepositConfirmScreen extends StatefulWidget {
   final double amount;
@@ -122,6 +123,7 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Xác Nhận Nạp Tiền'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -143,14 +145,6 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                 child: Column(
                   children: [
-                    const InlineWarningBanner(
-                      title: 'Lưu ý nạp tiền an toàn',
-                      message:
-                          'Vui lòng kiểm tra nguồn thanh toán chính chủ. Tiền nạp sẽ được cộng trực tiếp vào số dư khả dụng ngay khi giao dịch thành công.',
-                      type: AlertType.info,
-                    ),
-                    const SizedBox(height: 14),
-
                     // Summary Glass Card
                     GlassCard(
                       quality: GlassQuality.minimal,
@@ -300,7 +294,7 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                         children: [
                           Row(
                             children: [
-                              Icon(CupertinoIcons.shield_lefthalf_fill,
+                              Icon(CupertinoIcons.lock_circle_fill,
                                   color: AppColors.successTextLight, size: 16),
                               SizedBox(width: 8),
                               Expanded(

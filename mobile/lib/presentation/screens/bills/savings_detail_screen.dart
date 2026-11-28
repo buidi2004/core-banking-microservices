@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/savings_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
+import '../../widgets/glass_back_button.dart';
 
 class SavingsDetailScreen extends StatefulWidget {
   final Map<String, dynamic>? passbook;
@@ -683,24 +684,12 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
       ),
       child: Row(
         children: [
-          GestureDetector(
+          GlassBackButton(
+            iconColor: Colors.white,
             onTap: () {
               HapticFeedback.lightImpact();
               context.pop();
             },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              ),
-              child: const Icon(
-                CupertinoIcons.chevron_left,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -1269,7 +1258,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(CupertinoIcons.shield_lefthalf_fill,
+          Icon(CupertinoIcons.lock_circle_fill,
               color: AppColors.emeraldGreen, size: 20),
           SizedBox(width: 10),
           Expanded(

@@ -3,11 +3,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
+
+class _GreetingCardOption {
+  final String title;
+  final IconData icon;
+  final String defaultNote;
+
+  const _GreetingCardOption({
+    required this.title,
+    required this.icon,
+    required this.defaultNote,
+  });
+}
 
 class EnterAmountScreen extends StatefulWidget {
   final String recipient;
@@ -44,43 +58,37 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
   double _dailyLimit = 50000000;
   double _usedLimitToday = 0;
 
-  final List<Map<String, dynamic>> _greetingCards = [
-    {
-      'title': 'Mặc định',
-      'icon': CupertinoIcons.money_dollar_circle_fill,
-      'color': AppColors.bottomBarCyan,
-      'defaultNote': 'Chuyen tien',
-    },
-    {
-      'title': 'Sinh Nhật',
-      'icon': CupertinoIcons.gift_fill,
-      'color': const Color(0xFFFFA0B4),
-      'defaultNote': 'Chuc mung sinh nhat! Tuoi moi van su nhu y',
-    },
-    {
-      'title': 'Cảm Ơn',
-      'icon': CupertinoIcons.heart_fill,
-      'color': AppColors.bottomBarCyan,
-      'defaultNote': 'Cam on ban rat nhieu vi da giup do',
-    },
-    {
-      'title': 'Cafe / Ăn Trưa',
-      'icon': CupertinoIcons.bag_fill,
-      'color': const Color(0xFFFBBF24),
-      'defaultNote': 'Gui tien cafe an trua hom nay nhe',
-    },
-    {
-      'title': 'Khai Trương',
-      'icon': CupertinoIcons.star_fill,
-      'color': AppColors.bottomBarCyan,
-      'defaultNote': 'Chuc mung khai truong hong phat tai loc',
-    },
-    {
-      'title': 'Tiền Nhà / Trọ',
-      'icon': CupertinoIcons.house_fill,
-      'color': const Color(0xFF93C5FD), // Light blue WCAG compliant
-      'defaultNote': 'Gui tien thue nha thang nay',
-    },
+  final List<_GreetingCardOption> _greetingCards = const [
+    _GreetingCardOption(
+      title: 'Mặc định',
+      icon: LucideIcons.banknote,
+      defaultNote: 'Chuyen tien',
+    ),
+    _GreetingCardOption(
+      title: 'Sinh Nhật',
+      icon: LucideIcons.gift,
+      defaultNote: 'Chuc mung sinh nhat! Tuoi moi van su nhu y',
+    ),
+    _GreetingCardOption(
+      title: 'Cảm Ơn',
+      icon: LucideIcons.heart,
+      defaultNote: 'Cam on ban rat nhieu vi da giup do',
+    ),
+    _GreetingCardOption(
+      title: 'Cafe / Ăn Trưa',
+      icon: LucideIcons.coffee,
+      defaultNote: 'Gui tien cafe an trua hom nay nhe',
+    ),
+    _GreetingCardOption(
+      title: 'Khai Trương',
+      icon: LucideIcons.store,
+      defaultNote: 'Chuc mung khai truong hong phat tai loc',
+    ),
+    _GreetingCardOption(
+      title: 'Tiền Nhà / Trọ',
+      icon: LucideIcons.home,
+      defaultNote: 'Gui tien thue nha thang nay',
+    ),
   ];
 
   @override
@@ -140,7 +148,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     HapticFeedback.selectionClick();
     setState(() {
       _selectedCardIdx = idx;
-      _noteController.text = _greetingCards[idx]['defaultNote'] as String;
+      _noteController.text = _greetingCards[idx].defaultNote;
     });
   }
 
@@ -155,6 +163,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Nhập Số Tiền Chuyển'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -171,7 +180,9 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
           onTap: () => FocusScope.of(context).unfocus(),
           behavior: HitTestBehavior.opaque,
           child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
             child: Column(
@@ -238,25 +249,21 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         child: Row(
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primary, AppColors.bottomBarCyan],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: AppColors.infoBg,
                 shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
+                border: Border.all(
+                  color: AppColors.infoBorder,
+                  width: 1,
+                ),
               ),
-              child: const Icon(CupertinoIcons.person_crop_circle_fill,
-                  color: AppColors.textPrimaryLight, size: 28),
+              child: const Icon(
+                LucideIcons.userCheck,
+                color: AppColors.primaryText,
+                size: 20,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -269,7 +276,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.textPrimaryLight,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                       fontSize: 15,
                     ),
                   ),
@@ -279,34 +286,40 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                         ? 'SĐT: ${widget.phoneNumber} • Ví Sen Hồng'
                         : 'Ví Sen Hồng • Đã xác thực CCCD eKYC',
                     style: const TextStyle(
-                      color: AppColors.primaryText,
+                      color: AppColors.textSecondaryLight,
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.emeraldGreen.withValues(alpha: 0.15),
+                color: AppColors.successBg,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                    color: AppColors.emeraldGreen.withValues(alpha: 0.4)),
+                  color: AppColors.successBorder,
+                  width: 0.8,
+                ),
               ),
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(CupertinoIcons.checkmark_seal_fill,
-                      color: AppColors.successTextLight, size: 12),
+                  Icon(
+                    LucideIcons.badgeCheck,
+                    color: AppColors.successTextLight,
+                    size: 12,
+                  ),
                   SizedBox(width: 4),
                   Text(
                     'ĐÃ XÁC THỰC',
                     style: TextStyle(
                       color: AppColors.successTextLight,
                       fontSize: 10,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -360,9 +373,9 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                           hintStyle: TextStyle(color: AppColors.textMutedLight),
                           suffixText: ' đ',
                           suffixStyle: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryText,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondaryLight,
                           ),
                           border: InputBorder.none,
                         ),
@@ -377,13 +390,16 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                         },
                         child: Container(
                           margin: const EdgeInsets.only(left: 6),
-                          padding: const EdgeInsets.all(4),
+                          padding: const EdgeInsets.all(5),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.06),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(CupertinoIcons.clear_thick,
-                              size: 13, color: AppColors.textSecondaryLight),
+                          child: const Icon(
+                            LucideIcons.x,
+                            size: 13,
+                            color: AppColors.textSecondaryLight,
+                          ),
                         ),
                       ),
                   ],
@@ -397,6 +413,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                     color: AppColors.primaryText,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -419,15 +436,20 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppColors.bottomBarCyan.withValues(alpha: 0.12),
+                    color: AppColors.infoBg,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.35)),
+                      color: AppColors.infoBorder,
+                      width: 0.8,
+                    ),
                   ),
                   child: const Row(
                     children: [
-                      Icon(CupertinoIcons.shield_lefthalf_fill,
-                          color: AppColors.primaryText, size: 16),
+                      Icon(
+                        LucideIcons.shieldCheck,
+                        color: AppColors.primaryText,
+                        size: 16,
+                      ),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -454,7 +476,10 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                         ? 'Đang tải số dư...'
                         : 'Số dư khả dụng: ${CurrencyFormatter.formatVND(_balance)}',
                     style: const TextStyle(
-                        color: AppColors.textSecondaryLight, fontSize: 12),
+                      color: AppColors.textSecondaryLight,
+                      fontSize: 12,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                   if (amountVal > _balance && !_isLoadingBalance) ...[
                     const SizedBox(width: 6),
@@ -485,8 +510,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(CupertinoIcons.exclamationmark_triangle_fill,
-                          color: AppColors.errorText, size: 14),
+                      const Icon(
+                        LucideIcons.alertTriangle,
+                        color: AppColors.errorText,
+                        size: 14,
+                      ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -520,11 +548,16 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         _buildQuickChip('+1.000.000', () => _addAmount(1000000)),
         _buildQuickChip('+2.000.000', () => _addAmount(2000000)),
         if (_balance > 0)
-          _buildQuickChip('Tất cả số dư', () {
-            HapticFeedback.selectionClick();
-            setState(
-                () => _amountController.text = _balance.toStringAsFixed(0));
-          }),
+          _buildQuickChip(
+            'Tất cả số dư',
+            () {
+              HapticFeedback.selectionClick();
+              setState(
+                () => _amountController.text = _balance.toStringAsFixed(0),
+              );
+            },
+            isPrimaryAction: true,
+          ),
       ],
     );
   }
@@ -535,15 +568,18 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
       children: [
         const Row(
           children: [
-            Icon(CupertinoIcons.sparkles,
-                color: AppColors.primaryText, size: 16),
+            Icon(
+              LucideIcons.mail,
+              color: AppColors.primaryText,
+              size: 16,
+            ),
             SizedBox(width: 6),
             Expanded(
               child: Text(
                 'Thiệp Chúc Mừng Điện Tử (E-Cards)',
                 style: TextStyle(
                   color: AppColors.textPrimaryLight,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w700,
                   fontSize: 13.5,
                 ),
                 maxLines: 1,
@@ -559,45 +595,74 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 86,
+          height: 88,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
             itemCount: _greetingCards.length,
             itemBuilder: (context, idx) {
-              final c = _greetingCards[idx];
+              final card = _greetingCards[idx];
               final isSelected = _selectedCardIdx == idx;
               return GestureDetector(
                 onTap: () => _selectCard(idx),
-                child: Container(
-                  width: 105,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  width: 104,
                   margin: const EdgeInsets.only(right: 10),
-                  padding: const EdgeInsets.all(10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0D1B2A)
-                        .withValues(alpha: isSelected ? 0.88 : 0.7),
+                    color: isSelected
+                        ? AppColors.infoBg
+                        : Colors.white.withValues(alpha: 0.78),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isSelected
-                          ? (c['color'] as Color)
-                          : Colors.white.withValues(alpha: 0.1),
-                      width: isSelected ? 1.8 : 1,
+                          ? AppColors.primaryDark
+                          : Colors.black.withValues(alpha: 0.08),
+                      width: isSelected ? 1.4 : 0.8,
                     ),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(c['icon'] as IconData,
-                          color: c['color'] as Color, size: 24),
-                      const SizedBox(height: 6),
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primaryText.withValues(alpha: 0.10)
+                              : AppColors.surfaceLight,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.infoBorder
+                                : Colors.black.withValues(alpha: 0.06),
+                            width: 0.6,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          card.icon,
+                          color: isSelected
+                              ? AppColors.primaryText
+                              : AppColors.textSecondaryLight,
+                          size: 17,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
                       Text(
-                        c['title'] as String,
+                        card.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.white70,
+                          color: isSelected
+                              ? AppColors.primaryText
+                              : AppColors.textPrimaryLight,
                           fontSize: 11.5,
                           fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.w500,
+                              isSelected ? FontWeight.w700 : FontWeight.w500,
                         ),
                       ),
                     ],
@@ -613,89 +678,96 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
 
   Widget _buildDailyLimitCard(double remainingLimit) {
     final progress = (_usedLimitToday / _dailyLimit).clamp(0.0, 1.0);
+    final barColor =
+        progress >= 0.9 ? AppColors.warning : AppColors.primaryDark;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.8),
-        borderRadius: BorderRadius.circular(16),
-        border:
-            Border.all(color: AppColors.bottomBarCyan.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Expanded(
-                child: Row(
-                  children: [
-                    Icon(CupertinoIcons.chart_pie_fill,
-                        color: AppColors.bottomBarCyan, size: 16),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Hạn mức chuyển khoản hôm nay',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+    return GlassCard(
+      quality: GlassQuality.minimal,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        LucideIcons.gauge,
+                        color: AppColors.primaryText,
+                        size: 16,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${(progress * 100).toInt()}%',
-                style: const TextStyle(
-                  color: AppColors.bottomBarCyan,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.bottomBarCyan),
-              minHeight: 6,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Đã dùng: ${CurrencyFormatter.formatVND(_usedLimitToday)}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Còn lại: ${CurrencyFormatter.formatVND(remainingLimit)}',
-                  textAlign: TextAlign.right,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.emeraldGreenLight,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Hạn mức chuyển khoản hôm nay',
+                          style: TextStyle(
+                            color: AppColors.textPrimaryLight,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: 8),
+                Text(
+                  '${(progress * 100).toInt()}%',
+                  style: const TextStyle(
+                    color: AppColors.primaryText,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress,
+                backgroundColor: AppColors.borderLight,
+                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                minHeight: 5,
               ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Đã dùng: ${CurrencyFormatter.formatVND(_usedLimitToday)}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondaryLight,
+                      fontSize: 12,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Còn lại: ${CurrencyFormatter.formatVND(remainingLimit)}',
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -712,10 +784,13 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
           decoration: InputDecoration(
             labelText: 'Lời nhắn / Nội dung chuyển tiền',
             labelStyle: const TextStyle(color: AppColors.textSecondaryLight),
-            prefixIcon: const Icon(CupertinoIcons.chat_bubble_text_fill,
-                color: AppColors.primaryText, size: 18),
+            prefixIcon: const Icon(
+              LucideIcons.fileText,
+              color: AppColors.textSecondaryLight,
+              size: 18,
+            ),
             filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.55),
+            fillColor: Colors.white.withValues(alpha: 0.72),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide:
@@ -748,8 +823,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                     const Expanded(
                       child: Row(
                         children: [
-                          Icon(CupertinoIcons.bookmark_fill,
-                              color: AppColors.primaryText, size: 18),
+                          Icon(
+                            LucideIcons.bookmark,
+                            color: AppColors.primaryText,
+                            size: 18,
+                          ),
                           SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -780,7 +858,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                     const SizedBox(width: 8),
                     CupertinoSwitch(
                       value: _saveBeneficiary,
-                      activeTrackColor: AppColors.bottomBarCyan,
+                      activeTrackColor: AppColors.primaryDark,
                       onChanged: (v) => setState(() => _saveBeneficiary = v),
                     ),
                   ],
@@ -899,15 +977,21 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.55),
+        color: Colors.white.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+        border: Border.all(
+          color: Colors.black.withValues(alpha: 0.08),
+          width: 0.8,
+        ),
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(CupertinoIcons.checkmark_shield_fill,
-              color: AppColors.successTextLight, size: 18),
+          Icon(
+            LucideIcons.shieldCheck,
+            color: AppColors.successTextLight,
+            size: 18,
+          ),
           SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -917,7 +1001,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   'Cam kết chuyển mạch NAPAS 24/7 & Bảo mật đa tầng',
                   style: TextStyle(
                     color: AppColors.textPrimaryLight,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                     fontSize: 11.5,
                   ),
                 ),
@@ -938,7 +1022,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     );
   }
 
-  Widget _buildQuickChip(String label, VoidCallback onTap) {
+  Widget _buildQuickChip(
+    String label,
+    VoidCallback onTap, {
+    bool isPrimaryAction = false,
+  }) {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -948,19 +1036,28 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
           onTap();
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
-            color: AppColors.cardNavy.withValues(alpha: 0.85),
+            color: isPrimaryAction
+                ? AppColors.infoBg
+                : Colors.white.withValues(alpha: 0.84),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-                color: AppColors.bottomBarCyan.withValues(alpha: 0.4)),
+              color: isPrimaryAction
+                  ? AppColors.infoBorder
+                  : AppColors.borderSubtle,
+              width: 0.8,
+            ),
           ),
           child: Text(
             label,
-            style: const TextStyle(
-              fontSize: 12,
+            style: TextStyle(
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: Colors.white,
+              color: isPrimaryAction
+                  ? AppColors.primaryText
+                  : AppColors.textPrimaryLight,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),

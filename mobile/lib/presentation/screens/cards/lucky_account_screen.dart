@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 /// Màn hình Mở tài khoản số đẹp VIP (Tứ quý, Lộc phát, Thần tài, Phong thủy)
 class LuckyAccountScreen extends StatefulWidget {
   const LuckyAccountScreen({super.key});
@@ -145,11 +147,7 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: IconButton(
-          icon:
-              const Icon(CupertinoIcons.chevron_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
+        leading: GlassBackButton(onTap: () => context.pop()),
       ),
       body: Column(
         children: [

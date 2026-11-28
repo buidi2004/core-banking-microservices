@@ -12,6 +12,8 @@ import 'package:sen_hong_bank/data/datasources/remote/bill_remote_datasource.dar
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 class BillPaymentScreen extends StatefulWidget {
   const BillPaymentScreen({super.key});
 
@@ -103,7 +105,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
       'ncc': 'Dư nợ Visa / Mastercard',
     },
     {
-      'icon': LucideIcons.shieldCheck,
+      'icon': LucideIcons.badgeCheck,
       'label': 'Bảo hiểm',
       'ncc': 'Bảo Việt, Prudential, Manulife',
     },
@@ -256,9 +258,8 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
         backgroundColor: const Color(0xFFFFFDF9),
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: Color(0xFF1E293B)),
-          onPressed: () {
+        leading: GlassBackButton(
+          onTap: () {
             HapticFeedback.lightImpact();
             Navigator.maybePop(context);
           },
@@ -1032,7 +1033,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
       child: const Row(
         children: [
           Icon(
-            LucideIcons.shieldCheck,
+            LucideIcons.badgeCheck,
             color: Color(0xFF616161),
             size: 22,
           ),

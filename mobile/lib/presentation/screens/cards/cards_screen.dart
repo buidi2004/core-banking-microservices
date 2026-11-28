@@ -265,7 +265,7 @@ class _CardsScreenState extends State<CardsScreen> {
           children: [
             Icon(
               willLock
-                  ? CupertinoIcons.lock_shield_fill
+                  ? CupertinoIcons.lock_fill
                   : CupertinoIcons.lock_open_fill,
               color: willLock ? AppColors.error : AppColors.primary,
               size: 24,
@@ -342,6 +342,7 @@ class _CardsScreenState extends State<CardsScreen> {
   void _showPhysicalCardModal() {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -361,12 +362,12 @@ class _CardsScreenState extends State<CardsScreen> {
                 const Expanded(
                   child: Text(
                     'Đăng Ký Phát Hành Thẻ Vật Lý',
+                    maxLines: 2,
                     style: TextStyle(
                       color: Color(0xFF1E293B),
-                      fontSize: 18,
+                      fontSize: 17,
                       fontWeight: FontWeight.bold,
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 IconButton(
@@ -470,6 +471,7 @@ class _CardsScreenState extends State<CardsScreen> {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -657,6 +659,7 @@ class _CardsScreenState extends State<CardsScreen> {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -772,6 +775,8 @@ class _CardsScreenState extends State<CardsScreen> {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -860,6 +865,8 @@ class _CardsScreenState extends State<CardsScreen> {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -949,6 +956,8 @@ class _CardsScreenState extends State<CardsScreen> {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -1008,6 +1017,8 @@ class _CardsScreenState extends State<CardsScreen> {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -1095,6 +1106,8 @@ class _CardsScreenState extends State<CardsScreen> {
   void _showStellarGalleryModal() {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -1235,7 +1248,7 @@ class _CardsScreenState extends State<CardsScreen> {
               const Text(
                 'SENBANK',
                 style: TextStyle(
-                  color: Color(0xFF002D62),
+                  color: AppColors.primary,
                   fontWeight: FontWeight.w900,
                   fontSize: 22,
                   letterSpacing: 0.3,
@@ -1760,7 +1773,7 @@ class _CardsScreenState extends State<CardsScreen> {
           ),
           const SizedBox(height: 14),
           _buildCardOption(
-            icon: _isLocked ? LucideIcons.lock : LucideIcons.shieldAlert,
+            icon: _isLocked ? LucideIcons.lock : LucideIcons.triangleAlert,
             gradient: _isLocked
                 ? const [Color(0xFFEF4444), Color(0xFFDC2626)]
                 : const [Color(0xFFF59E0B), Color(0xFFD97706)],
@@ -2132,7 +2145,7 @@ class _CardsScreenState extends State<CardsScreen> {
                               title: 'LUCKY',
                               subtitle: 'SENBANK',
                               accentColor: Colors.white,
-                              icon: CupertinoIcons.star_fill,
+                              icon: CupertinoIcons.suit_diamond_fill,
                             ),
                           ],
                         ),

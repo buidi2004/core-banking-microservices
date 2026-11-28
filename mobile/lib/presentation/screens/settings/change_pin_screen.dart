@@ -11,6 +11,7 @@ import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dar
 import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class ChangePinScreen extends StatefulWidget {
   const ChangePinScreen({super.key});
@@ -193,6 +194,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Đổi Mã PIN Giao Dịch'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -217,7 +219,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                       ),
                       child: const Row(
                         children: [
-                          Icon(CupertinoIcons.shield_fill,
+                          Icon(CupertinoIcons.lock_circle_fill,
                               color: AppColors.primary, size: 20),
                           SizedBox(width: 10),
                           Expanded(
@@ -344,7 +346,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                           children: [
                             Row(
                               children: [
-                                const Icon(CupertinoIcons.shield_lefthalf_fill,
+                                const Icon(CupertinoIcons.lock_circle_fill,
                                     color: AppColors.primary, size: 18),
                                 const SizedBox(width: 8),
                                 Expanded(

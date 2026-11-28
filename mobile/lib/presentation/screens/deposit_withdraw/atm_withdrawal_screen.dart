@@ -2,9 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
+
+import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Rút tiền ATM không cần thẻ qua Mã bí mật & QR Code
 class AtmWithdrawalScreen extends StatefulWidget {
@@ -133,11 +136,7 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: IconButton(
-          icon:
-              const Icon(CupertinoIcons.chevron_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
+        leading: GlassBackButton(onTap: () => context.pop()),
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
@@ -149,15 +148,19 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.96),
+                    AppColors.infoBg,
+                  ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
+                border: Border.all(color: AppColors.infoBorder, width: 1.0),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.08),
+                    color: AppColors.primary.withValues(alpha: 0.06),
                     blurRadius: 16,
                     offset: const Offset(0, 4),
                   ),
@@ -171,20 +174,21 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                     children: [
                       const Text(
                         'Nguồn tiền rút',
-                        style:
-                            TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                        style: TextStyle(
+                            color: AppColors.textSecondaryLight, fontSize: 13),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14B885).withOpacity(0.2),
+                          color: AppColors.successBg,
                           borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppColors.successBorder),
                         ),
                         child: const Text(
                           'Ví Sen Hồng',
                           style: TextStyle(
-                            color: Color(0xFF14B885),
+                            color: AppColors.successText,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                           ),
@@ -196,13 +200,14 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                   if (_isLoading)
                     const Text(
                       'Đang tải số dư…',
-                      style: TextStyle(color: Colors.white70, fontSize: 15),
+                      style: TextStyle(
+                          color: AppColors.textSecondaryLight, fontSize: 15),
                     )
                   else if (_availableBalance != null)
                     Text(
                       CurrencyFormatter.formatVND(_availableBalance!),
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.textPrimaryLight,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -215,7 +220,7 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                           child: Text(
                             _balanceError ?? 'Không tải được số dư ví',
                             style: const TextStyle(
-                              color: Color(0xFFFECACA),
+                              color: AppColors.errorText,
                               fontSize: 13,
                             ),
                           ),

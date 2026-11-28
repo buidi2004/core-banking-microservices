@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.
 import '../../widgets/avatar_picker_sheet.dart';
 import '../../widgets/user_avatar_widget.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final ProfileRemoteDataSource? profileDataSource;
@@ -578,6 +579,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Hồ Sơ Cá Nhân'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -1092,7 +1094,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       {
         'title': 'Chữ ký số & Smart OTP',
         'sub': 'Chứng thư số cá nhân PKI an toàn cao',
-        'icon': LucideIcons.shieldCheck,
+        'icon': LucideIcons.badgeCheck,
         'iconBg': defaultBg,
         'iconColor': defaultColor,
         'route': '/profile/digital-signature',

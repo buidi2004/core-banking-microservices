@@ -11,6 +11,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class BillInputScreen extends StatefulWidget {
   final String? serviceType;
@@ -149,6 +150,7 @@ class _BillInputScreenState extends State<BillInputScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: Text('Tra Cứu: $service'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),

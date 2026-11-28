@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/data/datasources/remote/session_remote_datasource.dart';
+import '../../widgets/glass_back_button.dart';
 
 class DeviceManagementScreen extends StatefulWidget {
   const DeviceManagementScreen({super.key});
@@ -204,24 +205,12 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
       ),
       child: Row(
         children: [
-          GestureDetector(
+          GlassBackButton(
+            iconColor: Colors.white,
             onTap: () {
               HapticFeedback.lightImpact();
               context.pop();
             },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              ),
-              child: const Icon(
-                CupertinoIcons.chevron_left,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
           ),
           const SizedBox(width: 14),
           const Expanded(
@@ -258,7 +247,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.shield_fill,
+                Icon(CupertinoIcons.lock_circle_fill,
                     color: AppColors.emeraldGreen, size: 14),
                 SizedBox(width: 4),
                 Text('AN TOÀN',
@@ -381,7 +370,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
             children: [
               Row(
                 children: [
-                  Icon(CupertinoIcons.checkmark_shield_fill,
+                  Icon(CupertinoIcons.checkmark_seal_fill,
                       color: AppColors.emeraldGreen, size: 22),
                   SizedBox(width: 10),
                   Text(
@@ -584,7 +573,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                 const SizedBox(height: 8),
                 const Row(
                   children: [
-                    Icon(CupertinoIcons.lock_shield_fill,
+                    Icon(CupertinoIcons.lock_fill,
                         color: AppColors.bottomBarCyan, size: 14),
                     SizedBox(width: 5),
                     Text(
@@ -615,7 +604,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
         onPressed: _logoutAllOtherDevices,
-        icon: const Icon(CupertinoIcons.xmark_shield_fill,
+        icon: const Icon(CupertinoIcons.xmark_circle_fill,
             color: Colors.redAccent, size: 18),
         label: const Text(
           'Đăng xuất khỏi tất cả các thiết bị khác',
@@ -677,7 +666,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         children: [
           const Row(
             children: [
-              Icon(CupertinoIcons.lock_shield_fill,
+              Icon(CupertinoIcons.lock_fill,
                   color: Colors.redAccent, size: 20),
               SizedBox(width: 8),
               Text(
@@ -713,7 +702,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                   ),
                 );
               },
-              icon: const Icon(CupertinoIcons.exclamationmark_shield_fill,
+              icon: const Icon(CupertinoIcons.exclamationmark_triangle_fill,
                   size: 18),
               label: const Text('Kích hoạt khóa khẩn cấp 1-chạm',
                   style: TextStyle(fontWeight: FontWeight.bold)),

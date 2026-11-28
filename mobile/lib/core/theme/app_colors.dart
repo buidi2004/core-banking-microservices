@@ -9,24 +9,24 @@ class AppColors {
   
   // PRIMARY - Chữ thường, link, cân bằng nhất (#0066CC - 5.6:1 WCAG AA)
   static const Color primary = Color(0xFF0066CC);
-  
-  // PRIMARY DARK - Chữ nhỏ, cần dễ đọc hơn (#0056B3 - 7:1 WCAG AAA)
-  static const Color primaryDark = Color(0xFF0056B3);
-  
+
+  // PRIMARY DARK - Đạt chuẩn >=4.8:1 trên nền kính #E0E2E1, xanh rõ nét
+  static const Color primaryDark = Color(0xFF0052A3);
+
   // PRIMARY LIGHT - Hiện đại kiểu Tailwind (#1D4ED8 - 6.7:1)
   static const Color primaryLight = Color(0xFF1D4ED8);
-  
-  // PRIMARY TEXT - Tiêu đề nghiêm túc (Navy #003366 - 13:1 WCAG AAA)
-  static const Color primaryText = Color(0xFF003366);
+
+  // PRIMARY TEXT - Xanh sapphire rõ nét đạt WCAG AA/AAA trên mọi nền sáng
+  static const Color primaryText = Color(0xFF00478F);
   // Reused brand and surface colors aligned with Professional Blue palette.
   static const Color brandBlue = Color(0xFF0066CC); // Same as primary
-  static const Color brandNavy = Color(0xFF003366); // Navy for headers
+  static const Color brandNavy = Color(0xFF0052A3); // Bright sapphire blue
   static const Color royalBlue = Color(0xFF1D4ED8); // Modern Tailwind blue
   static const Color oceanCyan = Color(0xFF0EA5E9); // Lighter accent
-  static const Color tealNavy = Color(0xFF0056B3); // Dark readable blue
-  static const Color deepNavy = Color(0xFF001F3F); // Very deep navy
-  static const Color inkNavy = Color(0xFF00152A); // Ink navy
-  static const Color cardNavy = Color(0xFF002B5C); // Card navy
+  static const Color tealNavy = Color(0xFF026AA7); // Ocean sapphire
+  static const Color deepNavy = Color(0xFF004C8C); // Crisp blue (WCAG AA với chữ trắng)
+  static const Color inkNavy = Color(0xFF00407A); // Cobalt blue (thay đen #00152A)
+  static const Color cardNavy = Color(0xFF025A9C); // Azure card blue
   static const Color primaryAccent = Color(0xFF0066CC); // Same as primary
   
   // Bottom bar uses cyan accent for visual pop while keeping blue for semantics
@@ -127,9 +127,9 @@ class AppColors {
   static const Color textSecondaryDark = Color(0xFF94A3B8);
   static const Color textMutedDark = Color(0xFF64748B);
 
-  // Primary gradient now features professional blue spectrum
+  // Primary gradient now features bright professional blue spectrum
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF0066CC), Color(0xFF003366)],
+    colors: [Color(0xFF0066CC), Color(0xFF0EA5E9)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -142,10 +142,10 @@ class AppColors {
 
   static const LinearGradient balanceCardGradient = LinearGradient(
     colors: [
-      Color(0xFF003366), // Navy
-      Color(0xFF0056B3), // Dark blue
-      Color(0xFF0066CC), // Primary blue
-      Color(0xFF1D4ED8), // Tailwind blue
+      Color(0xFF0066CC),
+      Color(0xFF0284C7),
+      Color(0xFF0EA5E9),
+      Color(0xFF06B6D4),
     ],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -158,7 +158,7 @@ class AppColors {
   );
 
   static const LinearGradient cardTitaniumGradient = LinearGradient(
-    colors: [Color(0xFF334155), Color(0xFF1E293B), Color(0xFF0F172A)],
+    colors: [Color(0xFF64748B), Color(0xFF475569), Color(0xFF334155)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

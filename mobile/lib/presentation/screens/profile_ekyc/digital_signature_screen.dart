@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class DigitalSignatureScreen extends StatefulWidget {
   const DigitalSignatureScreen({super.key});
@@ -315,6 +316,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Chữ Ký Số & Smart OTP'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -344,7 +346,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: const Icon(
-                                    CupertinoIcons.shield_lefthalf_fill,
+                                    CupertinoIcons.lock_circle_fill,
                                     color: AppColors.primary,
                                     size: 20),
                               ),
@@ -584,7 +586,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 child: Column(
                   children: [
                     _buildTierItem(
-                      icon: CupertinoIcons.shield_fill,
+                      icon: CupertinoIcons.lock_circle_fill,
                       title: 'Giao dịch dưới 10.000.000 đ',
                       sub: 'Xác thực bằng mã PIN hoặc Smart OTP tự động',
                       isDone: true,
@@ -786,7 +788,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                         indent: 40,
                         color: AppColors.cardBorderLight),
                     _buildRouterTile(
-                      icon: CupertinoIcons.shield_fill,
+                      icon: CupertinoIcons.lock_circle_fill,
                       label: 'Cài đặt bảo mật & Xác thực 2 lớp (2FA)',
                       onTap: () => context.push('/settings/security'),
                     ),

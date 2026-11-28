@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class EmailSettingsScreen extends StatefulWidget {
   const EmailSettingsScreen({super.key});
@@ -95,7 +96,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
               ? _emailCtrl.text
               : 'Email đã xác thực',
           'status': 'Đã gửi thành công',
-          'icon': CupertinoIcons.shield_lefthalf_fill,
+          'icon': CupertinoIcons.lock_circle_fill,
           'isSuccess': true,
         },
       ];
@@ -217,6 +218,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Cài Đặt Email & Hóa Đơn VAT'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -398,7 +400,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                           height: 16, color: AppColors.cardBorderLight),
                       Row(
                         children: [
-                          const Icon(CupertinoIcons.lock_shield_fill,
+                          const Icon(CupertinoIcons.lock_fill,
                               color: AppColors.successTextLight, size: 20),
                           const SizedBox(width: 8),
                           Expanded(

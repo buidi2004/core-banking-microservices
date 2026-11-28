@@ -84,8 +84,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Nạp tiền lần đầu từ 500.000 VND nhận ngay ưu đãi 50.000 VND vào ví',
       'tag': 'CHÀO BẠN MỚI',
       'tagIcon': CupertinoIcons.sparkles,
-      'accentColor': const Color(0xFF38BDF8),
-      'gradient': const [Color(0xFF0A192F), Color(0xFF0284C7)],
+      'accentColor': AppColors.primary,
+      'gradient': const [Color(0xFFF6FBFF), Color(0xFFD6EEFF)],
       'route': '/deposit',
       'imagePath': 'assets/images/banners/banner_smartphone_tech.jpg',
       'cardImagePath': 'assets/images/banners/clean_visa_banner.png',
@@ -96,8 +96,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Sở hữu ô tô mơ ước dễ dàng, phê duyệt hồ sơ online nhanh chóng trong 15 phút',
       'tag': 'VAY MUA XE',
       'tagIcon': CupertinoIcons.car_detailed,
-      'accentColor': const Color(0xFF34D399),
-      'gradient': const [Color(0xFF064E3B), Color(0xFF047857)],
+      'accentColor': AppColors.primary,
+      'gradient': const [Color(0xFFF5FAFF), Color(0xFFE0F2FE)],
       'route': '/cards',
       'imagePath': 'assets/images/banners/banner_luxury_car.jpg',
       'cardImagePath': 'assets/images/banners/clean_stellar_banner.png',
@@ -108,8 +108,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Đặt vé máy bay & resort Phú Quốc, Đà Nẵng, Thái Lan hoàn tới 500.000 VND',
       'tag': 'DU LỊCH 2026',
       'tagIcon': CupertinoIcons.airplane,
-      'accentColor': const Color(0xFFFBBF24),
-      'gradient': const [Color(0xFF1E1B4B), Color(0xFF4338CA)],
+      'accentColor': AppColors.primary,
+      'gradient': const [Color(0xFFF7FBFF), Color(0xFFDCF0FF)],
       'route': '/imedia-flight',
       'imagePath': 'assets/images/banners/banner_tropical_travel.jpg',
       'cardImagePath': 'assets/images/banners/clean_thailand_banner.png',
@@ -120,8 +120,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Thanh toán hóa đơn điện nước tặng ngay voucher Highlands Coffee thơm ngon',
       'tag': 'ĐỜI SỐNG HẰNG NGÀY',
       'tagIcon': CupertinoIcons.gift_fill,
-      'accentColor': const Color(0xFFA78BFA),
-      'gradient': const [Color(0xFF311042), Color(0xFF7E22CE)],
+      'accentColor': AppColors.primary,
+      'gradient': const [Color(0xFFF8FBFF), Color(0xFFE0F2FE)],
       'route': '/bills',
       'imagePath': 'assets/images/banners/highlands_drip.webp',
       'cardImagePath': 'assets/images/banners/clean_jcb_banner.png',
@@ -132,8 +132,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Mời bạn bè mở ví Sen Hồng thành công, rinh ngay 100.000 VND tiền mặt',
       'tag': 'MỜI BẠN NHẬN QUÀ',
       'tagIcon': CupertinoIcons.person_2_fill,
-      'accentColor': const Color(0xFF2DD4BF),
-      'gradient': const [Color(0xFF0F2027), Color(0xFF203A43)],
+      'accentColor': AppColors.primary,
+      'gradient': const [Color(0xFFF5FAFF), Color(0xFFDBEAFE)],
       'route': '/referral',
       'imagePath': 'assets/images/banners/banner_car_loan_couple.png',
       'cardImagePath': 'assets/images/banners/clean_stellar_banner.png',
@@ -224,57 +224,57 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   static const Map<String, Map<String, Object>> _campaignVisuals = {
     'deposit': {
       'icon': CupertinoIcons.sparkles,
-      'accent': Color(0xFF38BDF8),
-      'gradient': [Color(0xFF0A192F), Color(0xFF0284C7)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF6FBFF), Color(0xFFD6EEFF)],
       'image': 'assets/images/banners/banner_smartphone_tech.jpg',
       'card': 'assets/images/banners/clean_visa_banner.png',
     },
     'referral': {
       'icon': CupertinoIcons.person_2_fill,
-      'accent': Color(0xFF34D399),
-      'gradient': [Color(0xFF0F2027), Color(0xFF203A43)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF5FAFF), Color(0xFFDBEAFE)],
       'image': 'assets/images/banners/banner_car_loan_couple.png',
       'card': 'assets/images/banners/clean_stellar_banner.png',
     },
     'savings': {
       'icon': CupertinoIcons.gift_fill,
-      'accent': Color(0xFFFBBF24),
-      'gradient': [Color(0xFF1E1B4B), Color(0xFF4338CA)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF7FBFF), Color(0xFFE0F2FE)],
       'image': 'assets/images/banners/banner_tropical_travel.jpg',
       'card': 'assets/images/banners/clean_thailand_banner.png',
     },
     'bills': {
       'icon': CupertinoIcons.doc_text_fill,
-      'accent': Color(0xFFA78BFA),
-      'gradient': [Color(0xFF311042), Color(0xFF7E22CE)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF8FBFF), Color(0xFFE0F2FE)],
       'image': 'assets/images/banners/highlands_drip.webp',
       'card': 'assets/images/banners/clean_jcb_banner.png',
     },
     'p2p': {
       'icon': CupertinoIcons.paperplane_fill,
-      'accent': Color(0xFF60A5FA),
-      'gradient': [Color(0xFF111827), Color(0xFF1D4ED8)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF6FBFF), Color(0xFFDCEEFF)],
       'image': 'assets/images/banners/da_nang_golden_bridge.webp',
       'card': 'assets/images/banners/clean_visa_banner.png',
     },
     'car': {
       'icon': CupertinoIcons.car_detailed,
-      'accent': Color(0xFF34D399),
-      'gradient': [Color(0xFF064E3B), Color(0xFF047857)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF5FAFF), Color(0xFFE0F2FE)],
       'image': 'assets/images/banners/banner_luxury_car.jpg',
       'card': 'assets/images/banners/clean_stellar_banner.png',
     },
     'travel': {
       'icon': CupertinoIcons.airplane,
-      'accent': Color(0xFF38BDF8),
-      'gradient': [Color(0xFF0C4A6E), Color(0xFF0284C7)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF7FBFF), Color(0xFFDCF0FF)],
       'image': 'assets/images/banners/banner_tropical_travel.jpg',
       'card': 'assets/images/banners/clean_thailand_banner.png',
     },
     'default': {
       'icon': CupertinoIcons.sparkles,
-      'accent': Color(0xFF38BDF8),
-      'gradient': [Color(0xFF0A192F), Color(0xFF0284C7)],
+      'accent': AppColors.primary,
+      'gradient': [Color(0xFFF6FBFF), Color(0xFFD6EEFF)],
       'image': 'assets/images/banners/banner_smartphone_tech.jpg',
       'card': 'assets/images/banners/clean_visa_banner.png',
     },
@@ -482,6 +482,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   void _showVoucherDetailModal(Map<String, dynamic> item) {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
@@ -530,7 +531,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             icon: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(CupertinoIcons.star_circle_fill,
+                const Icon(CupertinoIcons.gift_fill,
                     color: AppColors.primary, size: 24),
                 Positioned(
                   top: -3,
@@ -836,12 +837,19 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: const Color(0xF20C1E36),
+            gradient: LinearGradient(
+              colors: [
+                Colors.white.withValues(alpha: 0.96),
+                AppColors.infoBg,
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.18)),
+            border: Border.all(color: AppColors.infoBorder),
             boxShadow: [
               BoxShadow(
-                  color: AppColors.brandBlue.withOpacity(0.20),
+                  color: AppColors.primary.withOpacity(0.08),
                   blurRadius: 16,
                   offset: const Offset(0, 6)),
             ],
@@ -852,11 +860,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                 width: 54,
                 height: 54,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.18),
+                  color: AppColors.primary.withOpacity(0.10),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Icon(CupertinoIcons.graph_square_fill,
-                    color: Colors.white, size: 28),
+                    color: AppColors.primary, size: 28),
               ),
               const SizedBox(width: 14),
               const Expanded(
@@ -866,14 +874,15 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     Text(
                       'Chương Trình Tài Chính Sen Hồng',
                       style: TextStyle(
-                          color: Colors.white,
+                          color: AppColors.textPrimaryLight,
                           fontWeight: FontWeight.bold,
                           fontSize: 16),
                     ),
                     SizedBox(height: 4),
                     Text(
                       'Các chương trình trả góp & tín dụng sẽ được cập nhật tại đây khi có thông báo chính thức.',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                      style: TextStyle(
+                          color: AppColors.textSecondaryLight, fontSize: 12),
                     ),
                   ],
                 ),
@@ -1232,9 +1241,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                   banner['card']) as String?;
               final List<Color> gradient =
                   (banner['gradient'] as List<Color>?) ??
-                      const [Color(0xFF0C2340), Color(0xFF0369A1)];
+                      const [Color(0xFFF6FBFF), Color(0xFFE0F2FE)];
               final Color accentColor =
-                  (banner['accentColor'] as Color?) ?? AppColors.brandBlue;
+                  (banner['accentColor'] as Color?) ?? AppColors.primary;
               final IconData? tagIcon = banner['tagIcon'] as IconData?;
               final String tag = (banner['tag'] as String?) ?? '';
               final String title = (banner['title'] as String?) ?? '';
@@ -1265,19 +1274,14 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                           colors: gradient,
                         ),
                         border: Border.all(
-                          color: accentColor.withOpacity(0.40),
+                          color: AppColors.infoBorder,
                           width: 1.0,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: gradient.first.withOpacity(0.40),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
-                          ),
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.25),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
+                            color: AppColors.primary.withOpacity(0.10),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
                           ),
                         ],
                       ),
@@ -1314,18 +1318,18 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               ),
                             ),
 
-                          // 2. Lớp phủ chuyển sắc mềm mại bên trái để nổi bật văn bản
+                          // 2. Lớp phủ trắng xanh sáng bên trái để giữ chữ rõ nét, không ám tối
                           Positioned.fill(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
                                   begin: Alignment.centerLeft,
                                   end: Alignment.centerRight,
-                                  stops: const [0.0, 0.45, 0.78, 1.0],
+                                  stops: const [0.0, 0.48, 0.78, 1.0],
                                   colors: [
-                                    gradient.first.withOpacity(0.96),
-                                    gradient.first.withOpacity(0.85),
-                                    gradient.last.withOpacity(0.20),
+                                    const Color(0xFFF7FBFF),
+                                    const Color(0xF0E6F3FF),
+                                    const Color(0x99CBE8FF),
                                     Colors.transparent,
                                   ],
                                 ),
@@ -1387,10 +1391,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 10, vertical: 4.5),
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.40),
+                                    color: Colors.white.withOpacity(0.94),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: accentColor.withOpacity(0.45),
+                                      color: AppColors.infoBorder,
                                       width: 0.8,
                                     ),
                                   ),
@@ -1430,18 +1434,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                       Text(
                                         title,
                                         style: const TextStyle(
-                                          color: Colors.white,
+                                          color: AppColors.textPrimaryLight,
                                           fontSize: 16.5,
                                           fontWeight: FontWeight.w800,
                                           height: 1.25,
                                           letterSpacing: -0.2,
-                                          shadows: [
-                                            Shadow(
-                                              color: Color(0xCC000000),
-                                              blurRadius: 6,
-                                              offset: Offset(0, 1.5),
-                                            ),
-                                          ],
                                         ),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
@@ -1449,17 +1446,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                       const SizedBox(height: 5),
                                       Text(
                                         subtitle,
-                                        style: TextStyle(
-                                          color: Colors.white.withOpacity(0.92),
+                                        style: const TextStyle(
+                                          color: AppColors.textSecondaryLight,
                                           fontSize: 11.5,
                                           height: 1.32,
-                                          shadows: const [
-                                            Shadow(
-                                              color: Color(0x99000000),
-                                              blurRadius: 4,
-                                              offset: Offset(0, 1),
-                                            ),
-                                          ],
                                         ),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
@@ -1469,34 +1459,26 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 14, vertical: 7.5),
                                         decoration: BoxDecoration(
-                                          color: Colors.white,
+                                          color: AppColors.primary,
                                           borderRadius:
                                               BorderRadius.circular(11),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black
-                                                  .withOpacity(0.25),
-                                              blurRadius: 8,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ],
                                         ),
-                                        child: Row(
+                                        child: const Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Text(
                                               'Khám phá ngay',
                                               style: TextStyle(
-                                                color: gradient.first,
+                                                color: Colors.white,
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w800,
                                               ),
                                             ),
-                                            const SizedBox(width: 4),
+                                            SizedBox(width: 4),
                                             Icon(
                                               CupertinoIcons.arrow_right,
                                               size: 11.5,
-                                              color: gradient.first,
+                                              color: Colors.white,
                                             ),
                                           ],
                                         ),
@@ -1590,7 +1572,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               'assets/icons/senbank_lotus_isolated.png',
               fit: BoxFit.contain,
               errorBuilder: (_, __, ___) => const Icon(
-                CupertinoIcons.star_circle_fill,
+                CupertinoIcons.suit_diamond_fill,
                 color: AppColors.primary,
                 size: 24,
               ),
@@ -1943,7 +1925,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
           decoration: BoxDecoration(
-            color: AppColors.deepNavy,
+            color: AppColors.primary,
             borderRadius: BorderRadius.circular(8),
             boxShadow: [
               BoxShadow(
@@ -2121,15 +2103,15 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               width: 260,
               margin: const EdgeInsets.only(right: 12),
               decoration: BoxDecoration(
-                color: const Color(0xFF091424),
+                color: const Color(0xFFF5FAFF),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.18),
-                  width: 0.8,
+                  color: AppColors.infoBorder,
+                  width: 0.9,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.25),
+                    color: AppColors.primary.withOpacity(0.08),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -2148,18 +2130,18 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                       ),
                     ),
 
-                  // Scrim điện ảnh đa lớp
+                  // Lớp phủ trắng ánh xanh sáng đa lớp
                   const Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
-                          stops: [0.0, 0.52, 1.0],
+                          stops: [0.0, 0.56, 1.0],
                           colors: [
-                            Color(0xF5050F1E),
-                            Color(0xDD08162B),
-                            Color(0x5508162B),
+                            Color(0xFFF7FBFF),
+                            Color(0xEAE6F3FF),
+                            Color(0x4DE0F2FE),
                           ],
                         ),
                       ),
@@ -2186,17 +2168,18 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xB3050F1E),
+                                    color: Colors.white.withOpacity(0.94),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                        color: Colors.white54, width: 0.5),
+                                        color: AppColors.infoBorder,
+                                        width: 0.6),
                                   ),
                                   child: Text(
                                     (deal['tag'] ?? '').toString(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        color: Colors.white,
+                                        color: AppColors.primary,
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold),
                                   ),
@@ -2206,23 +2189,17 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               Icon(
                                   (deal['icon'] as IconData?) ??
                                       CupertinoIcons.tickets_fill,
-                                  color: Colors.white70,
+                                  color: AppColors.primary,
                                   size: 20),
                             ],
                           ),
                           Text(
                             deal['title'] as String,
                             style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                shadows: [
-                                  Shadow(
-                                    color: Colors.black54,
-                                    blurRadius: 4,
-                                    offset: Offset(0, 1),
-                                  ),
-                                ]),
+                              color: AppColors.textPrimaryLight,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -2231,17 +2208,18 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               Flexible(
                                 child: Text.rich(
                                   style: const TextStyle(
-                                      color: Colors.white, fontSize: 11),
+                                      color: AppColors.textSecondaryLight,
+                                      fontSize: 11),
                                   TextSpan(
                                     text: 'Lãi suất: ',
-                                    style: TextStyle(
-                                        color: Colors.white.withOpacity(0.85),
+                                    style: const TextStyle(
+                                        color: AppColors.textSecondaryLight,
                                         fontSize: 11),
                                     children: [
                                       TextSpan(
                                         text: deal['interest'] as String,
                                         style: const TextStyle(
-                                            color: Colors.white,
+                                            color: AppColors.primary,
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold),
                                       ),
@@ -2254,7 +2232,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               const SizedBox(width: 6),
                               const Text('Xem ngay →',
                                   style: TextStyle(
-                                      color: Colors.white,
+                                      color: AppColors.primary,
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)),
                             ],
@@ -2349,7 +2327,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         borderRadius: BorderRadius.circular(cornerRadius),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF00142A).withOpacity(0.30),
+            color: AppColors.primary.withOpacity(0.20),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -2442,8 +2420,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                           horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
                                         color: isHot
-                                            ? const Color(0xFF9F1239)
-                                            : AppColors.deepNavy,
+                                            ? const Color(0xFFE11D48)
+                                            : AppColors.primary,
                                         borderRadius: BorderRadius.circular(8),
                                         boxShadow: [
                                           BoxShadow(
@@ -2614,7 +2592,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         border: Border.all(color: Colors.white.withOpacity(0.18)),
         boxShadow: [
           BoxShadow(
-              color: const Color(0xFF001B3A).withOpacity(0.35),
+              color: AppColors.primary.withOpacity(0.22),
               blurRadius: 16,
               offset: const Offset(0, 6)),
         ],
@@ -2799,12 +2777,16 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.brandBlue, AppColors.bottomBarOcean],
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.96),
+            AppColors.infoBg,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.infoBorder),
       ),
       child: Row(
         children: [
@@ -2813,10 +2795,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             height: 48,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.18),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: Colors.white.withOpacity(0.3),
+                color: AppColors.infoBorder,
                 width: 0.8,
               ),
             ),
@@ -2824,7 +2806,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               'assets/images/service-icons/promo_3d_gift.png',
               fit: BoxFit.contain,
               errorBuilder: (_, __, ___) => const Icon(CupertinoIcons.rosette,
-                  color: Colors.white, size: 26),
+                  color: AppColors.primary, size: 26),
             ),
           ),
           const SizedBox(width: 14),
@@ -2834,12 +2816,13 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               children: [
                 Text('Chương Trình Sen Hồng Bank',
                     style: TextStyle(
-                        color: Colors.white,
+                        color: AppColors.textPrimaryLight,
                         fontWeight: FontWeight.bold,
                         fontSize: 16)),
                 SizedBox(height: 2),
                 Text('Các sự kiện & ưu đãi đang diễn ra từ ngân hàng',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    style: TextStyle(
+                        color: AppColors.textSecondaryLight, fontSize: 12)),
               ],
             ),
           ),
@@ -2859,7 +2842,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         border: Border.all(color: Colors.white.withOpacity(0.18)),
         boxShadow: [
           BoxShadow(
-              color: const Color(0xFF001B3A).withOpacity(0.35),
+              color: AppColors.primary.withOpacity(0.22),
               blurRadius: 16,
               offset: const Offset(0, 6)),
         ],
@@ -3020,7 +3003,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                   border: Border.all(color: Colors.white.withOpacity(0.18)),
                   boxShadow: [
                     BoxShadow(
-                        color: const Color(0xFF001B3A).withOpacity(0.20),
+                        color: AppColors.primary.withOpacity(0.16),
                         blurRadius: 10,
                         offset: const Offset(0, 3)),
                   ],

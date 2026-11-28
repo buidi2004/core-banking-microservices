@@ -64,6 +64,49 @@ class AppSecureStorage {
     }
   }
 
+  /// Đọc song song nhiều khóa từ L1 cache / SecureStorage.
+  static Future<Map<String, String?>> safeReadMany(
+    FlutterSecureStorage storage,
+    List<String> keys,
+  ) async {
+    final values = await Future.wait(
+      keys.map((k) => safeRead(storage, key: k)),
+    );
+    return {
+      for (var i = 0; i < keys.length; i++) keys[i]: values[i],
+    };
+  }
+
+  /// Ghi đồng thời nhiều khóa (giảm độ trễ KeyStore/IPC từ N lần tuần tự xuống 1 batch).
+  static Future<void> safeWriteBatch(
+    FlutterSecureStorage storage,
+    Map<String, String> entries,
+  ) async {
+    if (entries.isEmpty) return;
+    _memoryCache.addAll(entries);
+    try {
+      await Future.wait(
+        entries.entries.map((e) => storage.write(key: e.key, value: e.value)),
+      );
+    } on MissingPluginException {
+      rethrow;
+    } catch (e) {
+      debugPrint('[AppSecureStorage] Lỗi batch ghi KeyStore: $e. Đang thiết lập lại...');
+      try {
+        await storage.deleteAll();
+        await Future.wait(
+          entries.entries.map((e) => storage.write(key: e.key, value: e.value)),
+        );
+      } on MissingPluginException {
+        rethrow;
+      } catch (retryErr) {
+        if (retryErr is MissingPluginException) {
+          rethrow;
+        }
+      }
+    }
+  }
+
   /// Xóa khóa an toàn khỏi cả L1 cache và SecureStorage.
   static Future<void> safeDelete(FlutterSecureStorage storage, {required String key}) async {
     _memoryCache.remove(key);

@@ -1,13 +1,15 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/constants/api_constants.dart';
 import 'package:sen_hong_bank/core/network/dio_client.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
-import 'package:sen_hong_bank/presentation/widgets/border_beam.dart';
+import 'package:sen_hong_bank/core/utils/chat_icon_mapper.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
-import 'package:sen_hong_bank/presentation/widgets/shader_background.dart';
+import '../../widgets/glass_back_button.dart';
 
 class LiveChatScreen extends StatefulWidget {
   final String? originScreen;
@@ -22,6 +24,16 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   bool _isAgentTyping = false;
   bool _showAssistantNotice = true;
+
+  // Thông số quang học đồng bộ 100% với GlassTabBar.bottom ở MainTabsScreen
+  // (Apple Glass.clear: giữ nguyên khúc xạ paraxial + viền Fresnel/rim của ios26Light).
+  static final LiquidGlassSettings _composerGlassSettings =
+      LiquidGlassSettings.ios26Light.copyWith(
+    bodyMode: GlassBodyMode.clear,
+    frost: 0,
+    frostOpacity: 0,
+    glassColor: const Color(0x4DFBFBFF),
+  );
 
   @override
   void dispose() {
@@ -109,11 +121,6 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         final newQuickReplies = rawQuick is List ? rawQuick.map((e) => e.toString()).toList() : <String>[];
         final rawAction = data['suggested_action'];
         final Map<String, dynamic>? suggestedAction = rawAction is Map ? Map<String, dynamic>.from(rawAction) : null;
-        final rawThought = data['thought_process']?.toString();
-        final rawSteps = data['reasoning_steps'];
-        final reasoningSteps = rawSteps is List ? rawSteps.map((e) => e.toString()).toList() : <String>[];
-        final thinkingDuration = (data['thinking_duration_ms'] as num?)?.toDouble();
-        final confidenceScore = (data['confidence_score'] as num?)?.toDouble() ?? 0.99;
 
         setState(() {
           _isAgentTyping = false;
@@ -124,10 +131,6 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
             'time': timeStr,
             'sources': sources,
             'action': suggestedAction,
-            'thought_process': rawThought,
-            'reasoning_steps': reasoningSteps,
-            'thinking_duration_ms': thinkingDuration,
-            'confidence_score': confidenceScore,
           });
           if (newQuickReplies.isNotEmpty) {
             _quickReplies = newQuickReplies;
@@ -165,9 +168,9 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
   void _showHotlineDialog(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF14151E),
+      backgroundColor: AppColors.surfaceLight,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -181,12 +184,12 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                   Container(
                     width: 40,
                     height: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00C9A7).withValues(alpha: 0.15),
+                    decoration: const BoxDecoration(
+                      color: AppColors.infoBg,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.support_agent_rounded,
-                        color: Color(0xFF00C9A7), size: 22),
+                        color: AppColors.primary, size: 22),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
@@ -197,10 +200,11 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                             style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white)),
+                                color: AppColors.textPrimaryLight)),
                         Text('Ngân hàng Số Sen Hồng • Phục vụ toàn quốc',
                             style: TextStyle(
-                                fontSize: 12, color: Color(0xFF94A3B8))),
+                                fontSize: 12,
+                                color: AppColors.textSecondaryLight)),
                       ],
                     ),
                   ),
@@ -210,10 +214,9 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08), width: 0.8),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.borderLight, width: 0.8),
                 ),
                 child: const Column(
                   children: [
@@ -222,12 +225,13 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                       children: [
                         Text('Hotline CSKH (Miễn cước):',
                             style: TextStyle(
-                                fontSize: 13, color: Color(0xFFCBD5E1))),
+                                fontSize: 13,
+                                color: AppColors.textSecondaryLight)),
                         Text('1900 736 466',
                             style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF00C9A7))),
+                                color: AppColors.primaryText)),
                       ],
                     ),
                     SizedBox(height: 10),
@@ -236,12 +240,13 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                       children: [
                         Text('Khóa thẻ / Sự cố khẩn cấp:',
                             style: TextStyle(
-                                fontSize: 13, color: Color(0xFFCBD5E1))),
+                                fontSize: 13,
+                                color: AppColors.textSecondaryLight)),
                         Text('(028) 3822 6688',
                             style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Colors.white)),
+                                color: AppColors.textPrimaryLight)),
                       ],
                     ),
                   ],
@@ -262,14 +267,14 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                         content: const Row(
                           children: [
                             Icon(Icons.phone_in_talk,
-                                color: Color(0xFF00E676), size: 18),
+                                color: Colors.white, size: 18),
                             SizedBox(width: 8),
                             Expanded(
                               child: Text('Đã sao chép Hotline: 1900 736 466'),
                             ),
                           ],
                         ),
-                        backgroundColor: const Color(0xFF1E2028),
+                        backgroundColor: AppColors.brandNavy,
                         behavior: SnackBarBehavior.floating,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10)),
@@ -281,8 +286,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                       style: TextStyle(
                           fontSize: 14, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00C9A7),
-                    foregroundColor: Colors.black,
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
@@ -299,28 +304,31 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF181A24),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
-            Icon(Icons.refresh_rounded, color: Color(0xFF00C9A7), size: 22),
+            Icon(Icons.refresh_rounded, color: AppColors.primary, size: 22),
             SizedBox(width: 8),
-            Text('Làm mới cuộc trò chuyện',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white)),
+            Expanded(
+              child: Text('Làm mới cuộc trò chuyện',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimaryLight)),
+            ),
           ],
         ),
         content: const Text(
           'Quý khách có chắc chắn muốn làm mới và bắt đầu một phiên hỗ trợ mới cùng Trợ lý AI Sen Hồng không?',
-          style: TextStyle(fontSize: 13, color: Color(0xFFCBD5E1), height: 1.4),
+          style: TextStyle(
+              fontSize: 13, color: AppColors.textSecondaryLight, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Hủy',
-                style: TextStyle(color: Color(0xFF94A3B8))),
+                style: TextStyle(color: AppColors.textSecondaryLight)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -350,8 +358,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
               HapticFeedback.mediumImpact();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00C9A7),
-              foregroundColor: Colors.black,
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8)),
             ),
@@ -376,563 +384,636 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF000000),
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        backgroundColor: const Color(0xFF000000),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: const Row(
-          children: [
-            Stack(
-              children: [
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: ChatbotLottieAvatar(
-                    size: 50,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                Positioned(
-                  bottom: 2,
-                  right: 2,
-                  child: CircleAvatar(
-                      radius: 5, backgroundColor: Color(0xFF00E676)),
-                ),
-              ],
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return GlassPage(
+      background: Image.asset(
+        'assets/images/glass_background_pattern.png',
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+      ),
+      statusBarStyle: GlassStatusBarStyle.dark,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          leading: const GlassBackButton(),
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          backgroundColor: Colors.transparent,
+          flexibleSpace: const AppBarSeamFade(),
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
+          iconTheme: const IconThemeData(color: AppColors.textPrimaryLight),
+          title: Row(
+            children: [
+              Stack(
                 children: [
-                  Text('CSKH Sen Hồng',
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white)),
-                  Text(
-                    'Trực tuyến 24/7 • Phản hồi tức thì',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF00E676),
-                        fontWeight: FontWeight.w500),
+                  const SizedBox(
+                    width: 50,
+                    height: 50,
+                    child: ChatbotLottieAvatar(
+                      size: 50,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 2,
+                    right: 2,
+                    child: Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: AppColors.emeraldGreen,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                    ),
                   ),
                 ],
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('CSKH Sen Hồng',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimaryLight)),
+                    Text(
+                      'Trực tuyến 24/7 • Phản hồi tức thì',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.successTextLight,
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Center(
+                child: GlassBackdropGroup(
+                  child: GlassButtonGroup.icons(
+                    quality: GlassQuality.premium,
+                    useOwnLayer: true,
+                    settings: _composerGlassSettings,
+                    borderRadius: 22.0,
+                    iconSize: 19.0,
+                    itemPadding: const EdgeInsets.symmetric(
+                        horizontal: 11, vertical: 11),
+                    items: [
+                      GlassButtonGroupItem(
+                        icon: const Icon(
+                          LucideIcons.phoneCall,
+                          color: AppColors.primaryText,
+                        ),
+                        label: 'Gọi Tổng đài CSKH 1900-SENHONG',
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          _showHotlineDialog(context);
+                        },
+                      ),
+                      GlassButtonGroupItem(
+                        icon: const Icon(
+                          LucideIcons.rotateCcw,
+                          color: AppColors.textSecondaryLight,
+                        ),
+                        label: 'Làm mới cuộc trò chuyện',
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          _showResetConfirmDialog(context);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Gọi Tổng đài CSKH 1900-SENHONG',
-            icon: const Icon(Icons.phone_in_talk_outlined,
-                size: 20, color: Color(0xFF00C9A7)),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              _showHotlineDialog(context);
-            },
-          ),
-          IconButton(
-            tooltip: 'Làm mới cuộc trò chuyện',
-            icon: const Icon(Icons.refresh_rounded,
-                size: 20, color: Color(0xFF94A3B8)),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              _showResetConfirmDialog(context);
-            },
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Stack(
-        children: [
-          const Positioned.fill(child: ShaderBackground()),
-          SafeArea(
-            child: Column(
-          children: [
-            if (_showAssistantNotice)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0A0A0E),
-                  border: Border(
-                    bottom: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      width: 0.5,
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(CupertinoIcons.info_circle_fill,
-                        size: 15, color: Color(0xFF00C9A7)),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Kênh Trợ Lý Tự Động. Kênh kết nối trực tiếp chuyên viên CSKH đang được phát triển.',
-                        style: TextStyle(
-                            fontSize: 12, color: Color(0xFFCBD5E1)),
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  if (_showAssistantNotice)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        border: const Border(
+                          bottom: BorderSide(
+                            color: AppColors.borderLight,
+                            width: 0.8,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(LucideIcons.info,
+                              size: 15, color: AppColors.primary),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Kênh Trợ Lý Tự Động. Kênh kết nối trực tiếp chuyên viên CSKH đang được phát triển.',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondaryLight),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            key: const Key('dismiss_assistant_notice_button'),
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              setState(() {
+                                _showAssistantNotice = false;
+                              });
+                            },
+                            behavior: HitTestBehavior.opaque,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.black.withValues(alpha: 0.05),
+                              ),
+                              child: const Icon(
+                                LucideIcons.x,
+                                size: 13,
+                                color: AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      key: const Key('dismiss_assistant_notice_button'),
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        setState(() {
-                          _showAssistantNotice = false;
-                        });
+                  Expanded(
+                    child: ListView.builder(
+                      controller: _scrollCtrl,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      // Chừa khoảng đệm đáy 136dp để tin nhắn cuối cuộn thoáng trên
+                      // dải gợi ý & thanh nhập Liquid Glass nổi, đồng thời nội dung
+                      // khi cuộn đi qua phía sau thanh nhập được khúc xạ giống Bottom Bar.
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 136),
+                      itemCount: _messages.length + (_isAgentTyping ? 1 : 0),
+                      itemBuilder: (context, idx) {
+                        if (idx == _messages.length) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    width: 0.8,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.04),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Trợ lý AI đang suy nghĩ...',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondaryLight,
+                                          fontStyle: FontStyle.italic),
+                                    ),
+                                    SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.primary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                        final msg = _messages[idx];
+                        final isUser = msg['sender'] == 'user';
+                        final messageText = msg['text']?.toString() ?? '';
+
+                        final bubbleWidget = GestureDetector(
+                          onLongPress: () {
+                            if (messageText.isNotEmpty) {
+                              Clipboard.setData(
+                                  ClipboardData(text: messageText));
+                              HapticFeedback.mediumImpact();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Row(
+                                    children: [
+                                      Icon(Icons.check_circle_outline,
+                                          color: Colors.white, size: 18),
+                                      SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                            'Đã sao chép nội dung tin nhắn'),
+                                      ),
+                                    ],
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                  backgroundColor: AppColors.brandNavy,
+                                  duration: const Duration(seconds: 2),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                              );
+                            }
+                          },
+                          child: Container(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.of(context).size.width * 0.85),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 12),
+                            decoration: BoxDecoration(
+                              gradient: isUser
+                                  ? const LinearGradient(
+                                      colors: [
+                                        AppColors.primaryDark,
+                                        AppColors.primary,
+                                      ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    )
+                                  : null,
+                              color: isUser
+                                  ? null
+                                  : Colors.white.withValues(alpha: 0.94),
+                              borderRadius: BorderRadius.circular(18),
+                              border: isUser
+                                  ? null
+                                  : Border.all(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.06),
+                                      width: 0.8,
+                                    ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black
+                                      .withValues(alpha: isUser ? 0.08 : 0.04),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: isUser
+                                  ? CrossAxisAlignment.end
+                                  : CrossAxisAlignment.start,
+                              children: [
+                                if (!isUser)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 5),
+                                    child: Text(
+                                      msg['name']!,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.primaryText,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                _buildMessageContent(msg['text']!, isUser),
+                                if (!isUser && msg['action'] != null) ...[
+                                  const SizedBox(height: 10),
+                                  GestureDetector(
+                                    onTap: () {
+                                      HapticFeedback.mediumImpact();
+                                      final route =
+                                          msg['action']['route']?.toString();
+                                      if (route != null && route.isNotEmpty) {
+                                        try {
+                                          context.push(route);
+                                        } catch (_) {
+                                          try {
+                                            context.push('/more');
+                                          } catch (_) {}
+                                        }
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 8),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.infoBg,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: AppColors.infoBorder,
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            LucideIcons.arrowUpRight,
+                                            size: 15,
+                                            color: AppColors.primaryText,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              msg['action']['label']
+                                                      ?.toString() ??
+                                                  'Xem chi tiết',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.primaryText,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 5),
+                                Text(
+                                  msg['time']!,
+                                  style: TextStyle(
+                                    color: isUser
+                                        ? Colors.white.withValues(alpha: 0.88)
+                                        : AppColors.textSecondaryLight,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+
+                        if (isUser) {
+                          return Align(
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: bubbleWidget,
+                            ),
+                          );
+                        }
+
+                        return Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: bubbleWidget,
+                          ),
+                        );
                       },
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: 0.06),
-                        ),
-                        child: const Icon(
-                          CupertinoIcons.xmark,
-                          size: 13,
-                          color: Color(0xFF94A3B8),
+                    ),
+                  ),
+                ],
+              ),
+
+              // Cụm gợi ý nhanh + Thanh nhập Liquid Glass nổi ở đáy (khúc xạ giống 100% Bottom Bar)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 6),
+                      child: Row(
+                        children: _quickReplies.map((qr) {
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ActionChip(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.90),
+                              side: const BorderSide(
+                                color: AppColors.borderSubtle,
+                                width: 0.8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              avatar: const Icon(
+                                LucideIcons.sparkles,
+                                size: 13,
+                                color: AppColors.primaryText,
+                              ),
+                              label: Text(
+                                qr,
+                                style: const TextStyle(
+                                  color: AppColors.textPrimaryLight,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                _sendMessage(qr);
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: AdaptiveLiquidGlassLayer(
+                        quality: GlassQuality.premium,
+                        settings: _composerGlassSettings,
+                        child: GlassGlow(
+                          clipper: const ShapeBorderClipper(
+                            shape: LiquidRoundedRectangle(borderRadius: 28),
+                          ),
+                          glowColor: const Color(0x1FFFFFFF),
+                          child: Stack(
+                            children: [
+                              // Layer 1: Kính mờ + khúc xạ paraxial + viền Fresnel/rim giống 100% GlassTabBar.bottom
+                              Positioned.fill(
+                                child: RepaintBoundary(
+                                  child: AdaptiveGlass.grouped(
+                                    quality: GlassQuality.premium,
+                                    shape: const LiquidRoundedRectangle(
+                                        borderRadius: 28),
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
+                              ),
+                              // Layer 2: Nội dung nhập liệu nằm tách biệt bên trên, sắc nét 100%
+                              Container(
+                                constraints: const BoxConstraints(
+                                    minHeight: 54, maxHeight: 120),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    // Attachment / Clip Button
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          onTap: () {
+                                            HapticFeedback.lightImpact();
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                    'Đã chọn tệp đính kèm hóa đơn/biên lai'),
+                                                duration: Duration(seconds: 1),
+                                              ),
+                                            );
+                                          },
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(8.0),
+                                            child: Icon(
+                                              LucideIcons.paperclip,
+                                              size: 18,
+                                              color:
+                                                  AppColors.textSecondaryLight,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Stretched Multiline TextField across the glass pill
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 4),
+                                        child: TextField(
+                                          controller: _msgCtrl,
+                                          maxLines: 4,
+                                          minLines: 1,
+                                          keyboardType: TextInputType.multiline,
+                                          textInputAction:
+                                              TextInputAction.newline,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            color: AppColors.textPrimaryLight,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          decoration: const InputDecoration(
+                                            isDense: true,
+                                            contentPadding:
+                                                EdgeInsets.symmetric(
+                                                    horizontal: 6, vertical: 8),
+                                            hintText: 'Nhập tin nhắn hỗ trợ...',
+                                            hintStyle: TextStyle(
+                                              fontSize: 13.5,
+                                              color:
+                                                  AppColors.textSecondaryLight,
+                                            ),
+                                            border: InputBorder.none,
+                                            enabledBorder: InputBorder.none,
+                                            focusedBorder: InputBorder.none,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Circular Send Button with Upward Arrow
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                          bottom: 3, right: 2),
+                                      child: GestureDetector(
+                                        onTap: () {
+                                          if (!_isAgentTyping) {
+                                            HapticFeedback.mediumImpact();
+                                            _sendMessage(_msgCtrl.text);
+                                          }
+                                        },
+                                        child: Container(
+                                          width: 38,
+                                          height: 38,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: const LinearGradient(
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                              colors: [
+                                                AppColors.primaryDark,
+                                                AppColors.primary,
+                                              ],
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: AppColors.primary
+                                                    .withValues(alpha: 0.25),
+                                                blurRadius: 8,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                          child: _isAgentTyping
+                                              ? const SizedBox(
+                                                  width: 16,
+                                                  height: 16,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              : const Icon(
+                                                  LucideIcons.arrowUp,
+                                                  size: 18,
+                                                  color: Colors.white,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            Expanded(
-              child: ListView.builder(
-                controller: _scrollCtrl,
-                physics: const AlwaysScrollableScrollPhysics(),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.all(16),
-                itemCount: _messages.length + (_isAgentTyping ? 1 : 0),
-                itemBuilder: (context, idx) {
-                  if (idx == _messages.length) {
-                    return Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF181A22),
-                            borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(16),
-                              topRight: Radius.circular(16),
-                              bottomRight: Radius.circular(16),
-                              bottomLeft: Radius.circular(8),
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              width: 0.8,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.15),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Trợ lý AI đang suy nghĩ...',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF94A3B8),
-                                    fontStyle: FontStyle.italic),
-                              ),
-                              SizedBox(width: 8),
-                              SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFF00C9A7)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  final msg = _messages[idx];
-                  final isUser = msg['sender'] == 'user';
-                  final messageText = msg['text']?.toString() ?? '';
-
-                  final bubbleWidget = GestureDetector(
-                    onLongPress: () {
-                      if (messageText.isNotEmpty) {
-                        Clipboard.setData(ClipboardData(text: messageText));
-                        HapticFeedback.mediumImpact();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: const Row(
-                              children: [
-                                Icon(Icons.check_circle_outline,
-                                    color: Color(0xFF00E676), size: 18),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text('Đã sao chép nội dung tin nhắn'),
-                                ),
-                              ],
-                            ),
-                            behavior: SnackBarBehavior.floating,
-                            backgroundColor: const Color(0xFF1E2028),
-                            duration: const Duration(seconds: 2),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        );
-                      }
-                    },
-                    child: Container(
-                      constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.85),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      gradient: isUser ? AppColors.primaryGradient : null,
-                      color: isUser ? null : const Color(0xFF14151E),
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(16),
-                        topRight: const Radius.circular(16),
-                        bottomLeft: Radius.circular(isUser ? 16 : 8),
-                        bottomRight: Radius.circular(isUser ? 8 : 16),
-                      ),
-                      border: isUser
-                          ? null
-                          : Border.all(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              width: 0.8,
-                            ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.25),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: isUser
-                          ? CrossAxisAlignment.end
-                          : CrossAxisAlignment.start,
-                      children: [
-                        if (!isUser)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 5),
-                            child: Text(
-                              msg['name']!,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFF00C9A7),
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        if (!isUser &&
-                            (msg['thought_process'] != null ||
-                                (msg['reasoning_steps'] as List?)?.isNotEmpty == true))
-                          _buildDeepThinkingWidget(msg),
-                        _buildMessageContent(msg['text']!, isUser),
-                        if (!isUser && msg['action'] != null) ...[
-                          const SizedBox(height: 10),
-                          GestureDetector(
-                            onTap: () {
-                              HapticFeedback.mediumImpact();
-                              final route = msg['action']['route']?.toString();
-                              if (route != null && route.isNotEmpty) {
-                                try {
-                                  context.push(route);
-                                } catch (_) {
-                                  try {
-                                    context.push('/more');
-                                  } catch (_) {}
-                                }
-                              }
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF00C9A7).withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: const Color(0xFF00C9A7).withValues(alpha: 0.4),
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    CupertinoIcons.arrow_up_right_circle_fill,
-                                    size: 15,
-                                    color: Color(0xFF00C9A7),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      msg['action']['label']?.toString() ?? 'Xem chi tiết',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF00C9A7),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 5),
-                        Text(
-                          msg['time']!,
-                          style: TextStyle(
-                            color: isUser
-                                ? Colors.white.withValues(alpha: 0.82)
-                                : const Color(0xFF94A3B8),
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-
-                  if (isUser) {
-                    return Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: bubbleWidget,
-                      ),
-                    );
-                  }
-
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: bubbleWidget,
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // Quick suggestion chips
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Row(
-                children: _quickReplies.map((qr) {
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ActionChip(
-                      backgroundColor: const Color(0xFF12141C),
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        width: 0.8,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      avatar: const Icon(
-                        CupertinoIcons.sparkles,
-                        size: 13,
-                        color: Color(0xFF00C9A7),
-                      ),
-                      label: Text(
-                        qr,
-                        style: const TextStyle(
-                          color: Color(0xFFE2E8F0),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        _sendMessage(qr);
-                      },
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-
-            // AI Futuristic Pill Message Composer with BorderBeam
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-              child: BorderBeam(
-                borderRadius: 28,
-                strokeWidth: 1.5,
-                duration: const Duration(seconds: 4),
-                beamLength: 0.28,
-                glowSigma: 8,
-                glowOpacity: 0.60,
-                colors: const [
-                  Color(0xFF7C5CFF), // Futuristic Violet
-                  Color(0xFF3BB2FF), // Cyber Cyan
-                  Color(0xFFFF6BCB), // Neon Rose
-                  Color(0xFF00C9A7), // Sen Hồng Emerald
-                ],
-                baseBorderColor: const Color(0x18FFFFFF),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 52, maxHeight: 120),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF12131A),
-                    borderRadius: BorderRadius.circular(26),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.15),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      // Attachment / Clip Button
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Đã chọn tệp đính kèm hóa đơn/biên lai'),
-                                  duration: Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                            child: const Padding(
-                              padding: EdgeInsets.all(8.0),
-                              child: Icon(
-                                CupertinoIcons.paperclip,
-                                size: 18,
-                                color: Color(0xFF9EA3AE),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Stretched Multiline TextField across the pill (Tối ưu cho người dùng gõ câu dài)
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: TextField(
-                            controller: _msgCtrl,
-                            maxLines: 4,
-                            minLines: 1,
-                            keyboardType: TextInputType.multiline,
-                            textInputAction: TextInputAction.newline,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFFF0F2F5),
-                              fontWeight: FontWeight.w400,
-                            ),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                              hintText: 'Nhập tin nhắn hỗ trợ...',
-                              hintStyle: TextStyle(
-                                fontSize: 13.5,
-                                color: Color(0xFF717682),
-                              ),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Glowing Circular Send Button with Upward Arrow
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 3, right: 2),
-                        child: GestureDetector(
-                          onTap: () {
-                            if (!_isAgentTyping) {
-                              HapticFeedback.mediumImpact();
-                              _sendMessage(_msgCtrl.text);
-                            }
-                          },
-                          child: Container(
-                            width: 38,
-                            height: 38,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Color(0xFF00C9A7),
-                                  Color(0xFF0083B0),
-                                ],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF00C9A7).withValues(alpha: 0.4),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: _isAgentTyping
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(
-                                    CupertinoIcons.arrow_up,
-                                    size: 18,
-                                    color: Colors.white,
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ],
-  ),
-);
+    );
   }
 
   Widget _buildMessageContent(String text, bool isUser) {
-    final baseColor = isUser ? Colors.white : const Color(0xFFF1F5F9);
+    final baseColor = isUser ? Colors.white : AppColors.textPrimaryLight;
     final lines = text.split('\n');
     final spans = <InlineSpan>[];
 
@@ -963,17 +1044,20 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     );
   }
 
-  List<InlineSpan> _parseInlineMarkdown(String line, Color baseColor, bool isUser) {
+  List<InlineSpan> _parseInlineMarkdown(
+      String line, Color baseColor, bool isUser) {
     final spans = <InlineSpan>[];
     final regex = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)');
     int lastMatchEnd = 0;
 
     for (final match in regex.allMatches(line)) {
       if (match.start > lastMatchEnd) {
-        spans.add(TextSpan(
-          text: line.substring(lastMatchEnd, match.start),
-          style: TextStyle(color: baseColor),
-        ));
+        _appendTextWithEmojiIcons(
+          spans,
+          line.substring(lastMatchEnd, match.start),
+          TextStyle(color: baseColor),
+          isUser: isUser,
+        );
       }
 
       final matchedText = match.group(0)!;
@@ -991,17 +1075,19 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
             inner.toUpperCase().contains('SEN') ||
             inner.toUpperCase().contains('VOUCHER') ||
             RegExp(r'\d').hasMatch(inner);
-        spans.add(TextSpan(
-          text: inner,
-          style: TextStyle(
+        _appendTextWithEmojiIcons(
+          spans,
+          inner,
+          TextStyle(
             color: isUser
                 ? Colors.white
                 : (isFinancialHighlight
-                    ? const Color(0xFF00C9A7)
-                    : const Color(0xFFFFFFFF)),
+                    ? AppColors.primaryText
+                    : AppColors.textPrimaryLight),
             fontWeight: FontWeight.bold,
           ),
-        ));
+          isUser: isUser,
+        );
       } else if (matchedText.startsWith('`') && matchedText.endsWith('`')) {
         final inner = matchedText.substring(1, matchedText.length - 1);
         spans.add(WidgetSpan(
@@ -1011,7 +1097,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
             decoration: BoxDecoration(
               color: isUser
                   ? Colors.white.withValues(alpha: 0.2)
-                  : Colors.white.withValues(alpha: 0.08),
+                  : AppColors.infoBg,
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
@@ -1019,7 +1105,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: isUser ? Colors.white : const Color(0xFF38BDF8),
+                color: isUser ? Colors.white : AppColors.primaryText,
                 fontFamily: 'monospace',
               ),
             ),
@@ -1027,210 +1113,66 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         ));
       } else if (matchedText.startsWith('*') && matchedText.endsWith('*')) {
         final inner = matchedText.substring(1, matchedText.length - 1);
-        spans.add(TextSpan(
-          text: inner,
-          style: TextStyle(
-            color: baseColor.withValues(alpha: 0.9),
+        _appendTextWithEmojiIcons(
+          spans,
+          inner,
+          TextStyle(
+            color: isUser
+                ? Colors.white.withValues(alpha: 0.92)
+                : AppColors.textSecondaryLight,
             fontStyle: FontStyle.italic,
           ),
-        ));
+          isUser: isUser,
+        );
       }
       lastMatchEnd = match.end;
     }
 
     if (lastMatchEnd < line.length) {
-      spans.add(TextSpan(
-        text: line.substring(lastMatchEnd),
-        style: TextStyle(color: baseColor),
-      ));
+      _appendTextWithEmojiIcons(
+        spans,
+        line.substring(lastMatchEnd),
+        TextStyle(color: baseColor),
+        isUser: isUser,
+      );
     }
 
     return spans;
   }
 
-  Widget _buildDeepThinkingWidget(Map<String, dynamic> msg) {
-    final isExpanded = msg['_is_thinking_expanded'] == true;
-    final durationMs =
-        (msg['thinking_duration_ms'] as num?)?.toDouble() ?? 680.0;
-    final durationSecStr = (durationMs / 1000).toStringAsFixed(1);
-    final List<String> steps = (msg['reasoning_steps'] as List?)
-            ?.map((e) => e.toString())
-            .toList() ??
-        [];
-    final thoughtProcess = msg['thought_process']?.toString() ?? '';
+  /// Thay thế mọi emoji thô trong thẻ phản hồi AI bằng icon Lucide chuẩn ứng dụng.
+  void _appendTextWithEmojiIcons(
+    List<InlineSpan> spans,
+    String segment,
+    TextStyle style, {
+    required bool isUser,
+  }) {
+    if (isUser || segment.isEmpty) {
+      spans.add(TextSpan(text: segment, style: style));
+      return;
+    }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F172A).withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: const Color(0xFF00C9A7)
-              .withValues(alpha: isExpanded ? 0.35 : 0.18),
-          width: 0.6,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              setState(() {
-                msg['_is_thinking_expanded'] = !isExpanded;
-              });
-            },
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00C9A7).withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      CupertinoIcons.sparkles,
-                      size: 11,
-                      color: Color(0xFF00C9A7),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Đã suy nghĩ & đối soát (${durationSecStr}s)',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF00C9A7),
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    isExpanded
-                        ? CupertinoIcons.chevron_up
-                        : CupertinoIcons.chevron_down,
-                    size: 11,
-                    color: const Color(0xFF00C9A7).withValues(alpha: 0.7),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (isExpanded) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    height: 0.5,
-                    color: Colors.white.withValues(alpha: 0.08),
-                    margin: const EdgeInsets.only(bottom: 8),
-                  ),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.verified_user_outlined,
-                        size: 11,
-                        color: Color(0xFF38BDF8),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'TIẾN TRÌNH TƯ DUY & ĐỐI SOÁT CHUYÊN SÂU',
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white.withValues(alpha: 0.6),
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  if (steps.isNotEmpty)
-                    ...steps.asMap().entries.map((entry) {
-                      final idx = entry.key + 1;
-                      final stepText = entry.value;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 5),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              margin: const EdgeInsets.only(top: 2, right: 6),
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF00C9A7)
-                                    .withValues(alpha: 0.15),
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                '$idx',
-                                style: const TextStyle(
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF00C9A7),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                stepText,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  height: 1.35,
-                                  color: Colors.white.withValues(alpha: 0.8),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    })
-                  else if (thoughtProcess.isNotEmpty)
-                    Text(
-                      thoughtProcess,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        height: 1.35,
-                        color: Colors.white.withValues(alpha: 0.8),
-                      ),
-                    ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Icon(
-                        Icons.check_circle_rounded,
-                        size: 10,
-                        color: const Color(0xFF00E676).withValues(alpha: 0.8),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        'Kiểm chứng số học 0% sai lệch',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontStyle: FontStyle.italic,
-                          color: const Color(0xFF00E676).withValues(alpha: 0.8),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
+    int lastEnd = 0;
+    for (final match in ChatIconMapper.emojiPattern.allMatches(segment)) {
+      if (match.start > lastEnd) {
+        spans.add(TextSpan(
+          text: segment.substring(lastEnd, match.start),
+          style: style,
+        ));
+      }
+      final emoji = match.group(0)!;
+      spans.add(WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: ChatIconMapper.buildInlineBadge(emoji),
+      ));
+      lastEnd = match.end;
+    }
+
+    if (lastEnd < segment.length) {
+      spans.add(TextSpan(
+        text: segment.substring(lastEnd),
+        style: style,
+      ));
+    }
   }
 }

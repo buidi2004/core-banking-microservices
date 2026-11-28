@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 /// Màn hình Đóng Bảo hiểm Xã hội (BHXH tự nguyện) & Gia hạn BHYT hộ gia đình
 class SocialInsuranceScreen extends StatefulWidget {
   const SocialInsuranceScreen({super.key});
@@ -94,7 +96,7 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
             const SizedBox(height: 20),
             Row(
               children: [
-                const Icon(CupertinoIcons.shield_fill, color: Color(0xFF14B885), size: 22),
+                const Icon(CupertinoIcons.lock_circle_fill, color: Color(0xFF14B885), size: 22),
                 const SizedBox(width: 8),
                 Text(
                   'Xác nhận nộp phí $title',
@@ -200,10 +202,7 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.chevron_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
+        leading: GlassBackButton(onTap: () => context.pop()),
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),

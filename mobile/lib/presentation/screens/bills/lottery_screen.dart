@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/lottery_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
+import '../../widgets/glass_back_button.dart';
 
 class LotteryScreen extends StatefulWidget {
   const LotteryScreen({super.key});
@@ -248,24 +249,12 @@ class _LotteryScreenState extends State<LotteryScreen> {
       ),
       child: Row(
         children: [
-          GestureDetector(
+          GlassBackButton(
+            iconColor: Colors.white,
             onTap: () {
               HapticFeedback.lightImpact();
               context.pop();
             },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              ),
-              child: const Icon(
-                CupertinoIcons.chevron_left,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
           ),
           const SizedBox(width: 14),
           const Expanded(
@@ -302,7 +291,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.shield_lefthalf_fill,
+                Icon(CupertinoIcons.lock_circle_fill,
                     color: AppColors.bottomBarCyan, size: 14),
                 SizedBox(width: 4),
                 Text('100% HỢP PHÁP',
@@ -410,23 +399,23 @@ class _LotteryScreenState extends State<LotteryScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [
-            Color(0xFF102847),
-            Color(0xFF0F2B48),
-            Color(0xFF071526),
+            Colors.white.withValues(alpha: 0.96),
+            AppColors.infoBg,
+            const Color(0xFFE0F2FE),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: AppColors.bottomBarCyan.withValues(alpha: 0.4),
-          width: 1.5,
+          color: AppColors.infoBorder,
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
-            blurRadius: 18,
+            color: AppColors.primary.withValues(alpha: 0.10),
+            blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
@@ -443,11 +432,11 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                        color: AppColors.primary.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(CupertinoIcons.ticket_fill,
-                          color: AppColors.bottomBarCyan, size: 22),
+                          color: AppColors.primary, size: 22),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
@@ -458,7 +447,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                             'GIẢI JACKPOT 1 ĐANG TÍCH LŨY',
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: AppColors.bottomBarCyan,
+                              color: AppColors.primary,
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 1.1,
@@ -467,8 +456,9 @@ class _LotteryScreenState extends State<LotteryScreen> {
                           Text(
                             'Kỳ quay 18:00 Hôm nay • Vietlott',
                             overflow: TextOverflow.ellipsis,
-                            style:
-                                TextStyle(color: Colors.white70, fontSize: 11),
+                            style: TextStyle(
+                                color: AppColors.textSecondaryLight,
+                                fontSize: 11),
                           ),
                         ],
                       ),
@@ -480,19 +470,18 @@ class _LotteryScreenState extends State<LotteryScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.redAccent.withValues(alpha: 0.2),
+                  color: AppColors.errorBg,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                      color: Colors.redAccent.withValues(alpha: 0.4)),
+                  border: Border.all(color: AppColors.errorBorder),
                 ),
                 child: const Row(
                   children: [
                     Icon(CupertinoIcons.flame_fill,
-                        color: Color(0xFFFF8A80), size: 14),
+                        color: AppColors.errorText, size: 14),
                     SizedBox(width: 4),
                     Text('HOT',
                         style: TextStyle(
-                            color: Color(0xFFFF8A80),
+                            color: AppColors.errorText,
                             fontSize: 11,
                             fontWeight: FontWeight.bold)),
                   ],
@@ -511,7 +500,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 Text(
                   _gameIdx == 0 ? '24.180.000.000' : '68.500.000.000',
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.textPrimaryLight,
                     fontSize: 32,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.5,
@@ -521,7 +510,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 const Text(
                   'VND',
                   style: TextStyle(
-                    color: AppColors.bottomBarCyan,
+                    color: AppColors.primary,
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                   ),
@@ -532,8 +521,10 @@ class _LotteryScreenState extends State<LotteryScreen> {
           const SizedBox(height: 8),
           const Text(
             '• Vé trúng thưởng được hệ thống tự động trả thẳng vào Ví SenBank sau khi có kết quả chính thức từ Vietlott.',
-            style:
-                TextStyle(color: Colors.white60, fontSize: 11.5, height: 1.3),
+            style: TextStyle(
+                color: AppColors.textSecondaryLight,
+                fontSize: 11.5,
+                height: 1.3),
           ),
         ],
       ),

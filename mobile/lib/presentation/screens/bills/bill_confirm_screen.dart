@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/data/datasources/remote/promotion_remote_datasourc
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class BillConfirmScreen extends StatefulWidget {
   final String? service;
@@ -358,6 +359,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Xác Nhận Hóa Đơn'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -665,7 +667,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                           height: 18,
                           child: CircularProgressIndicator(
                               color: Colors.white, strokeWidth: 2))
-                      : const Icon(CupertinoIcons.checkmark_shield_fill,
+                      : const Icon(CupertinoIcons.checkmark_seal_fill,
                           color: Colors.white),
                   label: Text(
                       'Xác nhận & Tiếp tục (${CurrencyFormatter.formatVND(_finalAmount)})',
@@ -682,7 +684,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(CupertinoIcons.lock_shield_fill,
+                    Icon(CupertinoIcons.lock_fill,
                         size: 14, color: AppColors.emeraldGreen),
                     SizedBox(width: 6),
                     Text('Giao dịch mã hóa chuẩn PCI-DSS & Smart OTP bảo mật',

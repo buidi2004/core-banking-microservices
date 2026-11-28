@@ -89,5 +89,32 @@ void main() {
         '001099123456',
       );
     });
+
+    test(
+        'parseFrontText recovers missing slash in DOB (29/062004), strips OCR typo Full nane, and infers statutory 25-year CCCD expiry (290629)',
+        () {
+      const realDeviceOcrText = '''
+CĂN CƯỚC CÔNG DÂN
+Citizen Identity Card
+Số / No.: 087204012155
+Họ và tên /
+Full nane
+BÙI VĂN DĨ
+Ngly sinhi Date of bith 29/062004
+Giới tính / Sex: Nam Quốc tịch / Nationality: Việt Nam
+Quê quán / Place of origin:
+Xã Phú Cường, Huyện Tam Nông, Đồng Tháp
+Nơi thường trú / Place of residence:
+Ấp Gò Cát, Xã Phú Cường, Huyện Tam Nông, Đồng Tháp
+''';
+
+      final front = MrzScanner.parseFrontText(realDeviceOcrText);
+      expect(front.cccdNumber, '087204012155');
+      expect(front.documentNumber, '204012155');
+      expect(front.fullName, 'BÙI VĂN DĨ');
+      expect(front.birthDateYYMMDD, '040629');
+      expect(front.expiryDateYYMMDD, '290629');
+      expect(front.hasBacKeys, isTrue);
+    });
   });
 }

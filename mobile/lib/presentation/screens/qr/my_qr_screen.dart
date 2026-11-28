@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasou
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class MyQRScreen extends StatefulWidget {
   const MyQRScreen({super.key});
@@ -316,6 +317,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Mã QR Của Tôi'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -671,7 +673,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
                   ),
                   child: const Row(
                     children: [
-                      Icon(CupertinoIcons.checkmark_shield_fill,
+                      Icon(CupertinoIcons.checkmark_seal_fill,
                           color: AppColors.successTextLight, size: 28),
                       SizedBox(width: 12),
                       Expanded(

@@ -6,7 +6,9 @@ import 'package:flutter_cccd_vn/src/proto/can_key.dart';
 import 'package:flutter_nfc_kit/flutter_nfc_kit.dart';
 
 import '../models/ekyc_models.dart';
+import '../ocr/mrz_parser.dart';
 import 'dg13_parser.dart';
+import 'fast_cccd_session.dart';
 import 'reader_mode_nfc_provider.dart';
 
 /// Mã lỗi nghiệp vụ đọc chip — SDK map để UI hiển thị đúng hướng xử lý.
@@ -39,8 +41,15 @@ class ChipReadException implements Exception {
 /// Thường trú, Đặc điểm nhận dạng, Ngày cấp, CMND cũ, Cha/Mẹ/Vợ-Chồng),
 /// và best-effort EF.DG11 / EF.DG12 / EF.SOD.
 final class SenHongCccdProtocol implements CccdProtocol {
-  final CccdPassportFactory _passportFactory;
+  final CccdPassportFactory? _passportFactory;
+  final bool includeSod;
+  final CccdCredential? fallbackCredential;
+  final List<CccdCredential> fallbackCredentials;
   Passport? _passport;
+  FastCccdSession? _fastSession;
+  String? _establishedAuthMethod;
+
+  String? get establishedAuthMethod => _establishedAuthMethod;
 
   static const String extDg1Cccd12 = 'dg1Cccd12';
   static const String extDg1MrzLines = 'dg1MrzLines';
@@ -51,13 +60,89 @@ final class SenHongCccdProtocol implements CccdProtocol {
   static const String extDg12IssueDate = 'dg12IssueDate';
   static const String extDg12IssuingAuthority = 'dg12IssuingAuthority';
   static const String extDg13Bytes = 'dg13';
+  static const String extDg13Parsed = 'dg13Parsed';
   static const String extSodPresent = 'sodPresent';
   static const String extDataGroupsRead = 'dataGroupsRead';
   static const String extDg11Present = 'dg11Present';
   static const String extDg12Present = 'dg12Present';
+  static const String extAuthMethod = 'authMethod';
 
-  SenHongCccdProtocol({CccdPassportFactory? passportFactory})
-      : _passportFactory = passportFactory ?? Passport.new;
+  SenHongCccdProtocol({
+    CccdPassportFactory? passportFactory,
+    this.includeSod = true,
+    this.fallbackCredential,
+    List<CccdCredential> fallbackCredentials = const [],
+  })  : _passportFactory = passportFactory,
+        fallbackCredentials = <CccdCredential>[
+          if (fallbackCredential != null) fallbackCredential,
+          ...fallbackCredentials,
+        ];
+
+  static String _labelForCredential(CccdCredential cred) =>
+      cred is CccdCan ? 'PACE (CAN)' : 'BAC (MRZ)';
+
+  static bool _isSameCredential(CccdCredential a, CccdCredential b) {
+    if (a is CccdCan && b is CccdCan) {
+      return a.value == b.value;
+    }
+    if (a is CccdMrz && b is CccdMrz) {
+      return a.documentNumber == b.documentNumber &&
+          a.dateOfBirth == b.dateOfBirth &&
+          a.dateOfExpiry == b.dateOfExpiry;
+    }
+    return false;
+  }
+
+  static bool _isTransportDisconnect(Object error) =>
+      error is ComProviderError ||
+      error is CccdConnectionException ||
+      error is CccdTagLostException ||
+      error is CccdTimeoutException;
+
+  Future<void> _authenticateOnce({
+    required CccdCredential credential,
+    required Passport? passport,
+    required FastCccdSession? fastSession,
+  }) async {
+    if (credential case CccdCan(:final value)) {
+      final EfCardAccess cardAccess;
+      try {
+        cardAccess = fastSession != null
+            ? await fastSession.readEfCardAccess()
+            : await passport!.readEfCardAccess();
+      } on EfParseError catch (e) {
+        throw CccdUnsupportedCardException(
+          'Card EF.CardAccess does not contain valid PACEInfo: ${e.message}',
+        );
+      }
+      if (!cardAccess.isPaceInfoSet) {
+        throw const CccdUnsupportedCardException(
+          'Card does not advertise PACE',
+        );
+      }
+      if (fastSession != null) {
+        await fastSession.startSessionPACE(CanKey(value), cardAccess);
+      } else {
+        await passport!.startSessionPACE(CanKey(value), cardAccess);
+      }
+    } else if (credential
+        case CccdMrz(
+          :final documentNumber,
+          :final dateOfBirth,
+          :final dateOfExpiry,
+        )) {
+      final dbaKey = DBAKey(documentNumber, dateOfBirth, dateOfExpiry);
+      if (fastSession != null) {
+        await fastSession.startSessionBAC(dbaKey);
+      } else {
+        await passport!.startSession(dbaKey);
+      }
+    } else {
+      throw const CccdUnsupportedCardException(
+        'Unsupported CCCD credential type',
+      );
+    }
+  }
 
   @override
   Future<void> authenticate({
@@ -65,33 +150,64 @@ final class SenHongCccdProtocol implements CccdProtocol {
     required CccdCredential credential,
   }) async {
     _passport = null;
-    final passport = _passportFactory(transport);
+    _fastSession = null;
+    _establishedAuthMethod = null;
+    final customFactory = _passportFactory;
+    var passport = customFactory != null ? customFactory(transport) : null;
+    final fastSession =
+        customFactory == null ? FastCccdSession(transport) : null;
 
     try {
-      if (credential case CccdCan(:final value)) {
-        final cardAccess = await passport.readEfCardAccess();
-        if (!cardAccess.isPaceInfoSet) {
-          throw const CccdUnsupportedCardException(
-            'Card does not advertise PACE',
-          );
+      try {
+        await _authenticateOnce(
+          credential: credential,
+          passport: passport,
+          fastSession: fastSession,
+        );
+        _establishedAuthMethod = _labelForCredential(credential);
+      } catch (primaryError) {
+        if (_isTransportDisconnect(primaryError) ||
+            !transport.isConnected() ||
+            fallbackCredentials.isEmpty) {
+          rethrow;
         }
-        await passport.startSessionPACE(CanKey(value), cardAccess);
-      } else if (credential
-          case CccdMrz(
-            :final documentNumber,
-            :final dateOfBirth,
-            :final dateOfExpiry,
-          )) {
-        await passport.startSession(
-          DBAKey(documentNumber, dateOfBirth, dateOfExpiry),
-        );
-      } else {
-        throw const CccdUnsupportedCardException(
-          'Unsupported CCCD credential type',
-        );
+        var recovered = false;
+        for (final fb in fallbackCredentials) {
+          if (_isSameCredential(fb, credential)) continue;
+          if (!transport.isConnected()) break;
+          if (kDebugMode) {
+            debugPrint(
+              '[SEN HỒNG NFC] Xác thực ${_labelForCredential(credential)} thất bại '
+              '($primaryError) — tự động chuyển sang ${_labelForCredential(fb)} '
+              'ngay trên cùng phiên chạm thẻ...',
+            );
+          }
+          fastSession?.resetState();
+          if (customFactory != null) {
+            passport = customFactory(transport);
+          }
+          try {
+            await _authenticateOnce(
+              credential: fb,
+              passport: passport,
+              fastSession: fastSession,
+            );
+            _establishedAuthMethod = _labelForCredential(fb);
+            recovered = true;
+            break;
+          } catch (fbError) {
+            if (_isTransportDisconnect(fbError)) {
+              rethrow;
+            }
+          }
+        }
+        if (!recovered) {
+          throw primaryError;
+        }
       }
 
       _passport = passport;
+      _fastSession = fastSession;
     } on CccdException {
       rethrow;
     } on EfParseError catch (error) {
@@ -111,47 +227,65 @@ final class SenHongCccdProtocol implements CccdProtocol {
     CccdReadProgress? onProgress,
   }) async {
     final passport = _passport;
-    if (passport == null) {
+    final fastSession = _fastSession;
+    if (passport == null && fastSession == null) {
       throw const CccdAuthenticationException(
           'CCCD session is not established');
     }
 
     try {
-      var total = 2; // DG1 + EF.COM
+      const total = 100;
       var completed = 0;
-      void step(String stage) {
-        completed++;
+      void report(int delta, String stage) {
+        completed = (completed + delta).clamp(0, total);
         onProgress?.call(completed, total, stage);
       }
 
       final dataGroupsRead = <String>[];
 
-      final dg1 = await passport.readEfDG1();
+      final dg1 = fastSession != null
+          ? await fastSession.readEfDG1()
+          : await passport!.readEfDG1();
       final mrz = dg1.mrz;
       dataGroupsRead.add('DG1');
       final dg1Cccd12 =
           Dg13Parser.extractCccd12FromOptionalData(mrz.optionalData);
       final dg1MrzLines = Dg13Parser.formatTd1MrzLines(mrz.toEncodedString());
-      step('Đọc thông tin cơ bản (DG1)');
+      report(10, 'Đọc thông tin cơ bản (DG1)');
 
-      final com = await passport.readEfCOM();
+      final com = fastSession != null
+          ? await fastSession.readEfCOM()
+          : await passport!.readEfCOM();
       final tags = com.dgTags;
       final hasPortrait = tags.contains(DgTag(EfDG2.TAG.value));
       final hasDg13 = tags.contains(DgTag(EfDG13.TAG.value));
       final hasDg11 = tags.contains(DgTag(EfDG11.TAG.value));
       final hasDg12 = tags.contains(DgTag(EfDG12.TAG.value));
-
-      total += (hasPortrait ? 1 : 0) +
-          (hasDg13 ? 1 : 0) +
-          (hasDg11 ? 1 : 0) +
-          (hasDg12 ? 1 : 0) +
-          1; // SOD read
-      step('Đọc mục lục dữ liệu (EF.COM)');
+      report(5, 'Đọc mục lục dữ liệu (EF.COM)');
 
       Uint8List? portrait;
       var portraitFormat = CccdPortraitFormat.unknown;
       if (hasPortrait) {
-        final dg2 = await passport.readEfDG2();
+        final dg2Base = completed;
+        const dg2Weight = 55;
+        var lastChunkBucket = -1;
+        final dg2 = fastSession != null
+            ? await fastSession.readEfDG2(
+                onChunkProgress: (bytesRead, totalBytes) {
+                  if (totalBytes <= 0) return;
+                  final bucket = ((bytesRead * 5) ~/ totalBytes).clamp(0, 5);
+                  if (bucket > lastChunkBucket && bucket < 5) {
+                    lastChunkBucket = bucket;
+                    completed = dg2Base + ((dg2Weight * bucket) ~/ 5);
+                    onProgress?.call(
+                      completed,
+                      total,
+                      'Đang đọc ảnh chân dung (DG2)...',
+                    );
+                  }
+                },
+              )
+            : await passport!.readEfDG2();
         portrait = dg2.imageData;
         portraitFormat = switch (dg2.imageType) {
           ImageType.jpeg => CccdPortraitFormat.jpeg,
@@ -161,27 +295,41 @@ final class SenHongCccdProtocol implements CccdProtocol {
         if (portrait != null && portrait.isNotEmpty) {
           dataGroupsRead.add('DG2');
         }
-        step('Đọc ảnh chân dung (DG2)');
+        completed = dg2Base + dg2Weight;
+        onProgress?.call(completed, total, 'Đọc ảnh chân dung (DG2)');
       }
 
       Uint8List? dg13Bytes;
+      Dg13Data? parsedDg13;
       if (hasDg13) {
-        final rawDg13 = await passport.readEfDG13();
+        final rawDg13 = fastSession != null
+            ? await fastSession.readEfDG13()
+            : await passport!.readEfDG13();
         dg13Bytes = Uint8List.fromList(rawDg13.toBytes());
         if (dg13Bytes.isNotEmpty) {
           dataGroupsRead.add('DG13');
+          parsedDg13 = Dg13Parser.parse(dg13Bytes);
         }
-        step('Đọc dữ liệu chi tiết công dân (DG13)');
+        report(15, 'Đọc dữ liệu chi tiết công dân (DG13)');
       }
+
+      // Chỉ đọc thêm DG11 nếu thẻ có khai báo VÀ DG13 chưa cung cấp đủ
+      // thông tin quê quán / thường trú / họ tên có dấu (tiết kiệm 1-2 APDU).
+      final dg13HasCoreIdentity = parsedDg13 != null &&
+          parsedDg13.fullName != null &&
+          parsedDg13.placeOfOrigin != null &&
+          parsedDg13.placeOfResidence != null;
 
       String? dg11PermAddress;
       String? dg11PlaceOfBirth;
       String? dg11PersonalNum;
       String? dg11Name;
       var dg11Ok = false;
-      if (hasDg11) {
+      if (hasDg11 && !dg13HasCoreIdentity) {
         try {
-          final dg11 = await passport.readEfDG11();
+          final dg11 = fastSession != null
+              ? await fastSession.readEfDG11()
+              : await passport!.readEfDG11();
           dg11Ok = true;
           dataGroupsRead.add('DG11');
           dg11Name = dg11.nameOfHolder?.trim();
@@ -201,15 +349,17 @@ final class SenHongCccdProtocol implements CccdProtocol {
         } catch (_) {
           // DG11 là best-effort theo từng phôi thẻ
         }
-        step('Đọc dữ liệu mở rộng (DG11)');
+        report(5, 'Đọc dữ liệu mở rộng (DG11)');
       }
 
       String? dg12IssueDate;
       String? dg12Authority;
       var dg12Ok = false;
-      if (hasDg12) {
+      if (hasDg12 && (parsedDg13?.issueDate == null)) {
         try {
-          final dg12 = await passport.readEfDG12();
+          final dg12 = fastSession != null
+              ? await fastSession.readEfDG12()
+              : await passport!.readEfDG12();
           dg12Ok = true;
           dataGroupsRead.add('DG12');
           if (dg12.dateOfIssue != null) {
@@ -221,20 +371,26 @@ final class SenHongCccdProtocol implements CccdProtocol {
         } catch (_) {
           // DG12 là best-effort theo từng phôi thẻ
         }
-        step('Đọc thông tin cấp phát (DG12)');
+        report(5, 'Đọc thông tin cấp phát (DG12)');
       }
 
       var sodPresent = false;
-      try {
-        final sod = await passport.readEfSOD();
-        if (sod.toBytes().isNotEmpty) {
-          sodPresent = true;
-          dataGroupsRead.add('SOD');
+      if (includeSod) {
+        try {
+          if (fastSession != null) {
+            sodPresent = await fastSession.probeEfSOD();
+          } else {
+            final sod = await passport!.readEfSOD();
+            sodPresent = sod.toBytes().isNotEmpty;
+          }
+          if (sodPresent) {
+            dataGroupsRead.add('SOD');
+          }
+        } catch (_) {
+          // Không làm rớt phiên đọc nếu chip không cho đọc EF.SOD
         }
-      } catch (_) {
-        // Không làm rớt phiên đọc nếu chip không cho đọc EF.SOD
+        report(5, 'Kiểm tra EF.SOD (1 APDU)');
       }
-      step('Đọc EF.SOD (chưa đối soát chữ ký PKI)');
 
       onProgress?.call(total, total, 'Hoàn tất');
 
@@ -251,12 +407,15 @@ final class SenHongCccdProtocol implements CccdProtocol {
           if (dg1Cccd12 != null) extDg1Cccd12: dg1Cccd12,
           if (dg1MrzLines.isNotEmpty) extDg1MrzLines: dg1MrzLines,
           if (dg13Bytes != null) extDg13Bytes: dg13Bytes,
+          if (parsedDg13 != null) extDg13Parsed: parsedDg13,
           if (dg11PermAddress != null) extDg11PermanentAddress: dg11PermAddress,
           if (dg11PlaceOfBirth != null) extDg11PlaceOfBirth: dg11PlaceOfBirth,
           if (dg11PersonalNum != null) extDg11PersonalNumber: dg11PersonalNum,
           if (dg11Name != null) extDg11NameOfHolder: dg11Name,
           if (dg12IssueDate != null) extDg12IssueDate: dg12IssueDate,
           if (dg12Authority != null) extDg12IssuingAuthority: dg12Authority,
+          if (_establishedAuthMethod != null)
+            extAuthMethod: _establishedAuthMethod,
           extDg11Present: dg11Ok,
           extDg12Present: dg12Ok,
           extSodPresent: sodPresent,
@@ -277,6 +436,8 @@ final class SenHongCccdProtocol implements CccdProtocol {
   @override
   Future<void> reset() async {
     _passport = null;
+    _fastSession = null;
+    _establishedAuthMethod = null;
   }
 }
 
@@ -297,34 +458,76 @@ class ChipReaderService {
   }
 
   /// Đọc chip bằng BAC key suy diễn từ MRZ (thẻ CCCD chuẩn).
+  /// Nếu có [fallbackCan] hoặc [documentNumber] đủ 12 chữ số CCCD (6 số cuối là CAN),
+  /// giao thức sẽ tự động fallback sang PACE (CAN) ngay trên cùng lần chạm thẻ
+  /// nếu thẻ từ chối BAC (69 82) hoặc lệch ngày OCR.
   Future<CccdChipData> readCccdChip({
     required String documentNumber,
     required String birthDateYYMMDD,
     required String expiryDateYYMMDD,
+    String? fallbackCan,
     Function(double progress, String status)? onProgress,
+    bool skipAvailabilityCheck = false,
+    bool includeSod = true,
   }) async {
     final cleanInput = documentNumber.replaceAll(RegExp(r'\s+'), '');
     final bacDocNum = _normalizeBacDocumentNumber(cleanInput);
     final dob = _parseYYMMDD(birthDateYYMMDD, isBirth: true);
     final expiry = _parseYYMMDD(expiryDateYYMMDD);
+
+    final candidateCan = fallbackCan?.trim() ??
+        (RegExp(r'^\d{12}$').hasMatch(cleanInput)
+            ? cleanInput.substring(6)
+            : null);
+
+    final fallbackCreds = <CccdCredential>[];
+    // Nếu ngày hết hạn nhập vào/OCR bị lệch, tự động thử các mốc hết hạn chuẩn
+    // Luật CCCD Việt Nam (25 / 40 / 60 tuổi) ngay trên cùng phiên chạm thẻ (~70ms).
+    for (final milestoneExp
+        in MrzParser.candidateVietnameseCccdExpiryYYMMDDs(birthDateYYMMDD)) {
+      if (milestoneExp != expiryDateYYMMDD.trim()) {
+        try {
+          fallbackCreds.add(
+            CccdMrz(
+              documentNumber: bacDocNum,
+              dateOfBirth: dob,
+              dateOfExpiry: _parseYYMMDD(milestoneExp),
+            ),
+          );
+        } catch (_) {}
+      }
+    }
+    if (candidateCan != null && RegExp(r'^\d{6}$').hasMatch(candidateCan)) {
+      fallbackCreds.add(CccdCan(candidateCan));
+    }
+
     return _read(
       credential: CccdMrz(
         documentNumber: bacDocNum,
         dateOfBirth: dob,
         dateOfExpiry: expiry,
       ),
+      fallbackCredentials: fallbackCreds,
       callerDocumentNumber: cleanInput,
       authMethod: 'BAC (MRZ)',
       onProgress: onProgress,
+      skipAvailabilityCheck: skipAvailabilityCheck,
+      includeSod: includeSod,
     );
   }
 
   /// Đọc chip bằng PACE + CAN (thẻ Căn cước mẫu mới ưu tiên PACE hơn BAC).
   /// CAN là dãy 6 số in trên thẻ — không dùng làm số CCCD.
+  /// Nếu truyền kèm [documentNumber], [fallbackBirthDateYYMMDD], [fallbackExpiryDateYYMMDD],
+  /// giao thức sẽ tự động fallback sang BAC ngay trên cùng phiên chạm thẻ nếu thẻ không hỗ trợ PACE.
   Future<CccdChipData> readCccdChipWithCan({
     required String can,
     String? documentNumber,
+    String? fallbackBirthDateYYMMDD,
+    String? fallbackExpiryDateYYMMDD,
     Function(double progress, String status)? onProgress,
+    bool skipAvailabilityCheck = false,
+    bool includeSod = true,
   }) async {
     final cleanCan = can.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(cleanCan)) {
@@ -334,21 +537,58 @@ class ChipReaderService {
       );
     }
     final cleanCallerDoc = documentNumber?.replaceAll(RegExp(r'\s+'), '');
+    final fallbackCreds = <CccdCredential>[];
+    if (cleanCallerDoc != null &&
+        cleanCallerDoc.length >= 9 &&
+        fallbackBirthDateYYMMDD != null &&
+        RegExp(r'^\d{6}$').hasMatch(fallbackBirthDateYYMMDD.trim())) {
+      try {
+        final bacDocNum = _normalizeBacDocumentNumber(cleanCallerDoc);
+        final dob = _parseYYMMDD(fallbackBirthDateYYMMDD, isBirth: true);
+        final expCandidates = <String>[
+          if (fallbackExpiryDateYYMMDD != null &&
+              RegExp(r'^\d{6}$').hasMatch(fallbackExpiryDateYYMMDD.trim()))
+            fallbackExpiryDateYYMMDD.trim(),
+          ...MrzParser.candidateVietnameseCccdExpiryYYMMDDs(
+            fallbackBirthDateYYMMDD,
+          ),
+        ];
+        final seenExp = <String>{};
+        for (final expStr in expCandidates) {
+          if (seenExp.add(expStr)) {
+            fallbackCreds.add(
+              CccdMrz(
+                documentNumber: bacDocNum,
+                dateOfBirth: dob,
+                dateOfExpiry: _parseYYMMDD(expStr),
+              ),
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
     return _read(
       credential: CccdCan(cleanCan),
+      fallbackCredentials: fallbackCreds,
       callerDocumentNumber: cleanCallerDoc,
       authMethod: 'PACE (CAN)',
       onProgress: onProgress,
+      skipAvailabilityCheck: skipAvailabilityCheck,
+      includeSod: includeSod,
     );
   }
 
   Future<CccdChipData> _read({
     required CccdCredential credential,
+    List<CccdCredential> fallbackCredentials = const [],
     String? callerDocumentNumber,
     required String authMethod,
     Function(double progress, String status)? onProgress,
+    bool skipAvailabilityCheck = false,
+    bool includeSod = true,
   }) async {
-    if (!await isNfcAvailable()) {
+    if (!skipAvailabilityCheck && !await isNfcAvailable()) {
       throw const ChipReadException(
         ChipReadErrorCode.nfcUnavailable,
         'Thiết bị không hỗ trợ NFC hoặc chưa bật NFC trong cài đặt',
@@ -357,16 +597,36 @@ class ChipReaderService {
 
     onProgress?.call(0.05, 'Đang chờ áp thẻ CCCD vào mặt lưng điện thoại...');
 
-    final transport = ReaderModeNfcProvider();
+    final protocol = SenHongCccdProtocol(
+      includeSod: includeSod,
+      fallbackCredentials: fallbackCredentials,
+    );
+    final transport = ReaderModeNfcProvider(
+      operationTimeout: const Duration(seconds: 20),
+      onTagDetected: () {
+        onProgress?.call(
+          0.20,
+          'Đã bắt được sóng chip CCCD — giữ nguyên vị trí thẻ trên lưng máy!',
+        );
+      },
+      onReconnectPoll: () {
+        onProgress?.call(
+          0.18,
+          'Tín hiệu NFC bị ngắt nhẹ — vui lòng giữ yên thẻ sát mặt lưng máy...',
+        );
+      },
+    );
     final reader = CccdReader(
       transport: transport,
-      protocol: SenHongCccdProtocol(),
-      operationTimeout: const Duration(seconds: 30),
+      protocol: protocol,
+      operationTimeout: const Duration(seconds: 20),
       maxRetries: 1,
+      retryDelay: const Duration(milliseconds: 60),
     );
 
     try {
-      debugPrint('[SEN HỒNG NFC] Khởi tạo CccdReader (kèm DG13/DG11/DG12/SOD)...');
+      debugPrint(
+          '[SEN HỒNG NFC] Khởi tạo CccdReader (tối ưu PACE 0ms delay + 1-APDU SOD probe)...');
       await reader.connect();
       onProgress?.call(
           0.25, 'Đã nhận thẻ — thiết lập kênh bảo mật $authMethod...');
@@ -379,11 +639,14 @@ class ChipReaderService {
         onProgress?.call(0.3 + 0.6 * ratio, _stageLabel(stage));
       });
 
+      final effectiveAuthMethod = protocol.establishedAuthMethod ??
+          (data.extensions[SenHongCccdProtocol.extAuthMethod] as String?) ??
+          authMethod;
       onProgress?.call(0.95, 'Giải mã TLV EF.DG13 & hoàn tất...');
       final chipData = buildChipDataFromRaw(
         data,
         callerDocumentNumber: callerDocumentNumber,
-        authMethod: authMethod,
+        authMethod: effectiveAuthMethod,
       );
 
       debugPrint(
@@ -408,8 +671,8 @@ class ChipReaderService {
         );
       }
       throw ChipReadException(
-        ChipReadErrorCode.paceRequired,
-        'Thẻ yêu cầu xác thực PACE — cần nhập số CAN in trên mặt sau thẻ',
+        ChipReadErrorCode.authFailedBac,
+        'Thông tin mở khóa chip (Số CCCD, Ngày sinh hoặc Ngày hết hạn) chưa khớp với thẻ. Vui lòng bấm "Quét mặt sau (MRZ)" hoặc kiểm tra lại thông tin.',
         detail: e.toString(),
       );
     } on CccdIntegrityException catch (e) {
@@ -527,9 +790,11 @@ class ChipReaderService {
   }) {
     final ext = data.extensions;
     final dg13Raw = ext[SenHongCccdProtocol.extDg13Bytes] as Uint8List?;
-    final dg13 = (dg13Raw != null && dg13Raw.isNotEmpty)
-        ? Dg13Parser.parse(dg13Raw)
-        : const Dg13Data();
+    final preParsedDg13 = ext[SenHongCccdProtocol.extDg13Parsed] as Dg13Data?;
+    final dg13 = preParsedDg13 ??
+        ((dg13Raw != null && dg13Raw.isNotEmpty)
+            ? Dg13Parser.parse(dg13Raw)
+            : const Dg13Data());
 
     final dg1Cccd12 = ext[SenHongCccdProtocol.extDg1Cccd12] as String?;
     final dg1MrzLinesRaw = ext[SenHongCccdProtocol.extDg1MrzLines];

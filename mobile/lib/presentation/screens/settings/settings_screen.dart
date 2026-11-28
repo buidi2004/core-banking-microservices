@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
@@ -9,16 +10,19 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
+import 'package:sen_hong_bank/presentation/widgets/hero_banner_settings_card.dart';
+import '../../widgets/glass_back_button.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final Future<Uint8List?> Function(ImageSource source)? heroImagePicker;
+
+  const SettingsScreen({super.key, this.heroImagePicker});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  int _selectedWallpaperIdx = 0;
   String _selectedLanguage = 'Tiếng Việt';
   bool _notificationSound = true;
   bool _hapticFeedback = true;
@@ -58,13 +62,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {}
   }
 
-  final List<String> _wallpapers = [
-    'Hoa Sen Cung Đình',
-    'Đêm Phố Cổ Hà Nội',
-    'Sơn Trà Đà Nẵng',
-    'Hoàng Hôn Sài Gòn',
-  ];
-
   void _clearCache() {
     setState(() => _isClearingCache = true);
     Future.delayed(const Duration(milliseconds: 600), () {
@@ -85,7 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showRatingModal() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF0D1B2A),
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => Padding(
@@ -93,13 +90,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(CupertinoIcons.star_circle_fill,
-                color: AppColors.bottomBarCyan, size: 48),
+            const Icon(CupertinoIcons.hand_thumbsup_fill,
+                color: AppColors.primary, size: 44),
             const SizedBox(height: 12),
             const Text(
               'Đánh Giá Trải Nghiệm Sen Hồng',
               style: TextStyle(
-                color: Colors.white,
+                color: AppColors.textPrimaryLight,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
@@ -108,23 +105,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Text(
               'Ý kiến đóng góp của quý khách giúp chúng tôi không ngừng hoàn thiện dịch vụ.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.white70),
+              style: TextStyle(
+                  fontSize: 12, color: AppColors.textSecondaryLight),
             ),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(5, (idx) {
                 return IconButton(
-                  tooltip: 'Đánh giá ${idx + 1} sao',
-                  icon: const Icon(CupertinoIcons.star_fill,
-                      color: AppColors.bottomBarCyan, size: 32),
+                  tooltip: 'Đánh giá ${idx + 1} điểm',
+                  icon: const Icon(CupertinoIcons.heart_fill,
+                      color: AppColors.primary, size: 30),
                   onPressed: () {
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: AppColors.emeraldGreen,
                         content: Text(
-                            'Cảm ơn bạn đã đánh giá ${idx + 1} sao cho Sen Hồng!'),
+                            'Cảm ơn bạn đã đánh giá ${idx + 1}/5 cho Sen Hồng!'),
                       ),
                     );
                   },
@@ -142,7 +140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D1B2A),
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => Padding(
@@ -158,12 +156,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Row(
                   children: [
                     Icon(CupertinoIcons.at,
-                        color: AppColors.bottomBarCyan, size: 22),
+                        color: AppColors.primary, size: 22),
                     SizedBox(width: 8),
                     Text(
                       'Tài Khoản Biệt Danh (Alias)',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppColors.textPrimaryLight,
                         fontWeight: FontWeight.bold,
                         fontSize: 17,
                       ),
@@ -173,34 +171,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 IconButton(
                   onPressed: () => Navigator.pop(ctx),
                   icon: const Icon(CupertinoIcons.xmark_circle_fill,
-                      color: Colors.white38),
+                      color: AppColors.textMutedLight),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             const Text(
               'Đặt biệt danh ngắn gọn thay thế số tài khoản ngân hàng để người khác chuyển tiền cho bạn nhanh chóng và phong cách hơn.',
-              style:
-                  TextStyle(color: Colors.white70, fontSize: 12, height: 1.35),
+              style: TextStyle(
+                  color: AppColors.textSecondaryLight,
+                  fontSize: 12,
+                  height: 1.35),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: aliasCtrl,
               style: const TextStyle(
-                  color: AppColors.bottomBarCyan,
+                  color: AppColors.primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 16),
               decoration: InputDecoration(
                 labelText: 'Biệt danh tài khoản (Alias)',
-                labelStyle: const TextStyle(color: Colors.white70),
+                labelStyle:
+                    const TextStyle(color: AppColors.textSecondaryLight),
                 prefixIcon: const Icon(CupertinoIcons.person_badge_plus_fill,
-                    color: AppColors.bottomBarCyan),
+                    color: AppColors.primary),
                 filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.06),
+                fillColor: AppColors.surfaceLight,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide:
-                      BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+                  borderSide: const BorderSide(color: AppColors.borderLight),
                 ),
               ),
             ),
@@ -241,6 +241,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Cài Đặt Ứng Dụng'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -272,10 +273,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildThemeSettingsCard(),
             const SizedBox(height: 22),
 
-            // 5. Wallpapers Carousel
-            _buildSectionHeader('HÌNH NỀN CÁ NHÂN HÓA'),
+            // 5. Home Hero Banner Customizer (6 mẫu + tải từ thiết bị)
+            _buildSectionHeader('HERO BANNER TRANG CHỦ'),
             const SizedBox(height: 10),
-            _buildWallpapersSelector(),
+            HeroBannerSettingsCard(
+              imagePickerOverride: widget.heroImagePicker,
+            ),
             const SizedBox(height: 22),
 
             // 6. Security & Device Fast-Links
@@ -328,16 +331,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          colors: [AppColors.cardNavy, AppColors.deepNavy],
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.96),
+            AppColors.infoBg,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border:
-            Border.all(color: AppColors.bottomBarCyan.withValues(alpha: 0.3)),
+        border: Border.all(color: AppColors.infoBorder, width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
+            color: AppColors.primary.withValues(alpha: 0.08),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -357,7 +362,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.bottomBarCyan, width: 2),
+                  border: Border.all(color: AppColors.primary, width: 1.5),
                 ),
                 child: ClipOval(
                   child: Image.asset('assets/icons/senbank_logo.png',
@@ -372,7 +377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Text(
                       'SENBANK DIGITAL BANK',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppColors.textPrimaryLight,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                         letterSpacing: 0.5,
@@ -381,7 +386,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SizedBox(height: 3),
                     Text(
                       'Phiên bản 2.4.0 • Build 20260906 (Ổn định)',
-                      style: TextStyle(color: Colors.white70, fontSize: 11),
+                      style: TextStyle(
+                          color: AppColors.textSecondaryLight, fontSize: 11),
                     ),
                   ],
                 ),
@@ -390,14 +396,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.emeraldGreen.withValues(alpha: 0.2),
+                  color: AppColors.successBg,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.emeraldGreen),
+                  border: Border.all(color: AppColors.successBorder),
                 ),
                 child: const Text(
                   'STABLE',
                   style: TextStyle(
-                    color: AppColors.emeraldGreenLight,
+                    color: AppColors.successText,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
@@ -741,88 +747,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildWallpapersSelector() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: List.generate(_wallpapers.length, (idx) {
-          final wp = _wallpapers[idx];
-          final isSelected = _selectedWallpaperIdx == idx;
-          return Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: InkWell(
-              onTap: () => setState(() => _selectedWallpaperIdx = idx),
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                width: 140,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.infoBg
-                      : AppColors.deepNavy.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.primary
-                        : Colors.white.withValues(alpha: 0.1),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      height: 70,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        gradient: LinearGradient(
-                          colors: idx == 0
-                              ? [AppColors.primaryDark, AppColors.bottomBarCyan]
-                              : (idx == 1
-                                  ? [AppColors.primaryDark, AppColors.cardNavy]
-                                  : [
-                                      AppColors.emeraldGreen,
-                                      AppColors.primaryDark
-                                    ]),
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
-                      child: Center(
-                        child: isSelected
-                            ? const Icon(CupertinoIcons.checkmark_circle_fill,
-                                color: Colors.white, size: 26)
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      wp,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isSelected ? AppColors.primary : Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
   Widget _buildSecurityLinksCard() {
     return GlassCard(
       quality: GlassQuality.minimal,
       child: Column(
         children: [
           _buildNavTile(
-            icon: CupertinoIcons.shield_lefthalf_fill,
+            icon: CupertinoIcons.lock_circle_fill,
             iconColor: AppColors.primary,
             title: 'Cài đặt bảo mật & Smart OTP',
             subtitle: 'Đổi mật khẩu, PIN 6 số, sinh trắc học QĐ 2345',
@@ -900,7 +831,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           _buildDivider(),
           _buildNavTile(
-            icon: CupertinoIcons.star_fill,
+            icon: CupertinoIcons.hand_thumbsup_fill,
             iconColor: AppColors.primary,
             title: 'Đánh giá ứng dụng SenBank',
             subtitle:

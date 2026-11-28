@@ -5,6 +5,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/storage/app_secure_storage.dart';
+import '../../../core/utils/display_name_sanitizer.dart';
 import 'api_response.dart';
 
 class ProfileRemoteDataSource {
@@ -37,8 +38,10 @@ class ProfileRemoteDataSource {
       }
     }
 
-    final fullName = map['fullName'] as String?;
-    if (fullName != null && fullName.isNotEmpty) {
+    final rawFullName = map['fullName'] as String?;
+    final fullName = DisplayNameSanitizer.clean(rawFullName);
+    if (fullName.isNotEmpty) {
+      map['fullName'] = fullName;
       await AppSecureStorage.safeWrite(_storage, key: AppConstants.keyFullName, value: fullName);
     }
 

@@ -9,9 +9,9 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class DepositScreen extends StatefulWidget {
   const DepositScreen({super.key});
@@ -146,6 +146,7 @@ class _DepositScreenState extends State<DepositScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Nạp Tiền Vào Ví'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -197,10 +198,6 @@ class _DepositScreenState extends State<DepositScreen> {
 
                 // 5. Recent Deposits Log
                 _buildRecentDepositsLog(),
-                const SizedBox(height: 20),
-
-                // 6. Security Notice
-                _buildSecurityNotice(),
               ],
             ),
           ),
@@ -228,7 +225,7 @@ class _DepositScreenState extends State<DepositScreen> {
               const Expanded(
                 child: Row(
                   children: [
-                    Icon(CupertinoIcons.checkmark_shield_fill,
+                    Icon(CupertinoIcons.checkmark_seal_fill,
                         color: AppColors.emeraldGreenLight, size: 20),
                     SizedBox(width: 8),
                     Expanded(
@@ -862,7 +859,7 @@ class _DepositScreenState extends State<DepositScreen> {
       decoration: BoxDecoration(
         color: AppColors.cardNavy,
         gradient: const LinearGradient(
-          colors: [AppColors.cardNavy, Color(0xFF1E3A5F)],
+          colors: [AppColors.primary, AppColors.oceanBlue],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -1070,15 +1067,6 @@ class _DepositScreenState extends State<DepositScreen> {
             );
           }),
       ],
-    );
-  }
-
-  Widget _buildSecurityNotice() {
-    return const InlineWarningBanner(
-      message:
-          'Nạp tiền từ tài khoản ngân hàng liên kết hoàn toàn miễn phí. Chỉ áp dụng nạp từ tài khoản ngân hàng chính chủ trùng khớp họ tên với CCCD đã xác thực eKYC.',
-      type: AlertType.info,
-      margin: EdgeInsets.zero,
     );
   }
 }

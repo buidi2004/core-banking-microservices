@@ -1,9 +1,9 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
@@ -96,6 +96,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
   }
 
   void _copyToClipboard(String text, String label) {
+    HapticFeedback.selectionClick();
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -141,8 +142,8 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                             ? AppColors.primary
                             : AppColors.textPrimaryLight)),
                 trailing: isSel
-                    ? const Icon(CupertinoIcons.checkmark_circle_fill,
-                        color: AppColors.primary, size: 18)
+                    ? const Icon(LucideIcons.checkCircle2,
+                        color: AppColors.primaryText, size: 18)
                     : null,
                 onTap: () {
                   setModalState(() => _recurringCycle = c);
@@ -211,8 +212,8 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Icon(CupertinoIcons.calendar_today,
-                      color: AppColors.primary, size: 24),
+                  const Icon(LucideIcons.calendar,
+                      color: AppColors.primaryText, size: 22),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -235,23 +236,23 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading:
-                    const Icon(CupertinoIcons.repeat, color: AppColors.primary),
+                    const Icon(LucideIcons.repeat, color: AppColors.primaryText),
                 title: const Text('Chu kỳ',
                     style:
                         TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 subtitle: Text(_recurringCycle,
                     style: const TextStyle(
                         fontSize: 12,
-                        color: AppColors.primary,
+                        color: AppColors.primaryText,
                         fontWeight: FontWeight.bold)),
-                trailing: const Icon(CupertinoIcons.chevron_forward, size: 16),
+                trailing: const Icon(LucideIcons.chevronRight, size: 16),
                 onTap: () => _showCyclePicker(setModalState),
               ),
               const Divider(height: 1),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(CupertinoIcons.checkmark_shield_fill,
-                    color: AppColors.emeraldGreen),
+                leading: Icon(LucideIcons.badgeCheck,
+                    color: AppColors.successTextLight),
                 title: Text('Xác thực Smart OTP',
                     style:
                         TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
@@ -328,7 +329,9 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
       backgroundColor: Colors.transparent,
       body: SafeArea(
         child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 36),
           child: Column(
             children: [
@@ -337,13 +340,21 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(
-                      gradient: AppColors.primaryGradient,
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.infoBg,
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.infoBorder,
+                        width: 0.8,
+                      ),
                     ),
-                    child: const Icon(CupertinoIcons.building_2_fill,
-                        color: Colors.white, size: 16),
+                    child: const Icon(
+                      LucideIcons.landmark,
+                      color: AppColors.primaryText,
+                      size: 14,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Text(
@@ -351,7 +362,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                     style: AppTypography.bodySmall(
                             color: AppColors.textSecondaryLight)
                         .copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: 1.2,
                     ),
                   ),
@@ -359,62 +370,47 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Animated Circle Icon (Success / Error)
+              // Restrained Banking Status Badge (Success / Error)
               Container(
-                width: 76,
-                height: 76,
+                width: 68,
+                height: 68,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: isSuccess
-                        ? [
-                            AppColors.emeraldGreen.withOpacity(0.2),
-                            AppColors.bottomBarCyan.withOpacity(0.15),
-                          ]
-                        : [
-                            AppColors.error.withOpacity(0.2),
-                            AppColors.errorBg,
-                          ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: isSuccess ? AppColors.successBg : AppColors.errorBg,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isSuccess ? AppColors.emeraldGreen : AppColors.error,
-                    width: 2.5,
+                    color: isSuccess
+                        ? AppColors.successBorder
+                        : AppColors.errorBorder,
+                    width: 1.2,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color:
-                          (isSuccess ? AppColors.emeraldGreen : AppColors.error)
-                              .withOpacity(0.3),
-                      blurRadius: 18,
-                      spreadRadius: 2,
-                    ),
-                  ],
                 ),
                 child: Icon(
-                  isSuccess
-                      ? CupertinoIcons.checkmark_circle_fill
-                      : CupertinoIcons.xmark_circle_fill,
+                  isSuccess ? LucideIcons.check : LucideIcons.x,
                   color: isSuccess
                       ? AppColors.successTextLight
                       : AppColors.errorText,
-                  size: 44,
+                  size: 32,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
 
               Text(
                 isSuccess ? 'Giao Dịch Thành Công' : 'Giao Dịch Thất Bại',
                 style: AppTypography.displaySmall(
-                  color:
-                      isSuccess ? AppColors.textPrimaryLight : AppColors.error,
-                ).copyWith(fontWeight: FontWeight.bold),
+                  color: isSuccess
+                      ? AppColors.textPrimaryLight
+                      : AppColors.errorText,
+                ).copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
-              Text(_timestamp,
-                  style: AppTypography.bodySmall(
-                      color: AppColors.textSecondaryLight)),
+              Text(
+                _timestamp,
+                style: AppTypography.bodySmall(
+                        color: AppColors.textSecondaryLight)
+                    .copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
               const SizedBox(height: 14),
 
               Text(
@@ -424,7 +420,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                       ? AppColors.successTextLight
                       : AppColors.errorText,
                 ).copyWith(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: -0.5,
                   fontFeatures: const [
                     FontFeature.tabularFigures(),
@@ -439,9 +435,12 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.92),
+                    color: Colors.white.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.borderLight),
+                    border: Border.all(
+                      color: AppColors.borderLight,
+                      width: 0.8,
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -450,15 +449,16 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
-                          color:
-                              (isSuccess ? AppColors.primary : AppColors.error)
-                                  .withOpacity(0.08),
+                          color: isSuccess
+                              ? AppColors.infoBg
+                              : AppColors.errorBg,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                              color: (isSuccess
-                                      ? AppColors.primary
-                                      : AppColors.error)
-                                  .withOpacity(0.3)),
+                            color: isSuccess
+                                ? AppColors.infoBorder
+                                : AppColors.errorBorder,
+                            width: 0.8,
+                          ),
                         ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
@@ -467,13 +467,12 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                             children: [
                               Icon(
                                 isSuccess
-                                    ? CupertinoIcons.lock_shield_fill
-                                    : CupertinoIcons
-                                        .exclamationmark_triangle_fill,
+                                    ? LucideIcons.shieldCheck
+                                    : LucideIcons.alertTriangle,
                                 color: isSuccess
-                                    ? AppColors.primary
-                                    : AppColors.error,
-                                size: 16,
+                                    ? AppColors.primaryText
+                                    : AppColors.errorText,
+                                size: 14,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -482,10 +481,10 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                     : 'GIAO DỊCH BỊ TỪ CHỐI BỞI HỆ THỐNG',
                                 style: AppTypography.bodySmall(
                                   color: isSuccess
-                                      ? AppColors.primary
-                                      : AppColors.error,
+                                      ? AppColors.primaryText
+                                      : AppColors.errorText,
                                 ).copyWith(
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: 10,
                                   letterSpacing: 0.5,
                                 ),
@@ -555,14 +554,17 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                       color: AppColors.textSecondaryLight)),
                               const SizedBox(width: 6),
                               GestureDetector(
-                                onTap: () => setState(() =>
-                                    _isBalanceVisible = !_isBalanceVisible),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() =>
+                                      _isBalanceVisible = !_isBalanceVisible);
+                                },
                                 child: Icon(
                                   _isBalanceVisible
-                                      ? CupertinoIcons.eye_fill
-                                      : CupertinoIcons.eye_slash_fill,
-                                  size: 16,
-                                  color: AppColors.primary,
+                                      ? LucideIcons.eye
+                                      : LucideIcons.eyeOff,
+                                  size: 15,
+                                  color: AppColors.textSecondaryLight,
                                 ),
                               ),
                             ],
@@ -580,7 +582,12 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.titleMedium(
                                       color: AppColors.textPrimaryLight)
-                                  .copyWith(fontWeight: FontWeight.w600),
+                                  .copyWith(
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -696,16 +703,17 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            vertical: 10, horizontal: 10),
+                            vertical: 11, horizontal: 10),
                         decoration: BoxDecoration(
                           color: _isBeneficiarySaved
-                              ? AppColors.emeraldGreen.withOpacity(0.12)
-                              : Colors.white.withOpacity(0.85),
+                              ? AppColors.successBg
+                              : Colors.white.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: _isBeneficiarySaved
-                                ? AppColors.emeraldGreen
+                                ? AppColors.successBorder
                                 : AppColors.borderSubtle,
+                            width: 0.8,
                           ),
                         ),
                         child: Row(
@@ -713,13 +721,12 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           children: [
                             Icon(
                               _isBeneficiarySaved
-                                  ? CupertinoIcons
-                                      .person_crop_circle_badge_checkmark
-                                  : CupertinoIcons.person_badge_plus_fill,
+                                  ? LucideIcons.userCheck
+                                  : LucideIcons.userPlus,
                               size: 16,
                               color: _isBeneficiarySaved
-                                  ? AppColors.emeraldGreen
-                                  : AppColors.primary,
+                                  ? AppColors.successTextLight
+                                  : AppColors.primaryText,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
@@ -731,7 +738,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: _isBeneficiarySaved
-                                      ? AppColors.emeraldGreen
+                                      ? AppColors.successTextLight
                                       : AppColors.textPrimaryLight,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -745,28 +752,32 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: GestureDetector(
-                      onTap: _showScheduleModal,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _showScheduleModal();
+                      },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            vertical: 10, horizontal: 10),
+                            vertical: 11, horizontal: 10),
                         decoration: BoxDecoration(
                           color: _isRecurringScheduled
-                              ? AppColors.primary.withOpacity(0.12)
-                              : Colors.white.withOpacity(0.85),
+                              ? AppColors.infoBg
+                              : Colors.white.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: _isRecurringScheduled
-                                ? AppColors.primary
+                                ? AppColors.infoBorder
                                 : AppColors.borderSubtle,
+                            width: 0.8,
                           ),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Icon(
-                              CupertinoIcons.calendar_badge_plus,
+                              LucideIcons.calendarPlus,
                               size: 16,
-                              color: AppColors.primary,
+                              color: AppColors.primaryText,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
@@ -778,7 +789,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: _isRecurringScheduled
-                                      ? AppColors.primary
+                                      ? AppColors.primaryText
                                       : AppColors.textPrimaryLight,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -800,19 +811,23 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () {
+                        HapticFeedback.selectionClick();
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                               content: Text(
                                   'Đang tải biên lai điện tử định dạng PDF (kèm chữ ký số SHA-256)...')),
                         );
                       },
-                      icon: const Icon(CupertinoIcons.arrow_down_doc_fill,
-                          size: 18, color: AppColors.primaryDark),
+                      icon: const Icon(LucideIcons.download,
+                          size: 17, color: AppColors.primaryText),
                       label: const Text('Tải biên lai PDF'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimaryLight,
-                        backgroundColor: Colors.white.withOpacity(0.9),
-                        side: const BorderSide(color: AppColors.borderSubtle),
+                        backgroundColor: Colors.white.withValues(alpha: 0.9),
+                        side: const BorderSide(
+                          color: AppColors.borderSubtle,
+                          width: 0.8,
+                        ),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                         padding: const EdgeInsets.symmetric(vertical: 13),
@@ -823,19 +838,23 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () {
+                        HapticFeedback.selectionClick();
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                               content: Text(
                                   'Đang tạo ảnh biên lai bảo mật để chia sẻ...')),
                         );
                       },
-                      icon: const Icon(CupertinoIcons.share_up,
-                          size: 18, color: AppColors.primaryDark),
+                      icon: const Icon(LucideIcons.share2,
+                          size: 17, color: AppColors.primaryText),
                       label: const Text('Chia sẻ ảnh GD'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimaryLight,
-                        backgroundColor: Colors.white.withOpacity(0.9),
-                        side: const BorderSide(color: AppColors.borderSubtle),
+                        backgroundColor: Colors.white.withValues(alpha: 0.9),
+                        side: const BorderSide(
+                          color: AppColors.borderSubtle,
+                          width: 0.8,
+                        ),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                         padding: const EdgeInsets.symmetric(vertical: 13),
@@ -848,26 +867,37 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
               const SizedBox(height: 16),
 
               ElevatedButton.icon(
-                onPressed: () => context.go('/'),
-                icon: const Icon(CupertinoIcons.house_fill, size: 18),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  context.go('/');
+                },
+                icon: const Icon(LucideIcons.home, size: 18),
                 label: const Text('Về màn hình chính'),
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 50),
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: AppColors.primaryDark,
                   foregroundColor: Colors.white,
+                  elevation: 0,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                onPressed: () => context.pushReplacement('/transfer'),
-                icon: const Icon(CupertinoIcons.repeat, size: 18),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  context.pushReplacement('/transfer');
+                },
+                icon: const Icon(LucideIcons.repeat, size: 17),
                 label: const Text('Thực hiện chuyển tiền mới'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 50),
-                  foregroundColor: AppColors.primaryDark,
-                  side: const BorderSide(color: AppColors.primary, width: 1.5),
+                  foregroundColor: AppColors.primaryText,
+                  backgroundColor: Colors.white.withValues(alpha: 0.85),
+                  side: const BorderSide(
+                    color: AppColors.infoBorder,
+                    width: 1.1,
+                  ),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
@@ -884,7 +914,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                   child: Column(
                     children: [
                       RouterTile(
-                        icon: CupertinoIcons.person_2_fill,
+                        icon: LucideIcons.users,
                         label: 'Quản lý danh bạ người thụ hưởng',
                         onTap: () => context.push('/beneficiaries'),
                       ),
@@ -893,7 +923,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           indent: 40,
                           color: AppColors.cardBorderLight),
                       RouterTile(
-                        icon: CupertinoIcons.clock_fill,
+                        icon: LucideIcons.clock,
                         label: 'Xem chi tiết giao dịch trong Lịch sử',
                         onTap: () => context.push('/history'),
                       ),
@@ -902,7 +932,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           indent: 40,
                           color: AppColors.cardBorderLight),
                       RouterTile(
-                        icon: CupertinoIcons.arrow_right_arrow_left_circle_fill,
+                        icon: LucideIcons.arrowLeftRight,
                         label: 'Tạo yêu cầu chia tiền nhóm cho khoản này',
                         onTap: () => context.push('/transfer/request'),
                       ),
@@ -911,7 +941,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           indent: 40,
                           color: AppColors.cardBorderLight),
                       RouterTile(
-                        icon: CupertinoIcons.qrcode,
+                        icon: LucideIcons.qrCode,
                         label: 'Mở mã QR cá nhân nhận tiền chuyển lại',
                         onTap: () => context.push('/my-qr'),
                       ),
@@ -920,7 +950,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           indent: 40,
                           color: AppColors.cardBorderLight),
                       RouterTile(
-                        icon: CupertinoIcons.qrcode_viewfinder,
+                        icon: LucideIcons.scanLine,
                         label: 'Quét mã VietQR thanh toán khác',
                         onTap: () => context.push('/scan-qr'),
                       ),
@@ -942,7 +972,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
-          flex: 5,
+          flex: 4,
           child: Text(
             label,
             style: AppTypography.bodySmall(color: AppColors.textSecondaryLight),
@@ -950,7 +980,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
         ),
         const SizedBox(width: 12),
         Expanded(
-          flex: 6,
+          flex: 7,
           child: GestureDetector(
             onTap: () => _copyToClipboard(value, toastLabel),
             behavior: HitTestBehavior.opaque,
@@ -969,12 +999,16 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                         .copyWith(
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Icon(CupertinoIcons.doc_on_doc_fill,
-                    size: 15, color: AppColors.primary),
+                const Icon(
+                  LucideIcons.copy,
+                  size: 14,
+                  color: AppColors.textSecondaryLight,
+                ),
               ],
             ),
           ),
@@ -989,7 +1023,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
-          flex: 5,
+          flex: 4,
           child: Text(
             label,
             style: AppTypography.bodySmall(color: AppColors.textSecondaryLight),
@@ -997,7 +1031,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
         ),
         const SizedBox(width: 12),
         Expanded(
-          flex: 6,
+          flex: 7,
           child: Text(
             value,
             textAlign: TextAlign.right,
@@ -1008,6 +1042,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                 .copyWith(
               fontWeight: isHighlight ? FontWeight.bold : FontWeight.w500,
               fontSize: 13,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),

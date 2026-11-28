@@ -28,7 +28,7 @@ _AlertStyle _resolveAlertStyle(AlertType type, {bool useShieldForWarning = false
         borderColor: AppColors.warningBorder,
         textColor: AppColors.warningText,
         icon: useShieldForWarning
-            ? CupertinoIcons.lock_shield_fill
+            ? CupertinoIcons.lock_fill
             : CupertinoIcons.exclamationmark_triangle_fill,
       );
     case AlertType.error:
@@ -334,7 +334,7 @@ class AppAlerts {
     String confirmText = 'Xác nhận',
     String cancelText = 'Đóng',
     bool isDanger = false,
-    IconData icon = CupertinoIcons.lock_shield_fill,
+    IconData icon = CupertinoIcons.lock_fill,
   }) async {
     HapticFeedback.mediumImpact();
     final accentBg = isDanger ? AppColors.errorBg : AppColors.warningBg;
@@ -414,7 +414,7 @@ class AppAlerts {
                       Icon(
                         isDanger
                             ? CupertinoIcons.exclamationmark_triangle_fill
-                            : CupertinoIcons.shield_lefthalf_fill,
+                            : CupertinoIcons.lock_circle_fill,
                         color: accentText,
                         size: 16,
                       ),

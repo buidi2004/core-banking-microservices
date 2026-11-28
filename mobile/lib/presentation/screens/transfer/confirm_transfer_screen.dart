@@ -20,6 +20,8 @@ import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
 import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 class ConfirmTransferScreen extends StatefulWidget {
   final String recipient;
   final String? phoneNumber;
@@ -397,9 +399,8 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         title: Text(_showPinModal ? 'Xác Thực PIN' : 'Xác Nhận Giao Dịch'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.arrow_left),
-          onPressed: _isSubmitting
+        leading: GlassBackButton(
+          onTap: _isSubmitting
               ? null
               : () {
                   if (_showPinModal) {
@@ -454,14 +455,6 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                       type: AlertType.error,
                       actionLabel: 'Nạp tiền ngay',
                       onAction: () => context.push('/deposit'),
-                    ),
-                    const SizedBox(height: 16),
-                  ] else ...[
-                    const InlineWarningBanner(
-                      title: 'Cảnh báo an toàn chuyển tiền',
-                      message:
-                          'Quý khách vui lòng kiểm tra kỹ số tài khoản và họ tên người nhận. Tuyệt đối không chia sẻ mã PIN hay OTP cho bất kỳ ai (kể cả nhân viên SenBank).',
-                      type: AlertType.warning,
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -562,7 +555,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                       icon: Icon(
                         isInsufficientBalance
                             ? CupertinoIcons.exclamationmark_triangle_fill
-                            : CupertinoIcons.lock_shield_fill,
+                            : CupertinoIcons.lock_fill,
                         size: 18,
                       ),
                       label: Text(
@@ -738,7 +731,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                             indent: 40,
                             color: AppColors.cardBorderLight),
                         RouterTile(
-                          icon: CupertinoIcons.lock_shield_fill,
+                          icon: CupertinoIcons.lock_fill,
                           label: 'Cài đặt an toàn bảo mật & Smart OTP',
                           onTap: () => context.push('/settings/security'),
                         ),

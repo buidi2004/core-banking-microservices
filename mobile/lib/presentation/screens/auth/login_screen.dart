@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -23,6 +22,7 @@ import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
 import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -49,7 +49,6 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String? _phoneError;
   String? _passwordError;
-  late bool _showExpiredBanner;
   final LocalAuthentication _localAuth = LocalAuthentication();
   bool _hasSavedBiometric = false;
 
@@ -67,7 +66,6 @@ class _LoginScreenState extends State<LoginScreen> {
         systemNavigationBarContrastEnforced: false,
       ),
     );
-    _showExpiredBanner = widget.sessionExpired;
     _loadSavedUser();
   }
 
@@ -367,11 +365,7 @@ class _LoginScreenState extends State<LoginScreen> {
           scrolledUnderElevation: 0,
           shadowColor: Colors.transparent,
           leading: Navigator.of(context).canPop()
-              ? IconButton(
-                  icon: const Icon(CupertinoIcons.chevron_back,
-                      color: AppColors.textPrimaryLight),
-                  onPressed: () => Navigator.of(context).pop(),
-                )
+              ? GlassBackButton(onTap: () => Navigator.of(context).pop())
               : null,
         ),
         body: SafeArea(
@@ -415,56 +409,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Banner thông báo yêu cầu đăng nhập khi hết hạn JWT
-                if (_showExpiredBanner)
-                  InlineWarningBanner(
-                    title: 'Yêu Cầu Đăng Nhập Lại',
-                    message: widget.expiredMessage ??
-                        'Phiên làm việc bảo mật (JWT) đã hết hạn. Quý khách vui lòng đăng nhập lại để tiếp tục sử dụng dịch vụ.',
-                    type: AlertType.warning,
-                    margin: const EdgeInsets.only(bottom: 14),
-                    onClose: () => setState(() => _showExpiredBanner = false),
-                  ),
-
-                // Cụm đăng nhập nguyên khối trên thẻ kính mờ (frosted glass):
-                // lời chào + tiêu đề + ô SĐT/mật khẩu + hàng tuỳ chọn + nút Đăng nhập.
-                // Kiến trúc kính 3 lớp theo GlassOverImage: blur thật (BackdropFilter)
-                // + tint trắng mờ + viền trắng thanh mảnh, nội dung bên trong sắc nét.
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.08),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.55),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.7),
-                            width: 1.0,
-                          ),
-                        ),
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+                // Cụm đăng nhập nguyên khối trên thẻ Liquid Glass đồng bộ với bottom bar
+                GlassContainer(
+                  shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+                  padding: const EdgeInsets.all(20),
+                  settings: kGlassCardClearMaterial,
+                  useOwnLayer: true,
+                  quality: GlassQuality.premium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                             // Lời chào tài khoản ghi nhớ (nội dung sắc nét trên kính)
                             if (_isMaskedUser)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 16, vertical: 12),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.5),
+                                  color: Colors.white.withOpacity(0.28),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: AppColors.cardBorderLight,
@@ -568,19 +529,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                           CupertinoIcons.phone_fill,
                                           color: AppColors.primary),
                                       filled: true,
-                                      fillColor: AppColors.surfaceLight,
+                                      fillColor: Colors.white.withOpacity(0.42),
                                       border: OutlineInputBorder(
                                           borderRadius:
                                               BorderRadius.circular(14),
                                           borderSide: const BorderSide(
                                               color:
-                                                  AppColors.borderLight)),
+                                                  AppColors.cardBorderLight)),
                                       enabledBorder: OutlineInputBorder(
                                           borderRadius:
                                               BorderRadius.circular(14),
                                           borderSide: const BorderSide(
                                               color:
-                                                  AppColors.borderLight)),
+                                                  AppColors.cardBorderLight)),
                                       focusedBorder: OutlineInputBorder(
                                           borderRadius:
                                               BorderRadius.circular(14),
@@ -625,17 +586,17 @@ class _LoginScreenState extends State<LoginScreen> {
                                           _obscurePassword = !_obscurePassword),
                                     ),
                                     filled: true,
-                                    fillColor: AppColors.surfaceLight,
+                                    fillColor: Colors.white.withOpacity(0.42),
                                     border: OutlineInputBorder(
                                         borderRadius:
                                             BorderRadius.circular(14),
                                         borderSide: const BorderSide(
-                                            color: AppColors.borderLight)),
+                                            color: AppColors.cardBorderLight)),
                                     enabledBorder: OutlineInputBorder(
                                         borderRadius:
                                             BorderRadius.circular(14),
                                         borderSide: const BorderSide(
-                                            color: AppColors.borderLight)),
+                                            color: AppColors.cardBorderLight)),
                                     focusedBorder: OutlineInputBorder(
                                         borderRadius:
                                             BorderRadius.circular(14),
@@ -754,9 +715,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                  ),
                 ),
                 const SizedBox(height: 16),
 
@@ -827,47 +785,48 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 16),
 
                 // Quick Router Hub Card
-                GlassCard(
-                  quality: GlassQuality.minimal,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    child: Column(
-                      children: [
-                        RouterTile(
-                          icon: CupertinoIcons.lock_shield_fill,
-                          label: 'Chưa kích hoạt mã PIN? Thiết lập PIN',
-                          onTap: () => context.push('/auth/set-pin'),
-                        ),
-                        const Divider(
-                            height: 1,
-                            indent: 40,
-                            color: AppColors.cardBorderLight),
-                        RouterTile(
-                          icon: CupertinoIcons.number_circle_fill,
-                          label: 'Xác thực mã OTP đăng nhập / kích hoạt',
-                          onTap: () => context.push('/auth/otp'),
-                        ),
-                        const Divider(
-                            height: 1,
-                            indent: 40,
-                            color: AppColors.cardBorderLight),
-                        RouterTile(
-                          icon: CupertinoIcons.doc_text_fill,
-                          label: 'Điều khoản dịch vụ & Chính sách bảo mật',
-                          onTap: () => context.push('/auth/terms'),
-                        ),
-                        const Divider(
-                            height: 1,
-                            indent: 40,
-                            color: AppColors.cardBorderLight),
-                        RouterTile(
-                          icon: CupertinoIcons.phone_circle_fill,
-                          label: 'Trung tâm trợ giúp & CSKH 24/7 (1900 6868)',
-                          onTap: () => context.push('/support/help-center'),
-                        ),
-                      ],
-                    ),
+                GlassContainer.card(
+                  shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 12),
+                  settings: kGlassCardClearMaterial,
+                  useOwnLayer: true,
+                  quality: GlassQuality.premium,
+                  child: Column(
+                    children: [
+                      RouterTile(
+                        icon: CupertinoIcons.lock_fill,
+                        label: 'Chưa kích hoạt mã PIN? Thiết lập PIN',
+                        onTap: () => context.push('/auth/set-pin'),
+                      ),
+                      const Divider(
+                          height: 1,
+                          indent: 40,
+                          color: AppColors.cardBorderLight),
+                      RouterTile(
+                        icon: CupertinoIcons.number_circle_fill,
+                        label: 'Xác thực mã OTP đăng nhập / kích hoạt',
+                        onTap: () => context.push('/auth/otp'),
+                      ),
+                      const Divider(
+                          height: 1,
+                          indent: 40,
+                          color: AppColors.cardBorderLight),
+                      RouterTile(
+                        icon: CupertinoIcons.doc_text_fill,
+                        label: 'Điều khoản dịch vụ & Chính sách bảo mật',
+                        onTap: () => context.push('/auth/terms'),
+                      ),
+                      const Divider(
+                          height: 1,
+                          indent: 40,
+                          color: AppColors.cardBorderLight),
+                      RouterTile(
+                        icon: CupertinoIcons.phone_circle_fill,
+                        label: 'Trung tâm trợ giúp & CSKH 24/7 (1900 6868)',
+                        onTap: () => context.push('/support/help-center'),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 20),

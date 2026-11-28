@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/core/utils/smart_transfer_parser.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Siêu Chuyển Tiền SenBank
 /// Bố cục và tính năng 100% chuẩn giao diện mẫu:
@@ -329,11 +330,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
         elevation: 0,
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
-        leading: IconButton(
-          tooltip: 'Quay lại',
-          icon: const Icon(CupertinoIcons.chevron_left,
-              color: AppColors.brandNavy, size: 24),
-          onPressed: () {
+        leading: GlassBackButton(
+          onTap: () {
             if (Navigator.of(context).canPop()) {
               Navigator.of(context).pop();
             } else {

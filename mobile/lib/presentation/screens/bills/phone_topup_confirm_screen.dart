@@ -17,6 +17,7 @@ import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
+import '../../widgets/glass_back_button.dart';
 
 class PhoneTopupConfirmScreen extends StatefulWidget {
   final String phoneNumber;
@@ -229,6 +230,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Xác Nhận Nạp Tiền'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -563,7 +565,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                 ),
                 child: const Row(
                   children: [
-                    Icon(CupertinoIcons.shield_lefthalf_fill,
+                    Icon(CupertinoIcons.lock_circle_fill,
                         color: AppColors.primary, size: 18),
                     SizedBox(width: 10),
                     Expanded(

@@ -17,6 +17,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   final String? id;
@@ -165,7 +166,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               const SizedBox(height: 16),
               const Row(
                 children: [
-                  Icon(CupertinoIcons.exclamationmark_shield_fill,
+                  Icon(CupertinoIcons.exclamationmark_triangle_fill,
                       color: AppColors.errorText, size: 28),
                   SizedBox(width: 12),
                   Expanded(
@@ -325,6 +326,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Biên Lai Điện Tử'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),

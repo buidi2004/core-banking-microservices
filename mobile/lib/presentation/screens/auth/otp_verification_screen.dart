@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sen_hong_bank/core/network/permission_service.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
@@ -13,8 +12,8 @@ import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   final String? phone;
@@ -182,6 +181,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Xác Thực Bảo Mật OTP'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -223,7 +223,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 ),
                 child: const Row(
                   children: [
-                    Icon(CupertinoIcons.shield_fill,
+                    Icon(CupertinoIcons.lock_circle_fill,
                         color: AppColors.primary, size: 20),
                     SizedBox(width: 10),
                     Expanded(
@@ -371,7 +371,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(CupertinoIcons.shield_lefthalf_fill,
+                                Icon(CupertinoIcons.lock_circle_fill,
                                     size: 15,
                                     color: _selectedChannel == 2
                                         ? AppColors.primary
@@ -407,7 +407,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     _selectedChannel == 0
                         ? CupertinoIcons.mail_solid
                         : (_selectedChannel == 2
-                            ? CupertinoIcons.lock_shield_fill
+                            ? CupertinoIcons.lock_fill
                             : CupertinoIcons.device_phone_portrait),
                     color: AppColors.primary,
                     size: 30,
@@ -431,15 +431,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 textAlign: TextAlign.center,
                 style: AppTypography.bodyMedium(
                     color: AppColors.textSecondaryLight),
-              ),
-              const SizedBox(height: 14),
-
-              // Anti-fraud security warning banner
-              const InlineWarningBanner(
-                message:
-                    'CẢNH BÁO: Ngân hàng KHÔNG BAO GIỜ yêu cầu cung cấp OTP. Tuyệt đối không chia sẻ mã này cho bất kỳ ai!',
-                type: AlertType.error,
-                margin: EdgeInsets.zero,
               ),
               const SizedBox(height: 18),
 

@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
+import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
@@ -499,15 +500,23 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _loadProfile() async {
     try {
-      const storage = FlutterSecureStorage();
-      final savedPhone = await storage.read(key: AppConstants.keyPhoneNumber);
-      final savedName = await storage.read(key: AppConstants.keyFullName);
-      if (mounted && (savedPhone != null || savedName != null)) {
+      const storage = AppSecureStorage.instance;
+      final savedPhone = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyPhoneNumber,
+      );
+      final savedName = DisplayNameSanitizer.clean(
+        await AppSecureStorage.safeRead(
+          storage,
+          key: AppConstants.keyFullName,
+        ),
+      );
+      if (mounted && (savedPhone != null || savedName.isNotEmpty)) {
         setState(() {
           if (savedPhone != null && savedPhone.isNotEmpty) {
             _accountNumber = savedPhone;
           }
-          if (savedName != null && savedName.isNotEmpty) {
+          if (savedName.isNotEmpty) {
             _displayName = savedName;
           }
         });
@@ -516,8 +525,10 @@ class _HomeScreenState extends State<HomeScreen>
       final profile = await ProfileRemoteDataSource().getMe();
       if (!mounted) return;
       setState(() {
-        final fullName = profile['fullName'] as String?;
-        if (fullName != null && fullName.isNotEmpty) {
+        final fullName = DisplayNameSanitizer.clean(
+          profile['fullName'] as String?,
+        );
+        if (fullName.isNotEmpty) {
           _displayName = fullName;
         }
         final phone = profile['phoneNumber'] as String?;

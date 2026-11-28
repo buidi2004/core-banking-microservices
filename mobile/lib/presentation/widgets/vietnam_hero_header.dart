@@ -2,11 +2,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'user_avatar_widget.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:morphnext/morphnext.dart';
 import '../../core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
+import 'package:sen_hong_bank/core/theme/hero_banner_notifier.dart';
+import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
 
 /// Header Lễ hội SenBank:
 /// - Toàn bộ thông tin tài khoản (Lời chào, STK, Chip EMV, Số dư 12.580.000 VND) hiển thị trên banner
@@ -30,6 +33,9 @@ class VietnamHeroHeader extends StatelessWidget {
   final String accountNumber;
   final int unreadCount;
 
+  /// Cho phép truyền nguồn ảnh banner tường minh (mặc định đồng bộ theo [HeroBannerNotifier]).
+  final String? bannerSource;
+
   const VietnamHeroHeader({
     super.key,
     required this.balance,
@@ -46,9 +52,57 @@ class VietnamHeroHeader extends StatelessWidget {
     this.onProfileTap,
     this.displayName = '',
     this.accountNumber = '',
+    this.bannerSource,
   });
   // Cache formatter — tạo một lần, dùng lại mọi lần build
   static final _currencyFormatter = NumberFormat('#,###', 'vi_VN');
+
+  // Chất liệu Liquid Glass đồng bộ với GlassTabBar.bottom (Apple Glass.clear:
+  // bỏ frost đục, giữ khúc xạ paraxial + viền Fresnel/rim của ios26Light).
+  static final LiquidGlassSettings _actionGlassSettings =
+      LiquidGlassSettings.ios26Light.copyWith(
+    bodyMode: GlassBodyMode.clear,
+    frost: 0,
+    frostOpacity: 0,
+    glassColor: const Color(0x4DFBFBFF),
+  );
+
+  Widget _buildGlassCircleButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    double iconSize = 19,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GlassButton(
+        icon: Icon(
+          icon,
+          color: Colors.white,
+          size: iconSize,
+          shadows: const [
+            Shadow(
+              color: Color(0x55000000),
+              blurRadius: 4,
+              offset: Offset(0, 1),
+            ),
+          ],
+        ),
+        iconSize: iconSize,
+        iconColor: Colors.white,
+        label: tooltip,
+        width: 44,
+        height: 44,
+        shape: const LiquidOval(),
+        quality: GlassQuality.premium,
+        useOwnLayer: true,
+        isStationary: true,
+        stretch: 0.25,
+        settings: _actionGlassSettings,
+        onTap: onTap,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,107 +114,139 @@ class VietnamHeroHeader extends StatelessWidget {
             .format(overdraftLimit > 0 ? totalAvailable : balance);
     final bannerHeight = 300.0 + topPadding;
 
-    return Container(
-      height: bannerHeight,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            const Color(0xFF041E3A),
-            const Color(0xFF0A2E50),
-            const Color(0xFF0E4D7A),
-            const Color(0xFF0E4D7A).withOpacity(0.95), // 85% opacity
-            const Color(0xFF0E4D7A).withOpacity(0.85), // 70% opacity
-            const Color(0xFF0E4D7A).withOpacity(0.70), // 50% opacity
-            const Color(0xFF0E4D7A).withOpacity(0.50), // 30% opacity
-            const Color(0xFF0E4D7A).withOpacity(0.30), // 15% opacity
-            const Color(0xFF0E4D7A).withOpacity(0.15), // 8% opacity
-            Colors.transparent, // Hoàn toàn trong suốt
-          ],
-          stops: const [
-            0.0,
-            0.35,
-            0.50,
-            0.60,
-            0.68,
-            0.76,
-            0.84,
-            0.90,
-            0.95,
-            1.0
-          ],
-        ),
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // 1. PHÔNG NỀN LÀM MỜ TỐI ƯU TUYỆT ĐỐI (ẢNH BANNER + LỚP PHỦ CHỮ ĐỀU FADE OUT MỊN MÀNG)
-          // TỐI ƯU: Gradient hoà trộn mượt hơn với nền trắng, không bị đứt đoạn
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: bannerHeight,
-            child: ShaderMask(
-              shaderCallback: (Rect bounds) {
-                return LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black, // 0% - 45%: Giữ nguyên độ rõ
-                    Colors.black, // 45%: Vẫn giữ 100%
-                    Colors.black.withOpacity(
-                        0.85), // 55%: 85% opacity - chuyển tiếp mượt
-                    Colors.black.withOpacity(0.70), // 65%: 70% opacity
-                    Colors.black.withOpacity(0.50), // 75%: 50% opacity
-                    Colors.black.withOpacity(0.30), // 85%: 30% opacity
-                    Colors.black.withOpacity(0.15), // 92%: 15% opacity
-                    Colors.black.withOpacity(0.08), // 96%: 8% opacity
-                    Colors.transparent, // 100%: Hoàn toàn trong suốt
-                  ],
-                  stops: const [
-                    0.0,
-                    0.35,
-                    0.45,
-                    0.55,
-                    0.65,
-                    0.75,
-                    0.84,
-                    0.92,
-                    1.0
-                  ],
-                ).createShader(bounds);
-              },
-              blendMode: BlendMode.dstIn,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(
-                    'assets/images/senbank_hero_banner.jpg',
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                  ),
-                  // Lớp phủ tối nhẹ chỉ ở nửa trên cho chữ, biến mất hoàn toàn ở nửa dưới
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black.withOpacity(0.42),
-                          Colors.black.withOpacity(0.12),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.35, 0.62],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+    return ValueListenableBuilder<HeroBannerState>(
+      valueListenable: HeroBannerNotifier.bannerNotifier,
+      builder: (context, heroState, _) {
+        final effectiveSource = bannerSource ?? heroState.source;
+        final activePreset = bannerSource == null
+            ? heroState.activePreset
+            : HeroBannerNotifier.presets
+                .cast<HeroBannerPreset?>()
+                .firstWhere(
+                  (p) => p?.assetPath == effectiveSource,
+                  orElse: () => null,
+                );
+        final topColor =
+            activePreset?.fallbackTopColor ?? const Color(0xFF041E3A);
+        final midColor = Color.lerp(
+          topColor,
+          activePreset?.fallbackBottomColor ?? const Color(0xFF0E4D7A),
+          0.45,
+        )!;
+        final bottomColor =
+            activePreset?.fallbackBottomColor ?? const Color(0xFF0E4D7A);
+        final predecodedBytes =
+            bannerSource == null ? heroState.decodedBytes : null;
+
+        return Container(
+          height: bannerHeight,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                topColor,
+                midColor,
+                bottomColor,
+                bottomColor.withOpacity(0.95), // 85% opacity
+                bottomColor.withOpacity(0.85), // 70% opacity
+                bottomColor.withOpacity(0.70), // 50% opacity
+                bottomColor.withOpacity(0.50), // 30% opacity
+                bottomColor.withOpacity(0.30), // 15% opacity
+                bottomColor.withOpacity(0.15), // 8% opacity
+                Colors.transparent, // Hoàn toàn trong suốt
+              ],
+              stops: const [
+                0.0,
+                0.35,
+                0.50,
+                0.60,
+                0.68,
+                0.76,
+                0.84,
+                0.90,
+                0.95,
+                1.0
+              ],
             ),
           ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // 1. PHÔNG NỀN LÀM MỜ TỐI ƯU TUYỆT ĐỐI (ẢNH BANNER + LỚP PHỦ CHỮ ĐỀU FADE OUT MỊN MÀNG)
+              // TỐI ƯU: Gradient hoà trộn mượt hơn với nền trắng, không bị đứt đoạn
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: bannerHeight,
+                child: ShaderMask(
+                  shaderCallback: (Rect bounds) {
+                    return LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black, // 0% - 45%: Giữ nguyên độ rõ
+                        Colors.black, // 45%: Vẫn giữ 100%
+                        Colors.black.withOpacity(
+                            0.85), // 55%: 85% opacity - chuyển tiếp mượt
+                        Colors.black.withOpacity(0.70), // 65%: 70% opacity
+                        Colors.black.withOpacity(0.50), // 75%: 50% opacity
+                        Colors.black.withOpacity(0.30), // 85%: 30% opacity
+                        Colors.black.withOpacity(0.15), // 92%: 15% opacity
+                        Colors.black.withOpacity(0.08), // 96%: 8% opacity
+                        Colors.transparent, // 100%: Hoàn toàn trong suốt
+                      ],
+                      stops: const [
+                        0.0,
+                        0.35,
+                        0.45,
+                        0.55,
+                        0.65,
+                        0.75,
+                        0.84,
+                        0.92,
+                        1.0
+                      ],
+                    ).createShader(bounds);
+                  },
+                  blendMode: BlendMode.dstIn,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 350),
+                        switchInCurve: Curves.easeOutCubic,
+                        child: SizedBox.expand(
+                          key: ValueKey(effectiveSource),
+                          child: HeroBannerNotifier.buildHeroImage(
+                            effectiveSource,
+                            predecodedBytes: predecodedBytes,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.topCenter,
+                          ),
+                        ),
+                      ),
+                      // Lớp phủ tối bảo vệ độ tương phản chữ trắng trên mọi ảnh mẫu & ảnh tải lên
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withOpacity(0.56),
+                              Colors.black.withOpacity(0.28),
+                              Colors.transparent,
+                            ],
+                            stops: const [0.0, 0.42, 0.72],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
 
           // 3. NỘI DUNG TÀI KHOẢN Ở NỬA TRÊN (Không che tòa nhà hay quảng trường)
           Positioned(
@@ -180,124 +266,65 @@ class VietnamHeroHeader extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Stack(
+                          clipBehavior: Clip.none,
                           children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.black.withOpacity(0.25),
-                                border: Border.all(
-                                  color: Colors.white.withOpacity(0.3),
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: IconButton(
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 44,
-                                  minHeight: 44,
-                                ),
-                                tooltip: 'Thông báo',
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  onNotificationTap?.call();
-                                },
-                                icon: const Icon(
-                                  CupertinoIcons.bell_fill,
-                                  color: Colors.white,
-                                  size: 19,
-                                ),
-                              ),
+                            _buildGlassCircleButton(
+                              icon: CupertinoIcons.bell_fill,
+                              tooltip: 'Thông báo',
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                onNotificationTap?.call();
+                              },
                             ),
                             if (unreadCount > 0)
                               Positioned(
                                 right: 2,
                                 top: 2,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 1),
-                                  constraints: const BoxConstraints(
-                                      minWidth: 10, minHeight: 10),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFEF4444),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                        color: Colors.white, width: 1),
-                                  ),
-                                  child: Text(
-                                    unreadCount > 99 ? '99+' : '$unreadCount',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.1,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 4, vertical: 1),
+                                    constraints: const BoxConstraints(
+                                        minWidth: 10, minHeight: 10),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEF4444),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                          color: Colors.white, width: 1),
+                                    ),
+                                    child: Text(
+                                      unreadCount > 99 ? '99+' : '$unreadCount',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.bold,
+                                        height: 1.1,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                           ],
                         ),
-                        const SizedBox(width: 6),
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.black.withOpacity(0.25),
-                            border: Border.all(
-                              color: Colors.white.withOpacity(0.3),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: IconButton(
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 44,
-                              minHeight: 44,
-                            ),
-                            tooltip: 'Tìm kiếm',
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              onSearchTap?.call();
-                            },
-                            icon: const Icon(
-                              CupertinoIcons.search,
-                              color: Colors.white,
-                              size: 19,
-                            ),
-                          ),
+                        const SizedBox(width: 8),
+                        _buildGlassCircleButton(
+                          icon: CupertinoIcons.search,
+                          tooltip: 'Tìm kiếm',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            onSearchTap?.call();
+                          },
                         ),
                         if (onQr != null) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.black.withOpacity(0.25),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.3),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: IconButton(
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 44,
-                                minHeight: 44,
-                              ),
-                              tooltip: 'Quét mã QR',
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                onQr?.call();
-                              },
-                              icon: const Icon(
-                                CupertinoIcons.qrcode_viewfinder,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
+                          const SizedBox(width: 8),
+                          _buildGlassCircleButton(
+                            icon: CupertinoIcons.qrcode_viewfinder,
+                            tooltip: 'Quét mã QR',
+                            iconSize: 20,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              onQr?.call();
+                            },
                           ),
                         ],
                       ],
@@ -326,9 +353,9 @@ class VietnamHeroHeader extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    displayName.isEmpty
+                                    DisplayNameSanitizer.clean(displayName).isEmpty
                                         ? 'Chưa có thông tin'
-                                        : displayName,
+                                        : DisplayNameSanitizer.clean(displayName),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTheme.font(
@@ -582,6 +609,8 @@ class VietnamHeroHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+      },
     );
   }
 }

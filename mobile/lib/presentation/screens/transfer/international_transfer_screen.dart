@@ -6,6 +6,8 @@ import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 
+import '../../widgets/glass_back_button.dart';
+
 /// Màn hình Chuyển tiền quốc tế SWIFT đa ngoại tệ (USD, EUR, JPY, KRW, SGD...)
 class InternationalTransferScreen extends StatefulWidget {
   const InternationalTransferScreen({super.key});
@@ -289,11 +291,7 @@ class _InternationalTransferScreenState
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: IconButton(
-          icon:
-              const Icon(CupertinoIcons.chevron_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
+        leading: GlassBackButton(onTap: () => context.pop()),
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),

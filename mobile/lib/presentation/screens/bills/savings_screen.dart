@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/data/datasources/remote/savings_remote_datasource.
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class SavingsScreen extends StatefulWidget {
   const SavingsScreen({super.key});
@@ -533,6 +534,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Tiết Kiệm Sinh Lời'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -1113,14 +1115,18 @@ class _SavingsScreenState extends State<SavingsScreen> {
       height: 195,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [AppColors.primaryDark, AppColors.cardDark],
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.96),
+            AppColors.infoBg,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+        border: Border.all(color: AppColors.infoBorder, width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primaryDark.withOpacity(0.3),
+            color: AppColors.primary.withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -1144,10 +1150,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   child: Image.asset(
                     'assets/images/banking_savings.png',
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => const Icon(
+                    errorBuilder: (context, error, stackTrace) => Icon(
                       CupertinoIcons.archivebox_fill,
                       size: 90,
-                      color: Colors.white24,
+                      color: AppColors.primary.withValues(alpha: 0.14),
                     ),
                   ),
                 ),
@@ -1167,21 +1173,20 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: AppColors.bottomBarCyan.withOpacity(0.18),
+                        color: Colors.white.withValues(alpha: 0.9),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color: AppColors.bottomBarCyan.withOpacity(0.5)),
+                        border: Border.all(color: AppColors.infoBorder),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(CupertinoIcons.shield_lefthalf_fill,
-                              color: AppColors.bottomBarCyan, size: 14),
+                          Icon(CupertinoIcons.lock_circle_fill,
+                              color: AppColors.primary, size: 14),
                           SizedBox(width: 4),
                           Text(
                             'TIẾT KIỆM BẢO CHỨNG NHNN',
                             style: TextStyle(
-                                color: Colors.white,
+                                color: AppColors.primary,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold),
                           ),
@@ -1192,7 +1197,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     const Text(
                       'Tiết Kiệm Sen Lộc Phát',
                       style: TextStyle(
-                          color: Colors.white,
+                          color: AppColors.textPrimaryLight,
                           fontSize: 18,
                           fontWeight: FontWeight.bold),
                     ),
@@ -1200,7 +1205,9 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     const Text(
                       'Lãi suất vượt trội đến 7.4%/năm\nRút gốc từng phần bảo toàn lãi suất',
                       style: TextStyle(
-                          color: Colors.white70, fontSize: 12, height: 1.3),
+                          color: AppColors.textSecondaryLight,
+                          fontSize: 12,
+                          height: 1.3),
                     ),
                   ],
                 ),
@@ -1269,7 +1276,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
         children: [
           Row(
             children: [
-              Icon(CupertinoIcons.checkmark_shield_fill,
+              Icon(CupertinoIcons.checkmark_seal_fill,
                   color: AppColors.successTextLight, size: 18),
               SizedBox(width: 8),
               Expanded(

@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/glass_back_button.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -302,24 +303,12 @@ class _NotificationSettingsScreenState
       ),
       child: Row(
         children: [
-          GestureDetector(
+          GlassBackButton(
+            iconColor: Colors.white,
             onTap: () {
               HapticFeedback.lightImpact();
               context.pop();
             },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              ),
-              child: const Icon(
-                CupertinoIcons.chevron_left,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -357,7 +346,7 @@ class _NotificationSettingsScreenState
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  CupertinoIcons.shield_fill,
+                  CupertinoIcons.lock_circle_fill,
                   color: AppColors.emeraldGreen,
                   size: 13,
                 ),
@@ -643,7 +632,7 @@ class _NotificationSettingsScreenState
             ),
             _buildDivider(),
             _buildSwitchTile(
-              icon: CupertinoIcons.shield_lefthalf_fill,
+              icon: CupertinoIcons.lock_circle_fill,
               iconColor: AppColors.bottomBarCyan,
               title: 'Cảnh báo bảo mật hệ thống',
               subtitle: 'Đăng nhập thiết bị lạ, đổi mật khẩu (Bắt buộc bật)',

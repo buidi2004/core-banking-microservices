@@ -8,6 +8,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class TermsOfServiceScreen extends StatefulWidget {
   final bool isRegistrationGate;
@@ -22,61 +23,15 @@ class TermsOfServiceScreen extends StatefulWidget {
 }
 
 class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
-  final ScrollController _scrollController = ScrollController();
-  bool _hasReachedBottom = false;
-  double _scrollProgress = 0.0;
   bool _isAgreed = true;
   int _selectedCategoryIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    // Nếu là bước bắt buộc đăng ký, yêu cầu người dùng phải cuộn xuống đáy
-    _hasReachedBottom = !widget.isRegistrationGate;
+    // Luồng đăng ký bắt buộc: người dùng phải tự tích ô xác nhận ở trên
+    // (đã bỏ gate "cuộn xuống cuối" — nút Chấp nhận luôn sẵn sàng).
     _isAgreed = !widget.isRegistrationGate;
-    _scrollController.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncScrollState());
-  }
-
-  void _syncScrollState() {
-    if (!mounted || !_scrollController.hasClients) return;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    if (maxScroll <= 40 && widget.isRegistrationGate && !_hasReachedBottom) {
-      setState(() {
-        _hasReachedBottom = true;
-        _isAgreed = true;
-        _scrollProgress = 1.0;
-      });
-    }
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final current = _scrollController.position.pixels;
-    if (maxScroll > 0) {
-      final p = (current / maxScroll).clamp(0.0, 1.0);
-      if ((p - _scrollProgress).abs() > 0.02) {
-        setState(() => _scrollProgress = p);
-      }
-    }
-    if (current >= maxScroll - 40) {
-      if (!_hasReachedBottom) {
-        setState(() {
-          _hasReachedBottom = true;
-          _isAgreed = true;
-          _scrollProgress = 1.0;
-        });
-        HapticFeedback.mediumImpact();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-    super.dispose();
   }
 
   final List<String> _categories = const [
@@ -133,12 +88,12 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(CupertinoIcons.phone_circle_fill,
-                        color: AppColors.primaryText, size: 22),
+                        color: AppColors.primary, size: 22),
                   ),
                   const SizedBox(width: 12),
                   Text('Phòng Pháp Chế & CSKH',
                       style:
-                          AppTypography.titleLarge(color: AppColors.primaryText)),
+                          AppTypography.titleLarge(color: AppColors.primary)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -178,7 +133,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
               const ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading:
-                    Icon(CupertinoIcons.mail, color: AppColors.primaryText),
+                    Icon(CupertinoIcons.mail, color: AppColors.primary),
                 title: Text('Hộp Thư Tiếp Nhận Khiếu Nại',
                     style:
                         TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
@@ -191,22 +146,12 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
     );
   }
 
-  void _scrollToBottom() {
-    HapticFeedback.selectionClick();
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 650),
-        curve: Curves.easeOutCubic,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: Text(widget.isRegistrationGate
             ? 'Điều Khoản Mở Tài Khoản'
             : 'Điều Khoản Dịch Vụ'),
@@ -216,15 +161,15 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
           IconButton(
             tooltip: 'Tải văn bản PDF',
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            icon: const Icon(CupertinoIcons.arrow_down_doc_fill,
-                color: AppColors.primaryText),
+            icon: const Icon(CupertinoIcons.arrow_down_doc,
+                color: AppColors.primary),
             onPressed: _downloadTermsPdf,
           ),
           IconButton(
             tooltip: 'Liên hệ pháp lý',
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            icon: const Icon(CupertinoIcons.question_circle_fill,
-                color: AppColors.primaryText),
+            icon: const Icon(CupertinoIcons.question_circle,
+                color: AppColors.primary),
             onPressed: _contactLegalSupport,
           ),
         ],
@@ -233,7 +178,6 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
           widget.isRegistrationGate ? _buildStickyBottomBar() : null,
       body: SafeArea(
         child: SingleChildScrollView(
-          controller: _scrollController,
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
@@ -260,13 +204,13 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                     children: [
                       Container(
                         padding: const EdgeInsets.all(7),
-                        decoration: const BoxDecoration(
-                          color: AppColors.successText,
+                        decoration: BoxDecoration(
+                          color: AppColors.emeraldGreen.withValues(alpha: 0.14),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
-                          CupertinoIcons.shield_lefthalf_fill,
-                          color: Colors.white,
+                          CupertinoIcons.doc_checkmark_fill,
+                          color: AppColors.emeraldGreen,
                           size: 16,
                         ),
                       ),
@@ -304,18 +248,21 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(
-                    colors: [AppColors.deepNavy, AppColors.cardNavy],
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.white.withValues(alpha: 0.96),
+                      AppColors.infoBg,
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   border: Border.all(
-                    color: Colors.white.withOpacity(0.12),
-                    width: 0.5,
+                    color: AppColors.infoBorder,
+                    width: 1.0,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
+                      color: AppColors.primary.withValues(alpha: 0.06),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -329,18 +276,18 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                         Container(
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: AppColors.bottomBarCyan.withOpacity(0.18),
+                            color: AppColors.primary.withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(CupertinoIcons.shield_lefthalf_fill,
-                              color: AppColors.bottomBarCyan, size: 18),
+                          child: const Icon(CupertinoIcons.doc_checkmark_fill,
+                              color: AppColors.primary, size: 18),
                         ),
                         const SizedBox(width: 10),
                         const Expanded(
                           child: Text(
                             'CƠ SỞ PHÁP LÝ & AN NINH TÀI CHÍNH',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.textPrimaryLight,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.4,
@@ -353,7 +300,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                     const Text(
                       'Hệ thống Ví điện tử và Dịch vụ Ngân hàng số Sen Hồng tuân thủ nghiêm ngặt theo Giấy phép Hoạt động Cung ứng Dịch vụ Trung gian Thanh toán do Ngân hàng Nhà nước Việt Nam cấp, Nghị định 13/2023/NĐ-CP và Quyết định 2345/QĐ-NHNN.',
                       style: TextStyle(
-                        color: Colors.white70,
+                        color: AppColors.textSecondaryLight,
                         fontSize: 12.5,
                         height: 1.5,
                       ),
@@ -389,8 +336,6 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                           onTap: () {
                             HapticFeedback.selectionClick();
                             setState(() => _selectedCategoryIndex = idx);
-                            WidgetsBinding.instance
-                                .addPostFrameCallback((_) => _syncScrollState());
                           },
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
@@ -443,7 +388,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                       Text(
                         'ĐIỀU KHOẢN & ĐIỀU KIỆN SỬ DỤNG VÍ ĐIỆN TỬ SEN HỒNG',
                         style:
-                            AppTypography.titleLarge(color: AppColors.primaryText)
+                            AppTypography.titleLarge(color: AppColors.primary)
                                 .copyWith(
                           fontWeight: FontWeight.w700,
                           height: 1.35,
@@ -630,17 +575,17 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.white.withOpacity(0.18),
-          width: 0.5,
+          color: AppColors.infoBorder,
+          width: 0.8,
         ),
       ),
       child: Text(
         text,
         style: const TextStyle(
-          color: Colors.white,
+          color: AppColors.primary,
           fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
@@ -673,7 +618,9 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
   }
 
   Widget _buildStickyBottomBar() {
-    final canConfirm = _hasReachedBottom && _isAgreed;
+    // Tối ưu: bỏ gate "cuộn xuống cuối để mở khóa" + progress %.
+    // Nút luôn sẵn sàng — chỉ cần người dùng tích ô xác nhận phía trên
+    // (_proceedToRegister tự nhắc nếu chưa tích).
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
@@ -689,93 +636,44 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
               ),
             ),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!_hasReachedBottom) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(CupertinoIcons.arrow_down_circle_fill,
-                            size: 15, color: AppColors.warning),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Cuộn xuống cuối để mở khóa',
-                          style: AppTypography.bodySmall(
-                              color: AppColors.textSecondaryLight),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      '${(_scrollProgress * 100).toInt()}%',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                        fontFeatures: [FontFeature.tabularFigures()],
+          child: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              onPressed: _proceedToRegister,
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    _isAgreed ? AppColors.primary : AppColors.surfaceLight,
+                foregroundColor: _isAgreed
+                    ? Colors.white
+                    : AppColors.textSecondaryLight,
+                elevation: 0,
+                side: _isAgreed
+                    ? BorderSide.none
+                    : BorderSide(
+                        color: Colors.black.withOpacity(0.1),
+                        width: 0.8,
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: _scrollProgress,
-                    minHeight: 4,
-                    backgroundColor: AppColors.borderLight,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.emeraldGreen),
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: _hasReachedBottom ? _proceedToRegister : _scrollToBottom,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: canConfirm
-                        ? AppColors.primary
-                        : AppColors.surfaceLight,
-                    foregroundColor: canConfirm
-                        ? Colors.white
-                        : AppColors.textSecondaryLight,
-                    elevation: 0,
-                    side: canConfirm
-                        ? BorderSide.none
-                        : BorderSide(
-                            color: Colors.black.withOpacity(0.1),
-                            width: 0.8,
-                          ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  icon: Icon(
-                    canConfirm
-                        ? CupertinoIcons.checkmark_seal_fill
-                        : CupertinoIcons.arrow_down,
-                    size: 18,
-                  ),
-                  label: Text(
-                    !_hasReachedBottom
-                        ? 'Cuộn xuống cuối để chấp nhận (${(_scrollProgress * 100).toInt()}%)'
-                        : (_isAgreed
-                            ? 'Chấp Nhận Điều Khoản & Mở Tài Khoản'
-                            : 'Vui lòng đánh dấu đồng ý ở trên'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
-            ],
+              icon: Icon(
+                _isAgreed
+                    ? CupertinoIcons.checkmark_seal_fill
+                    : CupertinoIcons.checkmark_circle,
+                size: 18,
+              ),
+              label: Text(
+                _isAgreed
+                    ? 'Chấp Nhận Điều Khoản & Mở Tài Khoản'
+                    : 'Vui lòng đánh dấu đồng ý ở trên',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
+              ),
+            ),
           ),
         ),
       ),

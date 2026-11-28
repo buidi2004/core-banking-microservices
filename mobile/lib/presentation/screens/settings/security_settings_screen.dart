@@ -9,8 +9,8 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/biometric_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class SecuritySettingsScreen extends StatefulWidget {
   const SecuritySettingsScreen({super.key});
@@ -322,7 +322,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                       labelText: 'Xác nhận mật khẩu mới',
                       labelStyle: const TextStyle(color: Colors.white70),
                       prefixIcon: const Icon(
-                          CupertinoIcons.checkmark_shield_fill,
+                          CupertinoIcons.checkmark_seal_fill,
                           color: AppColors.bottomBarCyan),
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.05),
@@ -368,7 +368,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(CupertinoIcons.checkmark_shield_fill,
+                          const Icon(CupertinoIcons.checkmark_seal_fill,
                               color: AppColors.emeraldGreen, size: 18),
                           const SizedBox(width: 8),
                           Expanded(
@@ -471,7 +471,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
           backgroundColor: const Color(0xFF0D1B2A),
           title: const Row(
             children: [
-              Icon(CupertinoIcons.shield_slash_fill,
+              Icon(CupertinoIcons.lock_slash_fill,
                   color: AppColors.error, size: 24),
               SizedBox(width: 8),
               Expanded(
@@ -552,6 +552,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Cài Đặt Bảo Mật & An Ninh'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -634,16 +635,18 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0F2B48), AppColors.deepNavy],
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.96),
+            AppColors.successBg,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border:
-            Border.all(color: AppColors.emeraldGreen.withValues(alpha: 0.4)),
+        border: Border.all(color: AppColors.successBorder, width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: AppColors.emeraldGreen.withValues(alpha: 0.12),
+            color: AppColors.emeraldGreen.withValues(alpha: 0.08),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -656,14 +659,14 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
             height: 60,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppColors.emeraldGreen.withValues(alpha: 0.15),
+              color: Colors.white,
               border: Border.all(color: AppColors.emeraldGreen, width: 2.5),
             ),
             child: const Center(
               child: Text(
                 '95',
                 style: TextStyle(
-                  color: AppColors.emeraldGreen,
+                  color: AppColors.successText,
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
                 ),
@@ -682,7 +685,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                         'ĐIỂM AN TOÀN: XUẤT SẮC',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: AppColors.emeraldGreen,
+                          color: AppColors.successText,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                           letterSpacing: 0.5,
@@ -698,7 +701,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 Text(
                   'Tài khoản được bảo vệ bởi 4 lớp an ninh: Chip CCCD eKYC C06, Smart OTP PKI, FaceMatch 3D và Mã hóa phần cứng Keystore.',
                   style: TextStyle(
-                      color: Colors.white70, fontSize: 11, height: 1.35),
+                      color: AppColors.textSecondaryLight,
+                      fontSize: 11,
+                      height: 1.35),
                 ),
               ],
             ),
@@ -713,16 +718,18 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [AppColors.cardNavy, AppColors.deepNavy],
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.96),
+            AppColors.infoBg,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border:
-            Border.all(color: AppColors.bottomBarCyan.withValues(alpha: 0.35)),
+        border: Border.all(color: AppColors.infoBorder, width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
+            color: AppColors.primary.withValues(alpha: 0.08),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -740,11 +747,11 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.2),
+                        color: AppColors.primary.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(CupertinoIcons.device_phone_portrait,
-                          color: AppColors.bottomBarCyan, size: 20),
+                          color: AppColors.primary, size: 20),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
@@ -756,7 +763,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.textPrimaryLight,
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                               letterSpacing: 0.5,
@@ -766,8 +773,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                             'Thiết bị chính: Thiết bị này',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style:
-                                TextStyle(color: Colors.white70, fontSize: 11),
+                            style: TextStyle(
+                                color: AppColors.textSecondaryLight,
+                                fontSize: 11),
                           ),
                         ],
                       ),
@@ -779,15 +787,14 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.emeraldGreen.withValues(alpha: 0.2),
+                  color: AppColors.successBg,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                      color: AppColors.emeraldGreen.withValues(alpha: 0.5)),
+                  border: Border.all(color: AppColors.successBorder),
                 ),
                 child: const Text(
                   'ĐANG HOẠT ĐỘNG',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.successText,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
@@ -798,8 +805,10 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
           const SizedBox(height: 14),
           const Text(
             'Khóa ký số bảo mật: 8F7D-42A1-998C-EE10\nChu kỳ sinh mã xác thực: 30 giây tự động, không phụ thuộc sóng di động SMS.',
-            style:
-                TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.4),
+            style: TextStyle(
+                color: AppColors.textSecondaryLight,
+                fontSize: 11.5,
+                height: 1.4),
           ),
           const SizedBox(height: 14),
           Row(
@@ -807,9 +816,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               Expanded(
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side:
-                        BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.infoBorder),
+                    backgroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                   ),
                   onPressed: () => context.push('/auth/set-pin'),
@@ -821,8 +830,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.bottomBarCyan,
-                    foregroundColor: AppColors.inkNavy,
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                   ),
                   onPressed: () {
@@ -1006,13 +1015,6 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                   },
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            const InlineWarningBanner(
-              message:
-                  'Khi xuất cảnh ra nước ngoài, hãy tắt tính năng này để giao dịch bình thường.',
-              type: AlertType.info,
-              margin: EdgeInsets.zero,
             ),
           ],
         ),
@@ -1289,7 +1291,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
             color: AppColors.error.withValues(alpha: 0.15),
             shape: BoxShape.circle,
           ),
-          child: const Icon(CupertinoIcons.lock_shield_fill,
+          child: const Icon(CupertinoIcons.lock_fill,
               color: AppColors.errorText, size: 22),
         ),
         title: const Text(

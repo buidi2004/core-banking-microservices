@@ -12,6 +12,8 @@ class AppConstants {
   static const String keyFullName = 'full_name';
   static const String keyWalletId = 'wallet_id';
   static const String keyAvatarUrl = 'avatar_url';
+  static const String keyHeroBanner = 'home_hero_banner';
+  static const String keyCustomHeroBanner = 'home_hero_banner_custom';
   static const String keyPinToken = 'pin_token';
   static const String keyBiometricEnabled = 'biometric_enabled';
   static const String keyHideBalance = 'hide_balance';

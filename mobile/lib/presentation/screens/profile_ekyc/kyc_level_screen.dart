@@ -8,8 +8,8 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class KycLevelScreen extends StatefulWidget {
   const KycLevelScreen({super.key});
@@ -76,6 +76,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Hạn Mức & Định Danh'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -111,10 +112,6 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                       // Custom Limit Adjustment Slider
                       _buildCustomLimitSliderCard(),
                       const SizedBox(height: 20),
-
-                      // Regulatory Mandate Box (QĐ 2345/QĐ-NHNN)
-                      _buildQd2345Notice(),
-                      const SizedBox(height: 24),
 
                       // Transaction Types Breakdown Matrix
                       Text('Chi Tiết Hạn Mức Từng Loại Giao Dịch',
@@ -383,18 +380,6 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
     }
   }
 
-  Widget _buildQd2345Notice() {
-    return const InlineWarningBanner(
-      title: 'Quy Định Bắt Buộc Sinh Trắc Học (QĐ 2345/QĐ-NHNN)',
-      message:
-          '• Chuyển tiền trên 10.000.000 đ/giao dịch: Bắt buộc quét khuôn mặt Face Match.\n'
-          '• Tổng chuyển tiền trong ngày vượt quá 20.000.000 đ: Các giao dịch kế tiếp đều phải xác thực khuôn mặt.\n'
-          '• Tài khoản của bạn ĐÃ SẴN SÀNG xác thực sinh trắc học qua chip CCCD.',
-      type: AlertType.info,
-      margin: EdgeInsets.zero,
-    );
-  }
-
   Widget _buildLimitBreakdownCard() {
     return GlassCard(
       quality: GlassQuality.minimal,
@@ -570,14 +555,18 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [AppColors.textPrimaryLight, AppColors.cardDark],
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.96),
+            AppColors.infoBg,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+        border: Border.all(color: AppColors.infoBorder, width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: AppColors.textPrimaryLight.withOpacity(0.25),
+            color: AppColors.primary.withValues(alpha: 0.08),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -592,37 +581,43 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.bottomBarCyan.withOpacity(0.18),
+                  color: AppColors.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.bottomBarCyan),
+                  border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.35)),
                 ),
                 child: const Text('SEN PREMIER BANKING',
                     style: TextStyle(
-                        color: AppColors.bottomBarCyan,
+                        color: AppColors.primary,
                         fontSize: 10,
                         fontWeight: FontWeight.bold)),
               ),
-              const Icon(CupertinoIcons.star_circle_fill,
-                  color: AppColors.bottomBarCyan, size: 24),
+              const Icon(CupertinoIcons.suit_diamond_fill,
+                  color: AppColors.primary, size: 22),
             ],
           ),
           const SizedBox(height: 10),
           const Text(
             'Hạn Mức Khách Hàng Ưu Tiên: 2.000.000.000 đ / ngày',
             style: TextStyle(
-                color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                color: AppColors.textPrimaryLight,
+                fontSize: 15,
+                fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           const Text(
             'Đặc quyền Giám đốc quan hệ khách hàng riêng (Private Banker), miễn 100% phí giao dịch quốc tế và phòng chờ thương gia sân bay Lotus Lounge.',
-            style:
-                TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35),
+            style: TextStyle(
+                color: AppColors.textSecondaryLight,
+                fontSize: 11.5,
+                height: 1.35),
           ),
           const SizedBox(height: 12),
           OutlinedButton(
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppColors.bottomBarCyan),
-              foregroundColor: AppColors.bottomBarCyan,
+              side: const BorderSide(color: AppColors.primary),
+              foregroundColor: AppColors.primary,
+              backgroundColor: Colors.white.withValues(alpha: 0.8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             ),
             onPressed: () {

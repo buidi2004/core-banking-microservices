@@ -17,6 +17,7 @@ import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
+import '../../widgets/glass_back_button.dart';
 
 class BillPaymentConfirmScreen extends StatefulWidget {
   final String billId;
@@ -225,6 +226,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Xác Nhận Thanh Toán Hóa Đơn'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -538,7 +540,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                 ),
                 child: const Row(
                   children: [
-                    Icon(CupertinoIcons.checkmark_shield_fill,
+                    Icon(CupertinoIcons.checkmark_seal_fill,
                         color: AppColors.successTextLight, size: 18),
                     SizedBox(width: 10),
                     Expanded(

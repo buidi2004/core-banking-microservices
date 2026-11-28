@@ -217,7 +217,7 @@ void main() {
 
       // Lúc đầu ứng dụng đang ở foreground (resumed), không có Privacy Blur
       expect(find.text('Bảo Mật Ngân Hàng Số'), findsNothing);
-      expect(find.byIcon(CupertinoIcons.lock_shield_fill), findsNothing);
+      expect(find.byIcon(CupertinoIcons.lock_fill), findsNothing);
 
       // Giả lập người dùng vuốt mở App Switcher (iOS Inactive state)
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -226,7 +226,7 @@ void main() {
       // Màn hình kính mờ bảo mật Apple Privacy Screen tự động hiển thị
       expect(find.text('Bảo Mật Ngân Hàng Số'), findsOneWidget);
       expect(find.text('Dữ liệu giao dịch được mã hóa an toàn'), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.lock_shield_fill), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.lock_fill), findsOneWidget);
 
       // Giả lập trạng thái tạm dừng khi khóa màn hình (Paused state)
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

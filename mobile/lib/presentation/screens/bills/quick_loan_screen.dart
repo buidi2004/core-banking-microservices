@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class QuickLoanScreen extends StatefulWidget {
   const QuickLoanScreen({super.key});
@@ -194,6 +195,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Vay Tiêu Dùng Tức Thì'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -213,9 +215,9 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [
-                      Color(0xFF003859),
-                      Color(0xFF005580),
-                      Color(0xFF006D9E),
+                      AppColors.primary,
+                      AppColors.tealNavy,
+                      AppColors.oceanCyan,
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,

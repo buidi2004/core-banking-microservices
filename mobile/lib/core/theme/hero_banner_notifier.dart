@@ -1,0 +1,378 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../constants/app_constants.dart';
+
+/// Mô tả một mẫu Hero Banner cài sẵn cho màn hình Trang chủ.
+class HeroBannerPreset {
+  final String id;
+  final String title;
+  final String subtitle;
+  final String assetPath;
+  final Color fallbackTopColor;
+  final Color fallbackBottomColor;
+
+  const HeroBannerPreset({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.assetPath,
+    required this.fallbackTopColor,
+    required this.fallbackBottomColor,
+  });
+}
+
+/// Trạng thái Hero Banner hiện tại của Trang chủ.
+class HeroBannerState {
+  /// Có thể là asset path (`assets/...`), `data:image/...;base64,...`,
+  /// hoặc đường dẫn file cục bộ trên thiết bị.
+  final String source;
+
+  /// Ảnh tùy chỉnh gần nhất người dùng đã tải lên từ thiết bị (nếu có).
+  final String? customSource;
+
+  /// Bộ đệm byte đã giải mã cho ảnh data URI để cuộn Trang chủ mượt 60/120fps.
+  final Uint8List? decodedBytes;
+
+  /// Bộ đệm byte đã giải mã cho ảnh tùy chỉnh đã lưu.
+  final Uint8List? customDecodedBytes;
+
+  const HeroBannerState({
+    required this.source,
+    this.customSource,
+    this.decodedBytes,
+    this.customDecodedBytes,
+  });
+
+  bool get isAsset => source.startsWith('assets/');
+  bool get isCustom => !isAsset;
+  bool get isDefault => source == HeroBannerNotifier.defaultAssetPath;
+  bool get hasCustomSaved => customSource != null && customSource!.isNotEmpty;
+
+  HeroBannerPreset? get activePreset {
+    for (final preset in HeroBannerNotifier.presets) {
+      if (preset.assetPath == source) return preset;
+    }
+    return null;
+  }
+
+  String get displayLabel {
+    final preset = activePreset;
+    if (preset != null) return preset.title;
+    return 'Ảnh tùy chỉnh từ thiết bị';
+  }
+}
+
+/// Bộ quản lý & đồng bộ Hero Banner Trang chủ giữa SettingsScreen và HomeScreen.
+class HeroBannerNotifier {
+  HeroBannerNotifier._();
+
+  static const String defaultAssetPath = 'assets/images/senbank_hero_banner.jpg';
+
+  /// 6 mẫu Hero Banner chính thức của Sen Hồng Bank.
+  static const List<HeroBannerPreset> presets = [
+    HeroBannerPreset(
+      id: 'senbank_festival',
+      title: 'Lễ hội SenBank',
+      subtitle: 'Tòa nhà Sen Hồng & hoa sen vàng',
+      assetPath: 'assets/images/senbank_hero_banner.jpg',
+      fallbackTopColor: Color(0xFF041E3A),
+      fallbackBottomColor: Color(0xFF0E4D7A),
+    ),
+    HeroBannerPreset(
+      id: 'vietnam_spirit',
+      title: 'Hào khí Việt Nam',
+      subtitle: 'Kỳ đài Hà Nội, Cầu Rồng & Landmark 81',
+      assetPath: 'assets/images/vietnam_hero_banner.jpg',
+      fallbackTopColor: Color(0xFF4A0A14),
+      fallbackBottomColor: Color(0xFF881322),
+    ),
+    HeroBannerPreset(
+      id: 'halong_bay',
+      title: 'Vịnh Hạ Long',
+      subtitle: 'Di sản thiên nhiên thế giới · Quảng Ninh',
+      assetPath: 'assets/images/banners/halong_bay.webp',
+      fallbackTopColor: Color(0xFF0A2E46),
+      fallbackBottomColor: Color(0xFF0F5C73),
+    ),
+    HeroBannerPreset(
+      id: 'trang_an',
+      title: 'Non nước Tràng An',
+      subtitle: 'Danh thắng di sản · Ninh Bình',
+      assetPath: 'assets/images/banners/trang_an.webp',
+      fallbackTopColor: Color(0xFF0D2B24),
+      fallbackBottomColor: Color(0xFF184D42),
+    ),
+    HeroBannerPreset(
+      id: 'golden_bridge',
+      title: 'Cầu Vàng Bà Nà',
+      subtitle: 'Kỳ quan trên mây · Đà Nẵng',
+      assetPath: 'assets/images/banners/da_nang_golden_bridge.webp',
+      fallbackTopColor: Color(0xFF0B2F52),
+      fallbackBottomColor: Color(0xFF16568A),
+    ),
+    HeroBannerPreset(
+      id: 'sapa_terraces',
+      title: 'Ruộng bậc thang Sa Pa',
+      subtitle: 'Sắc xanh Tây Bắc · Lào Cai',
+      assetPath: 'assets/images/banners/sapa_terraces.webp',
+      fallbackTopColor: Color(0xFF112D1C),
+      fallbackBottomColor: Color(0xFF1F5434),
+    ),
+  ];
+
+  static final ValueNotifier<HeroBannerState> bannerNotifier =
+      ValueNotifier<HeroBannerState>(
+    const HeroBannerState(source: defaultAssetPath),
+  );
+
+  /// Khởi tạo Hero Banner đã lưu trong SharedPreferences khi mở ứng dụng.
+  static Future<void> init() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedSource = prefs.getString(AppConstants.keyHeroBanner);
+      final savedCustom = prefs.getString(AppConstants.keyCustomHeroBanner);
+
+      final customBytes = _tryDecodeDataUri(savedCustom);
+      final validCustom = _isSourceValid(savedCustom, customBytes)
+          ? savedCustom
+          : null;
+
+      if (savedSource != null && savedSource.isNotEmpty) {
+        final activeBytes = savedSource == validCustom
+            ? customBytes
+            : _tryDecodeDataUri(savedSource);
+        if (_isSourceValid(savedSource, activeBytes)) {
+          bannerNotifier.value = HeroBannerState(
+            source: savedSource,
+            customSource: validCustom,
+            decodedBytes: activeBytes,
+            customDecodedBytes: customBytes,
+          );
+          return;
+        }
+      }
+
+      bannerNotifier.value = HeroBannerState(
+        source: defaultAssetPath,
+        customSource: validCustom,
+        customDecodedBytes: customBytes,
+      );
+    } catch (_) {}
+  }
+
+  /// Chọn một trong 6 mẫu Hero Banner có sẵn.
+  static Future<void> selectPreset(HeroBannerPreset preset) async {
+    final current = bannerNotifier.value;
+    bannerNotifier.value = HeroBannerState(
+      source: preset.assetPath,
+      customSource: current.customSource,
+      customDecodedBytes: current.customDecodedBytes,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keyHeroBanner, preset.assetPath);
+    } catch (_) {}
+  }
+
+  /// Lưu và áp dụng ảnh Hero Banner người dùng tải lên từ thiết bị.
+  static Future<void> setCustomImageBytes(Uint8List bytes) async {
+    final mime = _detectImageMime(bytes);
+    final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+    bannerNotifier.value = HeroBannerState(
+      source: dataUri,
+      customSource: dataUri,
+      decodedBytes: bytes,
+      customDecodedBytes: bytes,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keyHeroBanner, dataUri);
+      await prefs.setString(AppConstants.keyCustomHeroBanner, dataUri);
+    } catch (_) {}
+  }
+
+  /// Áp dụng lại ảnh tùy chỉnh đã tải lên trước đó.
+  static Future<void> selectSavedCustom() async {
+    final current = bannerNotifier.value;
+    if (!current.hasCustomSaved) return;
+    final customSource = current.customSource!;
+    final bytes = current.customDecodedBytes ?? _tryDecodeDataUri(customSource);
+    bannerNotifier.value = HeroBannerState(
+      source: customSource,
+      customSource: customSource,
+      decodedBytes: bytes,
+      customDecodedBytes: bytes,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keyHeroBanner, customSource);
+    } catch (_) {}
+  }
+
+  /// Xóa ảnh tùy chỉnh đã tải lên và quay về mặc định nếu đang dùng ảnh đó.
+  static Future<void> clearCustomImage() async {
+    final current = bannerNotifier.value;
+    final nextSource =
+        current.isCustom ? defaultAssetPath : current.source;
+    bannerNotifier.value = HeroBannerState(
+      source: nextSource,
+      customSource: null,
+      decodedBytes: current.isCustom ? null : current.decodedBytes,
+      customDecodedBytes: null,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(AppConstants.keyCustomHeroBanner);
+      if (current.isCustom) {
+        await prefs.setString(AppConstants.keyHeroBanner, defaultAssetPath);
+      }
+    } catch (_) {}
+  }
+
+  /// Khôi phục Hero Banner mặc định của Sen Hồng Bank.
+  static Future<void> resetToDefault() async {
+    await selectPreset(presets.first);
+  }
+
+  /// Render thống nhất cho asset, data URI base64 và file cục bộ kèm fallback an toàn.
+  static Widget buildHeroImage(
+    String source, {
+    Uint8List? predecodedBytes,
+    BoxFit fit = BoxFit.cover,
+    Alignment alignment = Alignment.topCenter,
+    double? width,
+    double? height,
+  }) {
+    if (source.startsWith('assets/')) {
+      return Image.asset(
+        source,
+        key: ValueKey(source),
+        fit: fit,
+        alignment: alignment,
+        width: width,
+        height: height,
+        errorBuilder: (_, __, ___) => _fallbackAsset(
+          fit: fit,
+          alignment: alignment,
+          width: width,
+          height: height,
+        ),
+      );
+    }
+
+    if (source.startsWith('data:image')) {
+      final bytes = predecodedBytes ?? _tryDecodeDataUri(source);
+      if (bytes != null && bytes.isNotEmpty) {
+        return Image.memory(
+          bytes,
+          key: ValueKey('mem_${source.hashCode}'),
+          fit: fit,
+          alignment: alignment,
+          width: width,
+          height: height,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => _fallbackAsset(
+            fit: fit,
+            alignment: alignment,
+            width: width,
+            height: height,
+          ),
+        );
+      }
+    }
+
+    if (!kIsWeb && source.isNotEmpty) {
+      final file = File(source);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          key: ValueKey('file_$source'),
+          fit: fit,
+          alignment: alignment,
+          width: width,
+          height: height,
+          errorBuilder: (_, __, ___) => _fallbackAsset(
+            fit: fit,
+            alignment: alignment,
+            width: width,
+            height: height,
+          ),
+        );
+      }
+    }
+
+    return _fallbackAsset(
+      fit: fit,
+      alignment: alignment,
+      width: width,
+      height: height,
+    );
+  }
+
+  static Widget _fallbackAsset({
+    required BoxFit fit,
+    required Alignment alignment,
+    double? width,
+    double? height,
+  }) {
+    return Image.asset(
+      defaultAssetPath,
+      key: const ValueKey(defaultAssetPath),
+      fit: fit,
+      alignment: alignment,
+      width: width,
+      height: height,
+    );
+  }
+
+  static bool _isSourceValid(String? source, Uint8List? decoded) {
+    if (source == null || source.isEmpty) return false;
+    if (source.startsWith('assets/')) {
+      return presets.any((p) => p.assetPath == source);
+    }
+    if (source.startsWith('data:image')) {
+      return decoded != null && decoded.isNotEmpty;
+    }
+    if (!kIsWeb) {
+      return File(source).existsSync();
+    }
+    return false;
+  }
+
+  static Uint8List? _tryDecodeDataUri(String? source) {
+    if (source == null || !source.startsWith('data:image')) return null;
+    try {
+      final b64 = source.contains(',') ? source.split(',').last : source;
+      return base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _detectImageMime(Uint8List bytes) {
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
+  }
+}

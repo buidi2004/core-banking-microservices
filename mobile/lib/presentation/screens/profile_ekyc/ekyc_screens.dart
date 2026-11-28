@@ -13,6 +13,7 @@ import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/remote/ekyc_ai_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/user_avatar_widget.dart';
+import '../../widgets/glass_back_button.dart';
 
 class EKycScreen extends StatefulWidget {
   final bool isMandatoryOnboarding;
@@ -230,12 +231,7 @@ class _EKycScreenState extends State<EKycScreen> {
               frontData: _frontCccdData,
               knownCccd12: _frontCccdData?.cccdNumber,
             );
-            mrz = backData?.mrzResult ??
-                await MrzScanner.scanFromImageBytes(
-                  bytes,
-                  frontData: _frontCccdData,
-                  knownCccd12: _frontCccdData?.cccdNumber,
-                );
+            mrz = backData?.mrzResult;
           } catch (e) {
             debugPrint('[eKYC] Lỗi OCR mặt sau CCCD: $e');
           }
@@ -254,8 +250,9 @@ class _EKycScreenState extends State<EKycScreen> {
                 mrz?.documentNumber ??
                 _frontCccdData?.documentNumber;
             final dob = mrz?.birthDateYYMMDD ?? _frontCccdData?.birthDateYYMMDD;
-            final expiry =
-                mrz?.expiryDateYYMMDD ?? _frontCccdData?.expiryDateYYMMDD;
+            final expiry = mrz?.expiryDateYYMMDD ??
+                _frontCccdData?.expiryDateYYMMDD ??
+                MrzParser.inferVietnameseCccdExpiryYYMMDD(dob);
 
             await _readNfcChip(
               docNum: docNum,
@@ -656,104 +653,64 @@ class _EKycScreenState extends State<EKycScreen> {
         mrz: _mrzResult,
       );
       final effectiveCccd = merged.displayDocumentNumber;
-
-      await AppSecureStorage.safeWrite(storage,
-          key: AppConstants.keyCitizenId, value: effectiveCccd);
-      if (merged.fullName.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyFullName, value: merged.fullName);
-      }
-      if (merged.dateOfBirth.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyDateOfBirth, value: merged.dateOfBirth);
-      }
-      if (merged.gender.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyGender, value: merged.gender);
-      }
-      if (merged.expiryDate.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyExpiryDate, value: merged.expiryDate);
-      }
-      if (merged.issueDate != null && merged.issueDate!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyIssueDate, value: merged.issueDate!);
-      }
-      if (merged.placeOfOrigin != null && merged.placeOfOrigin!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyPlaceOfOrigin, value: merged.placeOfOrigin!);
-      }
-      if (merged.placeOfResidence != null &&
-          merged.placeOfResidence!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyPlaceOfResidence,
-            value: merged.placeOfResidence!);
-      }
       final preferredAddress = merged.placeOfResidence ?? merged.placeOfOrigin;
-      if (preferredAddress != null && preferredAddress.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyAddress, value: preferredAddress);
-      }
-      if (merged.personalIdentification != null &&
-          merged.personalIdentification!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyPersonalIdentification,
-            value: merged.personalIdentification!);
-      }
-      if (merged.issuingAuthority != null &&
-          merged.issuingAuthority!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyIssuingAuthority,
-            value: merged.issuingAuthority!);
-      }
-      if (merged.oldDocumentNumber != null &&
-          merged.oldDocumentNumber!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyOldIdNumber, value: merged.oldDocumentNumber!);
-      }
-      if (merged.nationality != null && merged.nationality!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyNationality, value: merged.nationality!);
-      }
-      if (merged.ethnicity != null && merged.ethnicity!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyEthnicity, value: merged.ethnicity!);
-      }
-      if (merged.religion != null && merged.religion!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyReligion, value: merged.religion!);
-      }
-      if (merged.fatherName != null && merged.fatherName!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyFatherName, value: merged.fatherName!);
-      }
-      if (merged.motherName != null && merged.motherName!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyMotherName, value: merged.motherName!);
-      }
-      if (merged.spouseName != null && merged.spouseName!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keySpouseName, value: merged.spouseName!);
-      }
-      if (merged.mrzRawLines.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyMrzRawLines,
-            value: jsonEncode(merged.mrzRawLines));
-      }
-      if (merged.readAt != null && merged.readAt!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyChipReadAt, value: merged.readAt!);
-      }
-      if (markVerified) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyKycVerified, value: 'true');
+
+      final batch = <String, String>{
+        AppConstants.keyCitizenId: effectiveCccd,
+        if (merged.fullName.isNotEmpty)
+          AppConstants.keyFullName: merged.fullName,
+        if (merged.dateOfBirth.isNotEmpty)
+          AppConstants.keyDateOfBirth: merged.dateOfBirth,
+        if (merged.gender.isNotEmpty) AppConstants.keyGender: merged.gender,
+        if (merged.expiryDate.isNotEmpty)
+          AppConstants.keyExpiryDate: merged.expiryDate,
+        if (merged.issueDate != null && merged.issueDate!.isNotEmpty)
+          AppConstants.keyIssueDate: merged.issueDate!,
+        if (merged.placeOfOrigin != null && merged.placeOfOrigin!.isNotEmpty)
+          AppConstants.keyPlaceOfOrigin: merged.placeOfOrigin!,
+        if (merged.placeOfResidence != null &&
+            merged.placeOfResidence!.isNotEmpty)
+          AppConstants.keyPlaceOfResidence: merged.placeOfResidence!,
+        if (preferredAddress != null && preferredAddress.isNotEmpty)
+          AppConstants.keyAddress: preferredAddress,
+        if (merged.personalIdentification != null &&
+            merged.personalIdentification!.isNotEmpty)
+          AppConstants.keyPersonalIdentification:
+              merged.personalIdentification!,
+        if (merged.issuingAuthority != null &&
+            merged.issuingAuthority!.isNotEmpty)
+          AppConstants.keyIssuingAuthority: merged.issuingAuthority!,
+        if (merged.oldDocumentNumber != null &&
+            merged.oldDocumentNumber!.isNotEmpty)
+          AppConstants.keyOldIdNumber: merged.oldDocumentNumber!,
+        if (merged.nationality != null && merged.nationality!.isNotEmpty)
+          AppConstants.keyNationality: merged.nationality!,
+        if (merged.ethnicity != null && merged.ethnicity!.isNotEmpty)
+          AppConstants.keyEthnicity: merged.ethnicity!,
+        if (merged.religion != null && merged.religion!.isNotEmpty)
+          AppConstants.keyReligion: merged.religion!,
+        if (merged.fatherName != null && merged.fatherName!.isNotEmpty)
+          AppConstants.keyFatherName: merged.fatherName!,
+        if (merged.motherName != null && merged.motherName!.isNotEmpty)
+          AppConstants.keyMotherName: merged.motherName!,
+        if (merged.spouseName != null && merged.spouseName!.isNotEmpty)
+          AppConstants.keySpouseName: merged.spouseName!,
+        if (merged.mrzRawLines.isNotEmpty)
+          AppConstants.keyMrzRawLines: jsonEncode(merged.mrzRawLines),
+        if (merged.readAt != null && merged.readAt!.isNotEmpty)
+          AppConstants.keyChipReadAt: merged.readAt!,
+        if (markVerified) AppConstants.keyKycVerified: 'true',
+      };
+
+      String? avatarB64;
+      if (merged.facePhotoBytes != null && merged.facePhotoBytes!.isNotEmpty) {
+        avatarB64 = base64Encode(merged.facePhotoBytes!);
+        batch[AppConstants.keyChipPhotoBase64] = avatarB64;
       }
 
-      if (merged.facePhotoBytes != null && merged.facePhotoBytes!.isNotEmpty) {
-        final b64 = base64Encode(merged.facePhotoBytes!);
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyChipPhotoBase64, value: b64);
-        UserAvatarNotifier.update('data:image/jpeg;base64,$b64');
+      await AppSecureStorage.safeWriteBatch(storage, batch);
+      if (avatarB64 != null) {
+        UserAvatarNotifier.update('data:image/jpeg;base64,$avatarB64');
       }
       return true;
     } catch (_) {
@@ -879,9 +836,8 @@ class _EKycScreenState extends State<EKycScreen> {
             _step == 4 ? 'Xác Thực eKYC' : 'Xác Thực eKYC (Bước $_step/3)'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
-        leading: IconButton(
-          icon: const Icon(CupertinoIcons.chevron_back),
-          onPressed: () {
+        leading: GlassBackButton(
+          onTap: () {
             if (_step > 1 && _step < 4) {
               setState(() => _step--);
             } else if (context.canPop()) {
@@ -1054,7 +1010,7 @@ class _EKycScreenState extends State<EKycScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(CupertinoIcons.checkmark_shield_fill,
+                    const Icon(CupertinoIcons.checkmark_seal_fill,
                         color: AppColors.emeraldGreen, size: 16),
                     const SizedBox(width: 8),
                     Flexible(
@@ -1250,7 +1206,7 @@ class _EKycScreenState extends State<EKycScreen> {
                 color: AppColors.error.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(CupertinoIcons.exclamationmark_shield_fill,
+              child: const Icon(CupertinoIcons.exclamationmark_triangle_fill,
                   color: AppColors.error, size: 46),
             ),
             const SizedBox(height: 20),
@@ -1320,7 +1276,7 @@ class _EKycScreenState extends State<EKycScreen> {
                 final target = widget.nextRoute ?? '/auth/set-pin';
                 context.go(target);
               },
-              icon: const Icon(CupertinoIcons.lock_shield_fill, size: 18),
+              icon: const Icon(CupertinoIcons.lock_fill, size: 18),
               label: const Text('Tiếp Tục Thiết Lập Mã PIN 6 Số'),
             )
           else
@@ -1400,7 +1356,7 @@ class _EKycScreenState extends State<EKycScreen> {
                     ),
                   )
                 else
-                  const Icon(CupertinoIcons.shield_lefthalf_fill,
+                  const Icon(CupertinoIcons.lock_circle_fill,
                       color: AppColors.emeraldGreen, size: 28),
                 const SizedBox(width: 4),
                 Expanded(
@@ -1436,7 +1392,7 @@ class _EKycScreenState extends State<EKycScreen> {
                 final target = widget.nextRoute ?? '/auth/set-pin';
                 context.go(target);
               },
-              icon: const Icon(CupertinoIcons.lock_shield_fill, size: 18),
+              icon: const Icon(CupertinoIcons.lock_fill, size: 18),
               label: const Text('Tiếp Tục Thiết Lập Mã PIN 6 Số'),
             ),
           ] else ...[
@@ -1487,7 +1443,7 @@ class _EKycScreenState extends State<EKycScreen> {
                   const Divider(
                       height: 1, indent: 40, color: AppColors.cardBorderLight),
                   _buildRouterTile(
-                    icon: CupertinoIcons.lock_shield_fill,
+                    icon: CupertinoIcons.lock_fill,
                     label: 'Kích hoạt Chữ ký số Smart OTP PKI',
                     onTap: () => context.push('/profile/digital-signature'),
                   ),

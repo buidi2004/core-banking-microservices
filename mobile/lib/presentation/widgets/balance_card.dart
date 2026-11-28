@@ -46,7 +46,7 @@ class BalanceCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(
           colors: [
-            Color(0xFF071E3D), // Midnight Navy
+            AppColors.primary,
             AppColors.brandNavy, // Royal Sapphire
             AppColors.tealNavy, // Deep Oceanic Cyan
             AppColors.oceanCyan, // SenBank Vivid Teal
@@ -56,7 +56,7 @@ class BalanceCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF071E3D).withOpacity(0.38),
+            color: AppColors.primary.withOpacity(0.28),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),

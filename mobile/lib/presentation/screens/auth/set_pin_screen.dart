@@ -10,8 +10,8 @@ import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class SetPinScreen extends StatefulWidget {
   const SetPinScreen({super.key});
@@ -95,6 +95,7 @@ class _SetPinScreenState extends State<SetPinScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Thiết Lập Mã PIN'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -106,34 +107,6 @@ class _SetPinScreenState extends State<SetPinScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
           child: Column(
             children: [
-              // Banner Bảo mật
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primary.withOpacity(0.2)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(CupertinoIcons.shield_fill,
-                        color: AppColors.primary, size: 20),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Mã PIN gồm 6 chữ số dùng để xác thực an toàn cho mọi giao dịch chuyển tiền và thanh toán.',
-                        style: TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 12,
-                            height: 1.3,
-                            fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
               // Registration Steps Tracker (3 Steps: 1 Thông tin -> 2 OTP Gmail -> 3 Tạo mã PIN)
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -160,7 +133,7 @@ class _SetPinScreenState extends State<SetPinScreen> {
                     color: AppColors.primary.withOpacity(0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(CupertinoIcons.lock_shield_fill,
+                  child: const Icon(CupertinoIcons.lock_fill,
                       color: AppColors.primary, size: 30),
                 ),
               ),
@@ -205,15 +178,6 @@ class _SetPinScreenState extends State<SetPinScreen> {
                     side: const BorderSide(color: AppColors.primary),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-
-              // Security notice
-              const InlineWarningBanner(
-                message:
-                    'Lưu ý: Không đặt mã PIN theo ngày sinh, số liên tiếp (123456) hoặc số trùng lặp để bảo vệ an toàn tài khoản.',
-                type: AlertType.warning,
-                margin: EdgeInsets.zero,
               ),
               const SizedBox(height: 20),
 

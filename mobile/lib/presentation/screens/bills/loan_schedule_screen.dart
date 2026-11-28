@@ -9,6 +9,7 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/loan_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
+import '../../widgets/glass_back_button.dart';
 
 class LoanScheduleScreen extends StatefulWidget {
   final Map<String, dynamic>? loanData;
@@ -382,7 +383,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
           title: const Row(
             children: [
-              Icon(CupertinoIcons.checkmark_shield_fill,
+              Icon(CupertinoIcons.checkmark_seal_fill,
                   color: AppColors.bottomBarCyan, size: 24),
               SizedBox(width: 10),
               Expanded(
@@ -673,24 +674,12 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
       ),
       child: Row(
         children: [
-          GestureDetector(
+          GlassBackButton(
+            iconColor: Colors.white,
             onTap: () {
               HapticFeedback.lightImpact();
               context.pop();
             },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              ),
-              child: const Icon(
-                CupertinoIcons.chevron_left,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -778,7 +767,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
-                        CupertinoIcons.shield_lefthalf_fill,
+                        CupertinoIcons.lock_circle_fill,
                         color: AppColors.bottomBarCyan,
                         size: 20,
                       ),
@@ -1329,7 +1318,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                 ),
                 onPressed: _showSettleEarlyDialog,
                 icon:
-                    const Icon(CupertinoIcons.checkmark_shield_fill, size: 16),
+                    const Icon(CupertinoIcons.checkmark_seal_fill, size: 16),
                 label: const Text(
                   'Tất toán toàn bộ khoản vay trước hạn',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),

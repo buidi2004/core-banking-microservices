@@ -14,6 +14,7 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import '../../widgets/app_alerts.dart';
 import '../../widgets/user_avatar_widget.dart';
+import '../../widgets/glass_back_button.dart';
 
 enum NfcScanState { idle, scanning, success, error }
 
@@ -108,6 +109,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   bool _showManualForm = false;
   bool _isCancelling = false;
   int _scanGeneration = 0;
+  int _lastTagHapticGeneration = -1;
 
   // 1. Chế độ CAN (Khuyên dùng): chỉ cần 6 số in ở góc dưới thẻ CCCD
   final _canCtrl = TextEditingController();
@@ -117,6 +119,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   final _dobCtrl = TextEditingController(); // YYMMDD hoặc DD/MM/YYYY
   final _expiryCtrl = TextEditingController(); // YYMMDD hoặc DD/MM/YYYY
   CccdChipData? _chipData;
+  CccdChipData? _persistedForData;
+  Future<bool>? _persistFuture;
   FrontCccdResult? _frontOcr;
   BackCccdResult? _backOcr;
 
@@ -125,6 +129,38 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     final dob = _normalizeToYYMMDD(_dobCtrl.text.trim());
     final exp = _normalizeToYYMMDD(_expiryCtrl.text.trim());
     return doc.length >= 9 && dob.length == 6 && exp.length == 6;
+  }
+
+  /// Tự động suy diễn 6 số CAN từ dữ liệu OCR mặt sau hoặc 6 số cuối của
+  /// số CCCD 12 số (trên thẻ CCCD gắn chip VN, 6 số CAN trùng 6 số cuối CCCD),
+  /// đồng thời tự suy diễn Ngày hết hạn chuẩn Luật CCCD (25/40/60 tuổi) nếu đã biết Ngày sinh.
+  void _syncAutoCanFromDocNumber([String? explicitCan]) {
+    final normDob = _normalizeToYYMMDD(_dobCtrl.text.trim());
+    if (_expiryCtrl.text.trim().isEmpty && normDob.length == 6) {
+      final inferredExp = MrzParser.inferVietnameseCccdExpiryYYMMDD(normDob);
+      if (inferredExp != null) {
+        _expiryCtrl.text = inferredExp;
+      }
+    }
+    if (_canCtrl.text.replaceAll(RegExp(r'\D'), '').length == 6) return;
+    final cleanExplicit = explicitCan?.replaceAll(RegExp(r'\D'), '') ?? '';
+    if (cleanExplicit.length == 6) {
+      _canCtrl.text = cleanExplicit;
+      return;
+    }
+    final cleanDoc = _docNumCtrl.text.replaceAll(RegExp(r'\D'), '');
+    if (cleanDoc.length == 12) {
+      _canCtrl.text = cleanDoc.substring(6);
+    }
+  }
+
+  static bool _isSameDocumentIdentity(String a, String b) {
+    final cleanA = a.replaceAll(RegExp(r'\D'), '');
+    final cleanB = b.replaceAll(RegExp(r'\D'), '');
+    if (cleanA.length < 9 || cleanB.length < 9) return false;
+    return cleanA == cleanB ||
+        cleanA.endsWith(cleanB) ||
+        cleanB.endsWith(cleanA);
   }
 
   @override
@@ -138,17 +174,24 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _backOcr?.cccdNumber;
     if (seedDoc != null && seedDoc.isNotEmpty) {
       _docNumCtrl.text = seedDoc;
-      _authMode = NfcAuthMode.bac;
     }
-    final seedDob = widget.initialDateOfBirth ?? _frontOcr?.birthDateYYMMDD;
+    final seedDob = widget.initialDateOfBirth ??
+        _backOcr?.mrzResult?.birthDateYYMMDD ??
+        _frontOcr?.birthDateYYMMDD;
     if (seedDob != null && seedDob.isNotEmpty) {
       _dobCtrl.text = seedDob;
     }
     final seedExp = widget.initialExpiryDate ??
         _backOcr?.mrzResult?.expiryDateYYMMDD ??
+        _backOcr?.expiryDate ??
         _frontOcr?.expiryDateYYMMDD;
     if (seedExp != null && seedExp.isNotEmpty) {
       _expiryCtrl.text = seedExp;
+    }
+    _syncAutoCanFromDocNumber(_backOcr?.canNumber);
+    if (_hasAutoCredentials ||
+        (seedDoc != null && seedDoc.isNotEmpty && _canCtrl.text.length != 6)) {
+      _authMode = NfcAuthMode.bac;
     }
 
     _pulseController = AnimationController(
@@ -160,14 +203,50 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   }
 
   Future<void> _checkNfcHardwareAndPopulate() async {
-    final available = await _chipReader.isNfcAvailable();
+    final needLocalDoc = _docNumCtrl.text.isEmpty;
+    final needLocalDob = _dobCtrl.text.isEmpty;
+    final needLocalExp = _expiryCtrl.text.isEmpty;
+
+    final availFuture = _chipReader.isNfcAvailable();
+    final localFuture = (needLocalDoc || needLocalDob || needLocalExp)
+        ? AppSecureStorage.safeReadMany(
+            AppSecureStorage.instance,
+            [
+              AppConstants.keyCitizenId,
+              AppConstants.keyDateOfBirth,
+              AppConstants.keyExpiryDate,
+            ],
+          ).catchError((_) => <String, String?>{})
+        : Future.value(<String, String?>{});
+
+    final available = await availFuture;
+    final local = await localFuture;
     if (!mounted) return;
+
     setState(() {
       _isNfcAvailable = available;
       if (!available) {
         _statusMessage =
             'Thiết bị chưa bật NFC hoặc không hỗ trợ NFC phần cứng. Vui lòng bật NFC trong Cài đặt máy!';
       }
+      final localDoc = local[AppConstants.keyCitizenId]?.trim() ?? '';
+      if (_docNumCtrl.text.isEmpty && RegExp(r'^\d{9,12}$').hasMatch(localDoc)) {
+        _docNumCtrl.text = localDoc;
+      }
+      // Chỉ lấy ngày sinh / ngày hết hạn từ bộ nhớ cục bộ nếu cùng một số thẻ CCCD
+      // (tránh trộn ngày sinh của tài khoản cũ sang thẻ CCCD mới vừa chụp camera làm sai khóa BAC).
+      final canUseLocalDates = _docNumCtrl.text.isEmpty ||
+          localDoc.isEmpty ||
+          _isSameDocumentIdentity(_docNumCtrl.text, localDoc);
+      final localDob = local[AppConstants.keyDateOfBirth]?.trim() ?? '';
+      if (canUseLocalDates && _dobCtrl.text.isEmpty && localDob.isNotEmpty) {
+        _dobCtrl.text = localDob;
+      }
+      final localExp = local[AppConstants.keyExpiryDate]?.trim() ?? '';
+      if (canUseLocalDates && _expiryCtrl.text.isEmpty && localExp.isNotEmpty) {
+        _expiryCtrl.text = localExp;
+      }
+      _syncAutoCanFromDocNumber();
     });
 
     if (_docNumCtrl.text.isEmpty || _dobCtrl.text.isEmpty) {
@@ -175,28 +254,39 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         final profile = await ProfileRemoteDataSource().getMe();
         if (!mounted) return;
         setState(() {
-          if (_docNumCtrl.text.isEmpty &&
-              profile['identityCardNumber'] != null) {
-            _docNumCtrl.text = profile['identityCardNumber'].toString();
+          final profileDoc =
+              profile['identityCardNumber']?.toString().trim() ?? '';
+          if (_docNumCtrl.text.isEmpty && profileDoc.isNotEmpty) {
+            _docNumCtrl.text = profileDoc;
           }
-          if (_dobCtrl.text.isEmpty && profile['dateOfBirth'] != null) {
+          final canUseProfileDates = _docNumCtrl.text.isEmpty ||
+              profileDoc.isEmpty ||
+              _isSameDocumentIdentity(_docNumCtrl.text, profileDoc);
+          if (canUseProfileDates &&
+              _dobCtrl.text.isEmpty &&
+              profile['dateOfBirth'] != null) {
             _dobCtrl.text = profile['dateOfBirth'].toString();
           }
+          _syncAutoCanFromDocNumber();
         });
       } catch (_) {
         // Tuân thủ nghiêm ngặt QĐ 2345: không sinh dữ liệu giả lập
       }
     }
 
-    if (_isNfcAvailable &&
-        (widget.autoStart || _hasAutoCredentials) &&
-        _docNumCtrl.text.isNotEmpty &&
-        _dobCtrl.text.isNotEmpty &&
-        _expiryCtrl.text.isNotEmpty) {
-      _authMode = NfcAuthMode.bac;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _state == NfcScanState.idle) _startNfcReading();
-      });
+    if (_isNfcAvailable && (widget.autoStart || _hasAutoCredentials)) {
+      if (_hasAutoCredentials) {
+        _authMode = NfcAuthMode.bac;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _state == NfcScanState.idle) _startNfcReading();
+        });
+      } else if (widget.autoStart &&
+          _canCtrl.text.replaceAll(RegExp(r'\D'), '').length == 6) {
+        _authMode = NfcAuthMode.can;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _state == NfcScanState.idle) _startNfcReading();
+        });
+      }
     }
   }
 
@@ -259,6 +349,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
           if (front.expiryDateYYMMDD != null && _expiryCtrl.text.isEmpty) {
             _expiryCtrl.text = front.expiryDateYYMMDD!;
           }
+          _syncAutoCanFromDocNumber();
           if (_chipData != null) {
             _chipData = _chipData!.mergeWithOcr(front: front, back: _backOcr);
           }
@@ -266,7 +357,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               'Đã bóc tách thông tin mặt trước (12 số & Quê quán).';
         });
         if (_chipData != null) {
-          unawaited(_persistChipData(_chipData!));
+          _schedulePersistChipData(_chipData!);
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -340,7 +431,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               'Đã quét mặt sau (Ngày cấp, Đặc điểm nhận dạng & MRZ)!';
         });
         if (_chipData != null) {
-          unawaited(_persistChipData(_chipData!));
+          _schedulePersistChipData(_chipData!);
         } else if (mrz != null) {
           _startNfcReading();
         }
@@ -403,6 +494,23 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     return merged;
   }
 
+  void _schedulePersistChipData(CccdChipData data) {
+    _persistedForData = data;
+    _persistFuture = _persistChipData(data);
+    unawaited(_persistFuture!);
+  }
+
+  Future<bool> _ensureChipPersisted(CccdChipData data) async {
+    if (identical(_persistedForData, data) && _persistFuture != null) {
+      final ok = await _persistFuture!;
+      if (ok) return true;
+    }
+    final f = _persistChipData(data);
+    _persistedForData = data;
+    _persistFuture = f;
+    return f;
+  }
+
   void _completeChipRead(CccdChipData raw) {
     final merged = _mergeWithInitialAndOcr(raw);
     setState(() {
@@ -411,7 +519,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       _scanProgress = 1.0;
     });
     HapticFeedback.heavyImpact();
-    unawaited(_persistChipData(merged));
+    _schedulePersistChipData(merged);
   }
 
   Future<void> _startNfcReading() async {
@@ -436,6 +544,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     debugPrint('[SEN HỒNG NFC] _startNfcReading() được gọi: mode=$_authMode');
 
     if (_authMode == NfcAuthMode.can) {
+      _syncAutoCanFromDocNumber();
       final can = _canCtrl.text.replaceAll(RegExp(r'\D'), '').trim();
       if (can.length != 6) {
         debugPrint('[SEN HỒNG NFC] CAN chưa đủ 6 số');
@@ -455,11 +564,17 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             'Đang bật sóng NFC... Áp sát thẻ vào giữa lưng điện thoại';
       });
 
+      final docNum = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
+      final dob = _normalizeToYYMMDD(_dobCtrl.text.trim());
+      final expiry = _normalizeToYYMMDD(_expiryCtrl.text.trim());
+
       try {
         final data = await _chipReader.readCccdChipWithCan(
           can: can,
-          documentNumber:
-              _docNumCtrl.text.isNotEmpty ? _docNumCtrl.text.trim() : null,
+          documentNumber: docNum.isNotEmpty ? docNum : null,
+          fallbackBirthDateYYMMDD: dob.length == 6 ? dob : null,
+          fallbackExpiryDateYYMMDD: expiry.length == 6 ? expiry : null,
+          skipAvailabilityCheck: true,
           onProgress: (progress, status) =>
               _onProgress(progress, status, generation),
         );
@@ -468,10 +583,6 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       } catch (e) {
         if (!mounted || generation != _scanGeneration) return;
         debugPrint('[SEN HỒNG NFC] Đọc bằng CAN/PACE thất bại: $e');
-
-        final docNum = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
-        final dob = _normalizeToYYMMDD(_dobCtrl.text.trim());
-        final expiry = _normalizeToYYMMDD(_expiryCtrl.text.trim());
 
         final canAuthFailed = e is ChipReadException &&
             (e.code == ChipReadErrorCode.unsupportedCard ||
@@ -482,7 +593,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             docNum.length >= 9 &&
             dob.length == 6 &&
             expiry.length == 6) {
-          debugPrint('[SEN HỒNG NFC] Tự động chuyển tiếp sang giải mã chuẩn BAC...');
+          debugPrint(
+              '[SEN HỒNG NFC] Tự động chuyển tiếp sang giải mã chuẩn BAC...');
           setState(() {
             _authMode = NfcAuthMode.bac;
           });
@@ -501,8 +613,17 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       final docNum = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
       final dob = _normalizeToYYMMDD(_dobCtrl.text.trim());
       final expiry = _normalizeToYYMMDD(_expiryCtrl.text.trim());
+      _syncAutoCanFromDocNumber();
+      final can = _canCtrl.text.replaceAll(RegExp(r'\D'), '').trim();
 
       if (docNum.length < 9 || dob.length != 6 || expiry.length != 6) {
+        // Nếu thiếu ngày hạn thẻ BAC nhưng đã có đủ 6 số CAN (từ 12 số CCCD hoặc nhập tay),
+        // tự động chuyển sang đọc ngay bằng PACE (CAN) không báo lỗi!
+        if (can.length == 6) {
+          setState(() => _authMode = NfcAuthMode.can);
+          await _startNfcReading();
+          return;
+        }
         setState(() {
           _state = NfcScanState.error;
           _statusMessage =
@@ -521,6 +642,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     String expiry, {
     required int generation,
   }) async {
+    _syncAutoCanFromDocNumber();
+    final can = _canCtrl.text.replaceAll(RegExp(r'\D'), '').trim();
     setState(() {
       _state = NfcScanState.scanning;
       _scanProgress = 0.05;
@@ -533,6 +656,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         documentNumber: docNum,
         birthDateYYMMDD: dob,
         expiryDateYYMMDD: expiry,
+        fallbackCan: can.length == 6 ? can : null,
+        skipAvailabilityCheck: true,
         onProgress: (progress, status) =>
             _onProgress(progress, status, generation),
       );
@@ -570,106 +695,62 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
           ? data.cccdNumber!
           : (cleanInput.length == 12 ? cleanInput : data.displayDocumentNumber);
 
-      await AppSecureStorage.safeWrite(storage,
-          key: AppConstants.keyCitizenId, value: effectiveCccd);
-      if (data.fullName.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyFullName, value: data.fullName);
-      }
-      if (data.dateOfBirth.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyDateOfBirth, value: data.dateOfBirth);
-      }
-      if (data.gender.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyGender, value: data.gender);
-      }
-      if (data.expiryDate.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyExpiryDate, value: data.expiryDate);
-      }
-      if (data.issueDate != null && data.issueDate!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyIssueDate, value: data.issueDate!);
-      }
-      if (data.placeOfOrigin != null && data.placeOfOrigin!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyPlaceOfOrigin, value: data.placeOfOrigin!);
-      }
-      if (data.placeOfResidence != null && data.placeOfResidence!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyPlaceOfResidence,
-            value: data.placeOfResidence!);
-      }
       final preferredAddress = data.placeOfResidence ?? data.placeOfOrigin;
-      if (preferredAddress != null && preferredAddress.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyAddress, value: preferredAddress);
-      }
-      if (data.personalIdentification != null &&
-          data.personalIdentification!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyPersonalIdentification,
-            value: data.personalIdentification!);
-      }
-      if (data.issuingAuthority != null && data.issuingAuthority!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyIssuingAuthority,
-            value: data.issuingAuthority!);
-      }
-      if (data.oldDocumentNumber != null &&
-          data.oldDocumentNumber!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyOldIdNumber, value: data.oldDocumentNumber!);
-      }
-      if (data.nationality != null && data.nationality!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyNationality, value: data.nationality!);
-      }
-      if (data.ethnicity != null && data.ethnicity!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyEthnicity, value: data.ethnicity!);
-      }
-      if (data.religion != null && data.religion!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyReligion, value: data.religion!);
-      }
-      if (data.fatherName != null && data.fatherName!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyFatherName, value: data.fatherName!);
-      }
-      if (data.motherName != null && data.motherName!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyMotherName, value: data.motherName!);
-      }
-      if (data.spouseName != null && data.spouseName!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keySpouseName, value: data.spouseName!);
-      }
-      if (data.mrzRawLines.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyMrzRawLines,
-            value: jsonEncode(data.mrzRawLines));
-      }
-      if (data.readAt != null && data.readAt!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyChipReadAt, value: data.readAt!);
-      }
-      if (data.chipAuthMethod != null && data.chipAuthMethod!.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyChipAuthMethod, value: data.chipAuthMethod!);
-      }
-      if (data.dataGroupsRead.isNotEmpty) {
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyDataGroupsRead,
-            value: data.dataGroupsRead.join(', '));
+      final batch = <String, String>{
+        AppConstants.keyCitizenId: effectiveCccd,
+        if (data.fullName.isNotEmpty) AppConstants.keyFullName: data.fullName,
+        if (data.dateOfBirth.isNotEmpty)
+          AppConstants.keyDateOfBirth: data.dateOfBirth,
+        if (data.gender.isNotEmpty) AppConstants.keyGender: data.gender,
+        if (data.expiryDate.isNotEmpty)
+          AppConstants.keyExpiryDate: data.expiryDate,
+        if (data.issueDate != null && data.issueDate!.isNotEmpty)
+          AppConstants.keyIssueDate: data.issueDate!,
+        if (data.placeOfOrigin != null && data.placeOfOrigin!.isNotEmpty)
+          AppConstants.keyPlaceOfOrigin: data.placeOfOrigin!,
+        if (data.placeOfResidence != null && data.placeOfResidence!.isNotEmpty)
+          AppConstants.keyPlaceOfResidence: data.placeOfResidence!,
+        if (preferredAddress != null && preferredAddress.isNotEmpty)
+          AppConstants.keyAddress: preferredAddress,
+        if (data.personalIdentification != null &&
+            data.personalIdentification!.isNotEmpty)
+          AppConstants.keyPersonalIdentification: data.personalIdentification!,
+        if (data.issuingAuthority != null && data.issuingAuthority!.isNotEmpty)
+          AppConstants.keyIssuingAuthority: data.issuingAuthority!,
+        if (data.oldDocumentNumber != null &&
+            data.oldDocumentNumber!.isNotEmpty)
+          AppConstants.keyOldIdNumber: data.oldDocumentNumber!,
+        if (data.nationality != null && data.nationality!.isNotEmpty)
+          AppConstants.keyNationality: data.nationality!,
+        if (data.ethnicity != null && data.ethnicity!.isNotEmpty)
+          AppConstants.keyEthnicity: data.ethnicity!,
+        if (data.religion != null && data.religion!.isNotEmpty)
+          AppConstants.keyReligion: data.religion!,
+        if (data.fatherName != null && data.fatherName!.isNotEmpty)
+          AppConstants.keyFatherName: data.fatherName!,
+        if (data.motherName != null && data.motherName!.isNotEmpty)
+          AppConstants.keyMotherName: data.motherName!,
+        if (data.spouseName != null && data.spouseName!.isNotEmpty)
+          AppConstants.keySpouseName: data.spouseName!,
+        if (data.mrzRawLines.isNotEmpty)
+          AppConstants.keyMrzRawLines: jsonEncode(data.mrzRawLines),
+        if (data.readAt != null && data.readAt!.isNotEmpty)
+          AppConstants.keyChipReadAt: data.readAt!,
+        if (data.chipAuthMethod != null && data.chipAuthMethod!.isNotEmpty)
+          AppConstants.keyChipAuthMethod: data.chipAuthMethod!,
+        if (data.dataGroupsRead.isNotEmpty)
+          AppConstants.keyDataGroupsRead: data.dataGroupsRead.join(', '),
+      };
+
+      String? avatarB64;
+      if (data.facePhotoBytes != null && data.facePhotoBytes!.isNotEmpty) {
+        avatarB64 = base64Encode(data.facePhotoBytes!);
+        batch[AppConstants.keyChipPhotoBase64] = avatarB64;
       }
 
-      if (data.facePhotoBytes != null && data.facePhotoBytes!.isNotEmpty) {
-        final b64 = base64Encode(data.facePhotoBytes!);
-        await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyChipPhotoBase64, value: b64);
-        UserAvatarNotifier.update('data:image/jpeg;base64,$b64');
+      await AppSecureStorage.safeWriteBatch(storage, batch);
+      if (avatarB64 != null) {
+        UserAvatarNotifier.update('data:image/jpeg;base64,$avatarB64');
       }
 
       // Đồng bộ thông tin sang Backend Identity Service (bao gồm địa chỉ & giới tính)
@@ -763,6 +844,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       final data = await _chipReader.readCccdChipWithCan(
         can: can,
         documentNumber: docNum,
+        skipAvailabilityCheck: true,
         onProgress: (progress, status) =>
             _onProgress(progress, status, generation),
       );
@@ -785,6 +867,10 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
 
   void _onProgress(double progress, String status, int generation) {
     if (!mounted || generation != _scanGeneration) return;
+    if (progress >= 0.20 && _lastTagHapticGeneration != generation) {
+      _lastTagHapticGeneration = generation;
+      HapticFeedback.heavyImpact();
+    }
     setState(() {
       final boundedProgress = progress.clamp(0.0, 1.0).toDouble();
       _scanProgress = math.max(_scanProgress, boundedProgress);
@@ -844,42 +930,45 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                         _buildExtractedDataCard(),
                         const SizedBox(height: 16),
                         _buildActionBottom(),
-                      ] else if (!_hasAutoCredentials || _showManualForm) ...[
-                        _buildCardInfoForm(),
-                        const SizedBox(height: 16),
-                        _buildActionBottom(),
-                        const SizedBox(height: 18),
-                        _buildPlacementGuideCard(),
                       ] else ...[
-                        // CHẾ ĐỘ ZERO-INPUT: Ẩn form nhập liệu, ưu tiên quét thẻ + sơ đồ đặt NFC
+                        if (!_hasAutoCredentials ||
+                            _showManualForm ||
+                            _state == NfcScanState.error) ...[
+                          _buildCardInfoForm(),
+                          const SizedBox(height: 16),
+                        ],
                         _buildActionBottom(),
                         const SizedBox(height: 16),
                         _buildPlacementGuideCard(),
-                        const SizedBox(height: 12),
-                        Center(
-                          child: TextButton.icon(
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.primaryDark,
-                              minimumSize: const Size(44, 44),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
-                            ),
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _showManualForm = true);
-                            },
-                            icon: const Icon(CupertinoIcons.pencil,
-                                size: 14, color: AppColors.primaryDark),
-                            label: const Text(
-                              'Không quét được tự động? Nhập thủ công',
-                              style: TextStyle(
-                                color: AppColors.primaryDark,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
+                        if (_hasAutoCredentials &&
+                            !_showManualForm &&
+                            _state != NfcScanState.error) ...[
+                          const SizedBox(height: 12),
+                          Center(
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.primaryDark,
+                                minimumSize: const Size(44, 44),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                              ),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _showManualForm = true);
+                              },
+                              icon: const Icon(CupertinoIcons.pencil,
+                                  size: 14, color: AppColors.primaryDark),
+                              label: const Text(
+                                'Không quét được tự động? Nhập thủ công',
+                                style: TextStyle(
+                                  color: AppColors.primaryDark,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                       const SizedBox(height: 110),
                     ],
@@ -907,34 +996,15 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       ),
       child: Row(
         children: [
-          Material(
-            color: AppColors.surfaceLight,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                if (GoRouter.maybeOf(context) != null && context.canPop()) {
-                  context.pop();
-                } else {
-                  Navigator.of(context).maybePop();
-                }
-              },
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderLight, width: 0.8),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  CupertinoIcons.chevron_left,
-                  color: AppColors.textPrimaryLight,
-                  size: 20,
-                ),
-              ),
-            ),
+          GlassBackButton(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              if (GoRouter.maybeOf(context) != null && context.canPop()) {
+                context.pop();
+              } else {
+                Navigator.of(context).maybePop();
+              }
+            },
           ),
           const SizedBox(width: 12),
           const Expanded(
@@ -976,7 +1046,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.checkmark_shield_fill,
+                Icon(CupertinoIcons.checkmark_seal_fill,
                     color: AppColors.successText, size: 14),
                 SizedBox(width: 4),
                 Text(
@@ -1013,7 +1083,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               shape: BoxShape.circle,
             ),
             child: const Icon(
-              CupertinoIcons.shield_fill,
+              CupertinoIcons.lock_circle_fill,
               color: Colors.white,
               size: 18,
             ),
@@ -1061,7 +1131,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
 
   Widget _buildNfcRadarArea() {
     final Color accentColor = _state == NfcScanState.success
-        ? const Color(0xFF047857)
+        ? AppColors.successText
         : _state == NfcScanState.error
             ? AppColors.errorText
             : AppColors.primaryDark;
@@ -1154,11 +1224,14 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
                             colors: _state == NfcScanState.success
-                                ? const [Color(0xFF059669), Color(0xFF047857)]
+                                ? const [
+                                    AppColors.emeraldGreen,
+                                    AppColors.successText
+                                  ]
                                 : _state == NfcScanState.error
                                     ? const [
-                                        Color(0xFFDC2626),
-                                        Color(0xFF991B1B)
+                                        AppColors.error,
+                                        AppColors.errorText
                                       ]
                                     : const [
                                         AppColors.primary,
@@ -1878,7 +1951,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             height: 52,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF047857),
+                backgroundColor: AppColors.successText,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -1887,7 +1960,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               onPressed: () async {
                 HapticFeedback.mediumImpact();
                 if (_chipData == null) return;
-                final persisted = await _persistChipData(_chipData!);
+                final persisted = await _ensureChipPersisted(_chipData!);
                 if (!mounted) return;
                 if (!persisted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -2611,14 +2684,6 @@ class NfcPlacementGuideCard extends StatelessWidget {
             subtitle:
                 'Không nhấc hoặc trượt thẻ khi hệ thống đang đọc ảnh chân dung DG2 và dữ liệu trên chip.',
           ),
-
-          const SizedBox(height: 12),
-          const InlineWarningBanner(
-            message:
-                'Mẹo nhanh: Nếu quá 5 giây máy chưa nhận thẻ, hãy nhấc thẻ ra 2 giây rồi áp chậm lại vào vùng ăng-ten được đánh dấu.',
-            type: AlertType.warning,
-            margin: EdgeInsets.zero,
-          ),
         ],
       ),
     );
@@ -2784,7 +2849,7 @@ class _NfcPlacementPainter extends CustomPainter {
       const Radius.circular(6),
     );
     canvas.drawRRect(camRect, Paint()..color = AppColors.textPrimaryLight);
-    final lensPaint = Paint()..color = const Color(0xFF475569);
+    final lensPaint = Paint()..color = AppColors.textSecondaryLight;
     canvas.drawCircle(
         Offset(phoneLeft + 13.5, phoneTop + 13.5), 3.0, lensPaint);
     canvas.drawCircle(
@@ -2868,7 +2933,7 @@ class _NfcPlacementPainter extends CustomPainter {
       Rect.fromLTWH(chipLeft, chipTop, 13, 10),
       const Radius.circular(2.5),
     );
-    canvas.drawRRect(chipRect, Paint()..color = const Color(0xFFF59E0B));
+    canvas.drawRRect(chipRect, Paint()..color = AppColors.warning);
     canvas.drawRRect(
       chipRect,
       Paint()

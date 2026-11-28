@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/data/datasources/remote/money_request_remote_datas
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
+import '../../widgets/glass_back_button.dart';
 
 class RequestTransferScreen extends StatefulWidget {
   const RequestTransferScreen({super.key});
@@ -200,6 +201,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Yêu Cầu Chuyển Tiền / Chia Tiền'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -398,7 +400,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                             Icon(
                               amt < 10000 || amt > 50000000
                                   ? CupertinoIcons.exclamationmark_circle_fill
-                                  : CupertinoIcons.checkmark_shield_fill,
+                                  : CupertinoIcons.checkmark_seal_fill,
                               size: 13,
                               color: amt < 10000 || amt > 50000000
                                   ? AppColors.warningText

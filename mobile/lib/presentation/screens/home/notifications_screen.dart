@@ -14,13 +14,12 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/core/utils/notification_parser.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
-import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
-import 'package:sen_hong_bank/presentation/widgets/floating_notification_hud.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import '../../widgets/glass_back_button.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -33,7 +32,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   int _selectedTab = 0; // 0: Biến động số dư, 1: Khuyến mãi, 2: Hệ thống
   bool _isLoading = true;
   bool _isLoggedIn = true;
-  bool _isMarkingAllRead = false;
 
   // Dữ liệu thực tế 100% từ Backend — KHÔNG DÙNG MOCK DATA
   final List<Map<String, dynamic>> _balanceNotifs = [];
@@ -227,45 +225,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Future<void> _markAllAsRead() async {
-    if (_isMarkingAllRead) return;
-    HapticFeedback.mediumImpact();
-    setState(() => _isMarkingAllRead = true);
-    try {
-      await NotificationRemoteDataSource().markAllRead();
-      if (!mounted) return;
-      setState(() {
-        for (var n in _balanceNotifs) {
-          n['isRead'] = true;
-          n['read'] = true;
-        }
-        for (var n in _promoNotifs) {
-          n['isRead'] = true;
-          n['read'] = true;
-        }
-        for (var n in _systemNotifs) {
-          n['isRead'] = true;
-          n['read'] = true;
-        }
-      });
-      AppAlerts.showSuccess(
-        context,
-        'Đã đánh dấu đọc tất cả thông báo',
-        title: 'Thông báo',
-      );
-    } catch (error) {
-      if (mounted) {
-        AppAlerts.showError(
-          context,
-          extractErrorMessage(error),
-          title: 'Thao tác không thành công',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isMarkingAllRead = false);
-    }
-  }
-
   String _formatNotifTime(String? raw) {
     if (raw == null || raw.isEmpty) return '';
     try {
@@ -276,76 +235,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       }
     } catch (_) {}
     return raw;
-  }
-
-  Future<void> _triggerRealFloatingNotification() async {
-    if (_balanceNotifs.isNotEmpty) {
-      final latest = _balanceNotifs.first;
-      final body = (latest['body'] ?? '').toString();
-      final title = (latest['title'] ?? 'Biến động số dư').toString();
-      final amount = (latest['amount'] is num)
-          ? (latest['amount'] as num).toDouble()
-          : (double.tryParse(latest['amount']?.toString() ?? '0') ?? 0.0);
-      final txId = latest['txId']?.toString() ?? latest['id']?.toString();
-      final time = _formatNotifTime(latest['time']?.toString());
-      final endingRaw = latest['endingBalance']?.toString();
-      String? balanceFormatted;
-      if (endingRaw != null && endingRaw.isNotEmpty) {
-        final endingNum = double.tryParse(endingRaw);
-        if (endingNum != null) {
-          balanceFormatted = CurrencyFormatter.formatVND(endingNum);
-        }
-      }
-
-      InAppNotificationManager().show(
-        title: title,
-        body: body,
-        amount: amount,
-        txId: txId,
-        accountNumber: latest['accountNumber']?.toString(),
-        currentBalance: balanceFormatted,
-        note: latest['note']?.toString(),
-        formattedTime: time.isNotEmpty ? time : null,
-      );
-    } else {
-      // Khi danh sách rỗng, lấy thông tin 100% thực tế từ Profile và Ví Backend
-      try {
-        final profile = await ProfileRemoteDataSource().getMe();
-        final realName =
-            (profile['fullName'] ?? profile['name'] ?? '').toString();
-        const storage = FlutterSecureStorage();
-        final realPhone =
-            await storage.read(key: AppConstants.keyPhoneNumber) ?? '';
-        final wallet = await WalletRemoteDataSource().getMyWallet();
-        final balanceFormatted = CurrencyFormatter.formatVND(wallet.balance);
-        final now = DateTime.now();
-        final timeFormatted =
-            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
-
-        InAppNotificationManager().show(
-          title: 'Thông báo tài khoản',
-          body:
-              'Tài khoản: $realPhone\nSố dư hiện tại: $balanceFormatted\nThời gian: $timeFormatted\nNội dung: Trạng thái tài khoản hoạt động bình thường',
-          amount: 0.0,
-          userName: realName.isNotEmpty ? realName : null,
-          accountNumber: realPhone.isNotEmpty ? realPhone : null,
-          currentBalance: balanceFormatted,
-          note: 'Trạng thái tài khoản hoạt động bình thường',
-          formattedTime: timeFormatted,
-          txId: 'SYS_${now.millisecondsSinceEpoch}',
-        );
-      } catch (e) {
-        final now = DateTime.now();
-        final timeFormatted =
-            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
-        InAppNotificationManager().show(
-          title: 'Thông báo hệ thống',
-          body: 'Hệ thống SenBank hoạt động ổn định',
-          formattedTime: timeFormatted,
-          note: 'Hệ thống SenBank hoạt động ổn định',
-        );
-      }
-    }
   }
 
   @override
@@ -362,6 +251,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const GlassBackButton(),
         title: const Text('Thông Báo'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
@@ -370,32 +260,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         scrolledUnderElevation: 0,
         shadowColor: Colors.transparent,
         forceMaterialTransparency: true,
-        actions: [
-          IconButton(
-            tooltip: 'Thử thông báo nổi',
-            icon: const Icon(CupertinoIcons.bell_fill,
-                color: AppColors.warningText),
-            onPressed: _triggerRealFloatingNotification,
-          ),
-          if (_isLoggedIn)
-            IconButton(
-              tooltip: 'Đọc tất cả',
-              icon: _isMarkingAllRead
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: AppColors.primaryLight),
-                    )
-                  : const Icon(CupertinoIcons.checkmark_circle),
-              onPressed: _isMarkingAllRead ? null : _markAllAsRead,
-            ),
-          IconButton(
-            tooltip: 'Cài đặt thông báo',
-            icon: const Icon(CupertinoIcons.gear_alt),
-            onPressed: () => context.push('/notifications/settings'),
-          ),
-        ],
       ),
       body: SafeArea(
         child: Column(
@@ -448,12 +312,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           children: [
             SizedBox(height: MediaQuery.of(context).size.height * 0.15),
             Center(
-              child: GlassCard(
-                quality: GlassQuality.standard,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                  child: Column(
+              child: GlassContainer.card(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                settings: kGlassCardClearMaterial,
+                useOwnLayer: true,
+                quality: GlassQuality.premium,
+                child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
@@ -490,7 +356,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ),
                     ],
                   ),
-                ),
               ),
             ),
           ],
@@ -508,33 +373,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: GlassCard(
-            quality: GlassQuality.standard,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(CupertinoIcons.lock_shield,
-                      size: 48, color: AppColors.primaryText),
-                  const SizedBox(height: 16),
-                  Text('Đăng nhập để xem thông báo',
-                      style: AppTypography.titleMedium(
-                          color: AppColors.textPrimaryLight)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Xem biến động số dư, ưu đãi và tin tức hệ thống từ ngân hàng',
-                    style: AppTypography.bodySmall(
-                        color: AppColors.textSecondaryLight),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 20),
-                  ElevatedButton(
-                    onPressed: () => context.push('/auth/login'),
-                    child: const Text('Đăng nhập ngay'),
-                  ),
-                ],
-              ),
+          child: GlassContainer.card(
+            shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            settings: kGlassCardClearMaterial,
+            useOwnLayer: true,
+            quality: GlassQuality.premium,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(CupertinoIcons.lock,
+                    size: 48, color: AppColors.primaryText),
+                const SizedBox(height: 16),
+                Text('Đăng nhập để xem thông báo',
+                    style: AppTypography.titleMedium(
+                        color: AppColors.textPrimaryLight)),
+                const SizedBox(height: 8),
+                Text(
+                  'Xem biến động số dư, ưu đãi và tin tức hệ thống từ ngân hàng',
+                  style: AppTypography.bodySmall(
+                      color: AppColors.textSecondaryLight),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () => context.push('/auth/login'),
+                  child: const Text('Đăng nhập ngay'),
+                ),
+              ],
             ),
           ),
         ),
@@ -604,8 +470,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: GlassCard(
-              quality: GlassQuality.minimal,
+            child: GlassContainer.card(
+              shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+              padding: const EdgeInsets.all(6),
+              clipBehavior: Clip.antiAlias,
+              settings: kGlassCardClearMaterial,
+              useOwnLayer: true,
+              quality: GlassQuality.premium,
               child: Material(
                 type: MaterialType.transparency,
                 child: ListTile(
@@ -771,12 +642,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final isSelected = _selectedTab == index;
     return Expanded(
       child: ChoiceChip(
+        showCheckmark: false,
+        shape: const StadiumBorder(),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         label: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: isSelected ? Colors.white : AppColors.textPrimaryLight,
+                fontSize: 11.5,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+              ),
             ),
           ),
         ),
@@ -787,13 +667,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             setState(() => _selectedTab = index);
           }
         },
+        backgroundColor: Colors.white.withValues(alpha: 0.92),
         selectedColor: AppColors.primary,
         side: BorderSide(
-          color: isSelected ? AppColors.bottomBarCyan : Colors.transparent,
-          width: 1.2,
+          color: isSelected
+              ? AppColors.primary
+              : Colors.black.withValues(alpha: 0.06),
+          width: isSelected ? 1.2 : 0.6,
         ),
-        shadowColor: AppColors.bottomBarGlow.withOpacity(0.4),
-        elevation: isSelected ? 3 : 0,
+        shadowColor: AppColors.primary.withValues(alpha: 0.25),
+        elevation: isSelected ? 2 : 0,
       ),
     );
   }
