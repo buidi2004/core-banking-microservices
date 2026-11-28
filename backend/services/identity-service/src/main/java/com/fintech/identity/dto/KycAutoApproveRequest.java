@@ -3,6 +3,8 @@ package com.fintech.identity.dto;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
+import java.util.List;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,5 +20,6 @@ public class KycAutoApproveRequest {
     private Double similarity;
     private String documentNumber;
     private String verifiedBy;
+    private List<Double> faceEmbedding;
 }
 

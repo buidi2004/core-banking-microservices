@@ -507,6 +507,56 @@ class BankingReActAgent:
         self.tool_executor = BankingToolExecutor(rag_engine_instance)
         self.max_steps = 4
 
+    def _create_completion_with_failover(self, messages: List[Dict[str, Any]], step: int):
+        """Gọi LLM cho 1 bước ReAct với failover xoay vòng toàn bộ API key.
+
+        - Bắt đầu từ key thứ `step` để luân phiên tải giữa các key qua từng bước.
+        - Lỗi tạm thời (429/503/timeout/mạng) hoặc key lỗi đều được xoay sang key kế tiếp
+          thay vì bỏ cả vòng agent và rơi ngay về extractive fallback.
+        - Chỉ raise lỗi cuối cùng khi TẤT CẢ key đều thất bại.
+        """
+        client_items = list(self.rag.llm_clients.items())
+        if not client_items:
+            raise RuntimeError("No LLM client configured")
+
+        start = step % len(client_items)
+        ordered_clients = client_items[start:] + client_items[:start]
+        last_error: Optional[Exception] = None
+
+        for key, client in ordered_clients:
+            logger.info("[AGENT STEP %d] Gửi yêu cầu tới LLM (key ...%s) với %d tools...",
+                        step + 1, str(key)[-4:], len(BANKING_TOOLS))
+            try:
+                try:
+                    response = client.chat.completions.create(
+                        model=self.rag.llm_model,
+                        messages=messages,
+                        tools=BANKING_TOOLS,
+                        tool_choice="auto",
+                        temperature=0.1,
+                        response_format={"type": "json_object"}
+                    )
+                except Exception as fmt_err:
+                    # Một số backend không chấp nhận json_object cùng tool_choice -> thử lại không ép format
+                    if "response_format" in str(fmt_err).lower() or "json" in str(fmt_err).lower():
+                        logger.warning("[AGENT STEP %d] Backend từ chối json_object với tools, thử lại không ép format.", step + 1)
+                        response = client.chat.completions.create(
+                            model=self.rag.llm_model,
+                            messages=messages,
+                            tools=BANKING_TOOLS,
+                            tool_choice="auto",
+                            temperature=0.1
+                        )
+                    else:
+                        raise
+                return key, client, response
+            except Exception as e:
+                last_error = e
+                logger.warning("[AGENT STEP %d] Key ...%s thất bại (%s) — xoay sang key kế tiếp.",
+                               step + 1, str(key)[-4:], e)
+
+        raise last_error
+
     def build_system_prompt_with_profile(self, user_id: Optional[str]) -> str:
         """Nạp sẵn ngữ cảnh khách hàng để bot không phải hỏi lại những thứ đã biết"""
         profile_summary = self.tool_executor._get_account_summary(user_id)
@@ -647,32 +697,8 @@ NGUYÊN TẮC HOẠT ĐỘNG VỚI CÔNG CỤ (TOOLS):
                 logger.warning("[AGENT BUDGET] Vượt %.0fs sau %d bước — dừng vòng lặp ReAct.", wall_budget_seconds, step)
                 break
             try:
-                # Failover luân phiên TOÀN BỘ API key (không còn phụ thuộc 1 client duy nhất)
-                key, client = client_items[step % len(client_items)]
-                logger.info("[AGENT STEP %d] Gửi yêu cầu tới LLM (key ...%s) với %d tools...",
-                            step + 1, str(key)[-4:], len(BANKING_TOOLS))
-                try:
-                    response = client.chat.completions.create(
-                        model="gemini-3.5-flash-lite",
-                        messages=messages,
-                        tools=BANKING_TOOLS,
-                        tool_choice="auto",
-                        temperature=0.1,
-                        response_format={"type": "json_object"}
-                    )
-                except Exception as fmt_err:
-                    # Một số backend không chấp nhận json_object cùng tool_choice -> thử lại không ép format
-                    if "response_format" in str(fmt_err).lower() or "json" in str(fmt_err).lower():
-                        logger.warning("[AGENT STEP %d] Backend từ chối json_object với tools, thử lại không ép format.", step + 1)
-                        response = client.chat.completions.create(
-                            model="gemini-3.5-flash-lite",
-                            messages=messages,
-                            tools=BANKING_TOOLS,
-                            tool_choice="auto",
-                            temperature=0.1
-                        )
-                    else:
-                        raise
+                # Failover xoay vòng toàn bộ API key cho bước hiện tại (kể cả lỗi 429/503/timeout)
+                _, _, response = self._create_completion_with_failover(messages, step)
                 choice = response.choices[0]
                 message = choice.message
 
@@ -787,14 +813,11 @@ NGUYÊN TẮC HOẠT ĐỘNG VỚI CÔNG CỤ (TOOLS):
                     )
 
             except Exception as e:
-                err_str = str(e)
-                # Key lỗi/không hợp lệ: xoay sang key kế tiếp (rotation) thay vì bỏ cả vòng agent
-                if any(sig in err_str for sig in ["API key", "401", "403", "UNAUTHENTICATED", "INVALID_ARGUMENT", "PERMISSION_DENIED"]):
-                    logger.warning("[AGENT STEP %d] LLM key lỗi (400/401/403) — thử key kế tiếp.", step + 1)
-                    continue
+                # _create_completion_with_failover đã thử toàn bộ key cho bước này
                 err_detail = getattr(e, "response", None)
                 err_body = getattr(err_detail, "text", str(e)) if err_detail else str(e)
-                logger.error("[AGENT STEP %d ERROR] %s | Detail: %s. Fallback to extractive answer.", step + 1, e, err_body)
+                logger.error("[AGENT STEP %d ERROR] Toàn bộ API key thất bại: %s | Detail: %s. Fallback to extractive answer.",
+                             step + 1, e, err_body)
                 break
 
         # Nếu vòng lặp kết thúc mà chưa có câu trả lời từ LLM (ví dụ không có API Key hoặc lỗi mạng)

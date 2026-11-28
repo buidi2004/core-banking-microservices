@@ -20,6 +20,9 @@ class AppTheme {
     Color? color,
     double? letterSpacing,
     double? height,
+    TextDecoration? decoration,
+    List<FontFeature>? fontFeatures,
+    List<Shadow>? shadows,
   }) {
     return TextStyle(
       fontFamily: fontFamily,
@@ -28,6 +31,9 @@ class AppTheme {
       color: color,
       letterSpacing: letterSpacing,
       height: height,
+      decoration: decoration,
+      fontFeatures: fontFeatures,
+      shadows: shadows,
     );
   }
 
@@ -137,6 +143,7 @@ class AppTheme {
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
+      snackBarTheme: _buildSnackBarTheme(const Color(0xFF0F172A)),
       cardTheme: CardThemeData(
         color: AppColors.cardLight,
         elevation: 0,
@@ -272,6 +279,7 @@ class AppTheme {
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
+      snackBarTheme: _buildSnackBarTheme(const Color(0xFF1E293B)),
       cardTheme: CardThemeData(
         color: AppColors.cardDark,
         elevation: 0,
@@ -302,6 +310,26 @@ class AppTheme {
           TargetPlatform.linux: SmoothFintechPageTransitionsBuilder(),
           TargetPlatform.fuchsia: SmoothFintechPageTransitionsBuilder(),
         },
+      ),
+    );
+  }
+
+  static SnackBarThemeData _buildSnackBarTheme(Color backgroundColor) {
+    return SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      showCloseIcon: true,
+      closeIconColor: Colors.white,
+      elevation: 0,
+      backgroundColor: backgroundColor,
+      insetPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      contentTextStyle: font(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w500,
+        color: Colors.white,
+        height: 1.35,
       ),
     );
   }

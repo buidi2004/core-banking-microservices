@@ -225,7 +225,8 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Nạp tiền điện thoại',
-        reason: 'Backend chưa cung cấp API nạp tiền điện thoại (BE-REQ-06).',
+        reason:
+            'Dịch vụ nạp tiền điện thoại đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }

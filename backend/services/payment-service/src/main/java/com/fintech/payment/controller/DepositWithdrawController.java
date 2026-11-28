@@ -64,12 +64,32 @@ public class DepositWithdrawController {
     public ResponseEntity<ApiResponse<WithdrawResponse>> withdraw(
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestHeader(value = "X-Pin-Token", required = false) String headerPinToken,
+            @RequestHeader(value = "X-Biometric-Token", required = false) String headerBiometricToken,
             @Valid @RequestBody WithdrawRequest request) {
 
         String userId = headerUserId != null ? headerUserId : "user-anonymous";
         String pinToken = (request.getPinToken() != null && !request.getPinToken().isBlank())
                 ? request.getPinToken()
                 : headerPinToken;
+
+        // 0. QĐ 2345/QĐ-NHNN: Rút tiền từ 10.000.000 VND trở lên bắt buộc xác thực khuôn mặt
+        if (request.getAmount() != null && request.getAmount() >= 10_000_000L) {
+            String bioToken = (request.getBiometricToken() != null && !request.getBiometricToken().isBlank())
+                    ? request.getBiometricToken()
+                    : headerBiometricToken;
+            boolean hasBiometric = (bioToken != null && !bioToken.isBlank()
+                    && pinTokenValidator.consumeBiometricToken(bioToken, userId))
+                    || (pinToken != null && pinTokenValidator.isBiometricToken(pinToken)
+                    && pinTokenValidator.consumeBiometricToken(pinToken, userId));
+            if (!hasBiometric) {
+                log.warn("QĐ 2345/QĐ-NHNN: Rút tiền {} VND >= 10.000.000 VND thiếu sinh trắc học cho userId={}",
+                        request.getAmount(), userId);
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(
+                        "BIOMETRIC_AUTH_REQUIRED",
+                        "Giao dịch từ 10.000.000 VND trở lên bắt buộc phải xác thực sinh trắc học khuôn mặt theo Quyết định 2345/QĐ-NHNN"
+                ));
+            }
+        }
 
         // 1. Xác thực pinToken
         if (!pinTokenValidator.validatePinToken(pinToken, userId)) {

@@ -13,4 +13,5 @@ public interface WalletPersistencePort {
     Optional<Wallet> findWalletByOwnerId(String ownerId);
     List<Wallet> findAllWallets();
     BigDecimal sumAllBalances();
+    void deleteWalletById(String walletId);
 }

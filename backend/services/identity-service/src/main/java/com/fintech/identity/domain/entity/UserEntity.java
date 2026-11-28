@@ -73,6 +73,14 @@ public class UserEntity {
     @Column(name = "pin_locked_until")
     private Instant pinLockedUntil;
 
+    @Column(name = "biometric_payment_enabled", nullable = false)
+    @Builder.Default
+    private Boolean biometricPaymentEnabled = true;
+
+    @Column(name = "biometric_threshold_amount", nullable = false)
+    @Builder.Default
+    private Long biometricThresholdAmount = 10_000_000L;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;

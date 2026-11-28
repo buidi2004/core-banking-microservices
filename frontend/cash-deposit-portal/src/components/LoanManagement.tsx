@@ -63,7 +63,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
     // 1. Đối soát trực tiếp trong danh bạ tài khoản được truyền từ hệ thống
     if (accounts && accounts.length > 0) {
       const found = accounts.find(
-        a => a.citizenId === loan.userId || a.accountNumber === loan.userId || a.phoneNumber === loan.userId
+        a => a.userId === loan.userId || a.citizenId === loan.userId || a.accountNumber === loan.userId || a.phoneNumber === loan.userId
       );
       if (found) {
         return {

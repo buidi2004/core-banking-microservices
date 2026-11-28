@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/forgot_password_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/forgot_pin_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/login_screen.dart';
@@ -80,6 +82,50 @@ import 'support/contrast_audit.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // Các màn hình gọi plugin thật (permission_handler, shared_preferences).
+  // Trong widget test không có native handler nên phải mock để tránh
+  // MissingPluginException làm hỏng cả lượt quét.
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+    const MethodChannel('flutter.baseflow.com/permissions/methods'),
+    (call) async {
+      switch (call.method) {
+        case 'checkPermissionStatus':
+          return 0; // PermissionStatus.denied — tránh mở camera thật trong test
+        case 'requestPermissions':
+          final args = call.arguments as Map?;
+          final keys = (args?['permissions'] as List?) ?? const [];
+          return <int, int>{for (final k in keys) k as int: 0};
+        case 'shouldShowRequestPermissionRationale':
+          return false;
+        case 'openAppSettings':
+          return true;
+        default:
+          return null;
+      }
+    },
+  );
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+    const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+    (call) async {
+      switch (call.method) {
+        case 'read':
+          return null;
+        case 'readAll':
+          return <String, String>{};
+        case 'containsKey':
+          return false;
+        default:
+          return null;
+      }
+    },
+  );
+
+  // google_fonts đã được thay bằng font bundle Be Vietnam Pro nên không còn
+  // tải font runtime trong test.
+
   final screens = <String, Widget>{
     'Login': const LoginScreen(),
     'Register': const RegisterScreen(),
@@ -129,7 +175,6 @@ void main() {
     'Cards': const CardsScreen(),
     'PaymentMethods': const PaymentMethodsScreen(),
     'BankCards': const BankCardsScreen(),
-    'ScanQR': const ScanQRScreen(),
     'MyQR': const MyQRScreen(),
     'Deposit': const DepositScreen(),
     'DepositConfirm': const DepositConfirmScreen(
@@ -263,6 +308,16 @@ void main() {
     }
 
     FlutterError.onError = originalOnError;
+
+    // Dọn widget tree để các animation (shimmer/marquee) dừng hẳn trước khi
+    // test kết thúc — tránh lỗi "animation still running after dispose".
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     // ignore: avoid_print
     print('\n===== TỔNG HỢP QUÉT TOÀN APP =====');

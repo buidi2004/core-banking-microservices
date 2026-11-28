@@ -112,7 +112,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Biên lai điện tử',
-        reason: 'Backend chưa cung cấp API biên lai/xuất sao kê (BE-REQ-06).',
+        reason:
+            'Tính năng biên lai điện tử đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -689,9 +690,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                           await showFeatureUnavailable(
                             context,
                             feature: 'Thực hiện lại giao dịch',
-                            reason:
-                                'Backend chưa cung cấp API xác thực PIN/OTP (B-02/B-03). '
-                                'Giao dịch sẽ tạm khóa để tránh rủi ro mất tiền.',
+                            reason: 'Xác thực PIN/OTP hiện chưa khả dụng. '
+                                'Giao dịch được tạm khóa để bảo đảm an toàn.',
                           );
                           return;
                         }

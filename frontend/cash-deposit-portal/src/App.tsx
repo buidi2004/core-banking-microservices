@@ -20,7 +20,7 @@ import { SupportDeskManagement } from './components/SupportDeskManagement';
 import { AdminOperations } from './components/AdminOperations';
 import { AmlCaseManagement } from './components/AmlCaseManagement';
 import { LedgerAuditLogManagement } from './components/LedgerAuditLogManagement';
-import { Landmark, Sun, Moon, ShieldCheck, UserCheck, LogOut, Wallet, FileText, RefreshCw, CheckCircle2, Scale, Users, PiggyBank, Headphones, ShieldAlert, ScrollText, Clock, Layers } from 'lucide-react';
+import { Landmark, Sun, Moon, ShieldCheck, UserCheck, LogOut, Wallet, FileText, RefreshCw, CheckCircle2, Scale, Users, PiggyBank, Headphones, ShieldAlert, ScrollText, Clock, Layers, X } from 'lucide-react';
 import { realtimeNotificationManager, RealtimeNotification } from './realtime';
 import './styles.css';
 
@@ -127,9 +127,10 @@ export default function App() {
       const adminAccounts = await ApiService.fetchAdminAccounts(currentStaff);
       if (adminAccounts.length > 0) {
         const mappedAccounts: CustomerAccount[] = adminAccounts.map(acc => ({
+          userId: acc.userId,
           accountNumber: acc.accountNumber || acc.walletId,
           phoneNumber: acc.phoneNumber,
-          citizenId: acc.userId,
+          citizenId: acc.citizenId || '',
           customerName: acc.customerName,
           balance: acc.balance,
           status: acc.status,
@@ -430,30 +431,61 @@ export default function App() {
     <div className={`app ${isDarkMode ? 'theme-dark' : ''}`}>
       {/* Toast thông báo Realtime 0s (Không cần F5) */}
       {liveToast && (
-        <div style={{
-          position: 'fixed',
-          top: '36px',
-          right: '24px',
-          zIndex: 99999,
-          background: 'rgba(15, 23, 42, 0.96)',
-          color: '#ffffff',
-          padding: '14px 20px',
-          borderRadius: '12px',
-          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3)',
-          border: '1px solid #10b981',
-          backdropFilter: 'blur(12px)',
-          maxWidth: '440px',
-          cursor: 'pointer',
-          transition: 'all 0.3s ease'
-        }} onClick={() => setLiveToast(null)}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#34d399', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block', boxShadow: '0 0 8px #10b981' }} />
-              ⚡ {liveToast.title}
-            </span>
-            <span style={{ fontSize: '11px', color: '#94a3b8' }}>{liveToast.time}</span>
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: '20px',
+            right: '20px',
+            zIndex: 99999,
+            background: 'rgba(15, 23, 42, 0.96)',
+            color: '#ffffff',
+            padding: '10px 12px',
+            borderRadius: '4px',
+            boxShadow: '0 8px 20px rgba(15, 23, 42, 0.25)',
+            border: '1px solid rgba(16, 185, 129, 0.55)',
+            borderLeft: '3px solid #10b981',
+            backdropFilter: 'blur(10px)',
+            maxWidth: '340px',
+            minWidth: '260px',
+            transition: 'all 0.2s ease'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981', flexShrink: 0 }} />
+                <span style={{ fontSize: '12px', fontWeight: 700, color: '#34d399', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {liveToast.title}
+                </span>
+                <span style={{ fontSize: '10.5px', color: '#94a3b8', marginLeft: 'auto', flexShrink: 0 }}>{liveToast.time}</span>
+              </div>
+              <div style={{ fontSize: '11.5px', color: '#e2e8f0', lineHeight: 1.35 }}>{liveToast.body}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              aria-label="Đóng thông báo"
+              title="Đóng thông báo"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '22px',
+                height: '22px',
+                borderRadius: '9999px',
+                border: '1px solid rgba(148, 163, 184, 0.25)',
+                background: 'rgba(255, 255, 255, 0.08)',
+                color: '#cbd5e1',
+                cursor: 'pointer',
+                flexShrink: 0,
+                padding: 0
+              }}
+            >
+              <X size={13} />
+            </button>
           </div>
-          <div style={{ fontSize: '12px', color: '#f1f5f9', lineHeight: 1.4 }}>{liveToast.body}</div>
         </div>
       )}
 
@@ -606,7 +638,7 @@ export default function App() {
               {role === 'TELLER' ? (
                 <>
                   <TellerForm onSubmit={handleCreateDeposit} accounts={accounts} currentStaff={currentStaff} />
-                  <TransferForm onTransfer={handleP2PTransfer} accounts={accounts} />
+                  <TransferForm onTransfer={handleP2PTransfer} accounts={accounts} currentStaff={currentStaff} />
                 </>
               ) : (
                 <ManagerQueue

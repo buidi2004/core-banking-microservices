@@ -17,7 +17,7 @@ BOLD='\033[1m'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TIMESTAMP=$(date +%s%N | cut -b1-13)
 GATEWAY_URL="http://localhost:8080/api/v1"
-NGROK_URL="https://mutation-tubby-overstock.ngrok-free.dev/api/v1"
+NGROK_URL="https://drove-bats-joyous.ngrok-free.dev/api/v1"
 WEB_URL="http://localhost:5173"
 
 pass_count=0
@@ -71,7 +71,7 @@ else
 fi
 
 # 1.3 Ngrok Tunnel
-NGROK_HEALTH=$(curl -s -H "ngrok-skip-browser-warning: true" "https://mutation-tubby-overstock.ngrok-free.dev/actuator/health" | python3 -c "import sys, json; print(json.load(sys.stdin).get('status', 'DOWN'))" 2>/dev/null || echo "DOWN")
+NGROK_HEALTH=$(curl -s -H "ngrok-skip-browser-warning: true" "https://drove-bats-joyous.ngrok-free.dev/actuator/health" | python3 -c "import sys, json; print(json.load(sys.stdin).get('status', 'DOWN'))" 2>/dev/null || echo "DOWN")
 if [ "$NGROK_HEALTH" == "UP" ]; then
   pass "Ngrok Public Tunnel đang hoạt động thông suốt (Status: UP)"
 else

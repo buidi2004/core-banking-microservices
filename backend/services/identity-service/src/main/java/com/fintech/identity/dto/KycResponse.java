@@ -21,6 +21,10 @@ public class KycResponse {
     private String verificationStatus; // PENDING, APPROVED, REJECTED
     private String rejectReason;
     private String currentKycTier; // UNVERIFIED, BASIC, VERIFIED, ENTERPRISE
+    private Double livenessScore;
+    private Double faceSimilarity;
+    private String ekycSessionId;
+    private String decision;
     private Instant createdAt;
     private Instant verifiedAt;
 }

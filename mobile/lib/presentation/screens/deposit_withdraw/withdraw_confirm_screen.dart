@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
 
 class WithdrawConfirmScreen extends StatefulWidget {
   final double amount;
@@ -94,7 +95,7 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Rút tiền về ngân hàng',
-        reason: 'Backend chưa cung cấp API rút tiền user-level (BE-REQ-06).',
+        reason: 'Tính năng rút tiền đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -103,11 +104,18 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
       final api = WalletTransactionRemoteDataSource();
       final wallet = await WalletRemoteDataSource().getMyWallet();
       final pinToken = await api.verifyPin(_pin);
+      if (!mounted) return;
+      final biometricToken = await Qd2345BiometricHelper.verifyIfNeeded(
+        context,
+        amount: widget.amount,
+        dailySpent: wallet.dailySpent,
+      );
       final result = await api.withdraw(
         walletId: wallet.walletId,
         bankAccountId: widget.bankAccountId,
         amount: widget.amount,
         pinToken: pinToken,
+        biometricToken: biometricToken,
       );
       if (!mounted) return;
       context.go(

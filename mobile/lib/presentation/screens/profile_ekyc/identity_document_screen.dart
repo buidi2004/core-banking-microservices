@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
 class IdentityDocumentScreen extends StatefulWidget {
@@ -29,11 +30,25 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
 
   String _fullName = '';
   String _idNumber = '';
+  String _oldIdNumber = '';
   String _dob = '';
   String _gender = '';
+  String _nationality = '';
+  String _ethnicity = '';
+  String _religion = '';
+  String _placeOfOrigin = '';
+  String _placeOfResidence = '';
+  String _personalIdentification = '';
   String _expiryDate = '';
   String _issueDate = '';
-  String _address = '';
+  String _issuingAuthority = '';
+  String _fatherName = '';
+  String _motherName = '';
+  String _spouseName = '';
+  String _chipReadAt = '';
+  String _createdAt = '';
+  String _dataGroupsRead = '';
+  List<String> _mrzRawLines = const [];
   Uint8List? _chipPhotoBytes;
 
   /// Tính số kiểm tra ICAO 9303 Part 5 (Modulo 10 với trọng số [7, 3, 1])
@@ -145,14 +160,28 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   Future<void> _loadKycAndProfile() async {
     const storage = AppSecureStorage.instance;
     try {
-      // 1. Đọc dữ liệu đã xác thực từ Chip NFC trong Local Secure Storage trước
+      // 1. Đọc dữ liệu đã xác thực từ Chip NFC / OCR trong Local Secure Storage trước
       final savedName = await AppSecureStorage.safeRead(storage, key: AppConstants.keyFullName);
       final savedCitizenId = await AppSecureStorage.safeRead(storage, key: AppConstants.keyCitizenId);
+      final savedOldId = await AppSecureStorage.safeRead(storage, key: AppConstants.keyOldIdNumber);
       final savedDob = await AppSecureStorage.safeRead(storage, key: AppConstants.keyDateOfBirth);
       final savedGender = await AppSecureStorage.safeRead(storage, key: AppConstants.keyGender);
+      final savedNationality = await AppSecureStorage.safeRead(storage, key: AppConstants.keyNationality);
+      final savedEthnicity = await AppSecureStorage.safeRead(storage, key: AppConstants.keyEthnicity);
+      final savedReligion = await AppSecureStorage.safeRead(storage, key: AppConstants.keyReligion);
+      final savedOrigin = await AppSecureStorage.safeRead(storage, key: AppConstants.keyPlaceOfOrigin);
+      final savedResidence = await AppSecureStorage.safeRead(storage, key: AppConstants.keyPlaceOfResidence);
+      final savedPersonalId = await AppSecureStorage.safeRead(storage, key: AppConstants.keyPersonalIdentification);
       final savedExpiry = await AppSecureStorage.safeRead(storage, key: AppConstants.keyExpiryDate);
       final savedIssueDate = await AppSecureStorage.safeRead(storage, key: AppConstants.keyIssueDate);
+      final savedAuthority = await AppSecureStorage.safeRead(storage, key: AppConstants.keyIssuingAuthority);
       final savedAddress = await AppSecureStorage.safeRead(storage, key: AppConstants.keyAddress);
+      final savedFather = await AppSecureStorage.safeRead(storage, key: AppConstants.keyFatherName);
+      final savedMother = await AppSecureStorage.safeRead(storage, key: AppConstants.keyMotherName);
+      final savedSpouse = await AppSecureStorage.safeRead(storage, key: AppConstants.keySpouseName);
+      final savedMrzJson = await AppSecureStorage.safeRead(storage, key: AppConstants.keyMrzRawLines);
+      final savedChipReadAt = await AppSecureStorage.safeRead(storage, key: AppConstants.keyChipReadAt);
+      final savedDgs = await AppSecureStorage.safeRead(storage, key: AppConstants.keyDataGroupsRead);
       final savedPhotoB64 = await AppSecureStorage.safeRead(storage, key: AppConstants.keyChipPhotoBase64);
 
       Uint8List? localPhoto;
@@ -160,23 +189,49 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         try {
           final cleanB64 = savedPhotoB64.replaceAll(RegExp(r'\s+'), '');
           localPhoto = base64Decode(cleanB64);
-          // ignore: avoid_print
-          print('[SEN HỒNG UI] Nạp thành công ảnh Chip CCCD từ Storage: ${localPhoto.lengthInBytes} bytes');
-        } catch (e) {
-          // ignore: avoid_print
-          print('[SEN HỒNG UI] Lỗi giải mã Base64 ảnh Chip: $e');
-        }
+        } catch (_) {}
+      }
+
+      var localMrzLines = const <String>[];
+      if (savedMrzJson != null && savedMrzJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(savedMrzJson);
+          if (decoded is List) {
+            localMrzLines = decoded.map((e) => e.toString()).toList(growable: false);
+          }
+        } catch (_) {}
       }
 
       if (mounted) {
         setState(() {
           if (savedName != null && savedName.isNotEmpty) _fullName = savedName;
           if (savedCitizenId != null && savedCitizenId.isNotEmpty) _idNumber = savedCitizenId;
+          if (savedOldId != null && savedOldId.isNotEmpty) _oldIdNumber = savedOldId;
           if (savedDob != null && savedDob.isNotEmpty) _dob = savedDob;
           if (savedGender != null && savedGender.isNotEmpty) _gender = savedGender;
+          if (savedNationality != null && savedNationality.isNotEmpty) _nationality = savedNationality;
+          if (savedEthnicity != null && savedEthnicity.isNotEmpty) _ethnicity = savedEthnicity;
+          if (savedReligion != null && savedReligion.isNotEmpty) _religion = savedReligion;
+          if (savedOrigin != null && savedOrigin.isNotEmpty) {
+            _placeOfOrigin = savedOrigin;
+          }
+          if (savedResidence != null && savedResidence.isNotEmpty) {
+            _placeOfResidence = savedResidence;
+          } else if (savedAddress != null && savedAddress.isNotEmpty && savedAddress != 'Việt Nam') {
+            _placeOfResidence = savedAddress;
+          }
+          if (savedPersonalId != null && savedPersonalId.isNotEmpty) {
+            _personalIdentification = savedPersonalId;
+          }
           if (savedExpiry != null && savedExpiry.isNotEmpty) _expiryDate = savedExpiry;
           if (savedIssueDate != null && savedIssueDate.isNotEmpty) _issueDate = savedIssueDate;
-          if (savedAddress != null && savedAddress.isNotEmpty) _address = savedAddress;
+          if (savedAuthority != null && savedAuthority.isNotEmpty) _issuingAuthority = savedAuthority;
+          if (savedFather != null && savedFather.isNotEmpty) _fatherName = savedFather;
+          if (savedMother != null && savedMother.isNotEmpty) _motherName = savedMother;
+          if (savedSpouse != null && savedSpouse.isNotEmpty) _spouseName = savedSpouse;
+          if (localMrzLines.isNotEmpty) _mrzRawLines = localMrzLines;
+          if (savedChipReadAt != null && savedChipReadAt.isNotEmpty) _chipReadAt = savedChipReadAt;
+          if (savedDgs != null && savedDgs.isNotEmpty) _dataGroupsRead = savedDgs;
           if (localPhoto != null) _chipPhotoBytes = localPhoto;
         });
       }
@@ -201,7 +256,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           final name = meData?['fullName'] as String? ??
               meData?['name'] as String? ??
               (kycData?['fullName'] as String? ?? '');
-          if (name.isNotEmpty) _fullName = name;
+          if (name.isNotEmpty && _fullName.isEmpty) _fullName = name;
 
           final cccd = meData?['identityCardNumber'] as String? ??
               meData?['documentNumber'] as String? ??
@@ -211,64 +266,47 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                   kycData?['identityCardNumber'] as String? ??
                   kycData?['idNumber'] as String? ??
                   '');
-          if (cccd.isNotEmpty) _idNumber = cccd;
+          if (cccd.length == 12 || (_idNumber.isEmpty && cccd.isNotEmpty)) {
+            _idNumber = cccd;
+          }
 
           final rawDob = meData?['dateOfBirth'] as String? ??
               meData?['dob'] as String? ??
               (kycData?['dateOfBirth'] as String? ?? '');
-          if (rawDob.isNotEmpty) {
-            if (rawDob.contains('-')) {
-              final parts = rawDob.split('T')[0].split('-');
-              if (parts.length == 3) {
-                _dob = '${parts[2]}/${parts[1]}/${parts[0]}';
-              } else {
-                _dob = rawDob;
-              }
-            } else {
-              _dob = rawDob;
-            }
+          if (rawDob.isNotEmpty && _dob.isEmpty) {
+            _dob = _formatIsoOrDate(rawDob);
           }
 
           final g = meData?['gender'] as String? ??
               (kycData?['gender'] as String? ?? '');
-          if (g.isNotEmpty) _gender = g;
+          if (g.isNotEmpty && _gender.isEmpty) _gender = g;
 
           final addr = meData?['address'] as String? ??
               (kycData?['address'] as String? ?? '');
-          if (addr.isNotEmpty && addr != 'Việt Nam') {
-            _address = addr;
-          } else if (_address.isEmpty || _address == 'Việt Nam') {
-            // Nhận diện tỉnh từ 3 số đầu CCCD (087 = Đồng Tháp)
-            _address = _idNumber.startsWith('087') ? 'Đồng Tháp' : 'Việt Nam';
+          if (addr.isNotEmpty && addr != 'Việt Nam' && _placeOfResidence.isEmpty) {
+            _placeOfResidence = addr;
           }
 
-          // Đồng bộ ngày cấp thẻ nếu backend có lưu
           final rawIssueDate = meData?['identityCardIssuedDate'] as String? ??
               meData?['issuedDate'] as String? ??
               (kycData?['issuedDate'] as String? ?? '');
-          if (rawIssueDate.isNotEmpty) {
-            if (rawIssueDate.contains('-')) {
-              final parts = rawIssueDate.split('T')[0].split('-');
-              if (parts.length == 3) {
-                _issueDate = '${parts[2]}/${parts[1]}/${parts[0]}';
-              } else {
-                _issueDate = rawIssueDate;
-              }
-            } else {
-              _issueDate = rawIssueDate;
-            }
+          if (rawIssueDate.isNotEmpty && _issueDate.isEmpty) {
+            _issueDate = _formatIsoOrDate(rawIssueDate);
           }
 
-          // Tự động tính hạn thẻ CCCD chuẩn QĐ 2345 & Luật Căn cước (tuổi 25, 40, 60)
-          if (_expiryDate.isEmpty && _dob.contains('/')) {
-            final p = _dob.split('/');
-            if (p.length == 3) {
-              final birthYear = int.tryParse(p[2]);
-              if (birthYear != null) {
-                final expYear = birthYear <= 2004 ? birthYear + 25 : birthYear + 25;
-                _expiryDate = '${p[0]}/${p[1]}/$expYear';
-              }
-            }
+          final issuedPlace = meData?['identityCardIssuedPlace'] as String? ??
+              kycData?['issuedPlace'] as String? ??
+              '';
+          if (issuedPlace.isNotEmpty && _issuingAuthority.isEmpty) {
+            _issuingAuthority = issuedPlace;
+          }
+
+          final rawCreated = kycData?['verifiedAt'] as String? ??
+              kycData?['createdAt'] as String? ??
+              meData?['createdAt'] as String? ??
+              '';
+          if (rawCreated.isNotEmpty) {
+            _createdAt = _formatIsoDateTime(rawCreated);
           }
 
           _loading = false;
@@ -284,8 +322,45 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     }
   }
 
+  String _formatIsoOrDate(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.contains('-')) {
+      final parts = trimmed.split('T')[0].split('-');
+      if (parts.length == 3 && parts[0].length == 4) {
+        return '${parts[2].padLeft(2, '0')}/${parts[1].padLeft(2, '0')}/${parts[0]}';
+      }
+    }
+    return trimmed;
+  }
+
+  String _formatIsoDateTime(String raw) {
+    final dt = DateTime.tryParse(raw.trim());
+    if (dt != null) {
+      final local = dt.toLocal();
+      return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} '
+          '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    }
+    return _formatIsoOrDate(raw);
+  }
+
+  String get _verificationStatusLabel {
+    final raw = (_kyc?['verificationStatus'] as String? ??
+            _kyc?['status'] as String? ??
+            '')
+        .toUpperCase();
+    if (raw == 'APPROVED' || raw == 'VERIFIED') return 'ĐÃ XÁC THỰC';
+    if (raw == 'PENDING' || raw == 'MANUAL_REVIEW') return 'CHỜ DUYỆT';
+    if (raw == 'REJECTED') return 'BỊ TỪ CHỐI';
+    if (_chipPhotoBytes != null && _idNumber.isNotEmpty) return 'ĐÃ ĐỌC CHIP';
+    return 'CHƯA XÁC THỰC';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final statusLabel = _verificationStatusLabel;
+    final createdDisplay = _chipReadAt.isNotEmpty
+        ? _chipReadAt
+        : (_createdAt.isNotEmpty ? _createdAt : '—');
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -297,10 +372,11 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
             tooltip: 'Lịch sử xác thực',
             icon: const Icon(CupertinoIcons.clock_fill),
             onPressed: () {
+              final info = createdDisplay == '—'
+                  ? 'Chưa có mốc thời gian đọc chip NFC hoặc đối soát KYC.'
+                  : 'Thời điểm đọc/tạo hồ sơ gần nhất: $createdDisplay ($statusLabel)';
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                    content: Text(
-                        'Lần đối soát C06 gần nhất: 15/01/2026 09:42 (Khớp 100%)')),
+                SnackBar(content: Text(info)),
               );
             },
           ),
@@ -317,7 +393,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 110),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -329,9 +405,12 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Bản mô phỏng CCCD gắn chip',
-                                style: AppTypography.titleMedium(
-                                    color: AppColors.textPrimaryLight)),
+                            Expanded(
+                              child: Text('Bản mô phỏng CCCD gắn chip',
+                                  style: AppTypography.titleMedium(
+                                      color: AppColors.textPrimaryLight)),
+                            ),
+                            const SizedBox(width: 8),
                             TextButton.icon(
                               onPressed: () => setState(
                                   () => _showBackSide = !_showBackSide),
@@ -362,22 +441,31 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text('Thông Tin Định Danh Điện Tử',
-                                        style: AppTypography.titleMedium(
-                                            color: AppColors.primaryDark)),
+                                    Expanded(
+                                      child: Text(
+                                          'Thông Tin Định Danh Điện Tử',
+                                          style: AppTypography.titleMedium(
+                                              color: AppColors.primaryDark)),
+                                    ),
+                                    const SizedBox(width: 8),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
-                                        color: AppColors.emeraldGreen
-                                            .withOpacity(0.12),
+                                        color: (statusLabel == 'ĐÃ XÁC THỰC' ||
+                                                statusLabel == 'ĐÃ ĐỌC CHIP')
+                                            ? AppColors.emeraldGreen
+                                                .withValues(alpha: 0.12)
+                                            : Colors.amber.withValues(alpha: 0.14),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
-                                          _kyc?['status'] as String? ??
-                                              'Chưa xác định',
-                                          style: const TextStyle(
-                                              color: AppColors.emeraldGreen,
+                                          statusLabel,
+                                          style: TextStyle(
+                                              color: (statusLabel == 'ĐÃ XÁC THỰC' ||
+                                                      statusLabel == 'ĐÃ ĐỌC CHIP')
+                                                  ? AppColors.emeraldGreen
+                                                  : Colors.amber.shade800,
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold)),
                                     ),
@@ -391,7 +479,13 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                     _idNumber.isNotEmpty
                                         ? _idNumber
                                         : 'Chưa cập nhật',
-                                    isHighlight: true),
+                                    isHighlight: true,
+                                    tabular: true),
+                                if (_oldIdNumber.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  _buildDetailRow('Số CMND cũ', _oldIdNumber,
+                                      tabular: true),
+                                ],
                                 const SizedBox(height: 10),
                                 _buildDetailRow(
                                     'Họ và tên khai sinh',
@@ -400,39 +494,88 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                         : 'Chưa cập nhật',
                                     isBold: true),
                                 const SizedBox(height: 10),
-                                _buildDetailRow('Ngày, tháng, năm sinh', _dob),
+                                _buildDetailRow(
+                                    'Ngày, tháng, năm sinh',
+                                    _dob.isNotEmpty ? _dob : '—',
+                                    tabular: true),
                                 const SizedBox(height: 10),
-                                _buildDetailRow('Giới tính', _gender),
+                                _buildDetailRow(
+                                    'Giới tính',
+                                    _gender.isNotEmpty ? _gender : '—'),
                                 const SizedBox(height: 10),
-                                _buildDetailRow('Quốc tịch', 'Việt Nam'),
+                                _buildDetailRow(
+                                    'Quốc tịch',
+                                    _nationality.isNotEmpty
+                                        ? _nationality
+                                        : 'Việt Nam'),
+                                if (_ethnicity.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  _buildDetailRow('Dân tộc', _ethnicity),
+                                ],
+                                if (_religion.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  _buildDetailRow('Tôn giáo', _religion),
+                                ],
                                 const SizedBox(height: 10),
                                 _buildDetailRow(
                                     'Quê quán',
-                                    _address.isNotEmpty && _address != 'Việt Nam'
-                                        ? _address
-                                        : (_idNumber.startsWith('087')
-                                            ? 'Đồng Tháp'
-                                            : 'Việt Nam')),
+                                    _placeOfOrigin.isNotEmpty
+                                        ? _placeOfOrigin
+                                        : 'Chưa cập nhật (quét NFC/mặt trước)'),
                                 const SizedBox(height: 10),
                                 _buildDetailRow(
                                     'Nơi thường trú',
-                                    _address.isNotEmpty && _address != 'Việt Nam'
-                                        ? _address
-                                        : (_idNumber.startsWith('087')
-                                            ? 'Đồng Tháp'
-                                            : 'Việt Nam')),
+                                    _placeOfResidence.isNotEmpty
+                                        ? _placeOfResidence
+                                        : '—'),
                                 const SizedBox(height: 10),
                                 _buildDetailRow(
                                     'Ngày cấp',
                                     _issueDate.isNotEmpty
                                         ? _issueDate
-                                        : 'Theo phôi thẻ (Chưa cập nhật)'),
+                                        : 'Chưa cập nhật (quét NFC/mặt sau)',
+                                    tabular: true),
                                 const SizedBox(height: 10),
                                 _buildDetailRow(
-                                    'Có giá trị đến', '$_expiryDate (Hợp lệ)'),
+                                    'Có giá trị đến',
+                                    _expiryDate.isNotEmpty
+                                        ? _expiryDate
+                                        : '—',
+                                    tabular: true),
                                 const SizedBox(height: 10),
-                                _buildDetailRow('Nơi cấp',
-                                    'Cục Cảnh sát QLHC về TTXH (C06 - BCA)'),
+                                _buildDetailRow(
+                                    'Nơi cấp',
+                                    _issuingAuthority.isNotEmpty
+                                        ? _issuingAuthority
+                                        : 'Cục Cảnh sát QLHC về TTXH (C06 - BCA)'),
+                                const SizedBox(height: 10),
+                                _buildDetailRow(
+                                    'Đặc điểm nhận dạng',
+                                    _personalIdentification.isNotEmpty
+                                        ? _personalIdentification
+                                        : 'Chưa có (quét NFC/mặt sau)'),
+                                if (_fatherName.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  _buildDetailRow('Họ tên cha', _fatherName),
+                                ],
+                                if (_motherName.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  _buildDetailRow('Họ tên mẹ', _motherName),
+                                ],
+                                if (_spouseName.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  _buildDetailRow('Họ tên vợ/chồng', _spouseName),
+                                ],
+                                const SizedBox(height: 10),
+                                _buildDetailRow(
+                                    'Ngày tạo / đọc chip',
+                                    createdDisplay,
+                                    tabular: true),
+                                if (_dataGroupsRead.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  _buildDetailRow(
+                                      'Nhóm dữ liệu chip', _dataGroupsRead),
+                                ],
                               ],
                             ),
                           ),
@@ -476,39 +619,50 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   }
 
   Widget _buildVerificationBanner() {
+    final status = _verificationStatusLabel;
+    final verified = status == 'ĐÃ XÁC THỰC' || status == 'ĐÃ ĐỌC CHIP';
+    final tint = verified ? AppColors.emeraldGreen : Colors.amber.shade700;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.emeraldGreen.withOpacity(0.1),
+        color: tint.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.emeraldGreen.withOpacity(0.3)),
+        border: Border.all(color: tint.withValues(alpha: 0.25), width: 0.5),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(
-              color: AppColors.emeraldGreen,
+            decoration: BoxDecoration(
+              color: tint,
               shape: BoxShape.circle,
             ),
-            child: const Icon(CupertinoIcons.checkmark_alt,
-                color: Colors.white, size: 20),
+            child: Icon(
+                verified
+                    ? CupertinoIcons.checkmark_alt
+                    : CupertinoIcons.exclamationmark_circle,
+                color: Colors.white,
+                size: 20),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'ĐÃ ĐỐI SOÁT DỮ LIỆU DÂN CƯ C06',
+                Text(
+                  verified
+                      ? 'ĐÃ XÁC THỰC DỮ LIỆU CHIP CCCD'
+                      : 'CHƯA HOÀN TẤT ĐỐI SOÁT CHIP NFC',
                   style: TextStyle(
-                      color: AppColors.emeraldGreen,
+                      color: tint,
                       fontWeight: FontWeight.bold,
                       fontSize: 13),
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Giấy tờ CCCD gắn chip của bạn đã được đối soát 100% qua Cổng Dịch vụ công Quốc gia & cơ sở dữ liệu Bộ Công An.',
+                  verified
+                      ? 'Thông tin nhân thân được trích xuất từ chip CCCD (DG1/DG2/DG13) và hồ sơ eKYC đã xác thực.'
+                      : 'Chạm vào ảnh thẻ bên dưới hoặc nút Quét lại chip NFC để đọc đầy đủ 12 số CCCD, quê quán, ngày cấp và mặt sau.',
                   style: AppTypography.bodySmall(
                       color: AppColors.textSecondaryLight),
                 ),
@@ -521,9 +675,12 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   }
 
   Widget _buildCccdFrontCard() {
+    final originPreview = _placeOfOrigin.isNotEmpty
+        ? _placeOfOrigin
+        : (_placeOfResidence.isNotEmpty ? _placeOfResidence : 'Chưa cập nhật');
     return Container(
       width: double.infinity,
-      height: 220,
+      constraints: const BoxConstraints(minHeight: 224),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
@@ -532,30 +689,30 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: 0.14), width: 0.5),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primaryDark.withOpacity(0.3),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Stack(
         children: [
-          // National Emblem watermark
           Positioned(
             right: 10,
             bottom: 10,
             child: Icon(
               CupertinoIcons.shield_fill,
               size: 110,
-              color: Colors.white.withOpacity(0.08),
+              color: Colors.white.withValues(alpha: 0.08),
             ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header
               const Center(
                 child: Column(
                   children: [
@@ -584,22 +741,20 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              // Body (Photo + Chip + Info)
-              Expanded(
-                child: Row(
-                  children: [
-                    // Portrait Photo / DG2 Chip Photo with verified stamp
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                     GestureDetector(
                       onTap: () => _scanChipDirectly(),
                       child: Container(
                         width: 78,
                         height: 110,
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.15),
+                          color: Colors.white.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: _chipPhotoBytes != null
-                                ? AppColors.emeraldGreen.withOpacity(0.6)
+                                ? AppColors.emeraldGreen.withValues(alpha: 0.6)
                                 : Colors.white38,
                             width: 0.8,
                           ),
@@ -647,13 +802,11 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    // Details
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          // Chip EMV & NFC
                           Row(
                             children: [
                               Container(
@@ -663,7 +816,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                   color: AppColors.bottomBarCyan,
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
-                                    color: Colors.white.withOpacity(0.3),
+                                    color: Colors.white.withValues(alpha: 0.3),
                                     width: 0.5,
                                   ),
                                 ),
@@ -678,10 +831,10 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                               const Spacer(),
                               Text(
                                 _chipPhotoBytes != null
-                                    ? 'CHIP KHỚP 100%'
-                                    : 'BẠCH KIM C06',
+                                    ? 'CHIP DG2 + DG13'
+                                    : 'C06 CHIP',
                                 style: const TextStyle(
-                                  fontSize: 8,
+                                  fontSize: 8.5,
                                   color: AppColors.bottomBarCyan,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -695,40 +848,54 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                   color: Colors.white,
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5)),
+                                  letterSpacing: 0.5,
+                                  fontFeatures: [
+                                    FontFeature.tabularFigures()
+                                  ])),
                           const SizedBox(height: 2),
                           Text(
                               'Họ và tên: ${_fullName.isNotEmpty ? _fullName.toUpperCase() : "CHƯA CẬP NHẬT"}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600)),
                           const SizedBox(height: 2),
-                          Text('Ngày sinh: $_dob  •  $_gender',
+                          Text(
+                              'Ngày sinh: ${_dob.isNotEmpty ? _dob : "—"}  •  ${_gender.isNotEmpty ? _gender : "—"}',
+                              style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 9.5,
+                                  fontFeatures: [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                          const SizedBox(height: 2),
+                          Text(
+                              'Quốc tịch: ${_nationality.isNotEmpty ? _nationality : "Việt Nam"}',
                               style: const TextStyle(
                                   color: Colors.white70, fontSize: 9.5)),
                           const SizedBox(height: 2),
-                          const Text('Quốc tịch: Việt Nam',
-                              style: TextStyle(
-                                  color: Colors.white70, fontSize: 9.5)),
-                          const SizedBox(height: 2),
-                          Text('Quê quán: $_address',
+                          Text('Quê quán: $originPreview',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   color: Colors.white70, fontSize: 9.5)),
                           const SizedBox(height: 2),
-                          Text('Có giá trị đến: $_expiryDate',
+                          Text(
+                              'Có giá trị đến: ${_expiryDate.isNotEmpty ? _expiryDate : "—"}',
                               style: const TextStyle(
                                   color: AppColors.bottomBarCyan,
                                   fontSize: 9.5,
-                                  fontWeight: FontWeight.w600)),
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: [
+                                    FontFeature.tabularFigures()
+                                  ])),
                         ],
                       ),
                     ),
                   ],
                 ),
-              ),
             ],
           ),
         ],
@@ -738,9 +905,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
 
   Future<void> _scanChipDirectly() async {
     final cleanId = _idNumber.replaceAll(RegExp(r'\D'), '');
-    final docNum = cleanId.length >= 9
-        ? cleanId.substring(cleanId.length - 9)
-        : (cleanId.isNotEmpty ? cleanId : null);
+    final docNum = cleanId.isNotEmpty ? cleanId : null;
     String? dobCode;
     if (_dob.contains('/')) {
       final p = _dob.split('/');
@@ -762,6 +927,11 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
       if (docNum != null) 'documentNumber': docNum,
       if (dobCode != null) 'dateOfBirth': dobCode,
       if (expCode != null) 'expiryDate': expCode,
+      if (_issueDate.isNotEmpty) 'issueDate': _issueDate,
+      if (_placeOfOrigin.isNotEmpty) 'placeOfOrigin': _placeOfOrigin,
+      if (_placeOfResidence.isNotEmpty) 'placeOfResidence': _placeOfResidence,
+      if (_personalIdentification.isNotEmpty)
+        'personalIdentification': _personalIdentification,
       'autoStart': docNum != null && dobCode != null && expCode != null,
     });
     if (result is CccdChipData) {
@@ -770,10 +940,37 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           if (result.facePhotoBytes != null) {
             _chipPhotoBytes = result.facePhotoBytes;
           }
+          if (result.displayDocumentNumber.isNotEmpty) {
+            _idNumber = result.displayDocumentNumber;
+          }
           if (result.fullName.isNotEmpty) _fullName = result.fullName;
           if (result.dateOfBirth.isNotEmpty) _dob = result.dateOfBirth;
           if (result.gender.isNotEmpty) _gender = result.gender;
           if (result.expiryDate.isNotEmpty) _expiryDate = result.expiryDate;
+          if (result.issueDate != null && result.issueDate!.isNotEmpty) {
+            _issueDate = result.issueDate!;
+          }
+          if (result.placeOfOrigin != null && result.placeOfOrigin!.isNotEmpty) {
+            _placeOfOrigin = result.placeOfOrigin!;
+          }
+          if (result.placeOfResidence != null &&
+              result.placeOfResidence!.isNotEmpty) {
+            _placeOfResidence = result.placeOfResidence!;
+          }
+          if (result.personalIdentification != null &&
+              result.personalIdentification!.isNotEmpty) {
+            _personalIdentification = result.personalIdentification!;
+          }
+          if (result.issuingAuthority != null &&
+              result.issuingAuthority!.isNotEmpty) {
+            _issuingAuthority = result.issuingAuthority!;
+          }
+          if (result.mrzRawLines.isNotEmpty) {
+            _mrzRawLines = result.mrzRawLines;
+          }
+          if (result.readAt != null && result.readAt!.isNotEmpty) {
+            _chipReadAt = result.readAt!;
+          }
         });
       }
       await _loadKycAndProfile();
@@ -782,7 +979,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
 
   Widget _buildDefaultPhotoPlaceholder() {
     return Container(
-      color: Colors.black.withOpacity(0.25),
+      color: Colors.black.withValues(alpha: 0.25),
       child: const Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -805,9 +1002,22 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   }
 
   Widget _buildCccdBackCard() {
+    final line1 =
+        _mrzRawLines.isNotEmpty ? _mrzRawLines[0] : _mrzId;
+    final line2 =
+        _mrzRawLines.length > 1 ? _mrzRawLines[1] : _mrzDobCode;
+    final line3 =
+        _mrzRawLines.length > 2 ? _mrzRawLines[2] : _mrzName;
+    final personalDesc = _personalIdentification.isNotEmpty
+        ? _personalIdentification
+        : 'Chưa đọc được từ chip / OCR mặt sau';
+    final authority = _issuingAuthority.isNotEmpty
+        ? _issuingAuthority
+        : 'CỤC TRƯỞNG C06 BỘ CÔNG AN';
+
     return Container(
       width: double.infinity,
-      height: 220,
+      constraints: const BoxConstraints(minHeight: 224),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
@@ -816,11 +1026,13 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: 0.14), width: 0.5),
         boxShadow: [
           BoxShadow(
-            color: AppColors.textPrimaryLight.withOpacity(0.3),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -830,8 +1042,11 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Đặc điểm nhân dạng / Personal identification:',
-                  style: TextStyle(color: Colors.white70, fontSize: 9.5)),
+              const Expanded(
+                child: Text('Đặc điểm nhân dạng / Personal identification:',
+                    style: TextStyle(color: Colors.white70, fontSize: 9.5)),
+              ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
@@ -842,8 +1057,9 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                     width: 0.5,
                   ),
                 ),
-                child: const Text('ICAO 9303 CHIP',
-                    style: TextStyle(
+                child: Text(
+                    _mrzRawLines.isNotEmpty ? 'DG1 MRZ THẬT' : 'ICAO 9303 CHIP',
+                    style: const TextStyle(
                         color: Colors.white,
                         fontSize: 8.5,
                         fontWeight: FontWeight.bold)),
@@ -851,50 +1067,69 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
             ],
           ),
           const SizedBox(height: 3),
-          const Text('Đặc điểm nhân dạng: Theo hồ sơ tàng thư căn cước',
-              style: TextStyle(color: Colors.white, fontSize: 10.5)),
+          Text(
+            personalDesc,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 10.5),
+          ),
           const SizedBox(height: 6),
           Text(
-              'Ngày cấp: ${_issueDate.isNotEmpty ? _issueDate : "Theo phôi thẻ"}  •  CỤC TRƯỞNG C06 BỘ CÔNG AN',
-              style: const TextStyle(color: Colors.white70, fontSize: 9.5)),
-          const Spacer(),
-          // MRZ Zone
+            'Ngày cấp: ${_issueDate.isNotEmpty ? _issueDate : "Chưa cập nhật"}  •  $authority',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 9.5,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 16),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.55),
+              color: Colors.black.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white12),
+              border: Border.all(color: Colors.white12, width: 0.5),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _mrzId,
+                  line1,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white,
                       fontFamily: 'monospace',
                       fontSize: 10.5,
-                      letterSpacing: 1.8),
+                      letterSpacing: 1.5,
+                      fontFeatures: [FontFeature.tabularFigures()]),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _mrzDobCode,
+                  line2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white,
                       fontFamily: 'monospace',
                       fontSize: 10.5,
-                      letterSpacing: 1.8),
+                      letterSpacing: 1.5,
+                      fontFeatures: [FontFeature.tabularFigures()]),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _mrzName,
+                  line3,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white,
                       fontFamily: 'monospace',
                       fontSize: 10.5,
-                      letterSpacing: 1.8),
+                      letterSpacing: 1.5,
+                      fontFeatures: [FontFeature.tabularFigures()]),
                 ),
               ],
             ),
@@ -905,7 +1140,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   }
 
   Widget _buildDetailRow(String label, String value,
-      {bool isHighlight = false, bool isBold = false}) {
+      {bool isHighlight = false, bool isBold = false, bool tabular = false}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -914,7 +1149,9 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           flex: 5,
           child: Text(label,
               style: const TextStyle(
-                  fontSize: 13, color: AppColors.textSecondaryLight)),
+                  fontSize: 13,
+                  height: 1.35,
+                  color: AppColors.textSecondaryLight)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -922,10 +1159,13 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           child: Text(
             value,
             textAlign: TextAlign.right,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 13,
+              height: 1.35,
+              fontFeatures:
+                  tabular ? const [FontFeature.tabularFigures()] : null,
               fontWeight:
                   isBold || isHighlight ? FontWeight.bold : FontWeight.w500,
               color: isHighlight
@@ -941,82 +1181,22 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   }
 
   Widget _buildQd2345Banner() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.infoBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.infoBorder),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(CupertinoIcons.shield_lefthalf_fill,
-              color: AppColors.infoText, size: 22),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Tuân Thủ Quyết Định 2345/QĐ-NHNN',
-                  style: TextStyle(
-                      color: AppColors.infoText,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Dữ liệu khuôn mặt và chip CCCD đã được khớp sinh trắc học thành công. Bạn đủ điều kiện thực hiện chuyển khoản trên 10 triệu đồng/giao dịch hoặc tổng trên 20 triệu đồng/ngày.',
-                  style: TextStyle(
-                      fontSize: 11.5, color: AppColors.infoText, height: 1.35),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return const InlineWarningBanner(
+      title: 'Tuân Thủ Quyết Định 2345/QĐ-NHNN',
+      message:
+          'Dữ liệu khuôn mặt và chip CCCD đã được khớp sinh trắc học thành công. Bạn đủ điều kiện thực hiện chuyển khoản trên 10 triệu đồng/giao dịch hoặc tổng trên 20 triệu đồng/ngày.',
+      type: AlertType.info,
+      margin: EdgeInsets.zero,
     );
   }
 
   Widget _buildPrivacyAdvisory() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(CupertinoIcons.lock_shield_fill,
-              color: AppColors.textSecondaryLight, size: 20),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Bảo Mật Dữ Liệu Theo Nghị Định 13/2023/NĐ-CP',
-                  style: TextStyle(
-                      color: AppColors.textPrimaryLight,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12.5),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Mọi thông tin danh tính được mã hóa chuẩn phần cứng AES-256 theo quy chuẩn an toàn ngân hàng số và chỉ dùng cho mục đích định danh tài khoản.',
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondaryLight,
-                      height: 1.3),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return const InlineWarningBanner(
+      title: 'Bảo Mật Dữ Liệu Theo Nghị Định 13/2023/NĐ-CP',
+      message:
+          'Mọi thông tin danh tính được mã hóa chuẩn phần cứng AES-256 theo quy chuẩn an toàn ngân hàng số và chỉ dùng cho mục đích định danh tài khoản.',
+      type: AlertType.info,
+      margin: EdgeInsets.zero,
     );
   }
 }

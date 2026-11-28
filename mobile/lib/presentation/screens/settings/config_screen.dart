@@ -32,8 +32,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
   final List<Map<String, dynamic>> _gateways = [
     {
       'name': 'Ngrok Public Tunnel (Internet Core)',
-      'url': 'https://mutation-tubby-overstock.ngrok-free.dev/api/v1',
-      'ws': 'wss://mutation-tubby-overstock.ngrok-free.dev/ws-native',
+      'url': 'https://drove-bats-joyous.ngrok-free.dev/api/v1',
+      'ws': 'wss://drove-bats-joyous.ngrok-free.dev/ws-native',
       'ping': 25,
       'status': 'INTERNET SẴN SÀNG',
       'isPrimary': true,

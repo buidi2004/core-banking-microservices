@@ -13,7 +13,7 @@
 
 Hệ thống **Core Banking Microservices** là giải pháp ngân hàng lõi & ví điện tử phân tán, được thiết kế theo tiêu chuẩn khắt khe của hệ thống tài chính:
 
-- **Nền tảng công nghệ:** Java 17, Spring Boot 3.2.5, Spring Cloud Gateway 4.1.2.
+- **Nền tảng công nghệ:** Java 25 runtime (Java 17 bytecode target), Spring Boot 3.2.5, Spring Cloud Gateway 4.1.2.
 - **Mô hình Dữ liệu (Database-per-Service):** 5 cơ sở dữ liệu PostgreSQL 15 độc lập, không chia sẻ bảng hay schema.
 - **Giao tiếp Đồng bộ (Inter-Service Synchronous):** High-performance **gRPC (Protocol Buffers v3)** giữa `payment-service` và `wallet-service` (Port 9090) với độ trễ < 2ms.
 - **Hạ tầng Message Broker Kép (Dual-Broker Architecture):**

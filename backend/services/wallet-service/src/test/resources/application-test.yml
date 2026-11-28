@@ -13,6 +13,9 @@ spring:
 grpc:
   server:
     port: 0
+wallet:
+  jwt:
+    secret: SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!
 springdoc:
   api-docs:
     enabled: false

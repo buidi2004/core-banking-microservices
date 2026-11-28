@@ -1,12 +1,12 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'user_avatar_widget.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:morphnext/morphnext.dart';
 import '../../core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
 
 /// Header Lễ hội SenBank:
 /// - Toàn bộ thông tin tài khoản (Lời chào, STK, Chip EMV, Số dư 12.580.000 VND) hiển thị trên banner
@@ -54,8 +54,10 @@ class VietnamHeroHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
     final totalAvailable = balance + overdraftLimit;
-    final displayAmount =
-        isHidden ? '••••••••' : _currencyFormatter.format(overdraftLimit > 0 ? totalAvailable : balance);
+    final displayAmount = isHidden
+        ? '••••••••'
+        : _currencyFormatter
+            .format(overdraftLimit > 0 ? totalAvailable : balance);
     final bannerHeight = 300.0 + topPadding;
 
     return Container(
@@ -213,12 +215,15 @@ class VietnamHeroHeader extends StatelessWidget {
                                 right: 2,
                                 top: 2,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                  constraints: const BoxConstraints(minWidth: 10, minHeight: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 1),
+                                  constraints: const BoxConstraints(
+                                      minWidth: 10, minHeight: 10),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFEF4444),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: Colors.white, width: 1),
+                                    border: Border.all(
+                                        color: Colors.white, width: 1),
                                   ),
                                   child: Text(
                                     unreadCount > 99 ? '99+' : '$unreadCount',
@@ -314,7 +319,7 @@ class VietnamHeroHeader extends StatelessWidget {
                                 children: [
                                   Text(
                                     'Xin chào,',
-                                    style: GoogleFonts.inter(
+                                    style: AppTheme.font(
                                       color: Colors.white70,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w500,
@@ -326,7 +331,7 @@ class VietnamHeroHeader extends StatelessWidget {
                                         : displayName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.inter(
+                                    style: AppTheme.font(
                                       color: Colors.white,
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
@@ -384,7 +389,7 @@ class VietnamHeroHeader extends StatelessWidget {
                               'TK THANH TOÁN',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.inter(
+                              style: AppTheme.font(
                                 color: Colors.white70,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
@@ -420,7 +425,7 @@ class VietnamHeroHeader extends StatelessWidget {
                           const SizedBox(width: 5),
                           Text(
                             'SenBank Premier',
-                            style: GoogleFonts.inter(
+                            style: AppTheme.font(
                               color: AppColors.bottomBarCyan,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -440,7 +445,7 @@ class VietnamHeroHeader extends StatelessWidget {
                   children: [
                     Text(
                       'STK:',
-                      style: GoogleFonts.inter(
+                      style: AppTheme.font(
                         color: Colors.white70,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -460,7 +465,7 @@ class VietnamHeroHeader extends StatelessWidget {
                           children: [
                             Text(
                               'Khả dụng',
-                              style: GoogleFonts.inter(
+                              style: AppTheme.font(
                                 color: Colors.white70,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
@@ -491,7 +496,7 @@ class VietnamHeroHeader extends StatelessWidget {
                   children: [
                     Text(
                       displayAmount,
-                      style: GoogleFonts.outfit(
+                      style: AppTheme.font(
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
@@ -511,7 +516,7 @@ class VietnamHeroHeader extends StatelessWidget {
                     const SizedBox(width: 7),
                     Text(
                       'VND',
-                      style: GoogleFonts.outfit(
+                      style: AppTheme.font(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: AppColors.bottomBarCyan, // Cyan highlight
@@ -561,7 +566,7 @@ class VietnamHeroHeader extends StatelessWidget {
                           balance < 0
                               ? 'Dư nợ thấu chi ${_currencyFormatter.format(-balance)} VND — khả dụng ${_currencyFormatter.format(balance + overdraftLimit)} VND'
                               : 'Tiền ví: ${_currencyFormatter.format(balance)} VND • Thấu chi: ${_currencyFormatter.format(overdraftLimit)} VND',
-                          style: GoogleFonts.inter(
+                          style: AppTheme.font(
                             color: Colors.white.withOpacity(0.88),
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
@@ -603,11 +608,15 @@ class _CopyStkChipState extends State<_CopyStkChip> {
         content: Row(
           children: [
             const Icon(CupertinoIcons.checkmark_circle_fill,
-                color: Colors.white),
+                color: Colors.white, size: 18),
             const SizedBox(width: 8),
-            Text(
-              'Đã sao chép STK: ${widget.accountNumber}',
-              style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+            Expanded(
+              child: Text(
+                'Đã sao chép STK: ${widget.accountNumber}',
+                style: AppTheme.font(fontWeight: FontWeight.w600),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
         ),
@@ -652,7 +661,7 @@ class _CopyStkChipState extends State<_CopyStkChip> {
                     : widget.accountNumber,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
+                style: AppTheme.font(
                   color: Colors.white,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,

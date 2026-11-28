@@ -78,6 +78,7 @@ void main() {
           'nonce': 'nonce-val-456',
           'ttlSeconds': 240,
           'cryptoScheme': 'RSA-OAEP-SHA256 + AES-256-GCM',
+          'challenges': ['blink', 'turn_left', 'smile'],
         });
       };
 
@@ -85,9 +86,10 @@ void main() {
       expect(session.sessionId, equals('session-xyz-123'));
       expect(session.nonce, equals('nonce-val-456'));
       expect(session.ttlSeconds, equals(240));
+      expect(session.challenges, hasLength(3));
     });
 
-    test('verifyBiometrics encrypts payload with AES-256-GCM + RSA-OAEP', () async {
+    test('verifyBiometrics encrypts payload with AES-256-GCM + RSA-OAEP and auxFrames', () async {
       const session = EkycSession(
         sessionId: 'session-xyz-123',
         nonce: 'nonce-val-456',
@@ -119,12 +121,48 @@ void main() {
         selfieBytes: Uint8List.fromList([1, 2, 3, 4, 5]),
         chipPhotoBytes: Uint8List.fromList([6, 7, 8, 9, 10]),
         documentNumber: '001202000001',
+        expiryDate: '31/12/2035',
+        auxFrames: [Uint8List.fromList([11, 12, 13])],
+        challengesCompleted: const ['blink', 'turn_left', 'smile'],
       );
 
       expect(result.decision, equals(EkycDecision.approved));
       expect(result.isLive, isTrue);
       expect(result.isMatched, isTrue);
       expect(result.livenessScore, closeTo(0.99, 0.01));
+    });
+
+    test('verifyFaceTransaction sends POST /ekyc/ai/face-verify and parses biometricProof', () async {
+      const session = EkycSession(
+        sessionId: 'session-tx-001',
+        nonce: 'nonce-tx-001',
+        ttlSeconds: 240,
+        cryptoScheme: 'RSA-OAEP-SHA256 + AES-256-GCM',
+        challenges: [LivenessChallenge.blink],
+      );
+
+      adapter.handler = (options) {
+        expect(options.method, equals('POST'));
+        expect(options.path, equals('/ekyc/ai/face-verify'));
+        return jsonResponse({
+          'sessionId': 'session-tx-001',
+          'decision': 'APPROVED',
+          'liveness': {'is_live': true, 'score': 0.96},
+          'faceMatch': {'matched': true, 'similarity': 0.87},
+          'latencyMs': 44,
+          'biometricProof': 'payloadB64.sigB64',
+        });
+      };
+
+      final result = await dataSource.verifyFaceTransaction(
+        session: session,
+        selfieBytes: Uint8List.fromList([1, 2, 3]),
+        auxFrames: [Uint8List.fromList([4, 5, 6])],
+        challengesCompleted: const ['blink'],
+      );
+
+      expect(result.decision, equals(EkycDecision.approved));
+      expect(result.biometricProof, equals('payloadB64.sigB64'));
     });
   });
 }

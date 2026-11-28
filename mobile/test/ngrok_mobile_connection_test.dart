@@ -6,7 +6,7 @@ import 'package:sen_hong_bank/core/network/dio_client.dart';
 
 void main() {
   test('Kiểm tra kết nối Mobile DioClient đến ngrok Public Tunnel', () async {
-    const ngrokApiUrl = 'https://mutation-tubby-overstock.ngrok-free.dev/api/v1';
+    const ngrokApiUrl = 'https://drove-bats-joyous.ngrok-free.dev/api/v1';
     
     // 1. Kiểm tra chuẩn hóa URL
     final normalized = DioClient.normalizeApiUrl(ngrokApiUrl);
@@ -14,7 +14,7 @@ void main() {
     
     // 2. Kiểm tra suy diễn WebSocket URL
     final wsUrl = DioClient.deriveWsUrl(normalized);
-    expect(wsUrl, equals('wss://mutation-tubby-overstock.ngrok-free.dev/ws-native'));
+    expect(wsUrl, equals('wss://drove-bats-joyous.ngrok-free.dev/ws-native'));
     
     // 3. Khởi tạo Dio với cấu hình mobile chuẩn
     final isReachable = await DioClient.probeGatewayReachable(ngrokApiUrl);

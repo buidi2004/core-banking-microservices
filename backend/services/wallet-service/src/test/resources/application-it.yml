@@ -32,6 +32,10 @@ grpc:
   server:
     port: 0
 
+wallet:
+  jwt:
+    secret: SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!
+
 server:
   port: 0
 

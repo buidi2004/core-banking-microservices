@@ -1,8 +1,8 @@
 # 🚀 Sen Hồng Core Banking & E-Wallet Microservices System
-
+./run.sh rebuild all
 [![Release APK](https://img.shields.io/badge/Release%20APK-v1.0.0--build.43-brightgreen.svg?logo=android&logoColor=white)](https://github.com/buidi2004/core-banking-microservices/releases/tag/v1.0.0-build.43)
 [![CI/CD Pipeline](https://img.shields.io/badge/CI%2FCD-Passing-success.svg?logo=githubactions&logoColor=white)](https://github.com/buidi2004/core-banking-microservices/actions)
-[![Java 17](https://img.shields.io/badge/Java-17-orange.svg?logo=openjdk&logoColor=white)](https://www.oracle.com/java/)
+[![Java 25](https://img.shields.io/badge/Java-25-orange.svg?logo=openjdk&logoColor=white)](https://www.oracle.com/java/)
 [![Spring Boot 3](https://img.shields.io/badge/Spring%20Boot-3.2.5-brightgreen.svg?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Flutter](https://img.shields.io/badge/Flutter-3.47%2B-blue.svg?logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Docker Compose](https://img.shields.io/badge/Docker%20Compose-v2-blue.svg?logo=docker&logoColor=white)](https://www.docker.com/)
@@ -23,7 +23,7 @@
 ## 📌 1. Giới Thiệu Tổng Quan
 
 Hệ thống **Sen Hồng Core Banking & E-Wallet** là nền tảng tài chính số toàn diện, kết hợp giữa:
-1. **Backend Microservices Core** (Java 17 / Spring Boot 3) đạt chuẩn kiến trúc ngân hàng lõi **Database-per-Service**, giao tiếp đa kênh **gRPC** hiệu năng cao, điều phối giao dịch phân tán **Saga Orchestration**, xuất bản sự kiện theo mô hình **Transactional Outbox**, và hạch toán **Sổ cái kép bất biến (Double-Entry Ledger)**.
+1. **Backend Microservices Core** (Java 25 runtime / Spring Boot 3) đạt chuẩn kiến trúc ngân hàng lõi **Database-per-Service**, giao tiếp đa kênh **gRPC** hiệu năng cao, điều phối giao dịch phân tán **Saga Orchestration**, xuất bản sự kiện theo mô hình **Transactional Outbox**, và hạch toán **Sổ cái kép bất biến (Double-Entry Ledger)**.
 2. **Mobile Client - Sen Hồng Bank** (Flutter 3 / Dart) xây dựng theo chuẩn **Clean Architecture**, trang bị giao diện **Liquid Glass (iOS Glassmorphism)** cao cấp, hỗ trợ xác thực sinh trắc học (Biometrics), quét mã VietQR chuẩn EMVCo, và nhận thông báo biến động số dư Realtime qua WebSocket/FCM.
 3. **Teller Cash Deposit Web Portal** (React 18 / Vite / TailwindCSS) dành cho cán bộ quầy chi nhánh thực hiện quy trình phê duyệt nạp tiền mặt 2 cấp **Maker-Checker** kèm kiểm soát hạn mức két quỹ (Vault Limits).
 4. **AI Financial Assistant & eKYC Biometric Engine** (RAG Hybrid Search với pgvector + Full-text Search RRF, tích hợp Gemini 1.5 Flash và model thị giác máy tính chạy GPU CUDA ArcFace 512-d).
@@ -200,7 +200,7 @@ Dành cho cán bộ giao dịch (Teller) và kiểm soát viên (Manager) tại 
 - **Hệ điều hành:** Linux (Ubuntu 22.04+ khuyên dùng), macOS hoặc Windows (WSL2).
 - **Công cụ cơ sở:**
   - Docker Engine 24+ & Docker Compose v2
-  - Java JDK 17 (OpenJDK hoặc Corretto) & Apache Maven 3.9+
+  - Java JDK 25 (OpenJDK hoặc Corretto) & Apache Maven 3.9+ cho backend; Java JDK 17 cho Android Gradle builds
   - Flutter SDK 3.19+ & Android SDK / Android Studio
   - Node.js 18+ & npm (nếu chạy Web Portal)
 

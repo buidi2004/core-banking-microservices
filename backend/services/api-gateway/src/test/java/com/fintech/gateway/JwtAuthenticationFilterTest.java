@@ -255,4 +255,48 @@ class JwtAuthenticationFilterTest {
         assertEquals("ROLE_TELLER", downstreamHeaders.getFirst("X-User-Roles"));
         assertNull(downstreamHeaders.getFirst("X-Branch-Id"), "Branch chỉ được lấy từ claim JWT, không tin header client");
     }
+
+    @Test
+    @DisplayName("9. Bảo vệ eKYC AI endpoints: /health public, còn /session, /verify, /face-verify bắt buộc JWT")
+    void shouldProtectEkycAiEndpointsExceptHealth() {
+        MockServerHttpRequest healthReq = MockServerHttpRequest
+                .get("/api/v1/ekyc/ai/health")
+                .build();
+        MockServerWebExchange healthEx = MockServerWebExchange.from(healthReq);
+        when(filterChain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
+
+        StepVerifier.create(filter.filter(healthEx, filterChain))
+                .verifyComplete();
+        verify(filterChain, times(1)).filter(any());
+
+        for (String protectedPath : new String[]{
+                "/api/v1/ekyc/ai/session",
+                "/api/v1/ekyc/ai/verify",
+                "/api/v1/ekyc/ai/face-verify"
+        }) {
+            MockServerHttpRequest req = MockServerHttpRequest.post(protectedPath).build();
+            MockServerWebExchange ex = MockServerWebExchange.from(req);
+            StepVerifier.create(filter.filter(ex, filterChain))
+                    .verifyComplete();
+            assertEquals(HttpStatus.UNAUTHORIZED, ex.getResponse().getStatusCode(),
+                    "Endpoint " + protectedPath + " bắt buộc JWT");
+        }
+    }
+
+    @Test
+    @DisplayName("10. Chặn 403 truy cập từ ngoài vào endpoint nội bộ /api/v1/kyc/internal/**")
+    void shouldBlockExternalAccessToInternalKycEndpoints() {
+        String token = createToken("attacker-001", "0901111222", "ROLE_USER", "UNVERIFIED", "ACCESS", 3600);
+        MockServerHttpRequest request = MockServerHttpRequest
+                .post("/api/v1/kyc/internal/auto-approve")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+
+        StepVerifier.create(filter.filter(exchange, filterChain))
+                .verifyComplete();
+
+        assertEquals(HttpStatus.FORBIDDEN, exchange.getResponse().getStatusCode());
+        verify(filterChain, never()).filter(any());
+    }
 }

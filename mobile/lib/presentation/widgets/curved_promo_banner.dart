@@ -20,6 +20,7 @@ class _PromoData {
   final String route;
   final String imageAsset;
   final Color accentColor;
+  final String category;
 
   const _PromoData({
     required this.badgeText,
@@ -33,6 +34,7 @@ class _PromoData {
     required this.route,
     required this.imageAsset,
     required this.accentColor,
+    required this.category,
   });
 }
 
@@ -42,10 +44,15 @@ class CurvedPromoBanner extends StatefulWidget {
   final VoidCallback? onRegisterTap;
   final bool isDiagonalSlanted;
 
+  /// Chỉ hiển thị banner của một category (deposit/referral/savings/bills/p2p).
+  /// Để null để chạy toàn bộ campaign từ Backend.
+  final String? onlyCategory;
+
   const CurvedPromoBanner({
     super.key,
     this.onRegisterTap,
     this.isDiagonalSlanted = false,
+    this.onlyCategory,
   });
 
   @override
@@ -94,8 +101,11 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
     try {
       final list = await PromotionRemoteDataSource().getCampaigns();
       if (!mounted) return;
+      final mapped = list.map(_campaignToPromo).toList();
       setState(() {
-        _promos = list.map(_campaignToPromo).toList();
+        _promos = widget.onlyCategory == null
+            ? mapped
+            : mapped.where((p) => p.category == widget.onlyCategory).toList();
         _loadingPromos = false;
       });
     } catch (_) {
@@ -143,6 +153,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       route: (rules['route'] as String?) ?? '/promotions',
       imageAsset: visual['asset'] as String,
       accentColor: visual['accent'] as Color,
+      category: category,
     );
   }
 

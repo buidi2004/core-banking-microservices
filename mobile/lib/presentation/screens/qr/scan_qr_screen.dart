@@ -15,6 +15,7 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/qr_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 
 class ScanQRScreen extends StatefulWidget {
   const ScanQRScreen({super.key});
@@ -1087,42 +1088,11 @@ class _ScannedQrVerificationSheetState
           ]
           // 2. Error State: Không tìm thấy tài khoản
           else if (_error != null) ...[
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppColors.error.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.error.withOpacity(0.25)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(CupertinoIcons.exclamationmark_triangle_fill,
-                      color: AppColors.error, size: 28),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Không thể thực hiện chuyển tiền',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.error,
-                              fontSize: 14),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _error!,
-                          style: const TextStyle(
-                              color: AppColors.error,
-                              fontSize: 12.5,
-                              height: 1.3),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            InlineWarningBanner(
+              title: 'Không thể thực hiện chuyển tiền',
+              message: _error!,
+              type: AlertType.error,
+              margin: EdgeInsets.zero,
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(

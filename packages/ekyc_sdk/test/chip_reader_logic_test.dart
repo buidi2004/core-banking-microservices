@@ -43,6 +43,25 @@ void main() {
       }
     });
 
+    test('Ngày lịch không tồn tại bị từ chối trước khi mở NFC', () async {
+      for (final credentials in [
+        ('990231', '350101'), // 31/02/1999
+        ('990101', '351332'), // tháng 13
+      ]) {
+        try {
+          await service.readCccdChip(
+            documentNumber: '079204001234',
+            birthDateYYMMDD: credentials.$1,
+            expiryDateYYMMDD: credentials.$2,
+          );
+          fail('Ngày không hợp lệ phải bị từ chối');
+        } on ChipReadException catch (e) {
+          expect(e.code, ChipReadErrorCode.authFailedBac);
+          expect(e.message, contains('không hợp lệ'));
+        }
+      }
+    });
+
     test('Ngày sinh biên giới thế kỷ: YY > năm hiện tại → 19xx', () {
       // 26 = 2026 (năm hiện tại %100) → '27' sinh là 1927, không phải 2027
       final nowYy = DateTime.now().year % 100;
@@ -52,10 +71,10 @@ void main() {
     });
 
     test('ChipReadException ánh xạ đúng mã nghiệp vụ', () {
-      const e1 = ChipReadException(
-          ChipReadErrorCode.paceRequired, 'Thẻ yêu cầu PACE');
-      const e2 = ChipReadException(
-          ChipReadErrorCode.integrityFailure, 'SOD lệch');
+      const e1 =
+          ChipReadException(ChipReadErrorCode.paceRequired, 'Thẻ yêu cầu PACE');
+      const e2 =
+          ChipReadException(ChipReadErrorCode.integrityFailure, 'SOD lệch');
       expect(e1.code, ChipReadErrorCode.paceRequired);
       expect(e1.toString(), contains('paceRequired'));
       expect(e2.code, ChipReadErrorCode.integrityFailure);

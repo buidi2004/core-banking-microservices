@@ -112,10 +112,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
       final kyc = await _profileDs.getKycStatus();
       if (kyc != null && mounted) {
-        final status = kyc['status'] as String? ?? 'VERIFIED';
-        final level = kyc['level'] ?? 2;
+        final status = kyc['verificationStatus'] as String? ??
+            kyc['status'] as String? ??
+            'VERIFIED';
+        final level = kyc['currentKycTier'] ?? kyc['level'] ?? 2;
         setState(() {
-          _kycStatus = 'Hội Viên Sen V-Gold • eKYC Cấp $level ($status)';
+          _kycStatus = 'Hội Viên Sen V-Gold • eKYC $level ($status)';
         });
       }
 
@@ -1121,9 +1123,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
                   onTap: () async {
                     HapticFeedback.selectionClick();
+                    final messenger = ScaffoldMessenger.of(context);
                     final result = await context.push(item['route'] as String);
                     if (result is CccdChipData && mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Text(
                               'Đã đối soát thành công chip CCCD (${result.fullName}) — Hạn mức tài khoản đã kích hoạt theo QĐ 2345'),

@@ -13,6 +13,7 @@ import 'package:sen_hong_bank/data/datasources/remote/loan_remote_datasource.dar
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
@@ -1163,26 +1164,11 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
 
           // Error Message
           if (_errorMessage != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.error.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  const Icon(CupertinoIcons.exclamationmark_circle_fill,
-                      color: AppColors.error, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style:
-                          const TextStyle(color: AppColors.error, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
+            InlineWarningBanner(
+              title: 'Lỗi khoản vay',
+              message: _errorMessage!,
+              type: AlertType.error,
+              margin: EdgeInsets.zero,
             ),
             const SizedBox(height: 10),
           ],

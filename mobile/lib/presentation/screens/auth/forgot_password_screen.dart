@@ -220,43 +220,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               const SizedBox(height: 16),
 
               // Security Advisory Card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.warningBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.warningBorder),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(CupertinoIcons.shield_lefthalf_fill,
-                        color: AppColors.primary, size: 24),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Cảnh báo an ninh ngân hàng',
-                            style: TextStyle(
-                                color: AppColors.warningText,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Sen Hồng Bank KHÔNG BAO GIỜ yêu cầu bạn cung cấp mã OTP, mật khẩu hoặc số thẻ qua điện thoại, email hay mạng xã hội. Tuyệt đối không chia sẻ mã OTP cho bất kỳ ai.',
-                            style: TextStyle(
-                                color: AppColors.warningText.withOpacity(0.95),
-                                fontSize: 12,
-                                height: 1.35),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              const InlineWarningBanner(
+                title: 'Cảnh báo an ninh ngân hàng',
+                message:
+                    'Sen Hồng Bank KHÔNG BAO GIỜ yêu cầu bạn cung cấp mã OTP, mật khẩu hoặc số thẻ qua điện thoại, email hay mạng xã hội. Tuyệt đối không chia sẻ mã OTP cho bất kỳ ai.',
+                type: AlertType.warning,
+                margin: EdgeInsets.zero,
               ),
               const SizedBox(height: 24),
 

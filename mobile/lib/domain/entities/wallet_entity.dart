@@ -8,6 +8,9 @@ class WalletEntity extends Equatable {
   final String status;
   final double dailyLimit;
   final double dailySpent;
+  final double maxPerTransaction;
+  final double ecomDailyLimit;
+  final double atmDailyLimit;
   /// Hạn mức thấu chi cấp cho ví (tính năng 4.1). 0 = không thấu chi.
   final double overdraftLimit;
 
@@ -19,6 +22,9 @@ class WalletEntity extends Equatable {
     this.status = 'ACTIVE',
     this.dailyLimit = 100000000,
     this.dailySpent = 0,
+    this.maxPerTransaction = 100000000,
+    this.ecomDailyLimit = 50000000,
+    this.atmDailyLimit = 50000000,
     this.overdraftLimit = 0,
   });
 
@@ -33,6 +39,9 @@ class WalletEntity extends Equatable {
     String? status,
     double? dailyLimit,
     double? dailySpent,
+    double? maxPerTransaction,
+    double? ecomDailyLimit,
+    double? atmDailyLimit,
     double? overdraftLimit,
   }) {
     return WalletEntity(
@@ -43,6 +52,9 @@ class WalletEntity extends Equatable {
       status: status ?? this.status,
       dailyLimit: dailyLimit ?? this.dailyLimit,
       dailySpent: dailySpent ?? this.dailySpent,
+      maxPerTransaction: maxPerTransaction ?? this.maxPerTransaction,
+      ecomDailyLimit: ecomDailyLimit ?? this.ecomDailyLimit,
+      atmDailyLimit: atmDailyLimit ?? this.atmDailyLimit,
       overdraftLimit: overdraftLimit ?? this.overdraftLimit,
     );
   }
@@ -56,6 +68,9 @@ class WalletEntity extends Equatable {
         status,
         dailyLimit,
         dailySpent,
+        maxPerTransaction,
+        ecomDailyLimit,
+        atmDailyLimit,
         overdraftLimit,
       ];
 }

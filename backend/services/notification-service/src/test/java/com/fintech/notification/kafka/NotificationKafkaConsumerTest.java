@@ -161,6 +161,29 @@ class NotificationKafkaConsumerTest {
     }
 
     @Test
+    @DisplayName("Bỏ qua sự kiện đóng ví vì không gửi thông báo cho tài khoản đã đóng")
+    void skipsAccountClosureEvents() {
+        String json = """
+                {
+                  "walletId": "wallet-closed",
+                  "previousBalance": 37000000,
+                  "changeAmount": -37000000,
+                  "newBalance": 0,
+                  "currency": "VND",
+                  "transactionId": "CLOSE-wallet-closed",
+                  "changeType": "ACCOUNT_CLOSURE"
+                }
+                """;
+        ConsumerRecord<String, String> record = new ConsumerRecord<>(
+                KafkaTopicConstants.TOPIC_WALLET_BALANCE_CHANGED, 0, 104L, "wallet-closed", json);
+
+        kafkaConsumer.onTransactionEvent(record, acknowledgment);
+
+        verify(notificationConsumer, never()).onTransactionEvent(any());
+        verify(acknowledgment).acknowledge();
+    }
+
+    @Test
     @DisplayName("Parse sự kiện chuẩn TransactionEvent từ Payment Lifecycle")
     void parsesPaymentLifecycleTransactionEvent() {
         String json = """

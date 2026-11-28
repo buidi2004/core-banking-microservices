@@ -45,7 +45,7 @@ spring:
               - "http://127.0.0.1:5173"
               - "http://localhost:3000"
               - "http://localhost:8080"
-              - "https://mutation-tubby-overstock.ngrok-free.dev"
+              - "https://drove-bats-joyous.ngrok-free.dev"
             allowedOriginPatterns:
               - "http://localhost:[*]"
               - "http://127.0.0.1:[*]"
@@ -123,6 +123,7 @@ spring:
             - Path=/api/v1/ekyc/ai/**
           filters:
             - name: JwtAuthenticationFilter
+            - AddRequestHeader=X-Ekyc-Gateway-Key, ${EKYC_INTERNAL_API_KEY:}
             - name: CircuitBreaker
               args:
                 name: ekycAiServiceCb
@@ -493,4 +494,4 @@ resilience4j:
       identityServiceCb:
         timeoutDuration: 15s
       ekycAiServiceCb:
-        timeoutDuration: 5s
+        timeoutDuration: 10s

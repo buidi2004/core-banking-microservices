@@ -8,6 +8,7 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
 class KycLevelScreen extends StatefulWidget {
@@ -20,9 +21,10 @@ class KycLevelScreen extends StatefulWidget {
 class _KycLevelScreenState extends State<KycLevelScreen> {
   double _customDailyLimit = 0;
   double _usedToday = 0;
-  double _maxDailyLimit = 0;
+  double _maxDailyLimit = 500000000;
   String _kycStatus = 'NOT_SUBMITTED';
   bool _loading = true;
+  bool _savingLimit = false;
   String? _error;
 
   @override
@@ -40,12 +42,15 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
       } catch (_) {}
 
       if (!mounted) return;
+      final kycStatus = kycData?['verificationStatus'] as String? ?? 'NOT_SUBMITTED';
+      final isVerified = kycStatus == 'APPROVED' || kycStatus == 'VERIFIED';
+      final tierCap = isVerified ? 500000000.0 : 50000000.0;
+      final currentWalletLimit = wallet.dailyLimit > 0 ? wallet.dailyLimit : 50000000.0;
       setState(() {
-        _maxDailyLimit = wallet.dailyLimit > 0 ? wallet.dailyLimit : 50000000.0;
-        _customDailyLimit = _maxDailyLimit;
+        _maxDailyLimit = tierCap > currentWalletLimit ? tierCap : currentWalletLimit;
+        _customDailyLimit = currentWalletLimit.clamp(5000000.0, _maxDailyLimit);
         _usedToday = wallet.dailySpent;
-        _kycStatus =
-            kycData?['verificationStatus'] as String? ?? 'NOT_SUBMITTED';
+        _kycStatus = kycStatus;
         _loading = false;
       });
     } catch (error) {
@@ -155,7 +160,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                           'Mở sổ tiết kiệm online lãi suất ưu đãi cao nhất',
                           'Phát hành thẻ ghi nợ phi vật lý & thẻ quốc tế',
                         ],
-                        onUpgrade: isTier2 ? null : () => context.push('/kyc'),
+                        onUpgrade: isTier2 ? null : () => context.push('/profile/ekyc'),
                       ),
                       const SizedBox(height: 16),
 
@@ -298,17 +303,17 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Bạn có thể chủ động giảm hạn mức giao dịch trong ngày để phòng chống rủi ro gian lận.',
+              'Bạn có thể chủ động tăng hoặc giảm hạn mức giao dịch trong ngày (lên tới 500 triệu khi đã eKYC).',
               style:
                   TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
             ),
             const SizedBox(height: 12),
             Slider(
               value: _customDailyLimit.clamp(
-                  0.0, _maxDailyLimit > 0 ? _maxDailyLimit : 50000000.0),
-              min: 0,
-              max: _maxDailyLimit > 0 ? _maxDailyLimit : 50000000.0,
-              divisions: 10,
+                  5000000.0, _maxDailyLimit > 5000000.0 ? _maxDailyLimit : 50000000.0),
+              min: 5000000,
+              max: _maxDailyLimit > 5000000.0 ? _maxDailyLimit : 50000000.0,
+              divisions: 99,
               activeColor: AppColors.bottomBarCyan,
               inactiveColor: AppColors.dividerLight,
               label: CurrencyFormatter.formatVND(_customDailyLimit),
@@ -323,47 +328,70 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                     color: AppColors.primaryDark),
               ),
             ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: _savingLimit ? null : _saveCustomDailyLimit,
+                child: _savingLimit
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text('Lưu Hạn Mức Ngày'),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
+  Future<void> _saveCustomDailyLimit() async {
+    setState(() => _savingLimit = true);
+    try {
+      final updated = await WalletRemoteDataSource().updateMyLimits(
+        dailyLimit: _customDailyLimit,
+        maxPerTransaction: _customDailyLimit,
+      );
+      if (!mounted) return;
+      setState(() {
+        _customDailyLimit = updated.dailyLimit;
+        _savingLimit = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppColors.emeraldGreen,
+          content: Text('Đã lưu hạn mức giao dịch mới thành công!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _savingLimit = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text(extractErrorMessage(e)),
+        ),
+      );
+    }
+  }
+
   Widget _buildQd2345Notice() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.infoBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.infoBorder),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(CupertinoIcons.shield_fill,
-                  color: AppColors.infoText, size: 18),
-              SizedBox(width: 8),
-              Text(
-                'Quy Định Bắt Buộc Sinh Trắc Học (QĐ 2345/QĐ-NHNN)',
-                style: TextStyle(
-                    color: AppColors.infoText,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12.5),
-              ),
-            ],
-          ),
-          SizedBox(height: 8),
-          Text(
-            '• Chuyển tiền trên 10.000.000 đ/giao dịch: Bắt buộc quét khuôn mặt Face Match.\n'
-            '• Tổng chuyển tiền trong ngày vượt quá 20.000.000 đ: Các giao dịch kế tiếp đều phải xác thực khuôn mặt.\n'
-            '• Tài khoản của bạn ĐÃ SẴN SÀNG xác thực sinh trắc học qua chip CCCD.',
-            style: TextStyle(
-                fontSize: 11.5, color: AppColors.infoText, height: 1.4),
-          ),
-        ],
-      ),
+    return const InlineWarningBanner(
+      title: 'Quy Định Bắt Buộc Sinh Trắc Học (QĐ 2345/QĐ-NHNN)',
+      message:
+          '• Chuyển tiền trên 10.000.000 đ/giao dịch: Bắt buộc quét khuôn mặt Face Match.\n'
+          '• Tổng chuyển tiền trong ngày vượt quá 20.000.000 đ: Các giao dịch kế tiếp đều phải xác thực khuôn mặt.\n'
+          '• Tài khoản của bạn ĐÃ SẴN SÀNG xác thực sinh trắc học qua chip CCCD.',
+      type: AlertType.info,
+      margin: EdgeInsets.zero,
     );
   }
 

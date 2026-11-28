@@ -33,6 +33,7 @@ export interface CashDeposit {
 }
 
 export interface CustomerAccount {
+  userId?: string;
   accountNumber: string;
   phoneNumber: string;
   citizenId: string;
@@ -122,6 +123,7 @@ export interface AdminAccount {
   userId: string;
   customerName: string;
   phoneNumber: string;
+  citizenId?: string;
   balance: number;
   /** Hạn mức thấu chi cấp cho ví (tính năng 4.1). 0 = không thấu chi */
   overdraftLimit: number;

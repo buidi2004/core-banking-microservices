@@ -74,8 +74,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Đổi mã PIN giao dịch',
-        reason:
-            'Backend chưa hỗ trợ API xác thực mã PIN giao dịch (BE-REQ-03). '
+        reason: 'Xác thực mã PIN giao dịch chưa khả dụng. '
             'Tính năng quản lý mã PIN máy chủ đang được nâng cấp.',
       );
       if (!mounted) return;

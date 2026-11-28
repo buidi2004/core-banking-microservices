@@ -27,6 +27,7 @@ public class WithdrawRequest {
     private String currency = "VND";
 
     private String pinToken;
+    private String biometricToken;
     private String requestId;
     private String idempotencyKey;
 

@@ -5,21 +5,29 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 
 @Slf4j
 @Component
 public class PinTokenValidator {
 
+    private static final String BIOMETRIC_TOKEN_USED_PREFIX = "biometric:token:used:";
+
     private final SecretKey secretKey;
+    private final StringRedisTemplate redisTemplate;
 
     public PinTokenValidator(
-            @Value("${wallet.jwt.secret:SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!}") String secret) {
+            @Value("${wallet.jwt.secret:}") String secret,
+            StringRedisTemplate redisTemplate) {
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.redisTemplate = redisTemplate;
     }
 
     public boolean validatePinToken(String pinToken, String expectedUserId) {
@@ -108,6 +116,39 @@ public class PinTokenValidator {
                     || "BIOMETRIC_TOKEN".equals(claims.get("type"))
                     || Boolean.TRUE.equals(bioVerified);
         } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Validate and atomically consume a biometric transaction token once.
+     * Redis unavailability fails closed; ordinary PIN tokens keep their existing flow.
+     */
+    public boolean consumeBiometricToken(String token, String expectedUserId) {
+        if (!validatePinToken(token, expectedUserId) || !isBiometricToken(token) || redisTemplate == null) {
+            return false;
+        }
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(secretKey)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            String jti = claims.getId();
+            if (jti == null || jti.isBlank() || claims.getExpiration() == null) {
+                return false;
+            }
+            long ttlSeconds = Duration.between(Instant.now(), claims.getExpiration().toInstant()).getSeconds();
+            if (ttlSeconds <= 0) {
+                return false;
+            }
+            return Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(
+                    BIOMETRIC_TOKEN_USED_PREFIX + jti,
+                    "1",
+                    Duration.ofSeconds(ttlSeconds)
+            ));
+        } catch (Exception e) {
+            log.warn("Không thể xác thực một lần biometric token do Redis không khả dụng");
             return false;
         }
     }

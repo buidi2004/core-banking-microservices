@@ -208,7 +208,7 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
         Text(
           val,
           style: TextStyle(
-            fontFamily: 'BeVietnamPro',
+            fontFamily: 'Be Vietnam Pro',
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
@@ -404,7 +404,7 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                         child: Text(
                           '${CurrencyFormatter.format(amount)} đ',
                           style: TextStyle(
-                            fontFamily: 'BeVietnamPro',
+                            fontFamily: 'Be Vietnam Pro',
                             fontFeatures: const [FontFeature.tabularFigures()],
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -502,7 +502,7 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                                 Text(
                                   '${CurrencyFormatter.format(pack['price'])} đ',
                                   style: const TextStyle(
-                                    fontFamily: 'BeVietnamPro',
+                                    fontFamily: 'Be Vietnam Pro',
                                     fontFeatures: [
                                       FontFeature.tabularFigures()
                                     ],
@@ -600,7 +600,7 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                                     Text(
                                       item['code'] as String,
                                       style: const TextStyle(
-                                          fontFamily: 'BeVietnamPro',
+                                          fontFamily: 'Be Vietnam Pro',
                                           fontSize: 15,
                                           fontWeight: FontWeight.w800,
                                           color: AppColors.primary,

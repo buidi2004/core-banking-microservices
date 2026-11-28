@@ -32,7 +32,7 @@ public class ConfigLimitController {
                 Map.of(
                         "tier", "VERIFIED",
                         "title", "Đã xác thực eKYC CCCD Chip",
-                        "maxPerTransaction", new BigDecimal("100000000"),
+                        "maxPerTransaction", new BigDecimal("500000000"),
                         "maxDaily", new BigDecimal("500000000"),
                         "maxMonthly", new BigDecimal("2000000000"),
                         "requirements", "Quét chip NFC căn cước công dân và xác thực khuôn mặt AI"
@@ -62,7 +62,7 @@ public class ConfigLimitController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing trusted header X-User-Id");
         }
         // Mặc định khách hàng đã mở tài khoản thành công là VERIFIED tier
-        BigDecimal maxPerTx = new BigDecimal("100000000");
+        BigDecimal maxPerTx = new BigDecimal("500000000");
         BigDecimal maxDaily = new BigDecimal("500000000");
         BigDecimal usedDaily = BigDecimal.ZERO;
         BigDecimal remainingDaily = maxDaily.subtract(usedDaily);

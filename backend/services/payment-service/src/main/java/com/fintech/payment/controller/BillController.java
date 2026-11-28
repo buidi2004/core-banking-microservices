@@ -1,9 +1,12 @@
 package com.fintech.payment.controller;
 
 import com.fintech.payment.dto.*;
+import com.fintech.payment.security.PinTokenValidator;
 import com.fintech.payment.service.BillService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,10 +15,20 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/bills")
 public class BillController {
 
+    private static final long QD2345_THRESHOLD = 10_000_000L;
+
     private final BillService billService;
+    private final PinTokenValidator pinTokenValidator;
 
     public BillController(BillService billService) {
+        this(billService, null);
+    }
+
+    @Autowired
+    public BillController(BillService billService,
+                          @Autowired(required = false) PinTokenValidator pinTokenValidator) {
         this.billService = billService;
+        this.pinTokenValidator = pinTokenValidator;
     }
 
     @GetMapping("/lookup")
@@ -36,7 +49,16 @@ public class BillController {
     @PostMapping("/pay")
     public ResponseEntity<ApiResponse<BillPaymentResponse>> pay(
             @RequestHeader(value = "X-User-Id", defaultValue = "test-user") String userId,
+            @RequestHeader(value = "X-Biometric-Token", required = false) String headerBiometricToken,
             @Valid @RequestBody BillPaymentRequest request) {
+        if (request.getAmount() != null && request.getAmount().longValue() >= QD2345_THRESHOLD) {
+            if (!hasValidBiometric(userId, request.getPinToken(), request.getBiometricToken(), headerBiometricToken)) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(
+                        "BIOMETRIC_AUTH_REQUIRED",
+                        "Thanh toán hóa đơn từ 10.000.000 VND trở lên bắt buộc phải xác thực sinh trắc học khuôn mặt theo Quyết định 2345/QĐ-NHNN"
+                ));
+            }
+        }
         BillPaymentResponse res = billService.payBill(userId, request);
         return ResponseEntity.ok(ApiResponse.success("Thanh toán hóa đơn thành công", res));
     }
@@ -44,9 +66,29 @@ public class BillController {
     @PostMapping("/topup")
     public ResponseEntity<ApiResponse<PhoneTopupResponse>> topup(
             @RequestHeader(value = "X-User-Id", defaultValue = "test-user") String userId,
+            @RequestHeader(value = "X-Biometric-Token", required = false) String headerBiometricToken,
             @Valid @RequestBody PhoneTopupRequest request) {
+        if (request.getAmount() != null && request.getAmount().longValue() >= QD2345_THRESHOLD) {
+            if (!hasValidBiometric(userId, request.getPinToken(), request.getBiometricToken(), headerBiometricToken)) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(
+                        "BIOMETRIC_AUTH_REQUIRED",
+                        "Giao dịch từ 10.000.000 VND trở lên bắt buộc phải xác thực sinh trắc học khuôn mặt theo Quyết định 2345/QĐ-NHNN"
+                ));
+            }
+        }
         PhoneTopupResponse res = billService.topupPhone(userId, request);
         return ResponseEntity.ok(ApiResponse.success("Nạp tiền điện thoại thành công", res));
+    }
+
+    private boolean hasValidBiometric(String userId, String pinToken, String bodyBioToken, String headerBioToken) {
+        if (pinTokenValidator == null) {
+            return true;
+        }
+        String bioToken = (bodyBioToken != null && !bodyBioToken.isBlank()) ? bodyBioToken : headerBioToken;
+        return (bioToken != null && !bioToken.isBlank() && pinTokenValidator.consumeBiometricToken(bioToken, userId))
+                || (pinToken != null && !pinToken.isBlank()
+                    && pinTokenValidator.isBiometricToken(pinToken)
+                    && pinTokenValidator.consumeBiometricToken(pinToken, userId));
     }
 
     /**

@@ -141,8 +141,9 @@ public class NotificationKafkaConsumer {
 
     private TransactionEvent parseWalletBalanceChanged(JsonNode node, JsonNode root) {
         String changeType = node.path("changeType").asText("ADJUSTMENT").toUpperCase();
-        // Bỏ qua RESERVE / RELEASE vì chỉ là giữ chỗ tạm thời trong Saga, không thay đổi số dư thực
-        if ("RESERVE".equals(changeType) || "RELEASE".equals(changeType)) {
+        // Bỏ qua RESERVE / RELEASE (giữ chỗ) và ACCOUNT_CLOSURE (ví đã đóng, không gửi thông báo rác).
+        if ("RESERVE".equals(changeType) || "RELEASE".equals(changeType)
+                || "ACCOUNT_CLOSURE".equals(changeType)) {
             return null;
         }
 

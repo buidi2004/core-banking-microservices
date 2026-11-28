@@ -6,9 +6,110 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 /// Các phân loại mức độ cảnh báo đạt chuẩn ngân hàng số
 enum AlertType { warning, error, success, info }
 
+class _AlertStyle {
+  final Color bgColor;
+  final Color borderColor;
+  final Color textColor;
+  final IconData icon;
+
+  const _AlertStyle({
+    required this.bgColor,
+    required this.borderColor,
+    required this.textColor,
+    required this.icon,
+  });
+}
+
+_AlertStyle _resolveAlertStyle(AlertType type, {bool useShieldForWarning = false}) {
+  switch (type) {
+    case AlertType.warning:
+      return _AlertStyle(
+        bgColor: AppColors.warningBg,
+        borderColor: AppColors.warningBorder,
+        textColor: AppColors.warningText,
+        icon: useShieldForWarning
+            ? CupertinoIcons.lock_shield_fill
+            : CupertinoIcons.exclamationmark_triangle_fill,
+      );
+    case AlertType.error:
+      return const _AlertStyle(
+        bgColor: AppColors.errorBg,
+        borderColor: AppColors.errorBorder,
+        textColor: AppColors.errorText,
+        icon: CupertinoIcons.exclamationmark_circle_fill,
+      );
+    case AlertType.success:
+      return const _AlertStyle(
+        bgColor: AppColors.successBg,
+        borderColor: AppColors.successBorder,
+        textColor: AppColors.successText,
+        icon: CupertinoIcons.checkmark_circle_fill,
+      );
+    case AlertType.info:
+      return const _AlertStyle(
+        bgColor: AppColors.infoBg,
+        borderColor: AppColors.infoBorder,
+        textColor: AppColors.infoText,
+        icon: CupertinoIcons.info_circle_fill,
+      );
+  }
+}
+
+/// Nút đóng "X" nhỏ gọn đạt chuẩn vùng chạm Apple HIG
+class _CompactCloseButton extends StatelessWidget {
+  final Color color;
+  final VoidCallback onTap;
+  final String tooltip;
+
+  const _CompactCloseButton({
+    required this.color,
+    required this.onTap,
+    this.tooltip = 'Đóng',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: tooltip,
+      button: true,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            borderRadius: BorderRadius.circular(999),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              child: Center(
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.09),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    CupertinoIcons.xmark,
+                    color: color,
+                    size: 12,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Hệ thống thông báo & cảnh báo chuẩn UI/UX ngân hàng số cao cấp cho SenBank
 class AppAlerts {
-  /// Hiển thị Toast nổi (Floating Toast) bo góc 16px với màu sắc Tailwind/Apple HIG chuẩn
+  /// Hiển thị Toast nổi (Floating Toast) nhỏ gọn chuẩn Apple HIG có nút X để tắt
   static void showToast(
     BuildContext context, {
     required String message,
@@ -35,124 +136,116 @@ class AppAlerts {
     }
 
     // 2. Phối màu chuẩn hệ thống
-    final Color bgColor;
-    final Color borderColor;
-    final Color textColor;
-    final IconData icon;
+    final style = _resolveAlertStyle(type);
+    final messenger = ScaffoldMessenger.of(context);
 
-    switch (type) {
-      case AlertType.warning:
-        bgColor = AppColors.warningBg;
-        borderColor = AppColors.warningBorder;
-        textColor = AppColors.warningText;
-        icon = CupertinoIcons.exclamationmark_triangle_fill;
-        break;
-      case AlertType.error:
-        bgColor = AppColors.errorBg;
-        borderColor = AppColors.errorBorder;
-        textColor = AppColors.errorText;
-        icon = CupertinoIcons.exclamationmark_circle_fill;
-        break;
-      case AlertType.success:
-        bgColor = AppColors.successBg;
-        borderColor = AppColors.successBorder;
-        textColor = AppColors.successText;
-        icon = CupertinoIcons.checkmark_circle_fill;
-        break;
-      case AlertType.info:
-        bgColor = AppColors.infoBg;
-        borderColor = AppColors.infoBorder;
-        textColor = AppColors.infoText;
-        icon = CupertinoIcons.info_circle_fill;
-        break;
-    }
-
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
       SnackBar(
-        elevation: 10,
+        elevation: 0,
         backgroundColor: Colors.transparent,
         behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+        showCloseIcon: false,
+        dismissDirection: DismissDirection.horizontal,
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         padding: EdgeInsets.zero,
         duration: duration,
         content: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          padding: const EdgeInsets.fromLTRB(11, 5, 4, 5),
           decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor, width: 1.2),
+            color: style.bgColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: style.borderColor, width: 0.9),
             boxShadow: [
               BoxShadow(
-                color: textColor.withOpacity(0.12),
-                blurRadius: 18,
-                offset: const Offset(0, 5),
+                color: Colors.black.withValues(alpha: 0.06),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
             ],
           ),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                width: 26,
+                height: 26,
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: textColor.withOpacity(0.15),
-                      blurRadius: 6,
-                    ),
-                  ],
+                  color: style.textColor.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, color: textColor, size: 20),
+                child: Icon(style.icon, color: style.textColor, size: 15),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 9),
               Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (title != null && title.isNotEmpty) ...[
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (title != null && title.isNotEmpty) ...[
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            color: style.textColor,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 1.5),
+                      ],
                       Text(
-                        title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5,
-                          color: textColor,
+                        message,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textPrimaryLight,
+                          height: 1.3,
                         ),
                       ),
-                      const SizedBox(height: 2),
                     ],
-                    Text(
-                      message,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: textColor.withOpacity(0.95),
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               if (actionLabel != null && onAction != null) ...[
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: onAction,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    actionLabel,
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12.5,
+                const SizedBox(width: 6),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      messenger.hideCurrentSnackBar();
+                      onAction();
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: style.textColor.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        actionLabel,
+                        style: TextStyle(
+                          color: style.textColor,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ],
+              _CompactCloseButton(
+                color: style.textColor,
+                tooltip: 'Đóng thông báo',
+                onTap: messenger.hideCurrentSnackBar,
+              ),
             ],
           ),
         ),
@@ -244,6 +337,11 @@ class AppAlerts {
     IconData icon = CupertinoIcons.lock_shield_fill,
   }) async {
     HapticFeedback.mediumImpact();
+    final accentBg = isDanger ? AppColors.errorBg : AppColors.warningBg;
+    final accentBorder =
+        isDanger ? AppColors.errorBorder : AppColors.warningBorder;
+    final accentText = isDanger ? AppColors.errorText : AppColors.warningText;
+
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -251,33 +349,40 @@ class AppAlerts {
         canPop: true,
         child: AlertDialog(
           backgroundColor: AppColors.surfaceLight,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          contentPadding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          titlePadding: const EdgeInsets.fromLTRB(20, 16, 10, 0),
+          contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
           title: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
-                  color: isDanger ? AppColors.errorBg : AppColors.warningBg,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: isDanger ? AppColors.errorBorder : AppColors.warningBorder),
+                  color: accentBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: accentBorder, width: 0.8),
                 ),
-                child: Icon(
-                  icon,
-                  color: isDanger ? AppColors.errorText : AppColors.warningText,
-                  size: 26,
-                ),
+                child: Icon(icon, color: accentText, size: 18),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
                   style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15.5,
                     color: AppColors.textPrimaryLight,
+                    height: 1.25,
                   ),
                 ),
+              ),
+              _CompactCloseButton(
+                color: AppColors.textSecondaryLight,
+                tooltip: 'Đóng',
+                onTap: () => Navigator.of(dialogCtx).pop(false),
               ),
             ],
           ),
@@ -288,35 +393,38 @@ class AppAlerts {
               Text(
                 message,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   color: AppColors.textSecondaryLight,
-                  height: 1.45,
+                  height: 1.4,
                 ),
               ),
               if (subMessage != null && subMessage.isNotEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    color: isDanger ? AppColors.errorBg : AppColors.warningBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: isDanger ? AppColors.errorBorder : AppColors.warningBorder),
+                    color: accentBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: accentBorder, width: 0.8),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        isDanger ? CupertinoIcons.exclamationmark_triangle_fill : CupertinoIcons.shield_lefthalf_fill,
-                        color: isDanger ? AppColors.errorText : AppColors.warningText,
-                        size: 18,
+                        isDanger
+                            ? CupertinoIcons.exclamationmark_triangle_fill
+                            : CupertinoIcons.shield_lefthalf_fill,
+                        color: accentText,
+                        size: 16,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           subMessage,
                           style: TextStyle(
-                            fontSize: 12,
-                            color: isDanger ? AppColors.errorText : AppColors.warningText,
+                            fontSize: 11.5,
+                            color: accentText,
                             fontWeight: FontWeight.w600,
                             height: 1.35,
                           ),
@@ -328,7 +436,6 @@ class AppAlerts {
               ],
             ],
           ),
-          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           actions: [
             Row(
               children: [
@@ -337,30 +444,39 @@ class AppAlerts {
                     child: OutlinedButton(
                       onPressed: () => Navigator.of(dialogCtx).pop(false),
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
                         side: const BorderSide(color: AppColors.borderLight),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       child: Text(
                         cancelText,
-                        style: const TextStyle(color: AppColors.textSecondaryLight, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                            color: AppColors.textSecondaryLight,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5),
                       ),
                     ),
                   ),
-                if (cancelText.isNotEmpty) const SizedBox(width: 12),
+                if (cancelText.isNotEmpty) const SizedBox(width: 10),
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () => Navigator.of(dialogCtx).pop(true),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: isDanger ? AppColors.error : AppColors.primary,
+                      backgroundColor:
+                          isDanger ? AppColors.error : AppColors.primary,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                     child: Text(
                       confirmText,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 13.5),
                     ),
                   ),
                 ),
@@ -374,12 +490,13 @@ class AppAlerts {
   }
 }
 
-/// Banner Cảnh Báo Trực Quan trong các biểu mẫu nhập liệu
-class InlineWarningBanner extends StatelessWidget {
+/// Banner Cảnh Báo Trực Quan nhỏ gọn trong các biểu mẫu nhập liệu, hỗ trợ dấu X để tắt
+class InlineWarningBanner extends StatefulWidget {
   final String message;
   final String? title;
   final AlertType type;
   final VoidCallback? onClose;
+  final bool dismissible;
   final String? actionLabel;
   final VoidCallback? onAction;
   final EdgeInsetsGeometry margin;
@@ -390,131 +507,144 @@ class InlineWarningBanner extends StatelessWidget {
     this.title,
     this.type = AlertType.warning,
     this.onClose,
+    this.dismissible = true,
     this.actionLabel,
     this.onAction,
-    this.margin = const EdgeInsets.only(bottom: 16),
+    this.margin = const EdgeInsets.only(bottom: 12),
   });
 
   @override
-  Widget build(BuildContext context) {
-    final Color bgColor;
-    final Color borderColor;
-    final Color textColor;
-    final IconData icon;
+  State<InlineWarningBanner> createState() => _InlineWarningBannerState();
+}
 
-    switch (type) {
-      case AlertType.warning:
-        bgColor = AppColors.warningBg;
-        borderColor = AppColors.warningBorder;
-        textColor = AppColors.warningText;
-        icon = CupertinoIcons.lock_shield_fill;
-        break;
-      case AlertType.error:
-        bgColor = AppColors.errorBg;
-        borderColor = AppColors.errorBorder;
-        textColor = AppColors.errorText;
-        icon = CupertinoIcons.exclamationmark_circle_fill;
-        break;
-      case AlertType.success:
-        bgColor = AppColors.successBg;
-        borderColor = AppColors.successBorder;
-        textColor = AppColors.successText;
-        icon = CupertinoIcons.checkmark_circle_fill;
-        break;
-      case AlertType.info:
-        bgColor = AppColors.infoBg;
-        borderColor = AppColors.infoBorder;
-        textColor = AppColors.infoText;
-        icon = CupertinoIcons.info_circle_fill;
-        break;
+class _InlineWarningBannerState extends State<InlineWarningBanner> {
+  bool _dismissed = false;
+
+  @override
+  void didUpdateWidget(covariant InlineWarningBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message != widget.message ||
+        oldWidget.title != widget.title ||
+        oldWidget.type != widget.type) {
+      _dismissed = false;
     }
+  }
 
-    return Container(
-      margin: margin,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor, width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: textColor.withOpacity(0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
-              color: textColor,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title != null && title!.isNotEmpty) ...[
-                  Text(
-                    title!,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: textColor,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                ],
-                Text(
-                  message,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textPrimaryLight,
-                    height: 1.35,
-                  ),
+  void _handleClose() {
+    setState(() => _dismissed = true);
+    widget.onClose?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _resolveAlertStyle(widget.type, useShieldForWarning: true);
+    final showClose = widget.dismissible || widget.onClose != null;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: _dismissed
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: widget.margin,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(11, 7, showClose ? 4 : 11, 7),
+                decoration: BoxDecoration(
+                  color: style.bgColor,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: style.borderColor, width: 0.9),
                 ),
-                if (actionLabel != null && onAction != null) ...[
-                  const SizedBox(height: 6),
-                  InkWell(
-                    onTap: onAction,
-                    child: Text(
-                      actionLabel!,
-                      style: TextStyle(
-                        color: textColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12.5,
-                        decoration: TextDecoration.underline,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: style.textColor.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Icon(
+                          style.icon,
+                          color: style.textColor,
+                          size: 14,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (onClose != null)
-            GestureDetector(
-              onTap: onClose,
-              child: const Padding(
-                padding: EdgeInsets.only(left: 4),
-                child: Icon(
-                  CupertinoIcons.xmark_circle_fill,
-                  color: AppColors.textSecondaryLight,
-                  size: 20,
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.title != null &&
+                                widget.title!.isNotEmpty) ...[
+                              Text(
+                                widget.title!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: style.textColor,
+                                  height: 1.25,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                            ],
+                            Text(
+                              widget.message,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textPrimaryLight,
+                                height: 1.32,
+                              ),
+                            ),
+                            if (widget.actionLabel != null &&
+                                widget.onAction != null) ...[
+                              const SizedBox(height: 4),
+                              Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    widget.onAction!();
+                                  },
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 2),
+                                    child: Text(
+                                      widget.actionLabel!,
+                                      style: TextStyle(
+                                        color: style.textColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 11.5,
+                                        decoration: TextDecoration.underline,
+                                        decorationColor: style.textColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (showClose)
+                      _CompactCloseButton(
+                        color: style.textColor,
+                        tooltip: 'Đóng cảnh báo',
+                        onTap: _handleClose,
+                      ),
+                  ],
                 ),
               ),
             ),
-        ],
-      ),
     );
   }
 }

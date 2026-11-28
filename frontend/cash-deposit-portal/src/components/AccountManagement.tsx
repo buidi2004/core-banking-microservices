@@ -4,7 +4,7 @@ import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
 import { 
   Users, Search, Filter, ShieldAlert, ShieldCheck, Lock, Unlock, 
-  RefreshCw, DollarSign, CheckCircle2, AlertCircle, Download, Landmark
+  RefreshCw, DollarSign, CheckCircle2, AlertCircle, Download, Landmark, Trash2
 } from 'lucide-react';
 
 interface AccountManagementProps {
@@ -81,9 +81,9 @@ export function AccountManagement({ staff }: AccountManagementProps) {
       return;
     }
     const bom = '\ufeff';
-    const header = 'STT,Họ và Tên,Số Điện Thoại,Số Tài Khoản,Mã Ví,Số Dư Thực Tế (VND),Hạn Mức Thấu Chi (VND),Tổng Khả Dụng (VND),Trạng Thái,Cấp Độ eKYC,Thời Gian Mở\n';
+    const header = 'STT,Họ và Tên,Số Điện Thoại,Số CCCD/CMND,Số Tài Khoản,Mã Ví,Số Dư Thực Tế (VND),Hạn Mức Thấu Chi (VND),Tổng Khả Dụng (VND),Trạng Thái,Cấp Độ eKYC,Thời Gian Mở\n';
     const rows = accounts.map((acc, idx) =>
-      `${idx + 1},"${acc.customerName}","${acc.phoneNumber}","${acc.accountNumber}","${acc.walletId}",${acc.balance || 0},${acc.overdraftLimit || 0},${(acc.balance || 0) + (acc.overdraftLimit || 0)},"${acc.status}","${acc.kycTier}","${acc.createdAt || ''}"`
+      `${idx + 1},"${acc.customerName}","${acc.phoneNumber}","${acc.citizenId || ''}","${acc.accountNumber}","${acc.walletId}",${acc.balance || 0},${acc.overdraftLimit || 0},${(acc.balance || 0) + (acc.overdraftLimit || 0)},"${acc.status}","${acc.kycTier}","${acc.createdAt || ''}"`
     ).join('\n');
     const blob = new Blob([bom + header + rows], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
@@ -120,6 +120,53 @@ export function AccountManagement({ staff }: AccountManagementProps) {
       fetchAccounts();
     } else {
       setActionMessage({ text: `❌ ${result.message || 'Cập nhật hạn mức thấu chi thất bại'}`, type: 'error' });
+      setLoading(false);
+    }
+  };
+
+  // Xoá tài khoản khách hàng (Admin / Giám đốc); số dư dương được chuyển vào tài khoản treo chờ.
+  const handleDeleteAccount = async (account: AdminAccount) => {
+    // Kiểm tra ví đang bị khóa AML
+    if (account.status === 'BLOCKED') {
+      alert(
+        `⛔ Không thể xoá tài khoản đang bị khóa (BLOCKED) do nghi vấn rửa tiền AML.\n\n` +
+        `Khách hàng: ${account.customerName} (${account.phoneNumber})\n` +
+        `Vui lòng hoàn tất điều tra trước khi xoá.`
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `⚠️ CẢNH BÁO: Thao tác xoá tài khoản KHÔNG THỂ HOÀN TÁC!\n\n` +
+      `Bạn đang yêu cầu XOÁ VĨNH VIỄN tài khoản:\n` +
+      `• Khách hàng: ${account.customerName}\n` +
+      `• Số điện thoại: ${account.phoneNumber}\n` +
+      `• Mã ví: ${account.walletId}\n` +
+      `• Số dư: ${(account.balance || 0).toLocaleString('vi-VN')} VND\n\n` +
+      ((account.balance || 0) > 0
+        ? `Số dư sẽ được đưa vào luồng hạch toán tài khoản treo chờ; bút toán sổ cái kép được xử lý sau khi xác nhận xóa.\n\n`
+        : '') +
+      `Toàn bộ thông tin sau sẽ bị xoá:\n` +
+      `✗ Ví điện tử (wallet)\n` +
+      `✗ Hồ sơ người dùng (identity profile)\n` +
+      `✗ Thông tin KYC\n\n` +
+      `Nhấn OK để xác nhận xoá.`
+    );
+    if (!confirmed) return;
+
+    setLoading(true);
+    const result = await ApiService.deleteCustomerAccount(staff, account.walletId);
+    if (result.success) {
+      setActionMessage({
+        text: `✅ ${result.message || 'Xoá tài khoản khách hàng thành công'}`,
+        type: 'success'
+      });
+      fetchAccounts();
+    } else {
+      setActionMessage({
+        text: `❌ ${result.message || 'Xoá tài khoản thất bại'}`,
+        type: 'error'
+      });
       setLoading(false);
     }
   };
@@ -314,12 +361,12 @@ export function AccountManagement({ staff }: AccountManagementProps) {
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: '12px', alignItems: 'end' }}>
           <div>
             <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)' }}>
-              Từ khóa tìm kiếm (SĐT, Tên khách hàng, Mã ví)
+              Từ khóa tìm kiếm (SĐT, Số CCCD/CMND, Tên khách hàng, Mã ví)
             </label>
             <div style={{ position: 'relative' }}>
               <input
                 type="text"
-                placeholder="Ví dụ: 0901234567, Alice Nguyen, ..."
+                placeholder="Ví dụ: 0901234567, 079099000123, BUI VAN DI..."
                 value={keyword}
                 onChange={e => setKeyword(e.target.value)}
                 style={{
@@ -454,11 +501,16 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                       </div>
                     </td>
 
-                    {/* 2. SỐ ĐIỆN THOẠI */}
+                    {/* 2. SỐ ĐIỆN THOẠI & CCCD */}
                     <td style={{ padding: '12px 14px' }}>
-                      <span className="mono" style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '12.5px' }}>
+                      <div className="mono" style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '12.5px' }}>
                         {acc.phoneNumber || '—'}
-                      </span>
+                      </div>
+                      {acc.citizenId && (
+                        <div className="mono" style={{ fontSize: '11px', color: 'var(--primary-blue)', marginTop: '2px' }}>
+                          CCCD: {acc.citizenId}
+                        </div>
+                      )}
                     </td>
 
                     {/* 3. MÃ VÍ / SỐ TK */}
@@ -560,6 +612,28 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                         >
                           {isBlocked ? <Unlock size={13} /> : <Lock size={13} />}
                           <span>{isBlocked ? 'Mở khóa ví' : 'Khóa tài khoản'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAccount(acc)}
+                          disabled={loading || staff.role === 'TELLER'}
+                          className="btn"
+                          style={{
+                            padding: '6px 12px',
+                            fontSize: '11.5px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            background: '#7f1d1d',
+                            color: '#fecaca',
+                            border: '1px solid #991b1b'
+                          }}
+                          title={staff.role === 'TELLER'
+                            ? 'Chỉ Giám đốc hoặc Quản trị viên mới được xoá tài khoản'
+                            : 'Xoá tài khoản khách hàng (không thể hoàn tác)'}
+                        >
+                          <Trash2 size={13} />
+                          <span>Xoá TK</span>
                         </button>
                       </div>
                     </td>

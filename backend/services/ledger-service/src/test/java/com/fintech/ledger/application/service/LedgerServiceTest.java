@@ -130,6 +130,27 @@ class LedgerServiceTest {
     }
 
     @Test
+    void accountClosureDebitsCustomerDepositAndCreditsSuspense() {
+        LedgerAccount suspense = LedgerAccount.accountClosureSuspense("VND");
+        when(persistencePort.findAccountByName("CUSTOMER_DEPOSITS:source-wallet"))
+                .thenReturn(Optional.of(walletSource));
+        when(persistencePort.saveAccount(any())).thenReturn(suspense);
+
+        JournalEntry entry = ledgerService.recordTransactionPosting(event(
+                "ACCOUNT_CLOSURE", "SUCCESS", "source-wallet", null,
+                "37000000.00", "closure-event-1", "CLOSE-source-wallet"));
+
+        assertThat(entry.getStatus()).isEqualTo(JournalEntryStatus.POSTED);
+        assertThat(total(entry, PostingSide.DEBIT)).isEqualByComparingTo("37000000.00");
+        assertThat(total(entry, PostingSide.CREDIT)).isEqualByComparingTo("37000000.00");
+        assertThat(entry.getPostings()).filteredOn(p -> p.getSide() == PostingSide.DEBIT)
+                .extracting(LedgerPosting::getAccountId).containsExactly(walletSource.getId());
+        assertThat(entry.getPostings()).filteredOn(p -> p.getSide() == PostingSide.CREDIT)
+                .extracting(LedgerPosting::getAccountId).containsExactly(suspense.getId());
+        verify(persistencePort).saveAccount(any());
+    }
+
+    @Test
     void nonPositiveAmountIsRejected() {
         // Then: amount = 0 → chống ghi bút toán số 0 (hợp đồng sự kiện sai)
         assertThatThrownBy(() -> ledgerService.recordTransactionPosting(event(

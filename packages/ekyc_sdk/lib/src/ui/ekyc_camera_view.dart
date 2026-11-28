@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import '../liveness/active_liveness_detector.dart';
+import '../models/ekyc_models.dart';
+import 'image_utils.dart';
 
 final Map<DeviceOrientation, int> _orientations = {
   DeviceOrientation.portraitUp: 0,
@@ -57,12 +59,20 @@ class BiometricOvalCutoutPainter extends CustomPainter {
 }
 
 class EkycCameraView extends StatefulWidget {
-  final Function(XFile bestFrame) onCompleted;
+  final Function(XFile bestFrame)? onCompleted;
+  final void Function(
+    XFile bestFrame,
+    List<Uint8List> auxFrames,
+    List<String> completedChallenges,
+  )? onCompletedWithDetails;
+  final List<LivenessChallenge>? challenges;
   final VoidCallback? onCancel;
 
   const EkycCameraView({
     super.key,
-    required this.onCompleted,
+    this.onCompleted,
+    this.onCompletedWithDetails,
+    this.challenges,
     this.onCancel,
   });
 
@@ -74,9 +84,12 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
   CameraController? _cameraController;
   late final FaceDetector _faceDetector;
   late final ActiveLivenessDetector _livenessDetector;
+  final List<Uint8List> _auxFrames = [];
 
   bool _isProcessingFrame = false;
   bool _isFinished = false;
+  bool _awaitingNeutralCapture = false;
+  DateTime? _neutralWaitStartedAt;
   bool _hasCameraError = false;
   int _lastProcessedMs = 0;
   String _hintMessage = 'Căn chỉnh khuôn mặt vào giữa khung bầu dục';
@@ -85,7 +98,7 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _livenessDetector = ActiveLivenessDetector();
+    _livenessDetector = ActiveLivenessDetector(customChallenges: widget.challenges);
     _faceDetector = FaceDetector(
       options: FaceDetectorOptions(
         enableClassification: true,
@@ -266,22 +279,43 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
         return;
       }
 
+      // Sau khi hoàn tất đủ thử thách Active Liveness, chờ tối đa 1.5s để người dùng
+      // nhìn thẳng tự nhiên (không cười méo, không nhắm mắt, không quay ngang) trước khi chụp bestFrame
+      if (_awaitingNeutralCapture) {
+        final yaw = (face.headEulerAngleY ?? 0.0).abs();
+        final leftOpen = face.leftEyeOpenProbability ?? 1.0;
+        final rightOpen = face.rightEyeOpenProbability ?? 1.0;
+        final smile = face.smilingProbability ?? 0.0;
+        final isFrontalNeutral =
+            yaw <= 10.0 && pitch.abs() <= 12.0 && roll.abs() <= 10.0 &&
+            leftOpen >= 0.50 && rightOpen >= 0.50 && smile <= 0.50;
+        final timedOut = _neutralWaitStartedAt != null &&
+            DateTime.now().difference(_neutralWaitStartedAt!) >=
+                const Duration(milliseconds: 1500);
+        if (isFrontalNeutral || timedOut) {
+          await _finalizeLivenessCapture(image, imageRotation);
+        }
+        return;
+      }
+
       // Xử lý bước thử thách sinh trắc
       final passedStep = _livenessDetector.processFace(face);
       if (passedStep) {
         HapticFeedback.mediumImpact();
-        if (_livenessDetector.isCompleted) {
-          _isFinished = true;
-          HapticFeedback.heavyImpact();
-          if (mounted) {
-            setState(() => _hintMessage = 'Giữ yên khuôn mặt để chụp ảnh chân dung...');
+        if (_auxFrames.length < 2) {
+          final auxPng = await EkycImageUtils.encodeCameraImageAsPng(
+            image,
+            sensorOrientation: imageRotation,
+          );
+          if (auxPng != null && auxPng.isNotEmpty) {
+            _auxFrames.add(auxPng);
           }
-          await _cameraController?.stopImageStream();
-          // Chờ 350ms để cơ mặt trở về trạng thái tĩnh tự nhiên sau khi cười/nháy mắt
-          await Future.delayed(const Duration(milliseconds: 350));
-          final bestFrame = await _cameraController?.takePicture();
-          if (bestFrame != null && mounted) {
-            widget.onCompleted(bestFrame);
+        }
+        if (_livenessDetector.isCompleted) {
+          _awaitingNeutralCapture = true;
+          _neutralWaitStartedAt = DateTime.now();
+          if (mounted) {
+            setState(() => _hintMessage = 'Tuyệt vời! Nhìn thẳng tự nhiên để chụp ảnh...');
           }
           return;
         }
@@ -296,6 +330,39 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
       debugPrint('[eKYC] Error processing camera frame: $err');
     } finally {
       _isProcessingFrame = false;
+    }
+  }
+
+  Future<void> _finalizeLivenessCapture(
+    CameraImage image,
+    int imageRotation,
+  ) async {
+    if (_isFinished) return;
+    _isFinished = true;
+    _awaitingNeutralCapture = false;
+    HapticFeedback.heavyImpact();
+    if (_auxFrames.length < 3) {
+      final neutralAux = await EkycImageUtils.encodeCameraImageAsPng(
+        image,
+        sensorOrientation: imageRotation,
+      );
+      if (neutralAux != null && neutralAux.isNotEmpty) {
+        _auxFrames.add(neutralAux);
+      }
+    }
+    if (mounted) {
+      setState(() => _hintMessage = 'Giữ yên khuôn mặt để chụp ảnh chân dung...');
+    }
+    await _cameraController?.stopImageStream();
+    await Future.delayed(const Duration(milliseconds: 120));
+    final bestFrame = await _cameraController?.takePicture();
+    if (bestFrame != null && mounted) {
+      widget.onCompleted?.call(bestFrame);
+      widget.onCompletedWithDetails?.call(
+        bestFrame,
+        List<Uint8List>.unmodifiable(_auxFrames),
+        _livenessDetector.completedChallengeWireNames,
+      );
     }
   }
 
@@ -324,8 +391,17 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
     // Chuẩn bị byte buffer hỗ trợ đa hình (1 plane, 2 planes, hoặc 3 planes)
     Uint8List bytes;
     InputImageFormat format;
+    var bytesPerRow = image.width;
 
-    if (image.planes.length == 1) {
+    if (Platform.isIOS) {
+      // Camera iOS trả BGRA8888 với row stride có thể lớn hơn width * 4.
+      // ML Kit cần buffer nguyên bản và stride thật; nén về image.width làm hỏng frame,
+      // khiến FaceDetector không tìm thấy mặt trên iPhone.
+      final plane = image.planes.first;
+      bytes = plane.bytes;
+      bytesPerRow = plane.bytesPerRow;
+      format = InputImageFormat.bgra8888;
+    } else if (image.planes.length == 1) {
       final plane = image.planes[0];
       if (plane.bytesPerRow == image.width) {
         bytes = plane.bytes;
@@ -338,7 +414,7 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
         }
         bytes = buffer;
       }
-      format = Platform.isAndroid ? InputImageFormat.nv21 : InputImageFormat.bgra8888;
+      format = InputImageFormat.nv21;
     } else if (image.planes.length == 2) {
       // NV21 (Android 2 planes: Plane 0 = Y, Plane 1 = VU interleaved)
       // KHÔNG TRUY CẬP planes[2] để tránh RangeError (Index out of range)
@@ -419,7 +495,7 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
         size: Size(image.width.toDouble(), image.height.toDouble()),
         rotation: rotation,
         format: format,
-        bytesPerRow: image.width,
+        bytesPerRow: bytesPerRow,
       ),
     );
   }

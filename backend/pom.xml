@@ -26,6 +26,8 @@
         <spring-cloud.version>2023.0.1</spring-cloud.version>
         <jjwt.version>0.12.5</jjwt.version>
         <resilience4j.version>2.2.0</resilience4j.version>
+        <lombok.version>1.18.42</lombok.version>
+        <byte-buddy.version>1.17.7</byte-buddy.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 

@@ -17,6 +17,10 @@ Quy ước ở đây: ciphertext base64 ĐÃ chứa tag ở cuối (encryptor m�
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
+import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -104,3 +108,35 @@ def decrypt_payload(aes_key: bytes, nonce_b64: str, ciphertext_b64: str, aad: by
 def bind_session_aad(session_id: str) -> bytes:
     """AAD liên kết payload với session — chống chuyển payload giữa các phiên."""
     return f"ekyc-session:{session_id}".encode("utf-8")
+
+
+def sign_biometric_proof(
+    secret: str,
+    user_id: str,
+    session_id: str,
+    similarity: float,
+    liveness_score: float,
+    ttl_seconds: int = 120,
+    purpose: str = "TRANSACTION_QD2345",
+) -> str:
+    """Ký assertion HMAC-SHA256 xác nhận FaceMatch + Liveness hợp lệ từ eKYC AI.
+
+    Định dạng: base64url(payload_json).base64url(hmac_sha256_sig) — dùng để
+    identity-service xác minh trước khi phát hành biometricToken QĐ 2345.
+    """
+    if len(secret) < 32:
+        raise ValueError("EKYC_PROOF_SIGNING_KEY phải được cấu hình với tối thiểu 32 ký tự")
+
+    payload = {
+        "userId": user_id,
+        "sessionId": session_id,
+        "purpose": purpose,
+        "sim": round(float(similarity), 4),
+        "liveness": round(float(liveness_score), 4),
+        "exp": int(time.time()) + int(ttl_seconds),
+    }
+    raw_payload = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    payload_b64 = base64.urlsafe_b64encode(raw_payload).rstrip(b"=").decode("ascii")
+    sig = hmac.new(secret.encode("utf-8"), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    sig_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii")
+    return f"{payload_b64}.{sig_b64}"

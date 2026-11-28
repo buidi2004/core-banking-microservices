@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ekyc_sdk/ekyc_sdk.dart';
 
 import 'smooth_page_transitions_builder.dart';
 
@@ -830,6 +831,14 @@ final GoRouter appRouter = GoRouter(
           initialDateOfBirth: extra?['dateOfBirth'] as String?,
           initialExpiryDate: extra?['expiryDate'] as String?,
           autoStart: extra?['autoStart'] as bool? ?? false,
+          initialFrontOcr: extra?['frontOcr'] as FrontCccdResult?,
+          initialBackOcr: extra?['backOcr'] as BackCccdResult?,
+          initialIssueDate: extra?['issueDate'] as String?,
+          initialPlaceOfOrigin: extra?['placeOfOrigin'] as String?,
+          initialPlaceOfResidence: extra?['placeOfResidence'] as String?,
+          initialPersonalIdentification:
+              extra?['personalIdentification'] as String?,
+          isEkycFlow: extra?['isEkycFlow'] as bool? ?? false,
         );
       },
     ),

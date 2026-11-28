@@ -1,6 +1,8 @@
 package com.fintech.identity.controller;
 
 import com.fintech.identity.dto.ApiResponse;
+import com.fintech.identity.dto.KycAutoApproveRequest;
+import com.fintech.identity.dto.KycManualReviewRequest;
 import com.fintech.identity.dto.KycResponse;
 import com.fintech.identity.dto.KycSubmitRequest;
 import com.fintech.identity.service.KycService;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Controller xử lý hồ sơ eKYC xác minh danh tính.
@@ -26,7 +29,7 @@ public class KycController {
 
     private final KycService kycService;
 
-    @Value("${internal.api.key:senhong-internal-ekyc-key-2026}")
+    @Value("${ekyc.internal.api.key:}")
     private String expectedInternalKey;
 
     @PostMapping("/submit")
@@ -66,13 +69,38 @@ public class KycController {
     @PostMapping("/internal/auto-approve")
     public ResponseEntity<ApiResponse<KycResponse>> autoApproveKyc(
             @RequestHeader(value = "X-Internal-Key", required = false) String internalKey,
-            @Valid @RequestBody com.fintech.identity.dto.KycAutoApproveRequest request) {
-        if (internalKey == null || !expectedInternalKey.equals(internalKey)) {
-            log.warn("Cảnh báo bảo mật: Lệnh auto-approve eKYC bị từ chối do sai X-Internal-Key (userId={})", request.getUserId());
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Khóa nội bộ X-Internal-Key không hợp lệ");
-        }
+            @Valid @RequestBody KycAutoApproveRequest request) {
+        requireInternalKey(internalKey, request.getUserId());
         log.info("Nhận yêu cầu duyệt tự động eKYC từ AI Service cho userId={}", request.getUserId());
         KycResponse response = kycService.autoApproveKyc(request);
         return ResponseEntity.ok(ApiResponse.ok(response, "eKYC đã được AI phê duyệt tự động"));
+    }
+
+    @PostMapping("/internal/manual-review")
+    public ResponseEntity<ApiResponse<KycResponse>> manualReviewKyc(
+            @RequestHeader(value = "X-Internal-Key", required = false) String internalKey,
+            @Valid @RequestBody KycManualReviewRequest request) {
+        requireInternalKey(internalKey, request.getUserId());
+        log.info("Nhận hồ sơ hậu kiểm eKYC từ AI Service cho userId={}", request.getUserId());
+        KycResponse response = kycService.recordManualReviewKyc(request);
+        return ResponseEntity.ok(ApiResponse.ok(response, "Đã ghi nhận hồ sơ eKYC chờ hậu kiểm"));
+    }
+
+    @GetMapping("/internal/biometric-template/{userId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getBiometricTemplate(
+            @RequestHeader(value = "X-Internal-Key", required = false) String internalKey,
+            @PathVariable String userId) {
+        requireInternalKey(internalKey, userId);
+        return ResponseEntity.ok(ApiResponse.ok(kycService.getBiometricTemplate(userId)));
+    }
+
+    private void requireInternalKey(String internalKey, String userId) {
+        if (expectedInternalKey == null || expectedInternalKey.length() < 32
+                || internalKey == null || !java.security.MessageDigest.isEqual(
+                        expectedInternalKey.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        internalKey.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            log.warn("Cảnh báo bảo mật: Truy cập nội bộ eKYC bị từ chối do sai X-Internal-Key (userId={})", userId);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Khóa nội bộ X-Internal-Key không hợp lệ");
+        }
     }
 }

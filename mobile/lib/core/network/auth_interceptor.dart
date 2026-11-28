@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -27,12 +28,20 @@ class AuthInterceptor extends Interceptor {
     try {
       final path = options.path;
       final isAuthEndpoint = path.contains(ApiConstants.login) ||
-          path.contains(ApiConstants.register);
+          path.contains(ApiConstants.register) ||
+          path.contains(ApiConstants.refresh);
 
       if (!isAuthEndpoint) {
         final token = await AppSecureStorage.safeRead(_storage, key: AppConstants.keyAccessToken);
         if (token != null && token.isNotEmpty) {
-          options.headers['Authorization'] = 'Bearer $token';
+          final requestToken = _accessTokenExpiresSoon(token)
+              ? await _performTokenRefresh(options.baseUrl)
+              : token;
+          if (requestToken == null || requestToken.isEmpty) {
+            options.extra['authRefreshFailed'] = true;
+            return handler.reject(_cleanSessionExpiredException(options, null));
+          }
+          options.headers['Authorization'] = 'Bearer $requestToken';
         }
       }
     } catch (e) {
@@ -58,15 +67,22 @@ class AuthInterceptor extends Interceptor {
 
     String? errorCode;
     String? serverMessage;
+    bool isEkycSessionError = false;
     if (err.response?.data is Map) {
       final map = err.response!.data as Map;
       errorCode = map['errorCode']?.toString();
-      serverMessage = map['message']?.toString();
+      serverMessage = (map['message'] ?? map['detail'])?.toString();
+      // 401 từ ekyc-ai-service (FastAPI trả về {"detail": ...}, không phải {"error": "UNAUTHORIZED"} từ Gateway)
+      // là lỗi phiên eKYC/nonce chứ không phải JWT hết hạn.
+      isEkycSessionError = path.contains('/ekyc/ai/') &&
+          map['detail'] != null &&
+          map['error'] != 'UNAUTHORIZED';
     } else if (err.response?.data is String) {
       serverMessage = err.response!.data as String;
     }
 
     final isBusinessAuthError = isBusinessEndpoint ||
+        isEkycSessionError ||
         errorCode == 'INVALID_PIN' ||
         errorCode == 'INVALID_CREDENTIALS' ||
         errorCode == 'PIN_NOT_SET';
@@ -75,6 +91,7 @@ class AuthInterceptor extends Interceptor {
     if (statusCode == 401 &&
         !isBusinessAuthError &&
         path != ApiConstants.refresh &&
+        request.extra['authRefreshFailed'] != true &&
         request.extra['retried'] != true) {
 
       try {
@@ -120,6 +137,24 @@ class AuthInterceptor extends Interceptor {
     }
 
     handler.next(err);
+  }
+
+  /// Làm mới token sớm để các luồng dài như eKYC không hết hạn giữa lúc chụp mặt.
+  /// Payload chỉ được đọc để ước lượng thời hạn; chữ ký vẫn do API Gateway xác minh.
+  bool _accessTokenExpiresSoon(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false;
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      if (payload is! Map || payload['exp'] is! num) return false;
+      final expiresAtSeconds = (payload['exp'] as num).toInt();
+      final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      return expiresAtSeconds - nowSeconds <= 120;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Đồng bộ việc refresh token, tránh race condition khi nhiều request 401 cùng lúc

@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { Phone, IdCard, Wallet, Search, ShieldCheck, AlertCircle, Banknote, Zap, ShieldAlert, ArrowRight, Lock } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Phone, IdCard, Wallet, Search, ShieldCheck, AlertCircle, Banknote, Zap, ShieldAlert, ArrowRight, Lock, Loader2 } from 'lucide-react';
 import { formatCurrency, numberToVietnameseWords } from '../utils';
-import { CashDeposit, CustomerAccount, SearchMethod } from '../types';
+import { CustomerAccount, SearchMethod, LoggedInStaff } from '../types';
 import { AUTO_APPROVE_LIMIT } from '../data';
+import { ApiService } from '../api';
 
 interface TransferFormProps {
   onTransfer: (data: {
@@ -12,25 +13,78 @@ interface TransferFormProps {
     note: string;
   }) => void;
   accounts: CustomerAccount[];
+  currentStaff?: LoggedInStaff | null;
 }
 
-export function TransferForm({ onTransfer, accounts }: TransferFormProps) {
-  const [senderPhone, setSenderPhone] = useState('0909876543'); // Mặc định người gửi: Bob Tran
+export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFormProps) {
+  const [senderPhone, setSenderPhone] = useState(accounts[0]?.phoneNumber || '0909876543');
   const [searchMethod, setSearchMethod] = useState<SearchMethod>('PHONE');
   const [query, setQuery] = useState('0901234567');
   const [amount, setAmount] = useState<number>(10_000_000);
   const [note, setNote] = useState('Chuyển tiền ví điện tử');
+  const [backendCustomer, setBackendCustomer] = useState<CustomerAccount | null>(null);
+  const [isSearchingBackend, setIsSearchingBackend] = useState(false);
 
-  // Tìm khách hàng nhận theo phương thức tra cứu (tự động cập nhật tức thì)
+  // Tra cứu khách hàng nhận qua Backend theo SĐT / Số CCCD / Mã ví
+  useEffect(() => {
+    let active = true;
+    const cleanQ = query.trim();
+    const minLen = searchMethod === 'ACCOUNT_NUMBER' ? 4 : 9;
+    if (!cleanQ || cleanQ.length < minLen) {
+      setBackendCustomer(null);
+      setIsSearchingBackend(false);
+      return;
+    }
+
+    const localMatch = accounts.find(a => {
+      if (searchMethod === 'PHONE') return a.phoneNumber.toLowerCase() === cleanQ.toLowerCase();
+      if (searchMethod === 'CITIZEN_ID') return (a.citizenId || '').toLowerCase() === cleanQ.toLowerCase();
+      return a.accountNumber.toLowerCase() === cleanQ.toLowerCase();
+    });
+    if (localMatch && localMatch.citizenId) {
+      setBackendCustomer(null);
+      setIsSearchingBackend(false);
+      return;
+    }
+
+    setIsSearchingBackend(true);
+    const timer = setTimeout(async () => {
+      const res = await ApiService.lookupRecipientInfo(currentStaff, cleanQ, searchMethod);
+      if (active && res && res.fullName) {
+        setBackendCustomer({
+          userId: res.ownerId,
+          customerName: res.fullName,
+          phoneNumber: res.phoneNumber || '',
+          citizenId: res.citizenId || (searchMethod === 'CITIZEN_ID' ? cleanQ : 'Chưa cập nhật CCCD'),
+          accountNumber: res.accountNumber || res.walletId || cleanQ,
+          balance: res.balance ?? 0,
+          status: res.status === 'ACTIVE' ? 'ACTIVE' : 'BLOCKED',
+          kycTier: (res.kycTier as any) || 'VERIFIED_BIOMETRIC',
+          branchName: 'Chi nhánh Trực tuyến (Core Banking)',
+        });
+      } else if (active) {
+        setBackendCustomer(null);
+      }
+      if (active) setIsSearchingBackend(false);
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, searchMethod, accounts, currentStaff]);
+
+  // Tìm khách hàng nhận theo phương thức tra cứu
   const matchedCustomer = useMemo<CustomerAccount | undefined>(() => {
     const q = query.trim().toLowerCase();
     if (!q) return undefined;
-    return accounts.find(a => {
+    const local = accounts.find(a => {
       if (searchMethod === 'PHONE') return a.phoneNumber.toLowerCase().includes(q);
-      if (searchMethod === 'CITIZEN_ID') return a.citizenId.toLowerCase().includes(q);
+      if (searchMethod === 'CITIZEN_ID') return (a.citizenId || '').toLowerCase().includes(q);
       return a.accountNumber.toLowerCase().includes(q);
     });
-  }, [query, searchMethod, accounts]);
+    return backendCustomer || local || undefined;
+  }, [query, searchMethod, accounts, backendCustomer]);
 
   const isAutoApprove = amount <= AUTO_APPROVE_LIMIT;
   const isBlocked = matchedCustomer?.status === 'BLOCKED';
@@ -114,7 +168,7 @@ export function TransferForm({ onTransfer, accounts }: TransferFormProps) {
           <button
             type="button"
             className={`search-tab-btn ${searchMethod === 'CITIZEN_ID' ? 'active' : ''}`}
-            onClick={() => { setSearchMethod('CITIZEN_ID'); setQuery('079204001234'); }}
+            onClick={() => { setSearchMethod('CITIZEN_ID'); setQuery(''); setBackendCustomer(null); }}
           >
             <IdCard size={14} />
             <span>Số Căn Cước (CCCD)</span>
@@ -122,7 +176,7 @@ export function TransferForm({ onTransfer, accounts }: TransferFormProps) {
           <button
             type="button"
             className={`search-tab-btn ${searchMethod === 'ACCOUNT_NUMBER' ? 'active' : ''}`}
-            onClick={() => { setSearchMethod('ACCOUNT_NUMBER'); setQuery('W-ALICE-1001'); }}
+            onClick={() => { setSearchMethod('ACCOUNT_NUMBER'); setQuery(''); setBackendCustomer(null); }}
           >
             <Wallet size={14} />
             <span>Số Tài Khoản Ví</span>
@@ -210,6 +264,36 @@ export function TransferForm({ onTransfer, accounts }: TransferFormProps) {
               <ShieldCheck size={14} />
               <span>Định danh điện tử: ĐÃ ĐỐI SOÁT SINH TRẮC HỌC QUA C06 BỘ CÔNG AN</span>
             </div>
+          </div>
+        ) : isSearchingBackend ? (
+          <div style={{
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1d4ed8',
+            padding: '12px 14px',
+            fontSize: '13px',
+            marginBottom: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}>
+            <Loader2 size={16} className="spin" />
+            <span>Đang tra cứu thông tin người nhận trên Core Banking...</span>
+          </div>
+        ) : !query.trim() ? (
+          <div style={{
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            color: '#475569',
+            padding: '12px 14px',
+            fontSize: '13px',
+            marginBottom: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}>
+            <Search size={16} />
+            <span>Nhập {searchMethod === 'PHONE' ? 'số điện thoại' : searchMethod === 'CITIZEN_ID' ? 'số CCCD/CMND (9–12 số)' : 'mã tài khoản ví'} người nhận để tra cứu.</span>
           </div>
         ) : (
           <div style={{

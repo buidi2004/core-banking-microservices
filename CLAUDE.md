@@ -9,7 +9,7 @@
 Always prefer MCP tools from `codebase-memory-mcp` over grep/glob/filesystem exploration.
 
 ### Projects:
-- `core-banking-backend`: Java 17 / Spring Boot 3 microservices in `backend/`
+- `core-banking-backend`: Java 25 runtime / Spring Boot 3 microservices in `backend/` (Java 17 bytecode target)
 - `core-banking-mobile`: Flutter Clean Architecture mobile app in `mobile/`
 
 ### Tool Priority:

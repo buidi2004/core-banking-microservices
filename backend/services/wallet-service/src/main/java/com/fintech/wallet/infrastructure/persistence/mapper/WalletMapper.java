@@ -24,7 +24,11 @@ public class WalletMapper {
                 status,
                 entity.getDailyLimit(),
                 entity.getDailySpent(),
-                entity.getOverdraftLimit()
+                entity.getOverdraftLimit(),
+                entity.getMaxPerTransaction(),
+                entity.getEcomDailyLimit(),
+                entity.getAtmDailyLimit(),
+                entity.getLastResetDate()
         );
     }
 
@@ -39,6 +43,10 @@ public class WalletMapper {
         entity.setStatus(domain.getStatus() != null ? domain.getStatus().name() : WalletStatus.ACTIVE.name());
         entity.setDailyLimit(domain.getDailyLimit());
         entity.setDailySpent(domain.getDailySpent());
+        entity.setLastResetDate(domain.getLastResetDate());
+        entity.setMaxPerTransaction(domain.getMaxPerTransaction());
+        entity.setEcomDailyLimit(domain.getEcomDailyLimit());
+        entity.setAtmDailyLimit(domain.getAtmDailyLimit());
         entity.setOverdraftLimit(domain.getOverdraftLimit() != null ? domain.getOverdraftLimit() : 0L);
         entity.setCreatedAt(domain.getCreatedAt());
         entity.setUpdatedAt(domain.getUpdatedAt());

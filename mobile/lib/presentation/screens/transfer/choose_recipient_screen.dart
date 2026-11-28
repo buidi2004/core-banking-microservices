@@ -341,7 +341,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
             if (Navigator.of(context).canPop()) {
               Navigator.of(context).pop();
             } else {
-              context.go('/home');
+              context.go('/');
             }
           },
         ),
@@ -356,7 +356,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
             tooltip: 'Trang chủ',
             icon: const Icon(CupertinoIcons.house,
                 color: AppColors.brandNavy, size: 22),
-            onPressed: () => context.go('/home'),
+            onPressed: () => context.go('/'),
           ),
           const SizedBox(width: 6),
         ],

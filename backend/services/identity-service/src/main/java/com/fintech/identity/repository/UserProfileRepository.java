@@ -11,5 +11,7 @@ public interface UserProfileRepository extends JpaRepository<UserProfileEntity, 
 
     Optional<UserProfileEntity> findByUserId(String userId);
 
+    Optional<UserProfileEntity> findByIdentityCardNumber(String identityCardNumber);
+
     boolean existsByIdentityCardNumber(String identityCardNumber);
 }

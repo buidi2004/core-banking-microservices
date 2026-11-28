@@ -13,8 +13,11 @@ from fastapi import FastAPI
 
 from .api.routes import init_state, router
 from .config import (
+    BIOMETRIC_PROOF_SIGNING_KEY,
+    INTERNAL_API_KEY,
     LOG_LEVEL,
     RSA_PRIVATE_KEY_PATH,
+    REQUIRE_AUTH_HEADER,
     SERVICE_PORT,
     model_paths,
 )
@@ -37,8 +40,18 @@ app = FastAPI(
 pipeline_holder: dict[str, object] = {}
 
 
+def _validate_security_configuration() -> None:
+    if not REQUIRE_AUTH_HEADER:
+        return
+    if len(INTERNAL_API_KEY) < 32:
+        raise RuntimeError("EKYC_INTERNAL_API_KEY phải có tối thiểu 32 ký tự khi bật xác thực gateway")
+    if len(BIOMETRIC_PROOF_SIGNING_KEY) < 32:
+        raise RuntimeError("EKYC_PROOF_SIGNING_KEY phải có tối thiểu 32 ký tự khi bật xác thực gateway")
+
+
 @app.on_event("startup")
 def startup() -> None:
+    _validate_security_configuration()
     det, rec, liv = model_paths()
     logger.info("Warm-up models: %s | %s | %s", det.name, rec.name, liv.name)
     pipeline = FacePipeline()  # providers từ config (CUDA ưu tiên)

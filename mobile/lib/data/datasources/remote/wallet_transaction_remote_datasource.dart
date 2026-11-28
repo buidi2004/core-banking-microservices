@@ -46,6 +46,7 @@ class WalletTransactionRemoteDataSource {
     required String bankAccountId,
     required double amount,
     required String pinToken,
+    String? biometricToken,
   }) async {
     if (!BackendCapabilities.withdraw) {
       throw UnsupportedError(
@@ -59,6 +60,7 @@ class WalletTransactionRemoteDataSource {
       'amount': amount,
       'currency': 'VND',
       'pinToken': pinToken,
+      if (biometricToken != null && biometricToken.isNotEmpty) 'biometricToken': biometricToken,
     });
     return _unwrap(response.data);
   }

@@ -441,8 +441,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                         _userPhone.isNotEmpty ? _userPhone : 'Chưa cập nhật'),
                     _buildCertRow('Mã sổ tiết kiệm:', pb['code']),
                     _buildCertRow('Sản phẩm:', pb['product']),
-                    _buildCertRow('Tiền gửi gốc:',
-                        CurrencyFormatter.formatVND((pb['principal'] as num?)?.toDouble() ?? 0.0),
+                    _buildCertRow(
+                        'Tiền gửi gốc:',
+                        CurrencyFormatter.formatVND(
+                            (pb['principal'] as num?)?.toDouble() ?? 0.0),
                         isBold: true),
                     _buildCertRow('Lãi suất áp dụng:', pb['term']),
                     _buildCertRow('Ngày phát hành:', pb['openDate']),
@@ -1416,7 +1418,9 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   Text('Tiền gốc gửi tiết kiệm',
                       style: AppTypography.bodySmall(
                           color: AppColors.textSecondaryLight)),
-                  Text(CurrencyFormatter.formatVND((pb['principal'] as num?)?.toDouble() ?? 0.0),
+                  Text(
+                      CurrencyFormatter.formatVND(
+                          (pb['principal'] as num?)?.toDouble() ?? 0.0),
                       style: const TextStyle(
                           color: AppColors.primaryDark,
                           fontSize: 24,
@@ -1434,7 +1438,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                               color: AppColors.textSecondaryLight)),
                       Text(
                           CurrencyFormatter.formatVND(
-                              (pb['accruedInterest'] as num?)?.toDouble() ?? 0.0),
+                              (pb['accruedInterest'] as num?)?.toDouble() ??
+                                  0.0),
                           style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -1447,9 +1452,11 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   const SizedBox(height: 6),
                   _buildRow('Ngày gửi', pb['openDate']?.toString() ?? ''),
                   const SizedBox(height: 6),
-                  _buildRow('Ngày đáo hạn', pb['maturityDate']?.toString() ?? ''),
+                  _buildRow(
+                      'Ngày đáo hạn', pb['maturityDate']?.toString() ?? ''),
                   const SizedBox(height: 6),
-                  _buildRow('Phương thức tái tục', pb['rollover']?.toString() ?? ''),
+                  _buildRow(
+                      'Phương thức tái tục', pb['rollover']?.toString() ?? ''),
                   const SizedBox(height: 6),
                   _buildRow(
                       'Lãi dự kiến khi đáo hạn',
@@ -1581,7 +1588,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                 context,
                                 feature: 'Nạp tích lũy sổ tiết kiệm',
                                 reason:
-                                    'Backend chưa cung cấp API sổ tiết kiệm (BE-REQ-06).',
+                                    'Tính năng sổ tiết kiệm đang được hoàn thiện. Vui lòng thử lại sau.',
                               );
                               return;
                             }

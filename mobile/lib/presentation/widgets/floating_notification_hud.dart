@@ -4,7 +4,6 @@ import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/network/realtime_notification_service.dart';
 import '../../core/theme/app_colors.dart';
@@ -12,6 +11,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../data/datasources/remote/profile_remote_datasource.dart';
 import '../../data/datasources/remote/wallet_remote_datasource.dart';
 import '../routes/app_router.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
 
 class FloatingNotificationData {
   final String id;
@@ -42,11 +42,13 @@ class FloatingNotificationData {
 }
 
 class InAppNotificationManager {
-  static final InAppNotificationManager _instance = InAppNotificationManager._internal();
+  static final InAppNotificationManager _instance =
+      InAppNotificationManager._internal();
   factory InAppNotificationManager() => _instance;
   InAppNotificationManager._internal();
 
-  final StreamController<FloatingNotificationData> _controller = StreamController<FloatingNotificationData>.broadcast();
+  final StreamController<FloatingNotificationData> _controller =
+      StreamController<FloatingNotificationData>.broadcast();
   Stream<FloatingNotificationData> get stream => _controller.stream;
 
   void show({
@@ -83,10 +85,12 @@ class GlobalFloatingNotificationOverlay extends StatefulWidget {
   const GlobalFloatingNotificationOverlay({super.key, required this.child});
 
   @override
-  State<GlobalFloatingNotificationOverlay> createState() => _GlobalFloatingNotificationOverlayState();
+  State<GlobalFloatingNotificationOverlay> createState() =>
+      _GlobalFloatingNotificationOverlayState();
 }
 
-class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotificationOverlay>
+class _GlobalFloatingNotificationOverlayState
+    extends State<GlobalFloatingNotificationOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animController;
   late final Animation<Offset> _offsetAnimation;
@@ -114,26 +118,36 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
     _offsetAnimation = Tween<Offset>(
       begin: const Offset(0.0, -1.2),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic));
+    ).animate(
+        CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic));
 
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(_animController);
+    _fadeAnimation =
+        Tween<double>(begin: 0.0, end: 1.0).animate(_animController);
 
     _prewarmUserData();
 
     // Lắng nghe từ InAppNotificationManager
-    _managerSub = InAppNotificationManager().stream.listen(_displayNotification);
+    _managerSub =
+        InAppNotificationManager().stream.listen(_displayNotification);
 
     // Lắng nghe trực tiếp từ Realtime WebSocket STOMP
-    _realtimeSub = RealtimeNotificationService().notificationStream.listen((payload) async {
+    _realtimeSub = RealtimeNotificationService()
+        .notificationStream
+        .listen((payload) async {
       final title = (payload['title'] ?? 'Biến động số dư').toString();
-      final body = (payload['body'] ?? payload['content'] ?? payload['message'] ?? '').toString();
+      final body =
+          (payload['body'] ?? payload['content'] ?? payload['message'] ?? '')
+              .toString();
       final rawAmount = payload['transactionAmount'] ?? payload['amount'];
       var amount = rawAmount is num
           ? rawAmount.toDouble()
           : (double.tryParse(rawAmount?.toString() ?? '') ?? 0.0);
       final type = (payload['type'] ?? '').toString().toUpperCase();
-      final isDeductType = type == 'TRANSFER_OUT' || type == 'WITHDRAWAL' ||
-          type == 'PAYMENT' || type == 'BILL_PAYMENT' || type == 'TOPUP';
+      final isDeductType = type == 'TRANSFER_OUT' ||
+          type == 'WITHDRAWAL' ||
+          type == 'PAYMENT' ||
+          type == 'BILL_PAYMENT' ||
+          type == 'TOPUP';
       if (amount > 0 && isDeductType) {
         amount = -amount;
       }
@@ -141,7 +155,8 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
 
       // Payload realtime của BE đã có đủ dữ liệu -> không cần gọi thêm API
       // (trước đây gọi ví + profile mỗi lần nhận thông báo, làm chậm hiển thị).
-      String? account = (payload['accountNumber'] ?? payload['phoneNumber'])?.toString();
+      String? account =
+          (payload['accountNumber'] ?? payload['phoneNumber'])?.toString();
       String? balanceStr;
       final newBalance = payload['newBalance'];
       if (newBalance is num) {
@@ -152,7 +167,8 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
             ? CurrencyFormatter.formatVND(parsedBalance)
             : newBalance.toString();
       }
-      String? timeStr = payload['formattedTime']?.toString() ?? payload['timestamp']?.toString();
+      String? timeStr = payload['formattedTime']?.toString() ??
+          payload['timestamp']?.toString();
       String? noteStr = payload['note']?.toString();
 
       _displayNotification(
@@ -209,7 +225,8 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
   Future<void> _prewarmUserData() async {
     try {
       const storage = FlutterSecureStorage();
-      _cachedAccountNumber = await storage.read(key: AppConstants.keyPhoneNumber);
+      _cachedAccountNumber =
+          await storage.read(key: AppConstants.keyPhoneNumber);
       final profile = await ProfileRemoteDataSource().getMe();
       _cachedUserName = (profile['fullName'] ?? profile['name'])?.toString();
       final wallet = await WalletRemoteDataSource().getMyWallet();
@@ -226,9 +243,12 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
     double amount = rawData.amount;
 
     // Phân tích từ body nếu chưa có (format BE: "TK ... PS: ... SD: ... - ND: ...")
-    account ??= RegExp(r'\bTK\s+([^\s]+)').firstMatch(rawData.body)?.group(1)?.trim();
-    balanceStr ??= RegExp(r'\bSD:\s*([\d.,]+)').firstMatch(rawData.body)?.group(1)?.trim();
-    noteStr ??= RegExp(r'\bND:\s*([^\n]+)').firstMatch(rawData.body)?.group(1)?.trim();
+    account ??=
+        RegExp(r'\bTK\s+([^\s]+)').firstMatch(rawData.body)?.group(1)?.trim();
+    balanceStr ??=
+        RegExp(r'\bSD:\s*([\d.,]+)').firstMatch(rawData.body)?.group(1)?.trim();
+    noteStr ??=
+        RegExp(r'\bND:\s*([^\n]+)').firstMatch(rawData.body)?.group(1)?.trim();
 
     if (amount == 0.0) {
       final psMatch = RegExp(r'PS:\s*([+-]?[\d.,]+)').firstMatch(rawData.body);
@@ -268,7 +288,8 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
 
     if (timeStr == null || timeStr.isEmpty) {
       final now = rawData.timestamp;
-      timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
+      timeStr =
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
     }
 
     if (noteStr == null || noteStr.isEmpty) {
@@ -325,7 +346,9 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
             'id': notif.txId!,
             'title': notif.title,
             'amount': notif.amount.toString(),
-            'note': (notif.note != null && notif.note!.isNotEmpty) ? notif.note! : notif.body,
+            'note': (notif.note != null && notif.note!.isNotEmpty)
+                ? notif.note!
+                : notif.body,
           },
         );
         appRouter.push(uri.toString());
@@ -352,24 +375,25 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
   Widget build(BuildContext context) {
     final notif = _currentNotification;
 
-    final bool isDeduction = notif != null && (
-      notif.body.contains('PS: -') ||
-      notif.body.contains('PS:-') ||
-      notif.amount < 0 ||
-      (notif.title.toLowerCase().contains('chuyển tiền') && !notif.title.toLowerCase().contains('nhận')) ||
-      notif.title.toLowerCase().contains('rút tiền') ||
-      notif.title.toLowerCase().contains('thanh toán')
-    );
+    final bool isDeduction = notif != null &&
+        (notif.body.contains('PS: -') ||
+            notif.body.contains('PS:-') ||
+            notif.amount < 0 ||
+            (notif.title.toLowerCase().contains('chuyển tiền') &&
+                !notif.title.toLowerCase().contains('nhận')) ||
+            notif.title.toLowerCase().contains('rút tiền') ||
+            notif.title.toLowerCase().contains('thanh toán'));
 
-    final bool isAddition = notif != null && !isDeduction && (
-      notif.body.contains('PS: +') ||
-      notif.body.contains('PS:+') ||
-      notif.amount > 0 ||
-      notif.title.toLowerCase().contains('nạp tiền') ||
-      notif.title.toLowerCase().contains('nhận tiền')
-    );
+    final bool isAddition = notif != null &&
+        !isDeduction &&
+        (notif.body.contains('PS: +') ||
+            notif.body.contains('PS:+') ||
+            notif.amount > 0 ||
+            notif.title.toLowerCase().contains('nạp tiền') ||
+            notif.title.toLowerCase().contains('nhận tiền'));
 
-    final bool hasAmount = notif != null && (notif.amount != 0 || notif.body.contains('PS:'));
+    final bool hasAmount =
+        notif != null && (notif.amount != 0 || notif.body.contains('PS:'));
 
     final Color accentColor = isAddition
         ? AppColors.emeraldGreen
@@ -405,7 +429,8 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
             right: 0,
             child: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: SlideTransition(
                   position: _offsetAnimation,
                   child: FadeTransition(
@@ -413,7 +438,7 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                     child: Material(
                       type: MaterialType.transparency,
                       child: DefaultTextStyle(
-                        style: GoogleFonts.inter(
+                        style: AppTheme.font(
                           decoration: TextDecoration.none,
                           color: AppColors.textPrimaryLight,
                         ),
@@ -427,45 +452,46 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                           child: GestureDetector(
                             onTap: () => _handleNotificationTap(notif),
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(22),
+                              borderRadius: BorderRadius.circular(18),
                               child: BackdropFilter(
-                                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                                filter:
+                                    ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                                 child: Container(
                                   decoration: BoxDecoration(
                                     color: Colors.white.withOpacity(0.97),
-                                    borderRadius: BorderRadius.circular(22),
+                                    borderRadius: BorderRadius.circular(18),
                                     border: Border.all(
-                                      color: AppColors.primary.withOpacity(0.35),
-                                      width: 1.2,
+                                      color:
+                                          AppColors.primary.withOpacity(0.28),
+                                      width: 0.9,
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: AppColors.primary.withOpacity(0.15),
-                                        blurRadius: 20,
-                                        offset: const Offset(0, 6),
-                                      ),
-                                      BoxShadow(
                                         color: Colors.black.withOpacity(0.08),
-                                        blurRadius: 24,
-                                        spreadRadius: 1,
-                                        offset: const Offset(0, 8),
+                                        blurRadius: 14,
+                                        offset: const Offset(0, 5),
                                       ),
                                     ],
                                   ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                  padding: const EdgeInsets.fromLTRB(
+                                      14, 10, 12, 11),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       // 1. Top Bar: Badge + Date/Time + Close "X"
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 7, vertical: 3),
                                             decoration: BoxDecoration(
                                               color: badgeBg,
-                                              borderRadius: BorderRadius.circular(7),
+                                              borderRadius:
+                                                  BorderRadius.circular(7),
                                               border: Border.all(
                                                 color: badgeBorder,
                                                 width: 0.8,
@@ -476,24 +502,32 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                                               children: [
                                                 Icon(
                                                   isAddition
-                                                      ? CupertinoIcons.arrow_down_left_circle_fill
+                                                      ? CupertinoIcons
+                                                          .arrow_down_left_circle_fill
                                                       : isDeduction
-                                                          ? CupertinoIcons.arrow_up_right_circle_fill
-                                                          : CupertinoIcons.bell_fill,
-                                                  size: 13,
+                                                          ? CupertinoIcons
+                                                              .arrow_up_right_circle_fill
+                                                          : CupertinoIcons
+                                                              .bell_fill,
+                                                  size: 12,
                                                   color: badgeText,
                                                 ),
-                                                const SizedBox(width: 5),
+                                                const SizedBox(width: 4),
                                                 Text(
                                                   hasAmount
-                                                      ? (isAddition ? 'TIỀN VÀO (+)' : isDeduction ? 'TIỀN RA (-)' : 'BIẾN ĐỘNG SỐ DƯ')
+                                                      ? (isAddition
+                                                          ? 'TIỀN VÀO (+)'
+                                                          : isDeduction
+                                                              ? 'TIỀN RA (-)'
+                                                              : 'BIẾN ĐỘNG SỐ DƯ')
                                                       : 'SENBANK THÔNG BÁO',
-                                                  style: GoogleFonts.inter(
-                                                    fontSize: 10,
+                                                  style: AppTheme.font(
+                                                    fontSize: 9.5,
                                                     fontWeight: FontWeight.w800,
                                                     color: badgeText,
-                                                    letterSpacing: 0.5,
-                                                    decoration: TextDecoration.none,
+                                                    letterSpacing: 0.4,
+                                                    decoration:
+                                                        TextDecoration.none,
                                                   ),
                                                 ),
                                               ],
@@ -504,26 +538,38 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                                               Text(
                                                 notif.formattedTime ??
                                                     '${notif.timestamp.hour.toString().padLeft(2, '0')}:${notif.timestamp.minute.toString().padLeft(2, '0')} ${notif.timestamp.day.toString().padLeft(2, '0')}/${notif.timestamp.month.toString().padLeft(2, '0')}/${notif.timestamp.year}',
-                                                style: GoogleFonts.inter(
-                                                  fontSize: 11,
+                                                style: AppTheme.font(
+                                                  fontSize: 10.5,
                                                   fontWeight: FontWeight.w500,
-                                                  color: AppColors.textSecondaryLight,
-                                                  decoration: TextDecoration.none,
+                                                  color: AppColors
+                                                      .textSecondaryLight,
+                                                  decoration:
+                                                      TextDecoration.none,
                                                 ),
                                               ),
-                                              const SizedBox(width: 8),
+                                              const SizedBox(width: 4),
                                               GestureDetector(
+                                                behavior:
+                                                    HitTestBehavior.opaque,
                                                 onTap: _dismissNow,
-                                                child: Container(
-                                                  padding: const EdgeInsets.all(4),
-                                                  decoration: const BoxDecoration(
-                                                    shape: BoxShape.circle,
-                                                    color: AppColors.dividerLight,
-                                                  ),
-                                                  child: const Icon(
-                                                    CupertinoIcons.xmark,
-                                                    size: 13,
-                                                    color: AppColors.textSecondaryLight,
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.all(4),
+                                                  child: Container(
+                                                    width: 22,
+                                                    height: 22,
+                                                    decoration:
+                                                        const BoxDecoration(
+                                                      shape: BoxShape.circle,
+                                                      color: AppColors
+                                                          .dividerLight,
+                                                    ),
+                                                    child: const Icon(
+                                                      CupertinoIcons.xmark,
+                                                      size: 12,
+                                                      color: AppColors
+                                                          .textSecondaryLight,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -536,13 +582,15 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
 
                                       // 2. Title & Amount
                                       Row(
-                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
                                         children: [
                                           Expanded(
                                             child: Text(
                                               notif.title,
-                                              style: GoogleFonts.inter(
-                                                color: AppColors.textPrimaryLight,
+                                              style: AppTheme.font(
+                                                color:
+                                                    AppColors.textPrimaryLight,
                                                 fontWeight: FontWeight.w700,
                                                 fontSize: 14.5,
                                                 decoration: TextDecoration.none,
@@ -553,7 +601,7 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                                             const SizedBox(width: 8),
                                             Text(
                                               '${isAddition ? '+' : isDeduction ? '-' : ''}${CurrencyFormatter.formatVND(notif.amount.abs())}',
-                                              style: GoogleFonts.outfit(
+                                              style: AppTheme.font(
                                                 fontSize: 17,
                                                 fontWeight: FontWeight.w800,
                                                 color: accentColor,
@@ -569,69 +617,99 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
 
                                       // 3. Detailed Information Box (Tên chủ TK, Số tài khoản, Nội dung)
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8.5),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 8.5),
                                         decoration: BoxDecoration(
                                           color: AppColors.surfaceLight,
-                                          borderRadius: BorderRadius.circular(13),
-                                          border: Border.all(color: AppColors.borderLight),
+                                          borderRadius:
+                                              BorderRadius.circular(13),
+                                          border: Border.all(
+                                              color: AppColors.borderLight),
                                         ),
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
-                                            if (notif.userName != null && notif.userName!.isNotEmpty) ...[
+                                            if (notif.userName != null &&
+                                                notif.userName!.isNotEmpty) ...[
                                               Row(
                                                 children: [
-                                                  const Icon(CupertinoIcons.person_fill, size: 14, color: AppColors.primary),
+                                                  const Icon(
+                                                      CupertinoIcons
+                                                          .person_fill,
+                                                      size: 14,
+                                                      color: AppColors.primary),
                                                   const SizedBox(width: 6),
                                                   Text(
                                                     'Chủ TK: ',
-                                                    style: GoogleFonts.inter(
+                                                    style: AppTheme.font(
                                                       fontSize: 11.5,
-                                                      color: AppColors.textSecondaryLight,
-                                                      fontWeight: FontWeight.w500,
-                                                      decoration: TextDecoration.none,
+                                                      color: AppColors
+                                                          .textSecondaryLight,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                      decoration:
+                                                          TextDecoration.none,
                                                     ),
                                                   ),
                                                   Expanded(
                                                     child: Text(
-                                                      notif.userName!.toUpperCase(),
-                                                      style: GoogleFonts.inter(
+                                                      notif.userName!
+                                                          .toUpperCase(),
+                                                      style: AppTheme.font(
                                                         fontSize: 11.5,
-                                                        color: AppColors.textPrimaryLight,
-                                                        fontWeight: FontWeight.w700,
-                                                        decoration: TextDecoration.none,
+                                                        color: AppColors
+                                                            .textPrimaryLight,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        decoration:
+                                                            TextDecoration.none,
                                                       ),
-                                                      overflow: TextOverflow.ellipsis,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                     ),
                                                   ),
                                                 ],
                                               ),
                                               const SizedBox(height: 4.5),
                                             ],
-                                            if (notif.accountNumber != null && notif.accountNumber!.isNotEmpty) ...[
+                                            if (notif.accountNumber != null &&
+                                                notif.accountNumber!
+                                                    .isNotEmpty) ...[
                                               Row(
                                                 children: [
-                                                  const Icon(CupertinoIcons.creditcard_fill, size: 14, color: AppColors.primary),
+                                                  const Icon(
+                                                      CupertinoIcons
+                                                          .creditcard_fill,
+                                                      size: 14,
+                                                      color: AppColors.primary),
                                                   const SizedBox(width: 6),
                                                   Text(
                                                     'Số tài khoản: ',
-                                                    style: GoogleFonts.inter(
+                                                    style: AppTheme.font(
                                                       fontSize: 11.5,
-                                                      color: AppColors.textSecondaryLight,
-                                                      fontWeight: FontWeight.w500,
-                                                      decoration: TextDecoration.none,
+                                                      color: AppColors
+                                                          .textSecondaryLight,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                      decoration:
+                                                          TextDecoration.none,
                                                     ),
                                                   ),
                                                   Expanded(
                                                     child: Text(
                                                       '${notif.accountNumber} (Ví Sen Hồng)',
-                                                      style: GoogleFonts.inter(
+                                                      style: AppTheme.font(
                                                         fontSize: 11.5,
-                                                        color: AppColors.textPrimaryLight,
-                                                        fontWeight: FontWeight.w600,
-                                                        decoration: TextDecoration.none,
+                                                        color: AppColors
+                                                            .textPrimaryLight,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        decoration:
+                                                            TextDecoration.none,
                                                       ),
-                                                      overflow: TextOverflow.ellipsis,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                     ),
                                                   ),
                                                 ],
@@ -639,33 +717,48 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                                               const SizedBox(height: 4.5),
                                             ],
                                             Row(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
                                               children: [
                                                 const Padding(
-                                                  padding: EdgeInsets.only(top: 1.5),
-                                                  child: Icon(CupertinoIcons.chat_bubble_text_fill, size: 14, color: AppColors.primary),
+                                                  padding:
+                                                      EdgeInsets.only(top: 1.5),
+                                                  child: Icon(
+                                                      CupertinoIcons
+                                                          .chat_bubble_text_fill,
+                                                      size: 14,
+                                                      color: AppColors.primary),
                                                 ),
                                                 const SizedBox(width: 6),
                                                 Text(
                                                   'Nội dung: ',
-                                                  style: GoogleFonts.inter(
+                                                  style: AppTheme.font(
                                                     fontSize: 11.5,
-                                                    color: AppColors.textSecondaryLight,
+                                                    color: AppColors
+                                                        .textSecondaryLight,
                                                     fontWeight: FontWeight.w500,
-                                                    decoration: TextDecoration.none,
+                                                    decoration:
+                                                        TextDecoration.none,
                                                   ),
                                                 ),
                                                 Expanded(
                                                   child: Text(
-                                                    (notif.note != null && notif.note!.isNotEmpty) ? notif.note! : notif.body,
-                                                    style: GoogleFonts.inter(
+                                                    (notif.note != null &&
+                                                            notif.note!
+                                                                .isNotEmpty)
+                                                        ? notif.note!
+                                                        : notif.body,
+                                                    style: AppTheme.font(
                                                       fontSize: 11.5,
-                                                      color: AppColors.textPrimaryLight,
+                                                      color: AppColors
+                                                          .textPrimaryLight,
                                                       height: 1.3,
-                                                      decoration: TextDecoration.none,
+                                                      decoration:
+                                                          TextDecoration.none,
                                                     ),
                                                     maxLines: 2,
-                                                    overflow: TextOverflow.ellipsis,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                   ),
                                                 ),
                                               ],
@@ -675,42 +768,60 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                                       ),
 
                                       // 4. Highlighted Current Balance
-                                      if (notif.currentBalance != null && notif.currentBalance!.isNotEmpty) ...[
+                                      if (notif.currentBalance != null &&
+                                          notif.currentBalance!.isNotEmpty) ...[
                                         const SizedBox(height: 8.5),
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 7),
                                           decoration: BoxDecoration(
                                             color: AppColors.infoTealBg,
-                                            borderRadius: BorderRadius.circular(11),
-                                            border: Border.all(color: AppColors.infoTealBorder),
+                                            borderRadius:
+                                                BorderRadius.circular(11),
+                                            border: Border.all(
+                                                color:
+                                                    AppColors.infoTealBorder),
                                           ),
                                           child: Row(
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
                                             children: [
                                               Row(
                                                 children: [
-                                                  const Icon(CupertinoIcons.money_dollar_circle_fill, size: 15, color: AppColors.infoTealText),
+                                                  const Icon(
+                                                      CupertinoIcons
+                                                          .money_dollar_circle_fill,
+                                                      size: 15,
+                                                      color: AppColors
+                                                          .infoTealText),
                                                   const SizedBox(width: 6),
                                                   Text(
                                                     'Số dư hiện tại:',
-                                                    style: GoogleFonts.inter(
+                                                    style: AppTheme.font(
                                                       fontSize: 11.5,
-                                                      color: AppColors.infoTealText,
-                                                      fontWeight: FontWeight.w600,
-                                                      decoration: TextDecoration.none,
+                                                      color: AppColors
+                                                          .infoTealText,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      decoration:
+                                                          TextDecoration.none,
                                                     ),
                                                   ),
                                                 ],
                                               ),
                                               Text(
-                                                notif.currentBalance!.contains('VND') || notif.currentBalance!.contains('đ')
+                                                notif.currentBalance!
+                                                            .contains('VND') ||
+                                                        notif.currentBalance!
+                                                            .contains('đ')
                                                     ? notif.currentBalance!
                                                     : '${notif.currentBalance} VND',
-                                                style: GoogleFonts.outfit(
+                                                style: AppTheme.font(
                                                   fontSize: 13,
                                                   fontWeight: FontWeight.w800,
                                                   color: AppColors.infoTealText,
-                                                  decoration: TextDecoration.none,
+                                                  decoration:
+                                                      TextDecoration.none,
                                                 ),
                                               ),
                                             ],
@@ -722,12 +833,14 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
 
                                       // 5. Footer
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
-                                          if (notif.txId != null && notif.txId!.isNotEmpty)
+                                          if (notif.txId != null &&
+                                              notif.txId!.isNotEmpty)
                                             Text(
                                               'Mã GD: ${notif.txId!.length > 16 ? notif.txId!.substring(0, 16) : notif.txId}...',
-                                              style: GoogleFonts.inter(
+                                              style: AppTheme.font(
                                                 fontSize: 10,
                                                 color: AppColors.textMutedLight,
                                                 decoration: TextDecoration.none,
@@ -739,15 +852,19 @@ class _GlobalFloatingNotificationOverlayState extends State<GlobalFloatingNotifi
                                             children: [
                                               Text(
                                                 'Chạm để xem chi tiết',
-                                                style: GoogleFonts.inter(
+                                                style: AppTheme.font(
                                                   fontSize: 10.5,
                                                   color: AppColors.primary,
                                                   fontWeight: FontWeight.w700,
-                                                  decoration: TextDecoration.none,
+                                                  decoration:
+                                                      TextDecoration.none,
                                                 ),
                                               ),
                                               const SizedBox(width: 3),
-                                              const Icon(CupertinoIcons.chevron_right, size: 12, color: AppColors.primary),
+                                              const Icon(
+                                                  CupertinoIcons.chevron_right,
+                                                  size: 12,
+                                                  color: AppColors.primary),
                                             ],
                                           ),
                                         ],

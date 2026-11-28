@@ -94,7 +94,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     // BE chưa hỗ trợ Voice OTP cho reset password
     AppAlerts.showInfo(
       context,
-      'Backend chưa cung cấp Voice OTP cho đặt lại mật khẩu. Vui lòng liên hệ Hotline 1900 6688.',
+      'Xác thực bằng giọng nói chưa khả dụng. Vui lòng liên hệ Hotline 1900 6688 để được hỗ trợ.',
     );
   }
 

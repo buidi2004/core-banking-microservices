@@ -17,6 +17,7 @@ import java.math.BigDecimal;
  * @param currency        đơn vị tiền tệ (VND, USD, ...)
  * @param transactionId   ID giao dịch gây ra biến động (null nếu không áp dụng)
  * @param changeType      LOAN | CREDIT | RESERVE | RELEASE | DEPOSIT | WITHDRAWAL | TRANSFER_OUT | TRANSFER_IN
+ *                        | ACCOUNT_CLOSURE (toàn bộ số dư chuyển sang TK treo chờ khi đóng tài khoản)
  */
 public record WalletBalanceChangedPayload(
         String walletId,
@@ -29,7 +30,9 @@ public record WalletBalanceChangedPayload(
 ) {
     public enum ChangeType {
         DEPOSIT, WITHDRAWAL, TRANSFER_OUT, TRANSFER_IN,
-        RESERVE, RELEASE, FEE_CHARGE, ADJUSTMENT
+        RESERVE, RELEASE, FEE_CHARGE, ADJUSTMENT,
+        /** Đóng tài khoản: Nợ TK tiền gửi khách / Có TK treo chờ (suspense) của ngân hàng */
+        ACCOUNT_CLOSURE
     }
 
     public static WalletBalanceChangedPayload debit(

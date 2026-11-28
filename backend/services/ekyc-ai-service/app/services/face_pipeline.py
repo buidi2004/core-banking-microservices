@@ -40,6 +40,10 @@ class FaceAnalysis:
     embedding: np.ndarray | None  # 512-d đã chuẩn hóa L2
     detect_ms: float
     embed_ms: float
+    # Thông tin ngữ cảnh để API có thể từ chối ảnh có người thứ hai cạnh tranh
+    # với chủ thể chính, thay vì âm thầm chọn một khuôn mặt bất kỳ.
+    face_count: int = 0
+    has_competing_face: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -71,22 +75,24 @@ class FacePipeline:
 
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        # Giới hạn số luồng CPU của ONNX Runtime chống nghẽn 100% CPU hệ thống
-        sess_opts.intra_op_num_threads = 2
-        sess_opts.inter_op_num_threads = 1
+        sess_opts.intra_op_num_threads = 4
+        sess_opts.inter_op_num_threads = 2
         sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         sess_opts.enable_mem_pattern = True
         sess_opts.enable_cpu_mem_arena = True
 
-        # Cấu hình CUDA Provider Options tối ưu cho GTX 1650 (4GB VRAM)
+        # Cấu hình CUDA Provider Options tối ưu cho GTX 1650 (4GB VRAM -> cấp tối đa 3GB)
+        from ..config import GPU_MEM_LIMIT_MB
+        gpu_limit_bytes = str(max(1024, GPU_MEM_LIMIT_MB) * 1024 * 1024)
         provider_options = []
         for p in self.providers:
             if p == "CUDAExecutionProvider":
                 provider_options.append({
                     "device_id": "0",
-                    "arena_extend_strategy": "kSameAsRequested",
-                    "gpu_mem_limit": str(2 * 1024 * 1024 * 1024),  # 2GB VRAM cap
-                    "cudnn_conv_algo_search": "DEFAULT",
+                    "arena_extend_strategy": "kNextPowerOfTwo",
+                    "gpu_mem_limit": gpu_limit_bytes,
+                    "cudnn_conv_algo_search": "EXHAUSTIVE",
+                    "cudnn_conv_use_max_workspace": "1",
                     "do_copy_in_default_stream": "1",
                 })
             else:
@@ -123,28 +129,50 @@ class FacePipeline:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _letterbox(img: np.ndarray, target: int = 640) -> tuple[np.ndarray, float]:
+    def _letterbox(img: np.ndarray, target: int = 640) -> tuple[np.ndarray, float, int, int]:
+        """Letterbox căn giữa + đệm xám trung tính 127 (zero-point của SCRFD).
+        Tránh dính biên trên/trái làm mất ngữ cảnh trán/tai trên ảnh thẻ CCCD nhỏ.
+        """
         h, w = img.shape[:2]
         scale = target / max(h, w)
         nh, nw = int(round(h * scale)), int(round(w * scale))
-        resized = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
-        canvas = np.zeros((target, target, 3), dtype=np.uint8)
-        canvas[:nh, :nw] = resized
-        return canvas, scale
+        interp = cv2.INTER_CUBIC if scale > 1.0 else cv2.INTER_AREA
+        resized = cv2.resize(img, (nw, nh), interpolation=interp)
+        canvas = np.full((target, target, 3), 127, dtype=np.uint8)
+        pad_x = (target - nw) // 2
+        pad_y = (target - nh) // 2
+        canvas[pad_y : pad_y + nh, pad_x : pad_x + nw] = resized
+        return canvas, scale, pad_x, pad_y
+
+    @staticmethod
+    def _enhance_low_contrast(img_bgr: np.ndarray) -> np.ndarray:
+        """Cân bằng sáng cục bộ nhẹ kênh L (CLAHE) giúp cứu ảnh CCCD/chip tối hoặc mờ tương phản."""
+        lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
+        l_ch, a_ch, b_ch = cv2.split(lab)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4))
+        l_eq = clahe.apply(l_ch)
+        return cv2.cvtColor(cv2.merge((l_eq, a_ch, b_ch)), cv2.COLOR_LAB2BGR)
 
     # ------------------------------------------------------------------
     # SCRFD decode
     # ------------------------------------------------------------------
 
     def detect(self, img_bgr: np.ndarray, score_thresh: float = 0.40) -> list[DetectedFace]:
+        if img_bgr is None or img_bgr.size == 0:
+            return []
         faces = self._detect_internal(img_bgr, score_thresh=score_thresh)
         if not faces and score_thresh > 0.25:
-            # Fallback ngưỡng thấp 0.25 để nhận diện các ảnh thẻ CCCD in nhỏ hoặc tương phản thấp
+            # Fallback ngưỡng thấp 0.25 để nhận diện ảnh thẻ CCCD in nhỏ hoặc tương phản thấp
             faces = self._detect_internal(img_bgr, score_thresh=0.25)
+        if not faces:
+            # Cứu hộ cuối cùng cho ảnh chip/ngược sáng tối: CLAHE cục bộ (chỉ chạy khi 2 lượt đầu rỗng)
+            enhanced = self._enhance_low_contrast(img_bgr)
+            faces = self._detect_internal(enhanced, score_thresh=min(score_thresh, 0.25))
         return faces
 
     def _detect_internal(self, img_bgr: np.ndarray, score_thresh: float) -> list[DetectedFace]:
-        canvas, scale = self._letterbox(img_bgr)
+        h_orig, w_orig = img_bgr.shape[:2]
+        canvas, scale, pad_x, pad_y = self._letterbox(img_bgr)
         blob = cv2.dnn.blobFromImage(canvas, 1.0 / 128.0, (640, 640), (127.5, 127.5, 127.5), swapRB=True)
         with self._gpu_lock:
             outputs = self._det.run(None, {self._det_in: blob})
@@ -190,14 +218,23 @@ class FacePipeline:
         if not all_boxes:
             return []
 
-        boxes = np.concatenate(all_boxes) / scale
+        boxes = np.concatenate(all_boxes)
+        boxes[:, 0::2] = np.clip((boxes[:, 0::2] - pad_x) / scale, 0.0, float(w_orig))
+        boxes[:, 1::2] = np.clip((boxes[:, 1::2] - pad_y) / scale, 0.0, float(h_orig))
         scores = np.concatenate(all_scores)
-        kps_all = np.concatenate(all_kps) / scale if all_kps else None
+        if all_kps:
+            kps_all = np.concatenate(all_kps)
+            kps_all[:, :, 0] = (kps_all[:, :, 0] - pad_x) / scale
+            kps_all[:, :, 1] = (kps_all[:, :, 1] - pad_y) / scale
+        else:
+            kps_all = None
 
         keep = self._nms(boxes, scores, iou_thresh=0.4)
         result: list[DetectedFace] = []
         for i in keep:
-            x1, y1, x2, y2 = [int(v) for v in boxes[i]]
+            x1, y1, x2, y2 = [int(round(v)) for v in boxes[i]]
+            if x2 <= x1 or y2 <= y1:
+                continue
             kps = kps_all[i].astype(np.float32) if kps_all is not None else np.zeros((5, 2), np.float32)
             result.append(DetectedFace(bbox=(x1, y1, x2, y2), score=float(scores[i]), kps=kps))
         result.sort(key=lambda f: f.score, reverse=True)
@@ -230,17 +267,54 @@ class FacePipeline:
         return keep
 
     # ------------------------------------------------------------------
-    # ArcFace embedding
+    # ArcFace embedding (5-point Umeyama alignment + Horizontal-Flip TTA)
     # ------------------------------------------------------------------
 
     def embed(self, img_bgr: np.ndarray, face: DetectedFace) -> np.ndarray:
-        """Căn chỉnh 5 điểm mốc về template ArcFace 112x112 rồi trích vector."""
-        aligned = self._align_5p(img_bgr, face.kps)
-        blob = cv2.dnn.blobFromImage(aligned, 1.0 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
+        """Căn chỉnh 5 điểm mốc về template ArcFace 112x112 rồi trích vector với Horizontal-Flip TTA.
+        Trộn chuẩn L2 vector gốc + lật ngang trong 1 batched forward pass trên GPU
+        giúp tăng độ ổn định góc nghiêng nhẹ và bất cân xứng ánh sáng phòng.
+        """
+        return self.embed_many([(img_bgr, face)])[0]
+
+    def embed_many(self, items: list[tuple[np.ndarray, DetectedFace]]) -> list[np.ndarray]:
+        """Trích ArcFace cho nhiều khung trong một GPU pass.
+
+        Mỗi khuôn mặt vẫn dùng original + horizontal-flip TTA, nhưng các cặp
+        được gộp chung thành một batch. Đây là phần tốn thời gian nhất của
+        luồng active-liveness; với selfie + tối đa 3 khung phụ nó tránh được
+        nhiều lần launch CUDA mà không thay đổi thuật toán hay ngưỡng khớp.
+        """
+        if not items:
+            return []
+        aligned_images: list[np.ndarray] = []
+        for img_bgr, face in items:
+            aligned = self._align_5p(img_bgr, face.kps)
+            # Cân bằng sáng nhẹ khi mặt quá tối (mean L < 85) giúp ArcFace ổn định trong phòng thiếu sáng
+            if float(np.mean(aligned)) < 85.0:
+                aligned = self._enhance_low_contrast(aligned)
+            aligned_images.extend((aligned, cv2.flip(aligned, 1)))
+        blobs = cv2.dnn.blobFromImages(
+            aligned_images,
+            1.0 / 127.5,
+            (112, 112),
+            (127.5, 127.5, 127.5),
+            swapRB=True,
+        )
         with self._gpu_lock:
-            emb = self._rec.run([self._rec_out], {self._rec_in: blob})[0].reshape(-1)
-        emb = emb.astype(np.float32)
-        return emb / max(float(np.linalg.norm(emb)), 1e-9)
+            out = self._rec.run([self._rec_out], {self._rec_in: blobs})[0]
+        if out.ndim != 2 or out.shape[0] != len(aligned_images):
+            raise RuntimeError("ArcFace trả về batch embedding không hợp lệ")
+
+        embeddings: list[np.ndarray] = []
+        for i in range(0, len(aligned_images), 2):
+            e0 = out[i].reshape(-1).astype(np.float32)
+            e1 = out[i + 1].reshape(-1).astype(np.float32)
+            e0 = e0 / max(float(np.linalg.norm(e0)), 1e-9)
+            e1 = e1 / max(float(np.linalg.norm(e1)), 1e-9)
+            fused = e0 + e1
+            embeddings.append(fused / max(float(np.linalg.norm(fused)), 1e-9))
+        return embeddings
 
     @staticmethod
     def _umeyama(src: np.ndarray, dst: np.ndarray) -> np.ndarray | None:
@@ -289,30 +363,62 @@ class FacePipeline:
             x2, y2 = int(kps[:, 0].max()), int(kps[:, 1].max())
             pad = max(x2 - x1, y2 - y1) // 2
             crop = img[max(0, y1 - pad): y2 + pad, max(0, x1 - pad): x2 + pad]
-            return cv2.resize(crop, (size, size))
-        return cv2.warpAffine(img, m, (size, size), borderValue=0)
+            return cv2.resize(crop, (size, size), interpolation=cv2.INTER_CUBIC)
+        return cv2.warpAffine(
+            img,
+            m,
+            (size, size),
+            flags=cv2.INTER_CUBIC,
+            borderMode=cv2.BORDER_REPLICATE,
+        )
 
     # ------------------------------------------------------------------
     # Passive Anti-Spoofing (MiniFASNetV2)
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _extract_liveness_crop(img_bgr: np.ndarray, face: DetectedFace) -> np.ndarray | None:
+        """Trích xuất vùng vuông 2.7x căn ĐÚNG TÂM mặt (đệm viền đối xứng khi sát mép ảnh)
+        để tránh méo tỷ lệ hoặc lệch tâm làm MiniFASNetV2 đoán nhầm replay attack.
+        """
+        h, w = img_bgr.shape[:2]
+        x1, y1, x2, y2 = face.bbox
+        bw, bh = max(1.0, float(x2 - x1)), max(1.0, float(y2 - y1))
+        cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+        half = max(bw, bh) * 2.7 / 2.0
+
+        rx1, ry1 = int(round(cx - half)), int(round(cy - half))
+        rx2, ry2 = int(round(cx + half)), int(round(cy + half))
+        sx1, sy1 = max(0, rx1), max(0, ry1)
+        sx2, sy2 = min(w, rx2), min(h, ry2)
+        if sx2 <= sx1 or sy2 <= sy1:
+            return None
+
+        patch = img_bgr[sy1:sy2, sx1:sx2]
+        pad_top = sy1 - ry1
+        pad_bottom = ry2 - sy2
+        pad_left = sx1 - rx1
+        pad_right = rx2 - sx2
+        if pad_top > 0 or pad_bottom > 0 or pad_left > 0 or pad_right > 0:
+            patch = cv2.copyMakeBorder(
+                patch,
+                max(0, pad_top),
+                max(0, pad_bottom),
+                max(0, pad_left),
+                max(0, pad_right),
+                cv2.BORDER_REPLICATE,
+            )
+        interp = cv2.INTER_AREA if min(patch.shape[:2]) >= 80 else cv2.INTER_LINEAR
+        return cv2.resize(patch, (80, 80), interpolation=interp)
+
     def detect_liveness(self, img_bgr: np.ndarray, face: DetectedFace) -> dict:
-        """Kiểm tra passive anti-spoofing bằng MiniFASNetV2 với tỷ lệ crop 2.7x.
+        """Kiểm tra passive anti-spoofing bằng MiniFASNetV2 với tỷ lệ crop vuông đối xứng 2.7x.
         Phân loại 3 lớp: 0 = print-attack, 1 = live/real, 2 = replay-attack.
         """
         import time
         t0 = time.perf_counter()
-        h, w = img_bgr.shape[:2]
-        x1, y1, x2, y2 = face.bbox
-        bw, bh = x2 - x1, y2 - y1
-        cx, cy = x1 + bw / 2.0, y1 + bh / 2.0
-        nw, nh = bw * 2.7, bh * 2.7
-        nx1 = max(0, int(cx - nw / 2.0))
-        ny1 = max(0, int(cy - nh / 2.0))
-        nx2 = min(w, int(cx + nw / 2.0))
-        ny2 = min(h, int(cy + nh / 2.0))
-        crop = img_bgr[ny1:ny2, nx1:nx2]
-        if crop.size == 0:
+        crop_80 = self._extract_liveness_crop(img_bgr, face)
+        if crop_80 is None:
             return {
                 "is_live": False,
                 "score": 0.0,
@@ -320,10 +426,7 @@ class FacePipeline:
                 "reason": "Vùng crop khuôn mặt không hợp lệ",
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
-        crop_80 = cv2.resize(crop, (80, 80), interpolation=cv2.INTER_LINEAR)
         # MiniFASNetV2 ONNX nhận ma trận điểm ảnh BGR chuẩn miền [0, 255] dạng float32
-        # (Không chia cho 255.0 vì model được huấn luyện trên dải 0..255; chia 255 làm ảnh thành
-        # gần như toàn màu đen khiến model phân loại nhầm thành replay_attack / màn hình giả mạo).
         blob = crop_80.astype(np.float32).transpose(2, 0, 1)[None, ...]
         with self._gpu_lock:
             outputs = self._liv.run([self._liv_out], {self._liv_in: blob})[0][0]
@@ -345,6 +448,208 @@ class FacePipeline:
             },
             "latency_ms": latency,
         }
+
+    def detect_liveness_multi(self, frames: list[tuple[np.ndarray, DetectedFace]]) -> dict:
+        """Đánh giá anti-spoofing batched nhiều khung hình (selfie + aux_frames) trong 1 GPU pass."""
+        import time
+        if not frames:
+            return {
+                "is_live": False,
+                "score": 0.0,
+                "threshold": LIVENESS_THRESHOLD,
+                "reason": "Thiếu khung hình kiểm tra thực thể sống",
+                "latency_ms": 0.0,
+            }
+        if len(frames) == 1:
+            return self.detect_liveness(frames[0][0], frames[0][1])
+
+        t0 = time.perf_counter()
+        blobs: list[np.ndarray] = []
+        for img_bgr, face in frames[:3]:
+            crop_80 = self._extract_liveness_crop(img_bgr, face)
+            if crop_80 is not None:
+                blobs.append(crop_80.astype(np.float32).transpose(2, 0, 1))
+        if not blobs:
+            return self.detect_liveness(frames[0][0], frames[0][1])
+
+        batch = np.stack(blobs, axis=0)
+        with self._gpu_lock:
+            logits = self._liv.run([self._liv_out], {self._liv_in: batch})[0]
+
+        logits = logits - np.max(logits, axis=1, keepdims=True)
+        exp = np.exp(logits)
+        probs = exp / np.sum(exp, axis=1, keepdims=True)
+
+        primary_probs = probs[0]
+        live_scores = probs[:, 1]
+        primary_live = float(live_scores[0])
+        median_live = float(np.median(live_scores))
+        min_live = float(np.min(live_scores))
+        agg_score = 0.65 * primary_live + 0.35 * median_live
+
+        # Chặn tấn công ghép khung (frame-splicing) nếu có khung rơi xuống ngưỡng giả mạo rõ rệt
+        any_strong_spoof = min_live <= 0.30
+        pred_label = int(np.argmax(primary_probs))
+        is_live = bool(pred_label == 1 and not any_strong_spoof and agg_score >= LIVENESS_THRESHOLD)
+        latency = round((time.perf_counter() - t0) * 1000, 2)
+        return {
+            "is_live": is_live,
+            "score": round(agg_score, 4),
+            "threshold": LIVENESS_THRESHOLD,
+            "predicted_class": pred_label,
+            "frame_scores": [round(float(s), 4) for s in live_scores.tolist()],
+            "class_probs": {
+                "print_attack": round(float(primary_probs[0]), 4),
+                "live": round(float(primary_probs[1]), 4),
+                "replay_attack": round(float(primary_probs[2]), 4),
+            },
+            "latency_ms": latency,
+        }
+
+    # ------------------------------------------------------------------
+    # PAD Level 2: Temporal Motion, Moiré Replay & Server Active Liveness
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _fft_moire_peak_ratio(face_112_bgr: np.ndarray) -> tuple[float, float]:
+        """Đo năng lượng đỉnh tuần hoàn tần số cao (đặc trưng lưới pixel màn hình replay)."""
+        gray = cv2.cvtColor(face_112_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        fshift = np.fft.fftshift(np.fft.fft2(gray))
+        mag = np.log1p(np.abs(fshift))
+        h, w = mag.shape
+        cy, cx = h // 2, w // 2
+        yy, xx = np.ogrid[:h, :w]
+        dist = np.sqrt((yy - cy) ** 2 + (xx - cx) ** 2)
+        band = mag[(dist >= 14.0) & (dist <= 48.0)]
+        if band.size == 0:
+            return 0.0, 0.0
+        mean_val = float(np.mean(band))
+        std_val = float(np.std(band))
+        max_val = float(np.max(band))
+        if max_val <= 1e-6:
+            return 0.0, 0.0
+        peak_ratio = float((max_val - mean_val) / max_val)
+        z_score = float((max_val - mean_val) / max(std_val, 1e-6))
+        return peak_ratio, z_score
+
+    def assess_pad_level2(self, frames: list[tuple[np.ndarray, DetectedFace]]) -> dict:
+        """Kiểm tra PAD Level 2 bổ sung:
+        1. Chống ảnh tĩnh / lặp khung hình / giả lập camera (Temporal MAD trên face-crop 112x112).
+        2. Phát hiện nhiễu moiré lưới màn hình replay (2D FFT).
+        """
+        if not frames:
+            return {"passed": True, "checks": {}}
+
+        aligned_grays: list[np.ndarray] = []
+        moire_metrics: list[tuple[float, float]] = []
+        for img_bgr, face in frames[:4]:
+            crop_112 = self._align_5p(img_bgr, face.kps)
+            aligned_grays.append(cv2.cvtColor(crop_112, cv2.COLOR_BGR2GRAY).astype(np.float32))
+            moire_metrics.append(self._fft_moire_peak_ratio(crop_112))
+
+        min_mad: float | None = None
+        min_hist_corr: float | None = None
+        if len(aligned_grays) >= 2:
+            mads = [
+                float(np.mean(np.abs(aligned_grays[0] - aligned_grays[i])))
+                for i in range(1, len(aligned_grays))
+            ]
+            min_mad = min(mads)
+            if min_mad < 1.2:
+                max_moire = max((r for r, _ in moire_metrics), default=0.0)
+                return {
+                    "passed": False,
+                    "error_code": "EKYC_STATIC_SPOOF",
+                    "error_message": "Phát hiện khung hình tĩnh hoặc trùng lặp bất thường (nghi ngờ ảnh tĩnh hoặc giả lập camera).",
+                    "checks": {"min_frame_mad": round(min_mad, 3), "max_moire_ratio": round(max_moire, 3)},
+                }
+
+            base_hist = cv2.calcHist([aligned_grays[0].astype(np.uint8)], [0], None, [32], [0, 256])
+            cv2.normalize(base_hist, base_hist)
+            corrs: list[float] = []
+            for g in aligned_grays[1:]:
+                h_i = cv2.calcHist([g.astype(np.uint8)], [0], None, [32], [0, 256])
+                cv2.normalize(h_i, h_i)
+                corrs.append(float(cv2.compareHist(base_hist, h_i, cv2.HISTCMP_CORREL)))
+            min_hist_corr = min(corrs)
+            if min_hist_corr < 0.35:
+                return {
+                    "passed": False,
+                    "error_code": "EKYC_TEMPORAL_SPLICE_DETECTED",
+                    "error_message": "Phát hiện gián đoạn bất thường giữa các khung hình xác thực (nghi ngờ ghép video/virtual camera).",
+                    "checks": {
+                        "min_frame_mad": round(min_mad, 3),
+                        "min_hist_corr": round(min_hist_corr, 3),
+                    },
+                }
+
+        max_moire, max_z = max(moire_metrics, key=lambda t: t[0]) if moire_metrics else (0.0, 0.0)
+        if max_moire > 0.62 and max_z > 6.5:
+            return {
+                "passed": False,
+                "error_code": "EKYC_REPLAY_MOIRE_DETECTED",
+                "error_message": "Phát hiện vân lưới màn hình thiết bị phát lại (replay attack).",
+                "checks": {
+                    "min_frame_mad": round(min_mad, 3) if min_mad is not None else None,
+                    "min_hist_corr": round(min_hist_corr, 3) if min_hist_corr is not None else None,
+                    "max_moire_ratio": round(max_moire, 3),
+                    "max_moire_z": round(max_z, 2),
+                },
+            }
+
+        return {
+            "passed": True,
+            "checks": {
+                "min_frame_mad": round(min_mad, 3) if min_mad is not None else None,
+                "min_hist_corr": round(min_hist_corr, 3) if min_hist_corr is not None else None,
+                "max_moire_ratio": round(max_moire, 3),
+                "max_moire_z": round(max_z, 2),
+            },
+        }
+
+    @staticmethod
+    def verify_active_liveness_frames(
+        issued_challenges: list[str],
+        selfie_face: DetectedFace | None,
+        aux_faces: list[DetectedFace | None],
+    ) -> tuple[bool, str | None]:
+        """Xác minh thực chứng cử động khuôn mặt phía server từ 5 điểm mốc SCRFD trên selfie + auxFrames."""
+        if not issued_challenges or selfie_face is None or not aux_faces:
+            return True, None
+
+        valid_aux = [f for f in aux_faces if f is not None and len(f.kps) >= 5]
+        if not valid_aux:
+            return False, "Không phát hiện khuôn mặt rõ nét trong các khung hình thử thách."
+
+        def _metrics(face: DetectedFace) -> tuple[float, float]:
+            kps = face.kps
+            inter_ocular = float(np.linalg.norm(kps[1] - kps[0]))
+            eye_mid_x = (float(kps[0][0]) + float(kps[1][0])) / 2.0
+            yaw_ratio = (float(kps[2][0]) - eye_mid_x) / max(inter_ocular, 1.0)
+            mouth_ratio = float(np.linalg.norm(kps[4] - kps[3])) / max(inter_ocular, 1.0)
+            return yaw_ratio, mouth_ratio
+
+        base_yaw, base_mouth = _metrics(selfie_face)
+        aux_metrics = [_metrics(f) for f in valid_aux]
+
+        for ch in issued_challenges:
+            name = ch.strip().lower()
+            if name in ("turn_left", "turn_right"):
+                has_turn = any(
+                    abs(y - base_yaw) >= 0.08 or abs(y) >= 0.13
+                    for y, _ in aux_metrics
+                )
+                if not has_turn:
+                    return False, "Không ghi nhận chuyển động quay đầu hợp lệ trên khung hình xác thực."
+            elif name == "smile":
+                has_smile = any(
+                    (m - base_mouth) >= 0.035 or m >= 0.58
+                    for _, m in aux_metrics
+                )
+                if not has_smile:
+                    return False, "Không ghi nhận biểu cảm mỉm cười hợp lệ trên khung hình xác thực."
+
+        return True, None
 
     # ------------------------------------------------------------------
     # API cấp cao
@@ -376,6 +681,27 @@ class FacePipeline:
                 best, best_rank = f, rank
         return best
 
+    @staticmethod
+    def has_competing_face(faces: list[DetectedFace], primary: DetectedFace | None) -> bool:
+        """Có khuôn mặt thứ hai đủ lớn để gây mơ hồ chủ thể hay không.
+
+        NMS đã loại các box trùng nhau. Chỉ đánh dấu khuôn mặt khác có độ tin
+        cậy tốt và diện tích >= 25% chủ thể chính, tránh từ chối ảnh chỉ vì một
+        khuôn mặt rất nhỏ ở nền nhưng không chấp nhận cảnh có thể đổi người.
+        """
+        if primary is None:
+            return False
+        px1, py1, px2, py2 = primary.bbox
+        primary_area = max(1, (px2 - px1) * (py2 - py1))
+        for face in faces:
+            if face is primary:
+                continue
+            x1, y1, x2, y2 = face.bbox
+            area = max(1, (x2 - x1) * (y2 - y1))
+            if face.score >= 0.50 and area >= primary_area * 0.25:
+                return True
+        return False
+
     def analyze(self, img_bgr: np.ndarray) -> FaceAnalysis:
         import time
 
@@ -384,12 +710,66 @@ class FacePipeline:
         t1 = time.perf_counter()
         primary = self.select_primary_face(faces, img_bgr.shape)
         if primary is None:
-            return FaceAnalysis(face=None, embedding=None, detect_ms=(t1 - t0) * 1000, embed_ms=0.0)
+            return FaceAnalysis(
+                face=None,
+                embedding=None,
+                detect_ms=(t1 - t0) * 1000,
+                embed_ms=0.0,
+                face_count=0,
+            )
         emb = self.embed(img_bgr, primary)
         t2 = time.perf_counter()
         return FaceAnalysis(
-            face=primary, embedding=emb, detect_ms=(t1 - t0) * 1000, embed_ms=(t2 - t1) * 1000
+            face=primary,
+            embedding=emb,
+            detect_ms=(t1 - t0) * 1000,
+            embed_ms=(t2 - t1) * 1000,
+            face_count=len(faces),
+            has_competing_face=self.has_competing_face(faces, primary),
         )
+
+    def analyze_many(self, images: list[np.ndarray]) -> list[FaceAnalysis]:
+        """Phân tích nhiều khung, gộp phần ArcFace thành một forward pass.
+
+        SCRFD vẫn chạy từng ảnh vì detector dùng input 640x640 cố định và có
+        fallback riêng cho ảnh tối. Sau đó tất cả khuôn mặt chính hợp lệ được
+        đưa vào ``embed_many`` để giảm độ trễ GPU của active liveness.
+        """
+        import time
+
+        detected: list[tuple[list[DetectedFace], float]] = []
+        primaries: list[DetectedFace | None] = []
+        for image in images:
+            t0 = time.perf_counter()
+            faces = self.detect(image)
+            detect_ms = (time.perf_counter() - t0) * 1000
+            detected.append((faces, detect_ms))
+            primaries.append(self.select_primary_face(faces, image.shape))
+
+        valid_indexes = [i for i, face in enumerate(primaries) if face is not None]
+        embed_by_index: dict[int, np.ndarray] = {}
+        embed_ms = 0.0
+        if valid_indexes:
+            t0 = time.perf_counter()
+            batched = self.embed_many([(images[i], primaries[i]) for i in valid_indexes])  # type: ignore[list-item]
+            # Chi phí batch là chi phí dùng chung; phân bổ để telemetry từng ảnh
+            # không phóng đại tổng latency khi ghép nhiều khung.
+            embed_ms = ((time.perf_counter() - t0) * 1000) / len(valid_indexes)
+            embed_by_index = dict(zip(valid_indexes, batched))
+
+        analyses: list[FaceAnalysis] = []
+        for i, ((faces, detect_ms), primary) in enumerate(zip(detected, primaries)):
+            analyses.append(
+                FaceAnalysis(
+                    face=primary,
+                    embedding=embed_by_index.get(i),
+                    detect_ms=detect_ms,
+                    embed_ms=embed_ms if primary is not None else 0.0,
+                    face_count=len(faces),
+                    has_competing_face=self.has_competing_face(faces, primary),
+                )
+            )
+        return analyses
 
     @staticmethod
     def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
@@ -405,7 +785,6 @@ class FacePipeline:
         """So khớp selfie ↔ ảnh chip NFC (DG2). Tái sử dụng FaceAnalysis nếu đã có."""
         a = selfie_analysis if selfie_analysis is not None else self.analyze(selfie)
         b = ref_analysis if ref_analysis is not None else self.analyze(reference)
-        self._last_ref_analysis = b
         if a.embedding is None or b.embedding is None:
             reason = "Không phát hiện khuôn mặt trong ảnh selfie" if a.embedding is None else "Không phát hiện khuôn mặt trên thẻ CCCD hoặc chip NFC"
             return {
@@ -428,6 +807,61 @@ class FacePipeline:
             "latency": {"detect_ms": round(a.detect_ms + b.detect_ms, 2), "embed_ms": round(a.embed_ms + b.embed_ms, 2)},
         }
 
+    def _check_aux_frames(
+        self,
+        aux_frames: list[np.ndarray] | None,
+        ref_embedding: np.ndarray,
+        selfie_embedding: np.ndarray | None = None,
+        aux_analyses: list[FaceAnalysis] | None = None,
+    ) -> tuple[list[dict], bool]:
+        """So khớp chéo các khung hình phụ chống đánh tráo người (anti-swap), có xét tới góc quay thử thách."""
+        if not aux_frames and not aux_analyses:
+            return [], True
+        items = aux_analyses if aux_analyses is not None else [self.analyze(frame) for frame in (aux_frames or [])]
+        aux_results: list[dict] = []
+        all_ok = True
+        min_ref_floor = max(0.32, FACE_MATCH_THRESHOLD - 0.08)
+        min_selfie_floor = max(FACE_MATCH_THRESHOLD, 0.45)
+
+        for i, a in enumerate(items):
+            if a.embedding is None:
+                aux_results.append({
+                    "index": i,
+                    "matched": False,
+                    "similarity": None,
+                    "reason": "Không thấy khuôn mặt trong khung phụ",
+                })
+                all_ok = False
+                continue
+            sim_ref = self.cosine_similarity(a.embedding, ref_embedding)
+            if selfie_embedding is not None:
+                sim_selfie = self.cosine_similarity(a.embedding, selfie_embedding)
+                blended = 0.60 * sim_selfie + 0.40 * sim_ref
+                ok = (
+                    sim_selfie >= min_selfie_floor
+                    and sim_ref >= min_ref_floor
+                    and blended >= FACE_MATCH_THRESHOLD
+                )
+                entry = {
+                    "index": i,
+                    "matched": bool(ok),
+                    "similarity": round(sim_ref, 4),
+                    "similarityToSelfie": round(sim_selfie, 4),
+                    "blendedSimilarity": round(blended, 4),
+                    "reason": "Khớp" if ok else "Khung phụ không khớp chủ thể",
+                }
+            else:
+                ok = sim_ref >= FACE_MATCH_THRESHOLD
+                entry = {
+                    "index": i,
+                    "matched": bool(ok),
+                    "similarity": round(sim_ref, 4),
+                    "reason": "Khớp" if ok else "Khung phụ không khớp chủ thể",
+                }
+            aux_results.append(entry)
+            all_ok &= ok
+        return aux_results, all_ok
+
     def match_multi(
         self,
         selfie: np.ndarray,
@@ -435,43 +869,109 @@ class FacePipeline:
         aux_frames: list[np.ndarray] | None = None,
         selfie_analysis: FaceAnalysis | None = None,
         ref_analysis: FaceAnalysis | None = None,
+        aux_analyses: list[FaceAnalysis] | None = None,
     ) -> dict:
-        """So khớp chéo chống ĐÁNH TRÁO NGƯỜI (anti-swap), tái sử dụng analysis."""
-        base = self.match(selfie, reference, selfie_analysis=selfie_analysis, ref_analysis=ref_analysis)
-        if not base.get("matched") or not aux_frames:
+        """So khớp chéo chống ĐÁNH TRÁO NGƯỜI (anti-swap), thread-safe không lưu state trên self."""
+        effective_selfie = selfie_analysis if selfie_analysis is not None else self.analyze(selfie)
+        effective_ref = ref_analysis if ref_analysis is not None else self.analyze(reference)
+        base = self.match(
+            selfie,
+            reference,
+            selfie_analysis=effective_selfie,
+            ref_analysis=effective_ref,
+        )
+        if (not aux_frames and not aux_analyses) or effective_ref.embedding is None or base.get("similarity") is None:
             base["auxFrames"] = []
             return base
 
-        # Tái sử dụng ref_analysis đã phân tích trong self.match (tiết kiệm 1 lần detect + embed)
-        effective_ref_analysis = ref_analysis if ref_analysis is not None else getattr(self, "_last_ref_analysis", None)
-        if effective_ref_analysis is None or effective_ref_analysis.embedding is None:
-            effective_ref_analysis = self.analyze(reference)
-
-        if effective_ref_analysis.embedding is None:
-            base["auxFrames"] = []
-            return base
-
-        aux_results: list[dict] = []
-        all_ok = True
-        for i, frame in enumerate(aux_frames):
-            a = self.analyze(frame)
-            if a.embedding is None:
-                aux_results.append({"index": i, "matched": False, "similarity": None,
-                                    "reason": "Không thấy khuôn mặt trong khung phụ"})
-                all_ok = False
-                continue
-            sim = self.cosine_similarity(a.embedding, effective_ref_analysis.embedding)
-            ok = sim >= FACE_MATCH_THRESHOLD
-            aux_results.append({
-                "index": i,
-                "matched": bool(ok),
-                "similarity": round(sim, 4),
-                "reason": "Khớp" if ok else "Khung phụ không khớp chủ thể",
-            })
-            all_ok &= ok
-
+        aux_results, all_ok = self._check_aux_frames(
+            aux_frames,
+            effective_ref.embedding,
+            selfie_embedding=effective_selfie.embedding,
+            aux_analyses=aux_analyses,
+        )
         base["auxFrames"] = aux_results
         if not all_ok:
             base["matched"] = False
             base["reason"] = "Phát hiện khung hình phụ không khớp chủ thể — nghi ngờ đánh tráo người"
+        return base
+
+    def match_embedding(
+        self,
+        selfie: np.ndarray,
+        ref_embedding: np.ndarray,
+        aux_frames: list[np.ndarray] | None = None,
+        selfie_analysis: FaceAnalysis | None = None,
+        aux_analyses: list[FaceAnalysis] | None = None,
+    ) -> dict:
+        """So khớp 1:1 selfie (+ aux_frames) với vector 512-d đã lưu sau eKYC."""
+        a = selfie_analysis if selfie_analysis is not None else self.analyze(selfie)
+        if a.embedding is None:
+            return {
+                "matched": False,
+                "similarity": None,
+                "threshold": FACE_MATCH_THRESHOLD,
+                "reason": "Không phát hiện khuôn mặt trong ảnh selfie",
+                "selfie": None,
+                "reference": {"storedTemplate": True},
+                "auxFrames": [],
+                "latency": {"detect_ms": round(a.detect_ms, 2), "embed_ms": round(a.embed_ms, 2)},
+            }
+        norm_ref = ref_embedding.astype(np.float32)
+        norm_ref = norm_ref / max(float(np.linalg.norm(norm_ref)), 1e-9)
+        sim = self.cosine_similarity(a.embedding, norm_ref)
+        base = {
+            "matched": bool(sim >= FACE_MATCH_THRESHOLD),
+            "similarity": round(sim, 4),
+            "threshold": FACE_MATCH_THRESHOLD,
+            "reason": "So khớp thành công" if sim >= FACE_MATCH_THRESHOLD else "Độ khớp dưới ngưỡng",
+            "selfie": {"bbox": a.face.bbox, "score": round(a.face.score, 4)},
+            "reference": {"storedTemplate": True},
+            "latency": {"detect_ms": round(a.detect_ms, 2), "embed_ms": round(a.embed_ms, 2)},
+        }
+        aux_results, all_ok = self._check_aux_frames(
+            aux_frames,
+            norm_ref,
+            selfie_embedding=a.embedding,
+            aux_analyses=aux_analyses,
+        )
+        base["auxFrames"] = aux_results
+        if aux_results and not all_ok:
+            base["matched"] = False
+            base["reason"] = "Phát hiện khung hình phụ không khớp chủ thể — nghi ngờ đánh tráo người"
+        elif aux_results and all_ok:
+            # Nếu khung phụ cùng chủ thể rõ nét (sim_selfie >= 0.72) có vector ổn định,
+            # tính centroid chuẩn L2 (0.75 * selfie + 0.25 * mean_clean_aux) để khử nhiễu đơn khung.
+            clean_aux_embs = [
+                aux_analyses[entry["index"]].embedding
+                for entry in aux_results
+                if aux_analyses is not None
+                and entry.get("index") is not None
+                and entry["index"] < len(aux_analyses)
+                and aux_analyses[entry["index"]].embedding is not None
+                and float(entry.get("similarityToSelfie") or 0.0) >= 0.72
+            ]
+            effective_sim = sim
+            if clean_aux_embs:
+                mean_aux = np.mean(np.stack(clean_aux_embs, axis=0), axis=0)
+                mean_aux = mean_aux / max(float(np.linalg.norm(mean_aux)), 1e-9)
+                centroid = 0.75 * a.embedding + 0.25 * mean_aux
+                centroid = centroid / max(float(np.linalg.norm(centroid)), 1e-9)
+                centroid_sim = self.cosine_similarity(centroid, norm_ref)
+                effective_sim = max(effective_sim, centroid_sim)
+            best_aux_sim = max(
+                (
+                    float(entry["similarity"])
+                    for entry in aux_results
+                    if entry.get("similarity") is not None
+                    and float(entry.get("similarityToSelfie") or 0.0) >= 0.65
+                ),
+                default=sim,
+            )
+            if best_aux_sim > effective_sim:
+                effective_sim = 0.85 * effective_sim + 0.15 * best_aux_sim
+            if effective_sim > sim:
+                base["similarity"] = round(effective_sim, 4)
+                base["matched"] = bool(effective_sim >= FACE_MATCH_THRESHOLD)
+                base["reason"] = "So khớp thành công" if base["matched"] else "Độ khớp dưới ngưỡng"
         return base

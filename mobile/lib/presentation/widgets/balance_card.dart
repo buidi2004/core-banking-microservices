@@ -1,11 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:morphnext/morphnext.dart';
 import '../../core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
 
 /// Thẻ tài khoản ngân hàng chuẩn quốc tế (SenBank Premier Card)
 /// Thiết kế chuẩn Digital Banking: Chi tiết tài khoản, số dư định dạng tài chính,
@@ -121,7 +121,7 @@ class BalanceCard extends StatelessWidget {
                           const SizedBox(width: 8),
                           Text(
                             'TK THANH TOÁN',
-                            style: GoogleFonts.inter(
+                            style: AppTheme.font(
                               color: Colors.white70,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -154,7 +154,7 @@ class BalanceCard extends StatelessWidget {
                             const SizedBox(width: 5),
                             Text(
                               'SenBank Premier',
-                              style: GoogleFonts.inter(
+                              style: AppTheme.font(
                                 color: AppColors.bottomBarCyan,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -174,7 +174,7 @@ class BalanceCard extends StatelessWidget {
                     children: [
                       Text(
                         'STK:',
-                        style: GoogleFonts.inter(
+                        style: AppTheme.font(
                           color: Colors.white54,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
@@ -195,12 +195,17 @@ class BalanceCard extends StatelessWidget {
                                 children: [
                                   const Icon(
                                       CupertinoIcons.checkmark_alt_circle_fill,
-                                      color: Colors.white),
+                                      color: Colors.white,
+                                      size: 18),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    'Đã sao chép số tài khoản: $numToCopy',
-                                    style: GoogleFonts.inter(
-                                        fontWeight: FontWeight.w600),
+                                  Expanded(
+                                    child: Text(
+                                      'Đã sao chép số tài khoản: $numToCopy',
+                                      style: AppTheme.font(
+                                          fontWeight: FontWeight.w600),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -232,12 +237,14 @@ class BalanceCard extends StatelessWidget {
                                         accountNumber!.isNotEmpty)
                                     ? accountNumber!
                                     : 'Ví Sen Hồng',
-                                style: GoogleFonts.outfit(
+                                style: AppTheme.font(
                                   color: Colors.white,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.0,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
                                 ),
                               ),
                               const SizedBox(width: 5),
@@ -256,7 +263,7 @@ class BalanceCard extends StatelessWidget {
                         children: [
                           Text(
                             'Khả dụng',
-                            style: GoogleFonts.inter(
+                            style: AppTheme.font(
                               color: Colors.white60,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w500,
@@ -291,7 +298,7 @@ class BalanceCard extends StatelessWidget {
                     children: [
                       Text(
                         displayAmount,
-                        style: GoogleFonts.outfit(
+                        style: AppTheme.font(
                           fontSize: 27,
                           fontWeight: FontWeight.w800,
                           color: Colors.white,
@@ -302,7 +309,7 @@ class BalanceCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         'VND',
-                        style: GoogleFonts.outfit(
+                        style: AppTheme.font(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.bottomBarCyan, // Cyan highlight
@@ -396,7 +403,7 @@ class BalanceCard extends StatelessWidget {
             const SizedBox(height: 7),
             Text(
               label,
-              style: GoogleFonts.inter(
+              style: AppTheme.font(
                 color: Colors.white,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,

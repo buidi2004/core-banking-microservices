@@ -14,5 +14,7 @@ public interface UserKycRepository extends JpaRepository<UserKycEntity, String> 
 
     Optional<UserKycEntity> findTopByUserIdOrderByCreatedAtDesc(String userId);
 
+    Optional<UserKycEntity> findTopByDocumentNumberOrderByCreatedAtDesc(String documentNumber);
+
     List<UserKycEntity> findByVerificationStatus(String verificationStatus);
 }

@@ -6,6 +6,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 /**
@@ -51,6 +53,18 @@ public class Wallet {
     @Column(name = "daily_spent", nullable = false, columnDefinition = "bigint default 0")
     private Long dailySpent;
 
+    @Column(name = "last_reset_date")
+    private LocalDate lastResetDate;
+
+    @Column(name = "max_per_transaction", nullable = false, columnDefinition = "bigint default 100000000")
+    private Long maxPerTransaction;
+
+    @Column(name = "ecom_daily_limit", nullable = false, columnDefinition = "bigint default 50000000")
+    private Long ecomDailyLimit;
+
+    @Column(name = "atm_daily_limit", nullable = false, columnDefinition = "bigint default 50000000")
+    private Long atmDailyLimit;
+
     @Version
     @Column(name = "version")
     private Long version;
@@ -74,6 +88,10 @@ public class Wallet {
         if (status == null) status = "ACTIVE";
         if (dailyLimit == null) dailyLimit = 50000000L;
         if (dailySpent == null) dailySpent = 0L;
+        if (lastResetDate == null) lastResetDate = LocalDate.now(ZoneOffset.UTC);
+        if (maxPerTransaction == null) maxPerTransaction = 100000000L;
+        if (ecomDailyLimit == null) ecomDailyLimit = 50000000L;
+        if (atmDailyLimit == null) atmDailyLimit = 50000000L;
         if (overdraftLimit == null) overdraftLimit = 0L;
         if (version == null) version = 0L;
     }
@@ -95,5 +113,22 @@ public class Wallet {
 
     public boolean isActive() {
         return "ACTIVE".equalsIgnoreCase(status);
+    }
+
+    /**
+     * Tự động reset hạn mức đã chi tiêu trong ngày khi sang ngày mới (UTC).
+     */
+    public boolean resetDailySpentIfNewDay() {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        if (lastResetDate == null) {
+            this.lastResetDate = today;
+            return false;
+        }
+        if (lastResetDate.isBefore(today)) {
+            this.dailySpent = 0L;
+            this.lastResetDate = today;
+            return true;
+        }
+        return false;
     }
 }

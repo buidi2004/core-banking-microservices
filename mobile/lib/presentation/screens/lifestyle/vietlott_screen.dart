@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +53,38 @@ class _VietlottScreenState extends State<VietlottScreen> {
 
   int get _maxBall => _gameTypes[_selectedGame]['maxBall'] as int;
   int get _pickCount => _gameTypes[_selectedGame]['pickCount'] as int;
+
+  Widget _glassPanel({
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(18),
+    double radius = 20,
+  }) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: AppColors.glassFillLight.withOpacity(0.94),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: AppColors.glassBorderLight.withOpacity(0.9),
+              width: 0.8,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF17324D).withOpacity(0.035),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
 
   void _onGameChanged(int idx) {
     HapticFeedback.selectionClick();
@@ -124,7 +157,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
           decoration: const BoxDecoration(
-            color: Color(0xFFFFFDF9),
+            color: Color(0xF2FFFFFF),
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
@@ -237,7 +270,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
         Text(
           value,
           style: TextStyle(
-            fontFamily: 'BeVietnamPro',
+            fontFamily: 'Be Vietnam Pro',
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
@@ -255,9 +288,10 @@ class _VietlottScreenState extends State<VietlottScreen> {
     final sortedNumbers = _selectedNumbers.toList()..sort();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFDF9),
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFFFFDF9),
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(CupertinoIcons.arrow_left, color: Color(0xFF1E293B)),
@@ -363,21 +397,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.02),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
+              child: _glassPanel(
                 child: Column(
                   children: [
                     Wrap(
@@ -412,7 +432,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
                     Text(
                       currentGame['jackpot1'] as String,
                       style: const TextStyle(
-                        fontFamily: 'BeVietnamPro',
+                        fontFamily: 'Be Vietnam Pro',
                         fontFeatures: [FontFeature.tabularFigures()],
                         fontSize: 26,
                         fontWeight: FontWeight.w800,
@@ -440,14 +460,9 @@ class _VietlottScreenState extends State<VietlottScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Container(
+              child: _glassPanel(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
-                ),
+                radius: 18,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -493,8 +508,9 @@ class _VietlottScreenState extends State<VietlottScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color:
-                                hasVal ? const Color(0xFFDC2626) : Colors.white,
+                            color: hasVal
+                                ? const Color(0xFFDC2626)
+                                : Colors.white.withOpacity(0.78),
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: hasVal
@@ -517,7 +533,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
                           child: Text(
                             hasVal ? val.toString().padLeft(2, '0') : '?',
                             style: TextStyle(
-                              fontFamily: 'BeVietnamPro',
+                              fontFamily: 'Be Vietnam Pro',
                               fontFeatures: const [
                                 FontFeature.tabularFigures()
                               ],
@@ -567,8 +583,9 @@ class _VietlottScreenState extends State<VietlottScreen> {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
                       decoration: BoxDecoration(
-                        color:
-                            isSelected ? const Color(0xFFDC2626) : Colors.white,
+                        color: isSelected
+                            ? const Color(0xFFDC2626)
+                            : Colors.white.withOpacity(0.74),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: isSelected
@@ -581,7 +598,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
                       child: Text(
                         ballNum.toString().padLeft(2, '0'),
                         style: TextStyle(
-                          fontFamily: 'BeVietnamPro',
+                          fontFamily: 'Be Vietnam Pro',
                           fontFeatures: const [FontFeature.tabularFigures()],
                           fontSize: 13,
                           fontWeight:

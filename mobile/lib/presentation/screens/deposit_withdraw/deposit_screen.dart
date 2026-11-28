@@ -9,6 +9,7 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
@@ -28,8 +29,8 @@ class _DepositScreenState extends State<DepositScreen> {
   bool _isLoading = true;
   bool _isSubmitting = false;
 
-  final double _dailyLimit = 50000000;
-  final double _usedLimitToday = 10000000;
+  double _dailyLimit = 500000000;
+  double _usedLimitToday = 0;
 
   final List<double> _quickAmounts = [
     100000,
@@ -61,8 +62,20 @@ class _DepositScreenState extends State<DepositScreen> {
     await Future.wait([
       _loadLinkedSources(),
       _loadRecentDeposits(),
+      _loadWalletLimits(),
     ]);
     if (mounted) setState(() => _isLoading = false);
+  }
+
+  Future<void> _loadWalletLimits() async {
+    try {
+      final wallet = await WalletRemoteDataSource().getMyWallet();
+      if (!mounted) return;
+      setState(() {
+        _dailyLimit = wallet.dailyLimit > 0 ? wallet.dailyLimit : 50000000.0;
+        _usedLimitToday = wallet.dailySpent;
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadLinkedSources() async {
@@ -599,7 +612,7 @@ class _DepositScreenState extends State<DepositScreen> {
                     context,
                     feature: 'Nạp tiền vào ví',
                     reason:
-                        'Backend chưa cung cấp API nạp tiền user-level (BE-REQ-06).',
+                        'Tính năng nạp tiền đang được hoàn thiện. Vui lòng thử lại sau.',
                   );
                   return;
                 }
@@ -614,12 +627,12 @@ class _DepositScreenState extends State<DepositScreen> {
                   );
                   return;
                 }
-                if (amt > 50000000) {
+                if (amt > _dailyLimit) {
                   HapticFeedback.vibrate();
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text(
-                          'Số tiền nạp vượt quá hạn mức tối đa trong ngày (50.000.000đ)'),
+                          'Số tiền nạp vượt quá hạn mức tối đa trong ngày (${CurrencyFormatter.formatVND(_dailyLimit)})'),
                       backgroundColor: AppColors.error,
                     ),
                   );
@@ -1061,27 +1074,11 @@ class _DepositScreenState extends State<DepositScreen> {
   }
 
   Widget _buildSecurityNotice() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.infoBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.infoBorder),
-      ),
-      child: const Row(
-        children: [
-          Icon(CupertinoIcons.info_circle_fill,
-              color: AppColors.infoText, size: 20),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Nạp tiền từ tài khoản ngân hàng liên kết hoàn toàn miễn phí. Chỉ áp dụng nạp từ tài khoản ngân hàng chính chủ trùng khớp họ tên với CCCD đã xác thực eKYC.',
-              style: TextStyle(
-                  color: AppColors.infoText, fontSize: 11, height: 1.35),
-            ),
-          ),
-        ],
-      ),
+    return const InlineWarningBanner(
+      message:
+          'Nạp tiền từ tài khoản ngân hàng liên kết hoàn toàn miễn phí. Chỉ áp dụng nạp từ tài khoản ngân hàng chính chủ trùng khớp họ tên với CCCD đã xác thực eKYC.',
+      type: AlertType.info,
+      margin: EdgeInsets.zero,
     );
   }
 }

@@ -32,7 +32,7 @@ public class KafkaLedgerEventTranslator {
             currency = "VND";
         }
 
-        if (isPaymentTransaction(transactionId)) {
+        if (!"ACCOUNT_CLOSURE".equalsIgnoreCase(direction) && isPaymentTransaction(transactionId)) {
             // Giao dịch thanh toán được điều phối bởi Payment Service (P2P Transfer, nạp/rút, hoá đơn, vay...).
             // Bút toán kép hoàn chỉnh (đầy đủ 2 bên Nợ/Có) sẽ được ghi sổ qua topic payment.transaction-lifecycle
             // hoặc RabbitMQ. Bỏ qua sự kiện biến động số dư đơn lẻ để tránh ghi đè và làm sai lệch Sổ cái.
@@ -46,7 +46,10 @@ public class KafkaLedgerEventTranslator {
         TransactionEventMessage event = new TransactionEventMessage();
         event.setEventId(envelope.getEventId());
         event.setTransactionId(transactionId);
-        if ("CREDIT".equalsIgnoreCase(direction) || "DEPOSIT".equalsIgnoreCase(direction) || "TRANSFER_IN".equalsIgnoreCase(direction)) {
+        if ("ACCOUNT_CLOSURE".equalsIgnoreCase(direction)) {
+            event.setType("ACCOUNT_CLOSURE");
+            event.setSourceWalletId(walletId);
+        } else if ("CREDIT".equalsIgnoreCase(direction) || "DEPOSIT".equalsIgnoreCase(direction) || "TRANSFER_IN".equalsIgnoreCase(direction)) {
             event.setType("DEPOSIT");
             event.setTargetWalletId(walletId);
         } else if ("DEBIT".equalsIgnoreCase(direction) || "WITHDRAWAL".equalsIgnoreCase(direction) || "TRANSFER_OUT".equalsIgnoreCase(direction)) {

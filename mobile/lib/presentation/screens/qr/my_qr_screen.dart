@@ -253,7 +253,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
                             context,
                             feature: 'Tạo mã VietQR',
                             reason:
-                                'Backend chưa cung cấp API VietQR (BE-REQ-06).',
+                                'Tính năng mã VietQR đang được hoàn thiện. Vui lòng thử lại sau.',
                           );
                           return;
                         }

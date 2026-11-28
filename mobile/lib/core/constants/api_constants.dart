@@ -4,11 +4,11 @@ class ApiConstants {
   // Base URLs - Cố định kết nối qua Ngrok Public Tunnel
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://mutation-tubby-overstock.ngrok-free.dev/api/v1',
+    defaultValue: 'https://drove-bats-joyous.ngrok-free.dev/api/v1',
   );
   static const String wsUrl = String.fromEnvironment(
     'API_WS_URL',
-    defaultValue: 'wss://mutation-tubby-overstock.ngrok-free.dev/ws-native',
+    defaultValue: 'wss://drove-bats-joyous.ngrok-free.dev/ws-native',
   );
   static const String wsTopicPrefix = '/topic/wallets';
   static String walletNotificationTopic(String walletId) => '/topic/wallets/$walletId/notifications';
@@ -39,12 +39,14 @@ class ApiConstants {
   // BE-GAP (BE-REQ-03): backend baseline (75bf273) chưa có endpoint này — mọi call site phải gate bằng BackendCapabilities.showFeatureUnavailable
   static const String verifyPin = '/users/pin/verify';
   static const String biometricVerify = '/security/biometric/verify';
+  static const String biometricSettings = '/security/biometric/settings';
   static const String emergencyLock = '/security/emergency-lock';
 
   // Wallet & Transfer endpoints
 
   // Wallet & Transfer endpoints
   static const String walletMe = '/wallets/me';
+  static const String walletMyLimits = '/wallets/me/limits';
   static String walletDetail(String walletId) => '/wallets/$walletId';
   static const String recipientInfo = '/wallets/recipient-info';
   static const String estimateFee = '/wallets/fees/estimate';
@@ -98,16 +100,17 @@ class ApiConstants {
   static const String kycStatus = '/kyc/status';
   static const String ekycAiSession = '/ekyc/ai/session';
   static const String ekycAiVerify = '/ekyc/ai/verify';
+  static const String ekycAiFaceVerify = '/ekyc/ai/face-verify';
   static const String ekycAiHealth = '/ekyc/ai/health';
 
   static const String ekycServerPublicKeyPem = '''-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzyHR+zayzca2BUUyx+O
-ByAq9NGEqidBjZGX0NNf4cRW9im+SRffnkLB+Iku8zZnvoCIMCCEjVYawIJS2XRK
-bqbQCAKCbE1Q/lITdEaDaPDvaCd5Mr8aIsKY9LewTFKy57JdAvSdvoSOidNMn4R6
-y86oA9F+YHHj2L1KtskhpV4uZFwhUfjsA/wQOgZgMXzcGu/xD7jh9m9K0PswRwPq
-l9PIozREDnN8sCLnUllE3E/jf05TI++94E+DrAd0GRljhIzufWI+3F97z9OWAPh6
-YLvBXJ00qIERcfgVcqtrpKBK2K7bYM5PEoyJMMjccxSya2ZEtt+2KYPSr6s3AtG/
-wQIDAQAB
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxd2p+eTxJXfn5lGFuKy0
+ju/ViP9meAo6LRGdgFKh/kgLAFNS1unmfe13Ry05suRNuy1Ao9TYFr2aZzqNn7m6
+ULkgcuOvPASkWNh4oU7JUVUUWe2MxhJOENSAMTEZXNJ82GXHsTSTLDnbqk71KF5r
+bKas7pSkhL+XRQbD5/HVTZyevBlsKvGNdpkWcdytkpqWJzahPNoW0qEjAakADqvZ
+Mt5yyb/rXQ//tL2TMWQCfyjSem6anxvTt4qPm1Acu5dDuzeDgluPeablo6qkjQ2Z
+injSUSnEpqsTbtBsl8mj8XxuR3Zg1teT/6ouN6oDV0eWnQnDdLRmN7qBPYALO2mf
+LQIDAQAB
 -----END PUBLIC KEY-----''';
   // BE-GAP (BE-REQ-06): backend baseline (75bf273) chưa có endpoint này — mọi call site phải gate bằng BackendCapabilities.showFeatureUnavailable
   static const String limitStatus = '/config/limits/status';

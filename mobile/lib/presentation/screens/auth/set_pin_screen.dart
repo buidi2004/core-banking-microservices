@@ -9,6 +9,7 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
 class SetPinScreen extends StatefulWidget {
@@ -207,29 +208,11 @@ class _SetPinScreenState extends State<SetPinScreen> {
               const SizedBox(height: 16),
 
               // Security notice
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.warningBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.warningBorder),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(CupertinoIcons.info_circle_fill,
-                        color: AppColors.primary, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Lưu ý: Không đặt mã PIN theo ngày sinh, số liên tiếp (123456) hoặc số trùng lặp để bảo vệ an toàn tài khoản.',
-                        style: TextStyle(
-                            color: AppColors.warningText,
-                            fontSize: 11,
-                            height: 1.35),
-                      ),
-                    ),
-                  ],
-                ),
+              const InlineWarningBanner(
+                message:
+                    'Lưu ý: Không đặt mã PIN theo ngày sinh, số liên tiếp (123456) hoặc số trùng lặp để bảo vệ an toàn tài khoản.',
+                type: AlertType.warning,
+                margin: EdgeInsets.zero,
               ),
               const SizedBox(height: 20),
 

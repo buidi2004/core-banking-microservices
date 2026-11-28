@@ -22,6 +22,7 @@ class BillRemoteDataSource {
     required String walletId,
     required String billId,
     required double amount,
+    String? biometricToken,
   }) async {
     final response = await _dio.post(ApiConstants.billPay, data: {
       'requestId': DateTime.now().microsecondsSinceEpoch.toString(),
@@ -29,6 +30,7 @@ class BillRemoteDataSource {
       'billId': billId,
       'amount': amount,
       'currency': 'VND',
+      if (biometricToken != null && biometricToken.isNotEmpty) 'biometricToken': biometricToken,
     });
     final json = Map<String, dynamic>.from(response.data as Map);
     if (json['success'] != true || json['data'] is! Map) throw apiException(json);
@@ -39,6 +41,7 @@ class BillRemoteDataSource {
     required String walletId,
     required String phoneNumber,
     required double amount,
+    String? biometricToken,
   }) async {
     final response = await _dio.post(ApiConstants.billTopup, data: {
       'requestId': DateTime.now().microsecondsSinceEpoch.toString(),
@@ -46,6 +49,7 @@ class BillRemoteDataSource {
       'phoneNumber': phoneNumber,
       'amount': amount,
       'currency': 'VND',
+      if (biometricToken != null && biometricToken.isNotEmpty) 'biometricToken': biometricToken,
     });
     final json = Map<String, dynamic>.from(response.data as Map);
     if (json['success'] != true || json['data'] is! Map) throw apiException(json);

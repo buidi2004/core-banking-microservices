@@ -62,7 +62,7 @@ class ProfileRemoteDataSource {
     return null;
   }
 
-  /// Cập nhật profile: PUT /users/profile với body JSON {'fullName', 'email', 'dateOfBirth'}
+  /// Cập nhật profile: PUT /users/profile với body JSON {'fullName', 'email', 'dateOfBirth', 'address', 'gender'}
   /// - Nếu dob rỗng → không gửi field dateOfBirth (BE không chấp nhận field rỗng)
   /// - Nếu avatarUrl là URL http(s) → PUT /users/profile {'avatarUrl': url}
   /// - Nếu avatarUrl là base64 → không gọi API, trả lỗi "Backend chưa hỗ trợ upload ảnh"
@@ -71,6 +71,8 @@ class ProfileRemoteDataSource {
     required String email,
     required String dob,
     String? avatarUrl,
+    String? address,
+    String? gender,
   }) async {
     final Map<String, dynamic> body = {
       'fullName': fullName,
@@ -81,6 +83,12 @@ class ProfileRemoteDataSource {
     }
     if (avatarUrl != null && (avatarUrl.startsWith('http://') || avatarUrl.startsWith('https://'))) {
       body['avatarUrl'] = avatarUrl;
+    }
+    if (address != null && address.trim().isNotEmpty) {
+      body['address'] = address.trim();
+    }
+    if (gender != null && gender.trim().isNotEmpty) {
+      body['gender'] = gender.trim();
     }
 
     final response = await _dio.put(ApiConstants.userProfile, data: body);

@@ -575,11 +575,13 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
         content: Row(
           children: [
             const Icon(CupertinoIcons.share_up,
-                color: AppColors.bottomBarCyan, size: 20),
+                color: AppColors.bottomBarCyan, size: 18),
             const SizedBox(width: 10),
-            Text(
-              'Đang xuất Chứng chỉ tiền gửi điện tử ${_data['code']} (PDF/QR)...',
-              style: const TextStyle(color: Colors.white),
+            Expanded(
+              child: Text(
+                'Đang xuất Chứng chỉ tiền gửi điện tử ${_data['code']} (PDF/QR)...',
+                style: const TextStyle(color: Colors.white),
+              ),
             ),
           ],
         ),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../constants/app_constants.dart';
 import '../storage/app_secure_storage.dart';
@@ -30,8 +31,11 @@ class PushNotificationService {
 
   String? _cachedFcmToken;
   String? get fcmToken => _cachedFcmToken;
+  bool _initialized = false;
+  static const MethodChannel _androidNotifications = MethodChannel('com.senhong.bank/notifications');
 
   Future<void> initialize() async {
+    if (_initialized) return;
     try {
       await Firebase.initializeApp();
     } catch (e) {
@@ -39,18 +43,13 @@ class PushNotificationService {
     }
 
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    _initialized = true;
 
     final messaging = FirebaseMessaging.instance;
 
-    // Yêu cầu cấp quyền nhận thông báo đẩy trên thiết bị
-    final settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
-    );
-
-    debugPrint('[FCM] Quyền thông báo đẩy: ${settings.authorizationStatus}');
+    // Chỉ đọc trạng thái ở startup; xin quyền sau khi người dùng đăng nhập.
+    final settings = await messaging.getNotificationSettings();
+    debugPrint('[FCM] Quyền thông báo hiện tại: ${settings.authorizationStatus}');
 
     // Lấy FCM Token ban đầu
     try {
@@ -76,6 +75,10 @@ class PushNotificationService {
       final title = message.notification?.title ?? message.data['title'] ?? 'Biến động số dư';
       final body = message.notification?.body ?? message.data['body'] ?? message.data['content'] ?? '';
 
+      if (Platform.isAndroid && (title.isNotEmpty || body.isNotEmpty)) {
+        unawaited(_showAndroidNotification(message, title, body));
+      }
+
       // Tự động đẩy vào Stream của RealtimeNotificationService để UI cập nhật ngay
       final payload = Map<String, dynamic>.from(message.data);
       if (!payload.containsKey('title')) payload['title'] = title;
@@ -96,6 +99,46 @@ class PushNotificationService {
     final initialMessage = await messaging.getInitialMessage();
     if (initialMessage != null) {
       debugPrint('[FCM Initial Message] App khởi động từ thông báo: ${initialMessage.data}');
+    }
+  }
+
+  Future<bool> requestPermissionAndSync() async {
+    try {
+      final settings = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+      debugPrint('[FCM] Kết quả xin quyền: ${settings.authorizationStatus}');
+      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+          settings.authorizationStatus != AuthorizationStatus.provisional) {
+        return false;
+      }
+
+      _cachedFcmToken = await FirebaseMessaging.instance.getToken();
+      final token = _cachedFcmToken;
+      if (token == null || token.isEmpty) return false;
+      await syncDeviceTokenToBackend(token);
+      return true;
+    } catch (e) {
+      debugPrint('[FCM] Không thể xin quyền/đồng bộ token: $e');
+      return false;
+    }
+  }
+
+  Future<void> _showAndroidNotification(RemoteMessage message, String title, String body) async {
+    try {
+      await _androidNotifications.invokeMethod<bool>('showNotification', {
+        'id': message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch,
+        'title': title,
+        'body': body,
+        'payload': message.data.toString(),
+      });
+    } on PlatformException catch (e) {
+      debugPrint('[FCM Foreground] Không thể hiện notification Android: ${e.message}');
+    } on MissingPluginException {
+      debugPrint('[FCM Foreground] Android notification channel chưa sẵn sàng');
     }
   }
 

@@ -37,11 +37,15 @@ class _EKycScreenState extends State<EKycScreen> {
   Uint8List? _frontIdBytes;
   Uint8List? _backIdBytes;
   Uint8List? _selfieBytes;
+  List<Uint8List> _auxFrames = const [];
+  List<String> _completedChallenges = const [];
+  EkycSession? _pendingSession;
 
-  // Dữ liệu chip NFC thật (DG1/DG2) — ảnh chân dung làm reference xác thực
+  // Dữ liệu chip NFC thật (DG1/DG2/DG13) & OCR mặt trước/mặt sau
   CccdChipData? _chipData;
   MrzResult? _mrzResult;
   FrontCccdResult? _frontCccdData;
+  BackCccdResult? _backCccdData;
 
   bool get _isTestEnv =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -181,24 +185,35 @@ class _EKycScreenState extends State<EKycScreen> {
             _isCapturing = true;
           });
 
-          // Tự động phân tích chuỗi MRZ từ mặt sau thẻ để nạp thông tin số thẻ & ngày sinh,
-          // kết hợp đối soát chéo với thông tin mặt trước để đạt độ chính xác 100%.
-          final mrz = await MrzScanner.scanFromImageBytes(
+          // Phân tích trọn vẹn mặt sau thẻ (Ngày cấp, Đặc điểm nhận dạng, Nơi cấp, CAN, 3 dòng MRZ)
+          final backData = await MrzScanner.scanBackCard(
             bytes,
             frontData: _frontCccdData,
             knownCccd12: _frontCccdData?.cccdNumber,
           );
+          final mrz = backData?.mrzResult ??
+              await MrzScanner.scanFromImageBytes(
+                bytes,
+                frontData: _frontCccdData,
+                knownCccd12: _frontCccdData?.cccdNumber,
+              );
 
           if (mounted) {
             setState(() {
               _isCapturing = false;
+              if (backData != null) _backCccdData = backData;
               if (mrz != null) _mrzResult = mrz;
             });
 
-            // TỰ ĐỘNG CHUYỂN TIẾP SANG ĐỌC CHIP NFC (SILENT AUTO-PIPELINING)
-            final docNum = mrz?.documentNumber ?? _frontCccdData?.documentNumber;
+            // TỰ ĐỘNG CHUYỂN TIẾP SANG ĐỌC CHIP NFC (ưu tiên truyền đủ 12 số CCCD + dữ liệu OCR)
+            final docNum = _frontCccdData?.cccdNumber ??
+                backData?.cccdNumber ??
+                mrz?.fullCccdNumber ??
+                mrz?.documentNumber ??
+                _frontCccdData?.documentNumber;
             final dob = mrz?.birthDateYYMMDD ?? _frontCccdData?.birthDateYYMMDD;
-            final expiry = mrz?.expiryDateYYMMDD ?? _frontCccdData?.expiryDateYYMMDD;
+            final expiry =
+                mrz?.expiryDateYYMMDD ?? _frontCccdData?.expiryDateYYMMDD;
 
             await _readNfcChip(
               docNum: docNum,
@@ -220,15 +235,42 @@ class _EKycScreenState extends State<EKycScreen> {
   }
 
   Future<void> _openFaceCamera() async {
-    final bytes = await Navigator.of(context).push<Uint8List>(
+    EkycSession? activeSession;
+    try {
+      activeSession = await _aiDataSource.createSession();
+      _pendingSession = activeSession;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Không thể khởi tạo phiên xác thực eKYC: $e'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+
+    final captureResult = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
         builder: (_) => Scaffold(
           backgroundColor: Colors.black,
           body: SafeArea(
             child: EkycCameraView(
-              onCompleted: (bestFrame) async {
+              challenges: activeSession!.challenges.isNotEmpty
+                  ? activeSession.challenges
+                  : null,
+              onCompletedWithDetails: (bestFrame, auxFrames, completedChallenges) async {
                 final b = await bestFrame.readAsBytes();
-                if (mounted) Navigator.of(context).pop(b);
+                if (mounted) {
+                  Navigator.of(context).pop({
+                    'selfie': b,
+                    'auxFrames': auxFrames,
+                    'challenges': completedChallenges,
+                  });
+                }
               },
               onCancel: () => Navigator.of(context).pop(),
             ),
@@ -236,9 +278,15 @@ class _EKycScreenState extends State<EKycScreen> {
         ),
       ),
     );
-    if (bytes != null && mounted) {
+    if (captureResult != null && mounted) {
+      final bytes = captureResult['selfie'] as Uint8List?;
+      if (bytes == null) return;
       HapticFeedback.lightImpact();
-      setState(() => _selfieBytes = bytes);
+      setState(() {
+        _selfieBytes = bytes;
+        _auxFrames = (captureResult['auxFrames'] as List<Uint8List>?) ?? const [];
+        _completedChallenges = (captureResult['challenges'] as List<String>?) ?? const [];
+      });
       await _runVerification(bytes);
     }
   }
@@ -268,13 +316,15 @@ class _EKycScreenState extends State<EKycScreen> {
   Future<void> _runVerification(Uint8List selfieBytes) async {
     if (_isCapturing) return;
     setState(() => _isCapturing = true);
-    if (_chipData == null && _backIdBytes == null && _frontIdBytes == null) {
+    final referenceBytes = _chipData?.facePhotoBytes ?? _frontIdBytes;
+    if ((_chipData == null && _backIdBytes == null && _frontIdBytes == null) ||
+        referenceBytes == null) {
       if (mounted) {
         setState(() => _isCapturing = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-                'Vui lòng chụp thẻ CCCD hoặc đọc chip NFC trước khi xác thực khuôn mặt'),
+                'Vui lòng chụp mặt trước thẻ CCCD hoặc đọc chip NFC trước khi xác thực khuôn mặt'),
             backgroundColor: AppColors.error,
           ),
         );
@@ -284,15 +334,23 @@ class _EKycScreenState extends State<EKycScreen> {
     try {
       // Ưu tiên ảnh chân dung DG2 đọc từ chip NFC (chuẩn ICAO 9303);
       // nếu chưa đọc NFC thì dùng ảnh mặt trước CCCD đã chụp.
-      final referenceBytes =
-          _chipData?.facePhotoBytes ?? _frontIdBytes ?? selfieBytes;
+      final session = _pendingSession ?? await _aiDataSource.createSession();
+      _pendingSession = null;
 
-      final session = await _aiDataSource.createSession();
+      final expiryDate = _chipData?.expiryDate.isNotEmpty == true
+          ? _chipData!.expiryDate
+          : (_mrzResult?.expiryDateYYMMDD ?? _frontCccdData?.expiryDateYYMMDD);
+
       final res = await _aiDataSource.verifyBiometrics(
         session: session,
         selfieBytes: selfieBytes,
         chipPhotoBytes: referenceBytes,
-        documentNumber: _chipData?.documentNumber,
+        documentNumber: _chipData?.documentNumber ??
+            _frontCccdData?.cccdNumber ??
+            _mrzResult?.fullCccdNumber,
+        expiryDate: expiryDate,
+        auxFrames: _auxFrames,
+        challengesCompleted: _completedChallenges,
       );
 
       if (!mounted) return;
@@ -301,12 +359,23 @@ class _EKycScreenState extends State<EKycScreen> {
         _isCapturing = false;
       });
 
-      if (res.decision == EkycDecision.approved ||
-          res.decision == EkycDecision.manualReview) {
+      if (res.decision == EkycDecision.approved) {
         HapticFeedback.heavyImpact();
         setState(() => _step = 4);
         if (_chipData != null) {
-          _persistChipToStorage(_chipData!);
+          await _persistChipToStorage(_chipData!, markVerified: true);
+        } else {
+          await AppSecureStorage.safeWrite(
+            AppSecureStorage.instance,
+            key: AppConstants.keyKycVerified,
+            value: 'true',
+          );
+        }
+      } else if (res.decision == EkycDecision.manualReview) {
+        HapticFeedback.mediumImpact();
+        setState(() => _step = 4);
+        if (_chipData != null) {
+          await _persistChipToStorage(_chipData!, markVerified: false);
         }
       } else {
         // Bị từ chối — cho chụp lại selfie (giữ nguyên ảnh thẻ đã chụp)
@@ -321,6 +390,7 @@ class _EKycScreenState extends State<EKycScreen> {
         );
       }
     } catch (e) {
+      _pendingSession = null;
       if (!mounted) return;
       setState(() => _isCapturing = false);
       // Trung thực: không có backend/camera → báo lỗi, KHÔNG tự "thành công"
@@ -336,20 +406,34 @@ class _EKycScreenState extends State<EKycScreen> {
 
   Future<void> _readNfcChip({String? docNum, String? dob, String? expiry, bool autoStart = false}) async {
     HapticFeedback.lightImpact();
+    final effectiveDoc = docNum ??
+        _frontCccdData?.cccdNumber ??
+        _backCccdData?.cccdNumber ??
+        _mrzResult?.fullCccdNumber ??
+        _frontCccdData?.documentNumber;
     final chip = await context.push<CccdChipData>('/profile/nfc-reader', extra: {
-      if (docNum != null) 'documentNumber': docNum,
+      if (effectiveDoc != null) 'documentNumber': effectiveDoc,
       if (dob != null) 'dateOfBirth': dob,
       if (expiry != null) 'expiryDate': expiry,
-      'autoStart': autoStart || (docNum != null && dob != null && expiry != null),
+      if (_frontCccdData != null) 'frontOcr': _frontCccdData,
+      if (_backCccdData != null) 'backOcr': _backCccdData,
+      'isEkycFlow': true,
+      'autoStart':
+          autoStart || (effectiveDoc != null && dob != null && expiry != null),
     });
     if (chip != null && mounted) {
-      setState(() => _chipData = chip);
+      final enriched = chip.mergeWithOcr(
+        front: _frontCccdData,
+        back: _backCccdData,
+        mrz: _mrzResult,
+      );
+      setState(() => _chipData = enriched);
       HapticFeedback.heavyImpact();
-      _persistChipToStorage(chip);
+      _persistChipToStorage(enriched);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-              'Đã đọc chip CCCD: ${chip.fullName} — ảnh DG2 C06 sẽ dùng làm chuẩn đối chiếu'),
+              'Đã đọc chip CCCD: ${enriched.fullName} — ảnh DG2 C06 sẽ dùng làm chuẩn đối chiếu'),
           backgroundColor: AppColors.emeraldGreen,
           behavior: SnackBarBehavior.floating,
         ),
@@ -357,44 +441,110 @@ class _EKycScreenState extends State<EKycScreen> {
     }
   }
 
-  Future<void> _persistChipToStorage(CccdChipData chip) async {
+  Future<void> _persistChipToStorage(CccdChipData chip, {bool markVerified = false}) async {
     try {
       const storage = AppSecureStorage.instance;
-      final cccd12 = _frontCccdData?.cccdNumber ??
-          _mrzResult?.fullCccdNumber ??
-          (chip.documentNumber.length == 12 ? chip.documentNumber : null);
-      final effectiveCccd = cccd12 ?? chip.documentNumber;
+      final merged = chip.mergeWithOcr(
+        front: _frontCccdData,
+        back: _backCccdData,
+        mrz: _mrzResult,
+      );
+      final effectiveCccd = merged.displayDocumentNumber;
 
       await AppSecureStorage.safeWrite(storage,
           key: AppConstants.keyCitizenId, value: effectiveCccd);
-      await AppSecureStorage.safeWrite(storage,
-          key: AppConstants.keyFullName, value: chip.fullName);
-      if (chip.dateOfBirth.isNotEmpty) {
+      if (merged.fullName.isNotEmpty) {
         await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyDateOfBirth, value: chip.dateOfBirth);
+            key: AppConstants.keyFullName, value: merged.fullName);
       }
-      if (chip.gender.isNotEmpty) {
+      if (merged.dateOfBirth.isNotEmpty) {
         await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyGender, value: chip.gender);
+            key: AppConstants.keyDateOfBirth, value: merged.dateOfBirth);
       }
-      if (chip.expiryDate.isNotEmpty) {
+      if (merged.gender.isNotEmpty) {
         await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyExpiryDate, value: chip.expiryDate);
+            key: AppConstants.keyGender, value: merged.gender);
       }
-      if (_mrzResult?.issueDate != null && _mrzResult!.issueDate!.isNotEmpty) {
+      if (merged.expiryDate.isNotEmpty) {
         await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyIssueDate, value: _mrzResult!.issueDate!);
+            key: AppConstants.keyExpiryDate, value: merged.expiryDate);
       }
-      final address = _frontCccdData?.placeOfOrigin ?? _frontCccdData?.placeOfResidence;
-      if (address != null && address.isNotEmpty) {
+      if (merged.issueDate != null && merged.issueDate!.isNotEmpty) {
         await AppSecureStorage.safeWrite(storage,
-            key: AppConstants.keyAddress, value: address);
+            key: AppConstants.keyIssueDate, value: merged.issueDate!);
       }
-      await AppSecureStorage.safeWrite(storage,
-          key: AppConstants.keyKycVerified, value: 'true');
+      if (merged.placeOfOrigin != null && merged.placeOfOrigin!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyPlaceOfOrigin, value: merged.placeOfOrigin!);
+      }
+      if (merged.placeOfResidence != null &&
+          merged.placeOfResidence!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyPlaceOfResidence,
+            value: merged.placeOfResidence!);
+      }
+      final preferredAddress = merged.placeOfResidence ?? merged.placeOfOrigin;
+      if (preferredAddress != null && preferredAddress.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyAddress, value: preferredAddress);
+      }
+      if (merged.personalIdentification != null &&
+          merged.personalIdentification!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyPersonalIdentification,
+            value: merged.personalIdentification!);
+      }
+      if (merged.issuingAuthority != null &&
+          merged.issuingAuthority!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyIssuingAuthority,
+            value: merged.issuingAuthority!);
+      }
+      if (merged.oldDocumentNumber != null &&
+          merged.oldDocumentNumber!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyOldIdNumber, value: merged.oldDocumentNumber!);
+      }
+      if (merged.nationality != null && merged.nationality!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyNationality, value: merged.nationality!);
+      }
+      if (merged.ethnicity != null && merged.ethnicity!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyEthnicity, value: merged.ethnicity!);
+      }
+      if (merged.religion != null && merged.religion!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyReligion, value: merged.religion!);
+      }
+      if (merged.fatherName != null && merged.fatherName!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyFatherName, value: merged.fatherName!);
+      }
+      if (merged.motherName != null && merged.motherName!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyMotherName, value: merged.motherName!);
+      }
+      if (merged.spouseName != null && merged.spouseName!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keySpouseName, value: merged.spouseName!);
+      }
+      if (merged.mrzRawLines.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyMrzRawLines,
+            value: jsonEncode(merged.mrzRawLines));
+      }
+      if (merged.readAt != null && merged.readAt!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyChipReadAt, value: merged.readAt!);
+      }
+      if (markVerified) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyKycVerified, value: 'true');
+      }
 
-      if (chip.facePhotoBytes != null && chip.facePhotoBytes!.isNotEmpty) {
-        final b64 = base64Encode(chip.facePhotoBytes!);
+      if (merged.facePhotoBytes != null && merged.facePhotoBytes!.isNotEmpty) {
+        final b64 = base64Encode(merged.facePhotoBytes!);
         await AppSecureStorage.safeWrite(storage,
             key: AppConstants.keyChipPhotoBase64, value: b64);
         UserAvatarNotifier.update('data:image/jpeg;base64,$b64');
@@ -546,7 +696,11 @@ class _EKycScreenState extends State<EKycScreen> {
         ],
       ),
       body: SafeArea(
-        child: _step == 4 ? _buildSuccessView() : _buildStepView(),
+        child: _step == 4
+            ? (_verificationResult?.decision == EkycDecision.manualReview
+                ? _buildManualReviewView()
+                : _buildSuccessView())
+            : _buildStepView(),
       ),
     );
   }
@@ -717,7 +871,11 @@ class _EKycScreenState extends State<EKycScreen> {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => _readNfcChip(
-                  docNum: _mrzResult?.documentNumber ?? _frontCccdData?.documentNumber,
+                  docNum: _frontCccdData?.cccdNumber ??
+                      _backCccdData?.cccdNumber ??
+                      _mrzResult?.fullCccdNumber ??
+                      _mrzResult?.documentNumber ??
+                      _frontCccdData?.documentNumber,
                   dob: _mrzResult?.birthDateYYMMDD ?? _frontCccdData?.birthDateYYMMDD,
                   expiry: _mrzResult?.expiryDateYYMMDD ?? _frontCccdData?.expiryDateYYMMDD,
                 ),
@@ -856,6 +1014,57 @@ class _EKycScreenState extends State<EKycScreen> {
             ),
           ),
           const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildManualReviewView() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              color: Colors.amber.withValues(alpha: 0.18),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(CupertinoIcons.clock_fill,
+                color: Colors.amber, size: 50),
+          ),
+          const SizedBox(height: 20),
+          Text('Hồ Sơ Đang Chờ Hậu Kiểm',
+              textAlign: TextAlign.center,
+              style:
+                  AppTypography.displaySmall(color: AppColors.textPrimaryLight)
+                      .copyWith(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(
+            _verificationResult?.errorMessage ??
+                'Hồ sơ eKYC của quý khách đã được chuyển tới chuyên viên kiểm soát để đối chiếu thủ công. Tài khoản sẽ nâng lên Cấp 2 sau khi được duyệt.',
+            textAlign: TextAlign.center,
+            style:
+                AppTypography.bodyMedium(color: AppColors.textSecondaryLight),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/profile');
+              }
+            },
+            child: const Text('Về hồ sơ cá nhân'),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => setState(() => _step = 3),
+            child: const Text('Chụp lại ảnh chân dung'),
+          ),
         ],
       ),
     );

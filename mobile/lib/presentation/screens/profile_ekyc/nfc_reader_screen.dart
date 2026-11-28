@@ -1,25 +1,38 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ekyc_sdk/ekyc_sdk.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
+import '../../widgets/app_alerts.dart';
 import '../../widgets/user_avatar_widget.dart';
 
 enum NfcScanState { idle, scanning, success, error }
+
 enum NfcAuthMode { can, bac }
+
+enum NfcDeviceGuide { samsungAndroid, iphone, xiaomiOppo }
 
 class NfcReaderScreen extends StatefulWidget {
   final String? initialDocumentNumber;
   final String? initialDateOfBirth;
   final String? initialExpiryDate;
   final bool autoStart;
+  final FrontCccdResult? initialFrontOcr;
+  final BackCccdResult? initialBackOcr;
+  final String? initialIssueDate;
+  final String? initialPlaceOfOrigin;
+  final String? initialPlaceOfResidence;
+  final String? initialPersonalIdentification;
+  final bool isEkycFlow;
 
   const NfcReaderScreen({
     super.key,
@@ -27,7 +40,52 @@ class NfcReaderScreen extends StatefulWidget {
     this.initialDateOfBirth,
     this.initialExpiryDate,
     this.autoStart = false,
+    this.initialFrontOcr,
+    this.initialBackOcr,
+    this.initialIssueDate,
+    this.initialPlaceOfOrigin,
+    this.initialPlaceOfResidence,
+    this.initialPersonalIdentification,
+    this.isEkycFlow = false,
   });
+
+  /// Chuẩn hóa ngày sinh / hạn thẻ về `YYMMDD` (ICAO 9303).
+  /// Hỗ trợ cả `YYYY-MM-DD` (backend ISO), `DD/MM/YYYY`, `DDMMYYYY` và `YYMMDD`.
+  static String normalizeToYYMMDD(String input) {
+    final trimmed = input.trim();
+    if (trimmed.isEmpty) return '';
+
+    final isoMatch =
+        RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})').firstMatch(trimmed);
+    if (isoMatch != null) {
+      final yy = isoMatch.group(1)!.substring(2, 4);
+      final mm = isoMatch.group(2)!.padLeft(2, '0');
+      final dd = isoMatch.group(3)!.padLeft(2, '0');
+      return '$yy$mm$dd';
+    }
+
+    final dmySlashMatch = RegExp(r'^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$')
+        .firstMatch(trimmed);
+    if (dmySlashMatch != null) {
+      final dd = dmySlashMatch.group(1)!.padLeft(2, '0');
+      final mm = dmySlashMatch.group(2)!.padLeft(2, '0');
+      final yy = dmySlashMatch.group(3)!.substring(2, 4);
+      return '$yy$mm$dd';
+    }
+
+    final clean = trimmed.replaceAll(RegExp(r'[^0-9]'), '');
+    if (clean.length == 8) {
+      if (RegExp(r'^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$')
+          .hasMatch(clean)) {
+        return clean.substring(2, 8);
+      }
+      final dd = clean.substring(0, 2);
+      final mm = clean.substring(2, 4);
+      final yy = clean.substring(6, 8);
+      return '$yy$mm$dd';
+    }
+    return clean;
+  }
 
   @override
   State<NfcReaderScreen> createState() => _NfcReaderScreenState();
@@ -37,12 +95,19 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     with SingleTickerProviderStateMixin {
   NfcScanState _state = NfcScanState.idle;
   NfcAuthMode _authMode = NfcAuthMode.can;
+  NfcDeviceGuide _deviceGuide = defaultTargetPlatform == TargetPlatform.iOS
+      ? NfcDeviceGuide.iphone
+      : NfcDeviceGuide.samsungAndroid;
   double _scanProgress = 0.0;
   Timer? _progressTimer;
   late AnimationController _pulseController;
+  final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _placementGuideKey = GlobalKey();
   String _statusMessage = '';
   bool _isNfcAvailable = true;
   bool _showManualForm = false;
+  bool _isCancelling = false;
+  int _scanGeneration = 0;
 
   // 1. Chế độ CAN (Khuyên dùng): chỉ cần 6 số in ở góc dưới thẻ CCCD
   final _canCtrl = TextEditingController();
@@ -52,6 +117,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   final _dobCtrl = TextEditingController(); // YYMMDD hoặc DD/MM/YYYY
   final _expiryCtrl = TextEditingController(); // YYMMDD hoặc DD/MM/YYYY
   CccdChipData? _chipData;
+  FrontCccdResult? _frontOcr;
+  BackCccdResult? _backOcr;
 
   bool get _hasAutoCredentials {
     final doc = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
@@ -63,18 +130,25 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   @override
   void initState() {
     super.initState();
-    if (widget.initialDocumentNumber != null &&
-        widget.initialDocumentNumber!.isNotEmpty) {
-      _docNumCtrl.text = widget.initialDocumentNumber!;
+    _frontOcr = widget.initialFrontOcr;
+    _backOcr = widget.initialBackOcr;
+
+    final seedDoc = widget.initialDocumentNumber ??
+        _frontOcr?.cccdNumber ??
+        _backOcr?.cccdNumber;
+    if (seedDoc != null && seedDoc.isNotEmpty) {
+      _docNumCtrl.text = seedDoc;
       _authMode = NfcAuthMode.bac;
     }
-    if (widget.initialDateOfBirth != null &&
-        widget.initialDateOfBirth!.isNotEmpty) {
-      _dobCtrl.text = widget.initialDateOfBirth!;
+    final seedDob = widget.initialDateOfBirth ?? _frontOcr?.birthDateYYMMDD;
+    if (seedDob != null && seedDob.isNotEmpty) {
+      _dobCtrl.text = seedDob;
     }
-    if (widget.initialExpiryDate != null &&
-        widget.initialExpiryDate!.isNotEmpty) {
-      _expiryCtrl.text = widget.initialExpiryDate!;
+    final seedExp = widget.initialExpiryDate ??
+        _backOcr?.mrzResult?.expiryDateYYMMDD ??
+        _frontOcr?.expiryDateYYMMDD;
+    if (seedExp != null && seedExp.isNotEmpty) {
+      _expiryCtrl.text = seedExp;
     }
 
     _pulseController = AnimationController(
@@ -101,7 +175,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         final profile = await ProfileRemoteDataSource().getMe();
         if (!mounted) return;
         setState(() {
-          if (_docNumCtrl.text.isEmpty && profile['identityCardNumber'] != null) {
+          if (_docNumCtrl.text.isEmpty &&
+              profile['identityCardNumber'] != null) {
             _docNumCtrl.text = profile['identityCardNumber'].toString();
           }
           if (_dobCtrl.text.isEmpty && profile['dateOfBirth'] != null) {
@@ -130,42 +205,145 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   void dispose() {
     _progressTimer?.cancel();
     _pulseController.dispose();
+    _scrollCtrl.dispose();
     _canCtrl.dispose();
     _docNumCtrl.dispose();
     _dobCtrl.dispose();
     _expiryCtrl.dispose();
-    _chipReader.cancelSession();
+    unawaited(_chipReader.cancelSession());
     super.dispose();
   }
 
-  /// Quét nhanh mặt sau thẻ (MRZ) bằng Camera để tự động nạp Số thẻ, Ngày sinh, Hạn thẻ
+  void _scrollToPlacementGuide() {
+    HapticFeedback.selectionClick();
+    final ctx = _placementGuideKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+    }
+  }
+
+  /// Quét nhanh mặt trước thẻ (OCR) để lấy đủ 12 số CCCD, Họ tên có dấu, Quê quán, Thường trú
+  Future<void> _openFrontCamera() async {
+    HapticFeedback.lightImpact();
+    final bytes = await Navigator.of(context).push<Uint8List>(
+      MaterialPageRoute(
+        builder: (_) => EkycCardCameraView(
+          title: 'Chụp Mặt Trước CCCD',
+          hint: 'Đặt mặt trước thẻ nằm trọn khung, rõ 12 số CCCD và Quê quán.',
+          onCaptured: (b) => Navigator.of(context).pop(b),
+        ),
+      ),
+    );
+    if (bytes != null && mounted) {
+      setState(() => _statusMessage = 'Đang nhận diện mặt trước CCCD...');
+      final front = await MrzScanner.scanFrontCard(bytes);
+      if (!mounted) return;
+      if (front != null) {
+        HapticFeedback.mediumImpact();
+        setState(() {
+          _frontOcr = front;
+          if (front.cccdNumber != null && front.cccdNumber!.length == 12) {
+            _docNumCtrl.text = front.cccdNumber!;
+          } else if (front.documentNumber != null && _docNumCtrl.text.isEmpty) {
+            _docNumCtrl.text = front.documentNumber!;
+          }
+          if (front.birthDateYYMMDD != null && _dobCtrl.text.isEmpty) {
+            _dobCtrl.text = front.birthDateYYMMDD!;
+          }
+          if (front.expiryDateYYMMDD != null && _expiryCtrl.text.isEmpty) {
+            _expiryCtrl.text = front.expiryDateYYMMDD!;
+          }
+          if (_chipData != null) {
+            _chipData = _chipData!.mergeWithOcr(front: front, back: _backOcr);
+          }
+          _statusMessage =
+              'Đã bóc tách thông tin mặt trước (12 số & Quê quán).';
+        });
+        if (_chipData != null) {
+          unawaited(_persistChipData(_chipData!));
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Không nhận diện được mặt trước CCCD. Vui lòng chụp rõ nét hơn.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Quét mặt sau thẻ (MRZ + Ngày cấp + Đặc điểm nhận dạng + Nơi cấp) bằng Camera
   Future<void> _openMrzCamera() async {
     HapticFeedback.lightImpact();
     final bytes = await Navigator.of(context).push<Uint8List>(
       MaterialPageRoute(
         builder: (_) => EkycCardCameraView(
           title: 'Chụp Mặt Sau CCCD (MRZ)',
-          hint: 'Đặt mặt sau thẻ, rõ dải mã MRZ và chip vi mạch.',
+          hint:
+              'Đặt mặt sau thẻ rõ Đặc điểm nhận dạng, Ngày cấp và 3 dòng MRZ.',
           onCaptured: (b) => Navigator.of(context).pop(b),
         ),
       ),
     );
     if (bytes != null && mounted) {
       setState(() {
-        _statusMessage = 'Đang phân tích dải mã MRZ...';
+        _statusMessage = 'Đang phân tích mặt sau & dải mã MRZ...';
       });
-      final mrz = await MrzScanner.scanFromImageBytes(bytes);
-      if (mounted && mrz != null) {
-        setState(() {
-          _docNumCtrl.text = mrz.documentNumber;
-          _dobCtrl.text = mrz.birthDateYYMMDD;
-          _expiryCtrl.text = mrz.expiryDateYYMMDD;
-          _authMode = NfcAuthMode.bac;
-          _statusMessage = 'Đã quét MRZ thành công! Sẵn sàng đọc chip.';
-        });
+      final cleanDoc = _docNumCtrl.text.replaceAll(RegExp(r'\D'), '');
+      final known12 = cleanDoc.length == 12 ? cleanDoc : _frontOcr?.cccdNumber;
+      final back = await MrzScanner.scanBackCard(
+        bytes,
+        frontData: _frontOcr,
+        knownCccd12: known12,
+      );
+      if (!mounted) return;
+      final mrz = back?.mrzResult;
+      if (back != null &&
+          (mrz != null ||
+              back.issueDate != null ||
+              back.personalIdentification != null)) {
         HapticFeedback.mediumImpact();
-        _startNfcReading();
-      } else if (mounted) {
+        final resolvedDoc = known12 ??
+            back.cccdNumber ??
+            mrz?.fullCccdNumber ??
+            mrz?.documentNumber;
+        setState(() {
+          _backOcr = back;
+          if (resolvedDoc != null && resolvedDoc.isNotEmpty) {
+            _docNumCtrl.text = resolvedDoc;
+          }
+          if (mrz != null) {
+            _dobCtrl.text = mrz.birthDateYYMMDD;
+            _expiryCtrl.text = mrz.expiryDateYYMMDD;
+          }
+          if (back.canNumber != null && _canCtrl.text.isEmpty) {
+            _canCtrl.text = back.canNumber!;
+          }
+          if (_chipData != null) {
+            _chipData = _chipData!.mergeWithOcr(
+              front: _frontOcr,
+              back: back,
+              mrz: mrz,
+            );
+          } else if (mrz != null) {
+            _authMode = NfcAuthMode.bac;
+          }
+          _statusMessage =
+              'Đã quét mặt sau (Ngày cấp, Đặc điểm nhận dạng & MRZ)!';
+        });
+        if (_chipData != null) {
+          unawaited(_persistChipData(_chipData!));
+        } else if (mrz != null) {
+          _startNfcReading();
+        }
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -178,22 +356,66 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   }
 
   /// Chuẩn hóa chuỗi ngày sinh / ngày hết hạn về định dạng YYMMDD của chuẩn ICAO 9303.
-  /// Hỗ trợ cả định dạng quen thuộc của người Việt (DD/MM/YYYY hoặc DDMMYYYY)
-  /// và định dạng gốc (YYMMDD).
-  String _normalizeToYYMMDD(String input) {
-    final clean = input.replaceAll(RegExp(r'[^0-9]'), '');
-    if (clean.length == 8) {
-      // Định dạng DDMMYYYY -> lấy YYMMDD
-      final dd = clean.substring(0, 2);
-      final mm = clean.substring(2, 4);
-      final yyyy = clean.substring(4, 8);
-      final yy = yyyy.substring(2, 4);
-      return '$yy$mm$dd';
+  String _normalizeToYYMMDD(String input) =>
+      NfcReaderScreen.normalizeToYYMMDD(input);
+
+  CccdChipData _mergeWithInitialAndOcr(CccdChipData raw) {
+    final effFront = _frontOcr ??
+        ((widget.initialPlaceOfOrigin != null ||
+                widget.initialPlaceOfResidence != null ||
+                (widget.initialDocumentNumber?.length == 12))
+            ? FrontCccdResult(
+                cccdNumber: widget.initialDocumentNumber?.length == 12
+                    ? widget.initialDocumentNumber
+                    : null,
+                placeOfOrigin: widget.initialPlaceOfOrigin,
+                placeOfResidence: widget.initialPlaceOfResidence,
+              )
+            : null);
+
+    final effBack = _backOcr ??
+        ((widget.initialIssueDate != null ||
+                widget.initialPersonalIdentification != null)
+            ? BackCccdResult(
+                issueDate: widget.initialIssueDate,
+                personalIdentification: widget.initialPersonalIdentification,
+              )
+            : null);
+
+    var merged = raw.mergeWithOcr(
+      front: effFront,
+      back: effBack,
+      mrz: _backOcr?.mrzResult,
+    );
+
+    final typedDoc = _docNumCtrl.text.replaceAll(RegExp(r'\D'), '');
+    if (typedDoc.length == 12 &&
+        (merged.cccdNumber == null || merged.cccdNumber!.length != 12)) {
+      final short9 = merged.mrzDocumentNumber ?? merged.documentNumber;
+      if (short9.isEmpty || typedDoc.endsWith(short9)) {
+        merged = merged.copyWith(
+          documentNumber: typedDoc,
+          cccdNumber: typedDoc,
+        );
+      }
     }
-    return clean;
+    return merged;
+  }
+
+  void _completeChipRead(CccdChipData raw) {
+    final merged = _mergeWithInitialAndOcr(raw);
+    setState(() {
+      _chipData = merged;
+      _state = NfcScanState.success;
+      _scanProgress = 1.0;
+    });
+    HapticFeedback.heavyImpact();
+    unawaited(_persistChipData(merged));
   }
 
   Future<void> _startNfcReading() async {
+    if (!mounted || _isCancelling || _state == NfcScanState.scanning) return;
+    final generation = ++_scanGeneration;
     HapticFeedback.mediumImpact();
     // ignore: avoid_print
     print('[SEN HỒNG NFC] _startNfcReading() được gọi: mode=$_authMode');
@@ -202,7 +424,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       final can = _canCtrl.text.replaceAll(RegExp(r'\D'), '').trim();
       if (can.length != 6) {
         // ignore: avoid_print
-        print('[SEN HỒNG NFC] CAN chưa đủ 6 số: $can');
+        print('[SEN HỒNG NFC] CAN chưa đủ 6 số');
         setState(() {
           _state = NfcScanState.error;
           _statusMessage =
@@ -212,7 +434,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       }
 
       // ignore: avoid_print
-      print('[SEN HỒNG NFC] Bắt đầu đọc PACE với CAN: $can');
+      print('[SEN HỒNG NFC] Bắt đầu đọc PACE với CAN');
       setState(() {
         _state = NfcScanState.scanning;
         _scanProgress = 0.05;
@@ -225,42 +447,43 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
           can: can,
           documentNumber:
               _docNumCtrl.text.isNotEmpty ? _docNumCtrl.text.trim() : null,
-          onProgress: _onProgress,
+          onProgress: (progress, status) =>
+              _onProgress(progress, status, generation),
         );
-        if (!mounted) return;
-        // ignore: avoid_print
-        print('[SEN HỒNG NFC] Đọc chip CCCD thành công! Tên: ${data.fullName}, Số CCCD: ${data.documentNumber}');
-        setState(() {
-          _chipData = data;
-          _state = NfcScanState.success;
-          _scanProgress = 1.0;
-        });
-        HapticFeedback.heavyImpact();
-        unawaited(_persistVerifiedChipData(data));
+        if (!mounted || generation != _scanGeneration) return;
+        _completeChipRead(data);
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted || generation != _scanGeneration) return;
         // ignore: avoid_print
-        print('[SEN HỒNG NFC] Thẻ từ chối CAN/PACE (mẫu 2021-2023): $e');
+        print('[SEN HỒNG NFC] Đọc bằng CAN/PACE thất bại: $e');
 
         final docNum = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
         final dob = _normalizeToYYMMDD(_dobCtrl.text.trim());
         final expiry = _normalizeToYYMMDD(_expiryCtrl.text.trim());
 
-        if (docNum.length >= 9 && dob.length == 6 && expiry.length == 6) {
+        final canAuthFailed = e is ChipReadException &&
+            (e.code == ChipReadErrorCode.unsupportedCard ||
+                e.code == ChipReadErrorCode.paceRequired ||
+                e.code == ChipReadErrorCode.authFailedCan ||
+                e.code == ChipReadErrorCode.authFailedBac);
+        if (canAuthFailed &&
+            docNum.length >= 9 &&
+            dob.length == 6 &&
+            expiry.length == 6) {
           // ignore: avoid_print
           print('[SEN HỒNG NFC] Tự động chuyển tiếp sang giải mã chuẩn BAC...');
           setState(() {
             _authMode = NfcAuthMode.bac;
           });
-          await _readWithBac(docNum, dob, expiry);
+          await _readWithBac(docNum, dob, expiry, generation: generation);
           return;
         }
 
         setState(() {
-          _authMode = NfcAuthMode.bac;
           _state = NfcScanState.error;
-          _statusMessage =
-              'Thẻ CCCD này (mẫu 2021-2023) không hỗ trợ 6 số CAN. Vui lòng bấm "📸 Quét nhanh mặt sau (MRZ)" hoặc nhập Ngày sinh & Hạn thẻ để giải mã qua chuẩn BAC!';
+          _statusMessage = e is ChipReadException
+              ? e.message
+              : 'Không đọc được thẻ. Hãy giữ thẻ áp sát mặt lưng máy và thử lại.';
         });
       }
     } else {
@@ -269,23 +492,24 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       final expiry = _normalizeToYYMMDD(_expiryCtrl.text.trim());
 
       if (docNum.length < 9 || dob.length != 6 || expiry.length != 6) {
-        // ignore: avoid_print
-        print('[SEN HỒNG NFC] BAC thiếu thông tin: docNum=$docNum, dob=$dob, expiry=$expiry');
         setState(() {
           _state = NfcScanState.error;
           _statusMessage =
-              'Thiếu thông tin BAC (CCCD, Ngày sinh, Hạn thẻ). Vui lòng bấm "📸 Quét mặt sau (MRZ)" để tự động điền hoặc nhập tay.';
+              'Thiếu thông tin BAC (CCCD, Ngày sinh, Hạn thẻ). Vui lòng bấm "Quét mặt sau (MRZ)" để tự động điền hoặc nhập tay.';
         });
         return;
       }
 
-      await _readWithBac(docNum, dob, expiry);
+      await _readWithBac(docNum, dob, expiry, generation: generation);
     }
   }
 
-  Future<void> _readWithBac(String docNum, String dob, String expiry) async {
-    // ignore: avoid_print
-    print('[SEN HỒNG NFC] Bắt đầu đọc BAC với docNum=$docNum, dob=$dob, exp=$expiry');
+  Future<void> _readWithBac(
+    String docNum,
+    String dob,
+    String expiry, {
+    required int generation,
+  }) async {
     setState(() {
       _state = NfcScanState.scanning;
       _scanProgress = 0.05;
@@ -298,25 +522,18 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         documentNumber: docNum,
         birthDateYYMMDD: dob,
         expiryDateYYMMDD: expiry,
-        onProgress: _onProgress,
+        onProgress: (progress, status) =>
+            _onProgress(progress, status, generation),
       );
-      if (!mounted) return;
-      // ignore: avoid_print
-      print('[SEN HỒNG NFC] Đọc chip BAC thành công! Tên: ${data.fullName}, Số CCCD: ${data.documentNumber}');
-      setState(() {
-        _chipData = data;
-        _state = NfcScanState.success;
-        _scanProgress = 1.0;
-      });
-      HapticFeedback.heavyImpact();
-      unawaited(_persistVerifiedChipData(data));
+      if (!mounted || generation != _scanGeneration) return;
+      _completeChipRead(data);
     } on ChipReadException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _scanGeneration) return;
       if (e.code == ChipReadErrorCode.paceRequired) {
         setState(() {
           _authMode = NfcAuthMode.can;
         });
-        await _promptCanAndRetry(docNum);
+        await _promptCanAndRetry(docNum, generation: generation);
         return;
       }
       setState(() {
@@ -324,7 +541,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _statusMessage = e.message;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _scanGeneration) return;
       // ignore: avoid_print
       print('[SEN HỒNG NFC] Lỗi khi đọc BAC: $e');
       setState(() {
@@ -334,17 +551,21 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     }
   }
 
-  Future<void> _persistVerifiedChipData(CccdChipData data) async {
+  Future<void> _persistChipData(CccdChipData data) async {
     try {
       const storage = AppSecureStorage.instance;
       final cleanInput = _docNumCtrl.text.replaceAll(RegExp(r'\D'), '');
-      final effectiveCccd =
-          cleanInput.length == 12 ? cleanInput : data.documentNumber;
+      final effectiveCccd = (data.cccdNumber != null &&
+              data.cccdNumber!.length == 12)
+          ? data.cccdNumber!
+          : (cleanInput.length == 12 ? cleanInput : data.displayDocumentNumber);
 
       await AppSecureStorage.safeWrite(storage,
           key: AppConstants.keyCitizenId, value: effectiveCccd);
-      await AppSecureStorage.safeWrite(storage,
-          key: AppConstants.keyFullName, value: data.fullName);
+      if (data.fullName.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyFullName, value: data.fullName);
+      }
       if (data.dateOfBirth.isNotEmpty) {
         await AppSecureStorage.safeWrite(storage,
             key: AppConstants.keyDateOfBirth, value: data.dateOfBirth);
@@ -357,8 +578,82 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         await AppSecureStorage.safeWrite(storage,
             key: AppConstants.keyExpiryDate, value: data.expiryDate);
       }
-      await AppSecureStorage.safeWrite(storage,
-          key: AppConstants.keyKycVerified, value: 'true');
+      if (data.issueDate != null && data.issueDate!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyIssueDate, value: data.issueDate!);
+      }
+      if (data.placeOfOrigin != null && data.placeOfOrigin!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyPlaceOfOrigin, value: data.placeOfOrigin!);
+      }
+      if (data.placeOfResidence != null && data.placeOfResidence!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyPlaceOfResidence,
+            value: data.placeOfResidence!);
+      }
+      final preferredAddress = data.placeOfResidence ?? data.placeOfOrigin;
+      if (preferredAddress != null && preferredAddress.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyAddress, value: preferredAddress);
+      }
+      if (data.personalIdentification != null &&
+          data.personalIdentification!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyPersonalIdentification,
+            value: data.personalIdentification!);
+      }
+      if (data.issuingAuthority != null && data.issuingAuthority!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyIssuingAuthority,
+            value: data.issuingAuthority!);
+      }
+      if (data.oldDocumentNumber != null &&
+          data.oldDocumentNumber!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyOldIdNumber, value: data.oldDocumentNumber!);
+      }
+      if (data.nationality != null && data.nationality!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyNationality, value: data.nationality!);
+      }
+      if (data.ethnicity != null && data.ethnicity!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyEthnicity, value: data.ethnicity!);
+      }
+      if (data.religion != null && data.religion!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyReligion, value: data.religion!);
+      }
+      if (data.fatherName != null && data.fatherName!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyFatherName, value: data.fatherName!);
+      }
+      if (data.motherName != null && data.motherName!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyMotherName, value: data.motherName!);
+      }
+      if (data.spouseName != null && data.spouseName!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keySpouseName, value: data.spouseName!);
+      }
+      if (data.mrzRawLines.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyMrzRawLines,
+            value: jsonEncode(data.mrzRawLines));
+      }
+      if (data.readAt != null && data.readAt!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyChipReadAt, value: data.readAt!);
+      }
+      if (data.chipAuthMethod != null && data.chipAuthMethod!.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyChipAuthMethod, value: data.chipAuthMethod!);
+      }
+      if (data.dataGroupsRead.isNotEmpty) {
+        await AppSecureStorage.safeWrite(storage,
+            key: AppConstants.keyDataGroupsRead,
+            value: data.dataGroupsRead.join(', '));
+      }
 
       if (data.facePhotoBytes != null && data.facePhotoBytes!.isNotEmpty) {
         final b64 = base64Encode(data.facePhotoBytes!);
@@ -367,7 +662,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         UserAvatarNotifier.update('data:image/jpeg;base64,$b64');
       }
 
-      // Đồng bộ thông tin CCCD và ngày sinh sang Backend Identity Service
+      // Đồng bộ thông tin sang Backend Identity Service (bao gồm địa chỉ & giới tính)
       String backendDob = '';
       if (data.dateOfBirth.contains('/')) {
         final p = data.dateOfBirth.split('/');
@@ -376,57 +671,79 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               '${p[2]}-${p[1].padLeft(2, '0')}-${p[0].padLeft(2, '0')}';
         }
       }
-      ProfileRemoteDataSource().updateMe(
-        fullName: data.fullName,
-        email: '',
-        dob: backendDob,
-      ).catchError((_) => <String, dynamic>{});
+      ProfileRemoteDataSource()
+          .updateMe(
+            fullName: data.fullName,
+            email: '',
+            dob: backendDob,
+            address: preferredAddress,
+            gender: data.gender,
+          )
+          .catchError((_) => <String, dynamic>{});
     } catch (e) {
       debugPrint('[SEN HỒNG NFC] Lỗi lưu trữ dữ liệu chip: $e');
     }
   }
 
-  Future<void> _promptCanAndRetry(String docNum) async {
-    final canCtrl = TextEditingController();
-    final can = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Thẻ yêu cầu xác thực PACE'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Thẻ Căn cước mẫu mới từ chối kênh BAC (mã 69 82). '
-                'Nhập số CAN (6 chữ số) in ở góc dưới mặt trước (hoặc mặt sau) thẻ để tiếp tục.'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: canCtrl,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: const InputDecoration(
-                labelText: 'Số CAN',
-                border: OutlineInputBorder(),
-                counterText: '',
-              ),
+  Future<void> _promptCanAndRetry(
+    String docNum, {
+    required int generation,
+  }) async {
+    final canCtrl = TextEditingController(text: _canCtrl.text);
+    String? can;
+    try {
+      can = await showDialog<String>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('Thẻ yêu cầu xác thực PACE'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Thẻ yêu cầu xác thực bằng CAN. Nhập 6 số in ở '
+                    'mặt trước hoặc mặt sau thẻ để tiếp tục.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: canCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  autofocus: true,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Số CAN',
+                    border: OutlineInputBorder(),
+                    counterText: '',
+                  ),
+                ),
+              ],
             ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Hủy'),
+              ),
+              ElevatedButton(
+                onPressed: RegExp(r'^\d{6}$').hasMatch(canCtrl.text.trim())
+                    ? () => Navigator.of(ctx).pop(canCtrl.text.trim())
+                    : null,
+                child: const Text('Đọc chip bằng PACE'),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Hủy')),
-          ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(canCtrl.text.trim()),
-              child: const Text('Đọc chip bằng PACE')),
-        ],
-      ),
-    );
-    if (can == null || can.length != 6 || !mounted) {
+      );
+    } finally {
+      canCtrl.dispose();
+    }
+    if (!mounted || generation != _scanGeneration) return;
+    if (can == null || can.length != 6) {
       setState(() {
         _state = NfcScanState.error;
         _statusMessage = 'Đã hủy — cần số CAN để đọc thẻ mới (PACE)';
       });
       return;
     }
+    _canCtrl.text = can;
     setState(() {
       _state = NfcScanState.scanning;
       _scanProgress = 0.0;
@@ -435,23 +752,19 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       final data = await _chipReader.readCccdChipWithCan(
         can: can,
         documentNumber: docNum,
-        onProgress: _onProgress,
+        onProgress: (progress, status) =>
+            _onProgress(progress, status, generation),
       );
-      if (!mounted) return;
-      setState(() {
-        _chipData = data;
-        _state = NfcScanState.success;
-        _scanProgress = 1.0;
-      });
-      HapticFeedback.heavyImpact();
+      if (!mounted || generation != _scanGeneration) return;
+      _completeChipRead(data);
     } on ChipReadException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _scanGeneration) return;
       setState(() {
         _state = NfcScanState.error;
         _statusMessage = e.message;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _scanGeneration) return;
       setState(() {
         _state = NfcScanState.error;
         _statusMessage = 'Đọc chip bằng PACE thất bại: $e';
@@ -459,72 +772,58 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     }
   }
 
-  void _onProgress(double progress, String status) {
-    if (!mounted) return;
+  void _onProgress(double progress, String status, int generation) {
+    if (!mounted || generation != _scanGeneration) return;
     setState(() {
-      _scanProgress = progress;
+      final boundedProgress = progress.clamp(0.0, 1.0).toDouble();
+      _scanProgress = math.max(_scanProgress, boundedProgress);
       _statusMessage = status;
     });
   }
 
-  void _resetReading() {
+  Future<void> _resetReading() async {
     HapticFeedback.lightImpact();
+    final generation = ++_scanGeneration;
     setState(() {
       _state = NfcScanState.idle;
       _scanProgress = 0.0;
+      _isCancelling = true;
+      _statusMessage = 'Đã hủy. Bạn có thể áp thẻ và quét lại.';
     });
+    await _chipReader.cancelSession();
+    if (!mounted || generation != _scanGeneration) return;
+    setState(() => _isCancelling = false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Đã hủy quét NFC. Bạn có thể thử lại bất cứ lúc nào.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.inkNavy,
-      body: Stack(
-        children: [
-          // Background ambient gradient
-          Positioned(
-            top: -120,
-            left: -80,
-            child: Container(
-              width: 320,
-              height: 320,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.primary.withValues(alpha: 0.3),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 60,
-            right: -100,
-            child: Container(
-              width: 340,
-              height: 340,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.bottomBarCyan.withValues(alpha: 0.16),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: Column(
-              children: [
-                _buildAppBar(context),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 14),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: AppColors.surfaceLight,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildAppBar(context),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _scrollCtrl,
+                  physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics()),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildDecisionBanner(),
                       const SizedBox(height: 16),
@@ -539,39 +838,46 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                         const SizedBox(height: 16),
                         _buildActionBottom(),
                         const SizedBox(height: 18),
-                        _buildStepsGuidanceCard(),
-                        const SizedBox(height: 16),
-                        _buildTroubleshootingCard(),
+                        _buildPlacementGuideCard(),
                       ] else ...[
-                        // CHẾ ĐỘ ZERO-INPUT: Ẩn 100% form nhập liệu, chỉ quét thẻ
-                        _buildStepsGuidanceCard(),
+                        // CHẾ ĐỘ ZERO-INPUT: Ẩn form nhập liệu, ưu tiên quét thẻ + sơ đồ đặt NFC
+                        _buildActionBottom(),
                         const SizedBox(height: 16),
+                        _buildPlacementGuideCard(),
+                        const SizedBox(height: 12),
                         Center(
                           child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.primaryDark,
+                              minimumSize: const Size(44, 44),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 10),
+                            ),
                             onPressed: () {
-                              HapticFeedback.lightImpact();
+                              HapticFeedback.selectionClick();
                               setState(() => _showManualForm = true);
                             },
                             icon: const Icon(CupertinoIcons.pencil,
-                                size: 14, color: Colors.white54),
+                                size: 14, color: AppColors.primaryDark),
                             label: const Text(
                               'Không quét được tự động? Nhập thủ công',
                               style: TextStyle(
-                                  color: Colors.white54, fontSize: 12),
+                                color: AppColors.primaryDark,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        _buildTroubleshootingCard(),
                       ],
-                      const SizedBox(height: 40),
+                      const SizedBox(height: 110),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -579,53 +885,68 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   Widget _buildAppBar(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.inkNavy.withValues(alpha: 0.7),
+      decoration: const BoxDecoration(
+        color: Colors.white,
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.08),
-            width: 1,
+            color: AppColors.borderLight,
+            width: 0.8,
           ),
         ),
       ),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              context.pop();
-            },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              ),
-              child: const Icon(
-                CupertinoIcons.chevron_left,
-                color: Colors.white,
-                size: 20,
+          Material(
+            color: AppColors.surfaceLight,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (GoRouter.maybeOf(context) != null && context.canPop()) {
+                  context.pop();
+                } else {
+                  Navigator.of(context).maybePop();
+                }
+              },
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.borderLight, width: 0.8),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  CupertinoIcons.chevron_left,
+                  color: AppColors.textPrimaryLight,
+                  size: 20,
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Xác thực Chip CCCD (NFC)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.textPrimaryLight,
                     fontWeight: FontWeight.w700,
-                    fontSize: 18,
+                    fontSize: 17.5,
                   ),
                 ),
+                SizedBox(height: 2),
                 Text(
                   'Quyết định 2345/QĐ-NHNN',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.bottomBarCyan,
+                    color: AppColors.primaryDark,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -633,25 +954,28 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
-              color: AppColors.emeraldGreen.withValues(alpha: 0.15),
+              color: AppColors.successBg,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: AppColors.emeraldGreen.withValues(alpha: 0.4)),
+              border: Border.all(color: AppColors.successBorder, width: 0.8),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(CupertinoIcons.checkmark_shield_fill,
-                    color: AppColors.emeraldGreen, size: 14),
+                    color: AppColors.successText, size: 14),
                 SizedBox(width: 4),
-                Text('C06 BCA',
-                    style: TextStyle(
-                        color: AppColors.emeraldGreen,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold)),
+                Text(
+                  'C06 BCA',
+                  style: TextStyle(
+                    color: AppColors.successText,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ],
             ),
           ),
@@ -662,26 +986,17 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
 
   Widget _buildDecisionBanner() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          colors: [
-            AppColors.primaryDark.withValues(alpha: 0.7),
-            const Color(0xFF0F2B48).withValues(alpha: 0.8),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(
-          color: AppColors.bottomBarCyan.withValues(alpha: 0.25),
-        ),
+        color: AppColors.infoBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.infoBorder, width: 0.8),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(9),
             decoration: const BoxDecoration(
               color: AppColors.primaryDark,
               shape: BoxShape.circle,
@@ -689,10 +1004,10 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             child: const Icon(
               CupertinoIcons.shield_fill,
               color: Colors.white,
-              size: 20,
+              size: 18,
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -700,17 +1015,17 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                 Text(
                   'Bắt buộc đối soát sinh trắc học',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.primaryText,
                     fontWeight: FontWeight.w700,
-                    fontSize: 14,
+                    fontSize: 13.5,
                   ),
                 ),
                 SizedBox(height: 4),
                 Text(
                   'Theo QĐ 2345/QĐ-NHNN, giao dịch chuyển khoản trên 10.000.000 đ/lần hoặc trên 20.000.000 đ/ngày bắt buộc phải xác thực khuôn mặt trùng khớp với dữ liệu gốc trong chip CCCD đã được Bộ Công An cấp.',
                   style: TextStyle(
-                    color: Colors.white70,
-                    height: 1.35,
+                    color: AppColors.textSecondaryLight,
+                    height: 1.38,
                     fontSize: 12,
                   ),
                 ),
@@ -722,25 +1037,64 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     );
   }
 
+  String get _quickPlacementSummary {
+    switch (_deviceGuide) {
+      case NfcDeviceGuide.samsungAndroid:
+        return 'Samsung / Android: Áp thẻ vào GIỮA LƯNG MÁY';
+      case NfcDeviceGuide.iphone:
+        return 'iPhone: Chạm mép thẻ vào ĐỈNH LƯNG MÁY';
+      case NfcDeviceGuide.xiaomiOppo:
+        return 'Xiaomi / OPPO: Đặt thẻ ngay DƯỚI CỤM CAMERA';
+    }
+  }
+
   Widget _buildNfcRadarArea() {
+    final Color accentColor = _state == NfcScanState.success
+        ? const Color(0xFF047857)
+        : _state == NfcScanState.error
+            ? AppColors.errorText
+            : AppColors.primaryDark;
+
+    final Color borderColor = _state == NfcScanState.success
+        ? AppColors.successBorder
+        : _state == NfcScanState.error
+            ? AppColors.errorBorder
+            : _state == NfcScanState.scanning
+                ? AppColors.infoBorder
+                : AppColors.borderLight;
+
+    final Color pillBg = _state == NfcScanState.success
+        ? AppColors.successBg
+        : _state == NfcScanState.error
+            ? AppColors.errorBg
+            : _state == NfcScanState.scanning
+                ? AppColors.infoBg
+                : AppColors.surfaceLight;
+
+    final Color pillBorder = _state == NfcScanState.success
+        ? AppColors.successBorder
+        : _state == NfcScanState.error
+            ? AppColors.errorBorder
+            : _state == NfcScanState.scanning
+                ? AppColors.infoBorder
+                : AppColors.borderSubtle;
+
+    final Color pillText = _state == NfcScanState.success
+        ? AppColors.successText
+        : _state == NfcScanState.error
+            ? AppColors.errorText
+            : _state == NfcScanState.scanning
+                ? AppColors.primaryDark
+                : AppColors.textPrimaryLight;
+
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0C1A2E).withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: _state == NfcScanState.success
-              ? AppColors.emeraldGreen.withValues(alpha: 0.5)
-              : _state == NfcScanState.error
-                  ? AppColors.error.withValues(alpha: 0.4)
-                  : AppColors.bottomBarCyan.withValues(alpha: 0.25),
-        ),
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
+      decoration: _whiteCardDecoration(radius: 24, borderColor: borderColor),
       child: Column(
         children: [
           GestureDetector(
             onTap: () {
-              HapticFeedback.lightImpact();
+              HapticFeedback.selectionClick();
               if (_state == NfcScanState.idle || _state == NfcScanState.error) {
                 _startNfcReading();
               } else if (_state == NfcScanState.scanning) {
@@ -751,76 +1105,61 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               animation: _pulseController,
               builder: (context, child) {
                 final scale = _state == NfcScanState.scanning
-                    ? 1.0 + (_pulseController.value * 0.12)
+                    ? 1.0 + (_pulseController.value * 0.1)
                     : 1.0;
                 return Transform.scale(
                   scale: scale,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Outer waves
                       Container(
-                        width: 140,
-                        height: 140,
+                        width: 132,
+                        height: 132,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
+                          color: accentColor.withValues(alpha: 0.04),
                           border: Border.all(
-                            color: _state == NfcScanState.success
-                                ? AppColors.emeraldGreen.withValues(alpha: 0.25)
-                                : _state == NfcScanState.error
-                                    ? AppColors.error.withValues(alpha: 0.25)
-                                    : AppColors.bottomBarCyan
-                                        .withValues(alpha: 0.2),
-                            width: 2,
+                            color: accentColor.withValues(alpha: 0.16),
+                            width: 1.5,
                           ),
                         ),
                       ),
                       Container(
-                        width: 110,
-                        height: 110,
+                        width: 104,
+                        height: 104,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
+                          color: accentColor.withValues(alpha: 0.07),
                           border: Border.all(
-                            color: _state == NfcScanState.success
-                                ? AppColors.emeraldGreen.withValues(alpha: 0.4)
-                                : _state == NfcScanState.error
-                                    ? AppColors.error.withValues(alpha: 0.4)
-                                    : AppColors.bottomBarCyan
-                                        .withValues(alpha: 0.35),
-                            width: 2,
+                            color: accentColor.withValues(alpha: 0.30),
+                            width: 1.5,
                           ),
                         ),
                       ),
-                      // Center button / icon
                       Container(
-                        width: 80,
-                        height: 80,
+                        width: 76,
+                        height: 76,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
                             colors: _state == NfcScanState.success
-                                ? [
-                                    AppColors.emeraldGreen,
-                                    const Color(0xFF047857)
-                                  ]
+                                ? const [Color(0xFF059669), Color(0xFF047857)]
                                 : _state == NfcScanState.error
-                                    ? [
-                                        AppColors.error,
-                                        const Color(0xFF991B1B)
+                                    ? const [
+                                        Color(0xFFDC2626),
+                                        Color(0xFF991B1B)
                                       ]
-                                    : [AppColors.primary, AppColors.primaryDark],
+                                    : const [
+                                        AppColors.primary,
+                                        AppColors.primaryDark
+                                      ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: (_state == NfcScanState.success
-                                      ? AppColors.emeraldGreen
-                                      : _state == NfcScanState.error
-                                          ? AppColors.error
-                                          : AppColors.bottomBarCyan)
-                                  .withValues(alpha: 0.4),
-                              blurRadius: 18,
+                              color: accentColor.withValues(alpha: 0.24),
+                              blurRadius: 14,
                               offset: const Offset(0, 4),
                             ),
                           ],
@@ -832,7 +1171,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                                   ? CupertinoIcons.exclamationmark
                                   : CupertinoIcons.radiowaves_right,
                           color: Colors.white,
-                          size: 38,
+                          size: 34,
                         ),
                       ),
                     ],
@@ -842,27 +1181,12 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             ),
           ),
           const SizedBox(height: 16),
-          // Interactive reader status badge
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: _state == NfcScanState.scanning
-                  ? AppColors.bottomBarCyan.withValues(alpha: 0.18)
-                  : _state == NfcScanState.success
-                      ? AppColors.emeraldGreen.withValues(alpha: 0.18)
-                      : _state == NfcScanState.error
-                          ? AppColors.error.withValues(alpha: 0.18)
-                          : Colors.white.withValues(alpha: 0.08),
+              color: pillBg,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _state == NfcScanState.scanning
-                    ? AppColors.bottomBarCyan.withValues(alpha: 0.4)
-                    : _state == NfcScanState.success
-                        ? AppColors.emeraldGreen.withValues(alpha: 0.4)
-                        : _state == NfcScanState.error
-                            ? AppColors.error.withValues(alpha: 0.4)
-                            : Colors.white.withValues(alpha: 0.2),
-              ),
+              border: Border.all(color: pillBorder, width: 0.8),
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -878,36 +1202,24 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                                 ? CupertinoIcons.exclamationmark_triangle
                                 : CupertinoIcons.hand_point_right_fill,
                     size: 13,
-                    color: _state == NfcScanState.scanning
-                        ? AppColors.bottomBarCyan
-                        : _state == NfcScanState.success
-                            ? AppColors.emeraldGreen
-                            : _state == NfcScanState.error
-                                ? AppColors.error
-                                : Colors.white70,
+                    color: pillText,
                   ),
                   const SizedBox(width: 6),
                   Text(
                     _state == NfcScanState.scanning
                         ? 'SÓNG NFC ĐANG BẬT — ÁP THẺ VÀO LƯNG'
                         : _state == NfcScanState.success
-                            ? 'ĐÃ ĐỐI SOÁT C06 THÀNH CÔNG'
+                            ? 'ĐỌC CHIP CCCD THÀNH CÔNG'
                             : _state == NfcScanState.error
                                 ? 'LỖI ĐỌC — BẤM ĐỂ THỬ LẠI'
                                 : (_hasAutoCredentials
                                     ? 'SẴN SÀNG QUÉT — ÁP THẺ VÀO LƯNG'
                                     : 'CHƯA BẬT SÓNG — BẤM ĐỂ BẬT QUÉT'),
                     style: TextStyle(
-                      color: _state == NfcScanState.scanning
-                          ? AppColors.bottomBarCyan
-                          : _state == NfcScanState.success
-                              ? AppColors.emeraldGreen
-                              : _state == NfcScanState.error
-                                  ? AppColors.error
-                                  : Colors.white,
+                      color: pillText,
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.3,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.25,
                     ),
                   ),
                 ],
@@ -926,9 +1238,10 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                     ? 'Đang đọc thẻ CCCD... Giữ yên thiết bị'
                     : _state == NfcScanState.error
                         ? 'Chưa đọc được chip CCCD'
-                        : 'Xác thực chip CCCD thành công!',
+                        : 'Đã đọc chip CCCD thành công!',
+            textAlign: TextAlign.center,
             style: const TextStyle(
-              color: Colors.white,
+              color: AppColors.textPrimaryLight,
               fontWeight: FontWeight.w700,
               fontSize: 17,
             ),
@@ -937,85 +1250,102 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
           Text(
             _state == NfcScanState.idle
                 ? (_hasAutoCredentials
-                    ? 'Đã nạp khóa bảo mật từ camera • Hãy áp thẻ vào giữa lưng điện thoại'
+                    ? 'Đã nạp khóa bảo mật từ camera • Hãy áp thẻ vào đúng vùng NFC bên dưới'
                     : (_authMode == NfcAuthMode.can
-                        ? 'Nhập 6 số CAN in trên thẻ — đầu đọc NFC sẽ tự động bật ngay lập tức!'
-                        : 'Bấm nút "Bắt đầu đọc thẻ NFC" bên dưới hoặc quét dải MRZ'))
+                        ? 'Nhập 6 số CAN in trên thẻ — đầu đọc NFC sẽ tự động bật ngay lập tức.'
+                        : 'Bấm nút "Bắt đầu đọc thẻ NFC" bên dưới hoặc quét nhanh dải MRZ.'))
                 : _state == NfcScanState.scanning
-                    ? 'Samsung: Áp thẻ vào GIỮA LƯNG MÁY • Giữ cố định 3 - 5 giây'
+                    ? 'Giữ thẻ cố định 3 - 5 giây, không xê dịch khỏi vùng ăng-ten'
                     : _state == NfcScanState.error
-                        ? (_statusMessage.isNotEmpty ? _statusMessage : 'Vui lòng kiểm tra lại vị trí thẻ và thông tin')
-                        : 'Dữ liệu khớp 100% với Trung tâm C06 Bộ Công An',
+                        ? (_statusMessage.isNotEmpty
+                            ? _statusMessage
+                            : 'Vui lòng kiểm tra lại vị trí đặt thẻ và thông tin khóa')
+                        : 'Thông tin được đọc trực tiếp từ chip CCCD.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: _state == NfcScanState.error
-                  ? AppColors.error
-                  : Colors.white.withValues(alpha: 0.65),
-              fontSize: 12,
+                  ? AppColors.errorText
+                  : AppColors.textSecondaryLight,
+              fontSize: 12.5,
+              height: 1.38,
             ),
           ),
           if (!_isNfcAvailable) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(CupertinoIcons.exclamationmark_circle_fill,
-                      size: 14, color: AppColors.error),
-                  SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Cảnh báo: NFC phần cứng chưa được bật trong Cài đặt máy!',
-                      style: TextStyle(
-                          color: AppColors.error,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 12),
+            const InlineWarningBanner(
+              message:
+                  'Cảnh báo: NFC phần cứng chưa được bật trong Cài đặt máy!',
+              type: AlertType.error,
+              margin: EdgeInsets.zero,
             ),
           ],
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-            ),
-            child: const Row(
-              children: [
-                Icon(CupertinoIcons.info_circle,
-                    size: 13, color: AppColors.bottomBarCyan),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Vị trí NFC: Samsung ở GIỮA LƯNG • iPhone ở ĐỈNH MÁY • Xiaomi gần camera',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
+          if (_state != NfcScanState.success) ...[
+            const SizedBox(height: 12),
+            Material(
+              color: AppColors.surfaceLight,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                onTap: _scrollToPlacementGuide,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border:
+                          Border.all(color: AppColors.borderLight, width: 0.8),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          CupertinoIcons.device_phone_portrait,
+                          size: 16,
+                          color: AppColors.primaryDark,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _quickPlacementSummary,
+                            style: const TextStyle(
+                              color: AppColors.textPrimaryLight,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Xem sơ đồ',
+                          style: TextStyle(
+                            color: AppColors.primaryDark,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          CupertinoIcons.chevron_down,
+                          size: 13,
+                          color: AppColors.primaryDark,
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
           if (_state == NfcScanState.scanning) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
                 value: _scanProgress,
-                backgroundColor: Colors.white.withValues(alpha: 0.1),
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.bottomBarCyan),
+                backgroundColor: AppColors.borderLight,
+                valueColor:
+                    const AlwaysStoppedAnimation<Color>(AppColors.primaryDark),
                 minHeight: 6,
               ),
             ),
@@ -1023,539 +1353,393 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             Text(
               '${(_scanProgress * 100).toInt()}%',
               style: const TextStyle(
-                  color: AppColors.bottomBarCyan,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStepsGuidanceCard() {
-    return GlassCard(
-      quality: GlassQuality.minimal,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(CupertinoIcons.list_bullet,
-                    color: AppColors.bottomBarCyan, size: 20),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Hướng dẫn quét thẻ chuẩn',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _buildStepRow(
-              step: '1',
-              title: 'Chuẩn bị CCCD gắn chip vật lý',
-              subtitle:
-                  'Đảm bảo thẻ sạch sẽ, chip không bị xước hoặc mòn tiếp điểm.',
-            ),
-            const SizedBox(height: 12),
-            _buildStepRow(
-              step: '2',
-              title: 'Áp chặt vào lưng điện thoại',
-              subtitle:
-                  'iPhone: Đặt đầu thẻ chạm vào mép trên cạnh camera.\nAndroid: Đặt thẻ ở giữa lưng máy.',
-            ),
-            const SizedBox(height: 12),
-            _buildStepRow(
-              step: '3',
-              title: 'Giữ cố định trong 3 - 5 giây',
-              subtitle:
-                  'Không di chuyển thẻ hoặc mở app khác trong khi máy đang quét NFC.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStepRow({
-    required String step,
-    required String title,
-    required String subtitle,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
-            shape: BoxShape.circle,
-            border: Border.all(
-                color: AppColors.bottomBarCyan.withValues(alpha: 0.4)),
-          ),
-          child: Center(
-            child: Text(
-              step,
-              style: const TextStyle(
-                color: AppColors.bottomBarCyan,
-                fontWeight: FontWeight.bold,
+                color: AppColors.primaryDark,
+                fontWeight: FontWeight.w700,
                 fontSize: 13,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
-                    fontSize: 12,
-                    height: 1.3),
-              ),
-            ],
-          ),
-        ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _buildTroubleshootingCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(CupertinoIcons.lightbulb_fill,
-              color: AppColors.bottomBarCyan, size: 20),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Gợi ý: Hãy tháo ốp lưng dày hoặc ốp lưng có vòng kim loại (MagSafe) để sóng NFC bắt tín hiệu nhạy và ổn định nhất.',
-              style:
-                  TextStyle(color: Colors.white70, fontSize: 12, height: 1.35),
-            ),
-          ),
-        ],
-      ),
+  Widget _buildPlacementGuideCard() {
+    return NfcPlacementGuideCard(
+      key: _placementGuideKey,
+      selectedDevice: _deviceGuide,
+      isScanning: _state == NfcScanState.scanning,
+      pulseAnimation: _pulseController,
+      onDeviceChanged: (device) {
+        HapticFeedback.selectionClick();
+        setState(() => _deviceGuide = device);
+      },
     );
   }
 
   Widget _buildExtractedDataCard() {
-    return GlassCard(
-      quality: GlassQuality.minimal,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Row(
-                    children: [
-                      Icon(CupertinoIcons.checkmark_seal_fill,
-                          color: AppColors.emeraldGreen, size: 22),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Dữ liệu Chip Đã Xác Thực',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.emeraldGreen.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text('HỢP LỆ',
-                      style: TextStyle(
-                          color: AppColors.emeraldGreen,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _buildDataRow(
-                'Họ và tên:',
-                (_chipData?.fullName.isNotEmpty ?? false)
-                    ? _chipData!.fullName
-                    : '—'),
-            _buildDataRow(
-                'Số định danh (CCCD):',
-                (_chipData?.documentNumber.isNotEmpty ?? false)
-                    ? _chipData!.documentNumber
-                    : '—'),
-            _buildDataRow(
-                'Ngày sinh:',
-                (_chipData?.dateOfBirth.isNotEmpty ?? false)
-                    ? _chipData!.dateOfBirth
-                    : '—'),
-            _buildDataRow(
-                'Giới tính:',
-                (_chipData?.gender.isNotEmpty ?? false)
-                    ? _chipData!.gender
-                    : '—'),
-            _buildDataRow(
-                'Có giá trị đến:',
-                (_chipData?.expiryDate.isNotEmpty ?? false)
-                    ? _chipData!.expiryDate
-                    : '—'),
-            _buildDataRow(
-                'Ảnh chân dung chip (DG2):',
-                _chipData?.facePhotoBytes != null
-                    ? 'Đã trích xuất (${_chipData!.facePhotoBytes!.lengthInBytes} bytes)'
-                    : 'Không có'),
-            if (_chipData?.facePhotoBytes != null) ...[
-              const SizedBox(height: 12),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.emeraldGreen.withValues(alpha: 0.4)),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.memory(
-                      _chipData!.facePhotoBytes!,
-                      width: 90,
-                      height: 120,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox(),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-            ],
-            _buildDataRow('Chữ ký số SOD:',
-                _chipData?.sodSignatureValid == true ? 'Nguyên vẹn' : 'LỆCH'),
-          ],
-        ),
-      ),
+    final data = _chipData;
+    if (data == null) return const SizedBox.shrink();
+    return CccdExtractedDataCard(
+      chipData: data,
+      onScanFrontOcr: _openFrontCamera,
+      onScanBackOcr: _openMrzCamera,
     );
   }
 
   /// Form nhập thông tin thẻ thật — Hỗ trợ 2 phương thức: Mã CAN (nhanh nhất) hoặc Thông tin BAC
   Widget _buildCardInfoForm() {
-    return GlassCard(
-      quality: GlassQuality.minimal,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Segmented auth mode selector
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _authMode = NfcAuthMode.can);
-                      },
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _whiteCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Segmented auth mode selector
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLight,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderLight, width: 0.8),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _authMode = NfcAuthMode.can);
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 10, horizontal: 6),
                         decoration: BoxDecoration(
                           color: _authMode == NfcAuthMode.can
-                              ? AppColors.primary
+                              ? AppColors.primaryDark
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Center(
-                          child: Text(
-                            '🔑 6 số CAN (Khuyên dùng)',
-                            style: TextStyle(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              CupertinoIcons.number_square,
+                              size: 14,
                               color: _authMode == NfcAuthMode.can
                                   ? Colors.white
-                                  : Colors.white60,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                                  : AppColors.textSecondaryLight,
                             ),
-                          ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                '6 số CAN (Khuyên dùng)',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _authMode == NfcAuthMode.can
+                                      ? Colors.white
+                                      : AppColors.textSecondaryLight,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _authMode = NfcAuthMode.bac);
-                      },
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _authMode = NfcAuthMode.bac);
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 10, horizontal: 6),
                         decoration: BoxDecoration(
                           color: _authMode == NfcAuthMode.bac
-                              ? AppColors.primary
+                              ? AppColors.primaryDark
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Center(
-                          child: Text(
-                            '🪪 Thông tin thẻ (BAC)',
-                            style: TextStyle(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              CupertinoIcons.creditcard,
+                              size: 14,
                               color: _authMode == NfcAuthMode.bac
                                   ? Colors.white
-                                  : Colors.white60,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                                  : AppColors.textSecondaryLight,
                             ),
-                          ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                'Thông tin thẻ (BAC)',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _authMode == NfcAuthMode.bac
+                                      ? Colors.white
+                                      : AppColors.textSecondaryLight,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
+          ),
+          const SizedBox(height: 12),
 
-            if (_authMode == NfcAuthMode.can) ...[
-              const Text(
-                'Mã số CAN (Card Access Number)',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Nhập dãy 6 số in ở góc dưới bên phải mặt trước (hoặc sau) thẻ CCCD. Không cần nhớ ngày sinh hay hạn thẻ!',
-                style: TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.3),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _canCtrl,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                autofocus: true,
-                textAlign: TextAlign.center,
-                onChanged: (val) {
-                  final clean = val.replaceAll(RegExp(r'\D'), '').trim();
-                  if (clean.length == 6) {
-                    FocusScope.of(context).unfocus();
-                    _startNfcReading();
-                  }
-                },
-                style: const TextStyle(
-                  color: AppColors.bottomBarCyan,
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 8,
-                ),
-                decoration: InputDecoration(
-                  hintText: '• • • • • •',
-                  hintStyle: const TextStyle(
-                      color: Colors.white24, letterSpacing: 8),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.04),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.3)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                        color: AppColors.bottomBarCyan, width: 1.5),
-                  ),
-                  counterText: '',
+          // Thanh công cụ OCR nhanh: quét mặt trước (12 số & quê quán) + mặt sau (ngày cấp, đặc điểm, MRZ)
+          Row(
+            children: [
+              Expanded(
+                child: _buildOcrQuickAction(
+                  icon: CupertinoIcons.doc_text_viewfinder,
+                  label: _frontOcr != null
+                      ? 'Đã quét mặt trước'
+                      : 'Quét mặt trước (OCR)',
+                  done: _frontOcr != null,
+                  onTap: _openFrontCamera,
                 ),
               ),
-            ] else ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      const Text('Thông tin khóa BAC',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13)),
-                      if (_docNumCtrl.text.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color:
-                                AppColors.emeraldGreen.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                                color: AppColors.emeraldGreen
-                                    .withValues(alpha: 0.3)),
-                          ),
-                          child: const Text('Tự động điền',
-                              style: TextStyle(
-                                  color: AppColors.emeraldGreen,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ],
-                  ),
-                  InkWell(
-                    onTap: _openMrzCamera,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.4)),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(CupertinoIcons.camera_fill,
-                              size: 14, color: AppColors.primary),
-                          SizedBox(width: 5),
-                          Text('📸 Quét mặt sau (MRZ)',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _docNumCtrl,
-                keyboardType: TextInputType.number,
-                maxLength: 12,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  labelText: 'Số định danh CCCD (12 số)',
-                  labelStyle: TextStyle(color: Colors.white54),
-                  enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white24)),
-                  counterText: '',
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildOcrQuickAction(
+                  icon: CupertinoIcons.camera_fill,
+                  label: _backOcr != null
+                      ? 'Đã quét mặt sau'
+                      : 'Quét mặt sau (MRZ)',
+                  done: _backOcr != null,
+                  onTap: _openMrzCamera,
                 ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _dobCtrl,
-                      keyboardType: TextInputType.text,
-                      maxLength: 10,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(
-                        labelText: 'Ngày sinh (DD/MM/YYYY)',
-                        labelStyle: TextStyle(color: Colors.white54),
-                        enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: Colors.white24)),
-                        counterText: '',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _expiryCtrl,
-                      keyboardType: TextInputType.text,
-                      maxLength: 10,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(
-                        labelText: 'Hạn thẻ (DD/MM/YYYY)',
-                        labelStyle: TextStyle(color: Colors.white54),
-                        enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: Colors.white24)),
-                        counterText: '',
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+
+          if (_authMode == NfcAuthMode.can) ...[
+            const Text(
+              'Mã số CAN (Card Access Number)',
+              style: TextStyle(
+                  color: AppColors.textPrimaryLight,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Nhập dãy 6 số in ở góc dưới bên phải mặt trước (hoặc sau) thẻ CCCD. Có thể quét thêm mặt trước/sau để lấy đủ Quê quán & Ngày cấp nếu chip khóa bảo mật mở rộng.',
+              style: TextStyle(
+                  color: AppColors.textSecondaryLight,
+                  fontSize: 12,
+                  height: 1.38),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _canCtrl,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              autofocus: false,
+              textAlign: TextAlign.center,
+              onChanged: (val) {
+                final clean = val.replaceAll(RegExp(r'\D'), '').trim();
+                if (clean.length == 6) {
+                  FocusScope.of(context).unfocus();
+                  _startNfcReading();
+                }
+              },
+              style: const TextStyle(
+                color: AppColors.primaryDark,
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 8,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              decoration: InputDecoration(
+                hintText: '• • • • • •',
+                hintStyle: const TextStyle(
+                    color: AppColors.textMutedLight, letterSpacing: 8),
+                filled: true,
+                fillColor: AppColors.surfaceLight,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(
+                      color: AppColors.borderSubtle, width: 0.9),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(
+                      color: AppColors.primaryDark, width: 1.6),
+                ),
+                counterText: '',
+              ),
+            ),
+          ] else ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Text('Thông tin khóa BAC',
+                        style: TextStyle(
+                            color: AppColors.textPrimaryLight,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5)),
+                    if (_docNumCtrl.text.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.successBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: AppColors.successBorder, width: 0.8),
+                        ),
+                        child: const Text('Tự động điền',
+                            style: TextStyle(
+                                color: AppColors.successText,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _docNumCtrl,
+              keyboardType: TextInputType.number,
+              maxLength: 12,
+              style: const TextStyle(
+                color: AppColors.textPrimaryLight,
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              decoration: _lightInputDecoration('Số định danh CCCD (12 số)'),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _dobCtrl,
+                    keyboardType: TextInputType.text,
+                    maxLength: 10,
+                    style: const TextStyle(
+                      color: AppColors.textPrimaryLight,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                    decoration: _lightInputDecoration('Ngày sinh (DD/MM/YYYY)'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _expiryCtrl,
+                    keyboardType: TextInputType.text,
+                    maxLength: 10,
+                    style: const TextStyle(
+                      color: AppColors.textPrimaryLight,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                    decoration: _lightInputDecoration('Hạn thẻ (DD/MM/YYYY)'),
+                  ),
+                ),
+              ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildDataRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            flex: 5,
-            child: Text(label,
-                style: const TextStyle(color: Colors.white54, fontSize: 12)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 6,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12),
+  InputDecoration _lightInputDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle:
+          const TextStyle(color: AppColors.textSecondaryLight, fontSize: 13),
+      filled: true,
+      fillColor: AppColors.surfaceLight,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.borderSubtle, width: 0.9),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primaryDark, width: 1.5),
+      ),
+      counterText: '',
+    );
+  }
+
+  Widget _buildOcrQuickAction({
+    required IconData icon,
+    required String label,
+    required bool done,
+    required VoidCallback onTap,
+  }) {
+    final bgColor = done ? AppColors.successBg : AppColors.infoBg;
+    final borderColor = done ? AppColors.successBorder : AppColors.infoBorder;
+    final fgColor = done ? AppColors.successText : AppColors.primaryDark;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor, width: 0.8),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  done ? CupertinoIcons.checkmark_circle_fill : icon,
+                  size: 14,
+                  color: fgColor,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fgColor,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1569,23 +1753,31 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             height: 52,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: AppColors.primaryDark,
                 foregroundColor: Colors.white,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(14)),
               ),
-              onPressed: _startNfcReading,
-              child: const FittedBox(
+              onPressed: _isCancelling ? null : _startNfcReading,
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(CupertinoIcons.radiowaves_right, size: 20),
-                    SizedBox(width: 8),
+                    Icon(
+                      _isCancelling
+                          ? CupertinoIcons.hourglass
+                          : CupertinoIcons.radiowaves_right,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
                     Text(
-                      'Bắt đầu đọc thẻ NFC',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      _isCancelling
+                          ? 'Đang đóng phiên NFC...'
+                          : 'Bắt đầu đọc thẻ NFC',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16),
                     ),
                   ],
                 ),
@@ -1603,7 +1795,10 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               child: Text(
                 _statusMessage,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                style: const TextStyle(
+                    color: AppColors.textSecondaryLight,
+                    fontSize: 12.5,
+                    height: 1.38),
               ),
             ),
           SizedBox(
@@ -1611,10 +1806,12 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             height: 52,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.1),
-                foregroundColor: Colors.white60,
+                backgroundColor: Colors.white,
+                foregroundColor: AppColors.textPrimaryLight,
+                elevation: 0,
+                side: const BorderSide(color: AppColors.borderSubtle, width: 1),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: _resetReading,
               child: const Text('Hủy bỏ quá trình đọc',
@@ -1624,6 +1821,9 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         ],
       );
     } else {
+      final ctaLabel = widget.isEkycFlow
+          ? 'Tiếp tục: Quét khuôn mặt (Bước 3)'
+          : 'Lưu thông tin CCCD & Hoàn tất';
       return Column(
         children: [
           if (_statusMessage.isNotEmpty)
@@ -1632,7 +1832,10 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               child: Text(
                 _statusMessage,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                style: const TextStyle(
+                    color: AppColors.textSecondaryLight,
+                    fontSize: 12.5,
+                    height: 1.38),
               ),
             ),
           SizedBox(
@@ -1640,46 +1843,1028 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             height: 52,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.emeraldGreen,
+                backgroundColor: const Color(0xFF047857),
                 foregroundColor: Colors.white,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: () async {
                 HapticFeedback.mediumImpact();
                 if (_chipData == null) return;
-                await _persistVerifiedChipData(_chipData!);
+                await _persistChipData(_chipData!);
                 if (!mounted) return;
-                // Trả dữ liệu chip THẬT (kèm ảnh DG2) về màn eKYC để làm reference
                 if (Navigator.of(context).canPop()) {
                   Navigator.of(context).pop(_chipData);
                 } else {
                   context.pop(_chipData);
                 }
               },
-              child: const FittedBox(
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(CupertinoIcons.checkmark_seal_fill, size: 20),
-                    SizedBox(width: 8),
-                    Text('Tiếp tục: Quét khuôn mặt (Bước 3)',
-                        style: TextStyle(
+                    const Icon(CupertinoIcons.checkmark_seal_fill, size: 20),
+                    const SizedBox(width: 8),
+                    Text(ctaLabel,
+                        style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16)),
                   ],
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: _resetReading,
-            child: const Text('Quét lại thẻ khác',
-                style: TextStyle(color: AppColors.bottomBarCyan)),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: TextButton(
+              onPressed: _resetReading,
+              child: const Text(
+                'Quét lại thẻ khác',
+                style: TextStyle(
+                    color: AppColors.primaryDark, fontWeight: FontWeight.w600),
+              ),
+            ),
           ),
         ],
       );
     }
+  }
+}
+
+/// Thẻ hiển thị trọn vẹn dữ liệu bóc tách từ Chip CCCD (DG1/DG2/DG11/DG12/DG13/SOD)
+/// và thông tin mặt trước/mặt sau thẻ trên nền trắng chuẩn hệ thống.
+class CccdExtractedDataCard extends StatelessWidget {
+  final CccdChipData chipData;
+  final VoidCallback? onScanFrontOcr;
+  final VoidCallback? onScanBackOcr;
+
+  const CccdExtractedDataCard({
+    super.key,
+    required this.chipData,
+    this.onScanFrontOcr,
+    this.onScanBackOcr,
+  });
+
+  String _valOrPlaceholder(String? raw, [String fallback = 'Chưa có dữ liệu']) {
+    if (raw == null || raw.trim().isEmpty) return fallback;
+    return raw.trim();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cccd12 = chipData.displayDocumentNumber;
+    final hasFull12 = RegExp(r'^\d{12}$').hasMatch(cccd12);
+    final docDisplay =
+        cccd12.isEmpty ? '—' : (hasFull12 ? cccd12 : '$cccd12 (9 số MRZ)');
+    final missingImportantFields =
+        (chipData.placeOfOrigin == null || chipData.placeOfOrigin!.isEmpty) ||
+            (chipData.issueDate == null || chipData.issueDate!.isEmpty) ||
+            (chipData.personalIdentification == null ||
+                chipData.personalIdentification!.isEmpty) ||
+            !hasFull12;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: _whiteCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(CupertinoIcons.checkmark_seal_fill,
+                        color: AppColors.successText, size: 22),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Dữ liệu Chip Đã Xác Thực',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: AppColors.textPrimaryLight,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15.5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.successBg,
+                  borderRadius: BorderRadius.circular(8),
+                  border:
+                      Border.all(color: AppColors.successBorder, width: 0.8),
+                ),
+                child: const Text('HỢP LỆ',
+                    style: TextStyle(
+                        color: AppColors.successText,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _sectionTitle('1. Thông tin định danh (Chip & CCCD)'),
+          _dataRow('Số CCCD (12 số):', docDisplay,
+              tabular: true, highlight: true),
+          if (chipData.oldDocumentNumber != null &&
+              chipData.oldDocumentNumber!.isNotEmpty)
+            _dataRow('Số CMND cũ:', chipData.oldDocumentNumber!, tabular: true),
+          _dataRow('Họ và tên:', _valOrPlaceholder(chipData.fullName, '—')),
+          _dataRow('Ngày sinh:', _valOrPlaceholder(chipData.dateOfBirth, '—'),
+              tabular: true),
+          _dataRow('Giới tính:', _valOrPlaceholder(chipData.gender, '—')),
+          _dataRow('Quốc tịch:',
+              _valOrPlaceholder(chipData.nationality, 'Việt Nam')),
+          if (chipData.ethnicity != null && chipData.ethnicity!.isNotEmpty)
+            _dataRow('Dân tộc:', chipData.ethnicity!),
+          if (chipData.religion != null && chipData.religion!.isNotEmpty)
+            _dataRow('Tôn giáo:', chipData.religion!),
+          const SizedBox(height: 12),
+          _hairlineDivider(),
+          const SizedBox(height: 12),
+          _sectionTitle('2. Quê quán, Cư trú & Nhân thân (EF.DG13)'),
+          _dataRow(
+            'Quê quán:',
+            _valOrPlaceholder(chipData.placeOfOrigin,
+                'Chưa đọc được từ chip / cần quét mặt trước'),
+          ),
+          _dataRow(
+            'Nơi thường trú:',
+            _valOrPlaceholder(chipData.placeOfResidence, '—'),
+          ),
+          if (chipData.fatherName != null && chipData.fatherName!.isNotEmpty)
+            _dataRow('Họ tên cha:', chipData.fatherName!),
+          if (chipData.motherName != null && chipData.motherName!.isNotEmpty)
+            _dataRow('Họ tên mẹ:', chipData.motherName!),
+          if (chipData.spouseName != null && chipData.spouseName!.isNotEmpty)
+            _dataRow('Họ tên vợ/chồng:', chipData.spouseName!),
+          const SizedBox(height: 12),
+          _hairlineDivider(),
+          const SizedBox(height: 12),
+          _sectionTitle('3. Thông tin mặt sau & Ngày tạo/cấp'),
+          _dataRow(
+            'Ngày cấp:',
+            _valOrPlaceholder(
+                chipData.issueDate, 'Chưa đọc được (chạm Quét mặt sau)'),
+            tabular: true,
+          ),
+          _dataRow(
+              'Có giá trị đến:', _valOrPlaceholder(chipData.expiryDate, '—'),
+              tabular: true),
+          _dataRow(
+            'Nơi cấp:',
+            _valOrPlaceholder(chipData.issuingAuthority,
+                'Cục Cảnh sát QLHC về TTXH (C06 - BCA)'),
+          ),
+          _dataRow(
+            'Đặc điểm nhận dạng:',
+            _valOrPlaceholder(chipData.personalIdentification,
+                'Chưa đọc được (chip/OCR mặt sau)'),
+          ),
+          _dataRow(
+              'Ngày tạo / đọc chip:', _valOrPlaceholder(chipData.readAt, '—'),
+              tabular: true),
+          if (chipData.mrzRawLines.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Chuỗi MRZ mặt sau (ICAO TD1):',
+              style: TextStyle(
+                  color: AppColors.textSecondaryLight,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceLight,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.borderLight, width: 0.8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: chipData.mrzRawLines
+                    .map(
+                      (line) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 1),
+                        child: Text(
+                          line,
+                          style: const TextStyle(
+                            color: AppColors.primaryText,
+                            fontFamily: 'monospace',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.0,
+                            height: 1.35,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(growable: false),
+              ),
+            ),
+          ] else
+            _dataRow('Chuỗi MRZ mặt sau:', 'Chưa có dữ liệu MRZ'),
+          const SizedBox(height: 12),
+          _hairlineDivider(),
+          const SizedBox(height: 12),
+          _sectionTitle('4. Phần cứng Chip & Bảo mật'),
+          _dataRow(
+              'Ảnh chân dung chip (DG2):',
+              chipData.facePhotoBytes != null
+                  ? 'Đã trích xuất (${chipData.facePhotoBytes!.lengthInBytes} bytes)'
+                  : 'Không có',
+              tabular: true),
+          if (chipData.facePhotoBytes != null) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.successBorder, width: 1),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.memory(
+                    chipData.facePhotoBytes!,
+                    width: 90,
+                    height: 120,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (chipData.chipAuthMethod != null &&
+              chipData.chipAuthMethod!.isNotEmpty)
+            _dataRow('Kênh giải mã Chip:', chipData.chipAuthMethod!),
+          _dataRow(
+            'Nhóm dữ liệu đọc được:',
+            chipData.dataGroupsRead.isNotEmpty
+                ? chipData.dataGroupsRead.join(', ')
+                : (chipData.dg13Present ? 'DG1, DG2, DG13' : 'DG1, DG2'),
+          ),
+          _dataRow(
+            'Chữ ký số SOD:',
+            chipData.sodVerifiedLocally
+                ? 'Đã xác thực chữ ký số PKI'
+                : (chipData.sodPresent
+                    ? 'Có EF.SOD (chờ đối soát PKI)'
+                    : (chipData.sodSignatureValid
+                        ? 'Nguyên vẹn'
+                        : 'Chưa xác thực')),
+          ),
+          if (missingImportantFields &&
+              (onScanFrontOcr != null || onScanBackOcr != null)) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.infoBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.infoBorder, width: 0.8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Thẻ mới hoặc chip hạn chế EF.DG13? Chụp bổ sung mặt thẻ để điền đủ 12 số CCCD, Quê quán, Ngày cấp & Đặc điểm mặt sau:',
+                    style: TextStyle(
+                        color: AppColors.primaryText,
+                        fontSize: 12,
+                        height: 1.38),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (onScanFrontOcr != null)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: onScanFrontOcr,
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.primaryDark,
+                              side: const BorderSide(
+                                  color: AppColors.infoBorder, width: 1.0),
+                              minimumSize: const Size(0, 44),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(CupertinoIcons.doc_text_viewfinder,
+                                size: 14),
+                            label: const Text('Quét mặt trước',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                      if (onScanFrontOcr != null && onScanBackOcr != null)
+                        const SizedBox(width: 8),
+                      if (onScanBackOcr != null)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: onScanBackOcr,
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.primaryDark,
+                              side: const BorderSide(
+                                  color: AppColors.infoBorder, width: 1.0),
+                              minimumSize: const Size(0, 44),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(CupertinoIcons.camera_fill,
+                                size: 14),
+                            label: const Text('Quét mặt sau',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: AppColors.primaryDark,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.15,
+        ),
+      ),
+    );
+  }
+
+  Widget _hairlineDivider() {
+    return const Divider(
+      height: 1,
+      thickness: 0.8,
+      color: AppColors.dividerLight,
+    );
+  }
+
+  Widget _dataRow(
+    String label,
+    String value, {
+    bool tabular = false,
+    bool highlight = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 5,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.textSecondaryLight,
+                fontSize: 12,
+                height: 1.38,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 6,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              softWrap: true,
+              style: TextStyle(
+                color: highlight
+                    ? AppColors.primaryDark
+                    : AppColors.textPrimaryLight,
+                fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
+                fontSize: 12.5,
+                height: 1.38,
+                fontFeatures:
+                    tabular ? const [FontFeature.tabularFigures()] : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+BoxDecoration _whiteCardDecoration({
+  double radius = 20,
+  Color borderColor = AppColors.borderLight,
+}) {
+  return BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: borderColor, width: 0.8),
+    boxShadow: [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: 0.035),
+        blurRadius: 12,
+        offset: const Offset(0, 4),
+      ),
+    ],
+  );
+}
+
+/// Card hướng dẫn đặt thẻ CCCD đúng vùng ăng-ten NFC với sơ đồ trực quan
+/// hỗ trợ Samsung / Android (giữa lưng), iPhone (đỉnh máy) và Xiaomi / OPPO (dưới camera).
+class NfcPlacementGuideCard extends StatelessWidget {
+  final NfcDeviceGuide selectedDevice;
+  final bool isScanning;
+  final Animation<double>? pulseAnimation;
+  final ValueChanged<NfcDeviceGuide>? onDeviceChanged;
+
+  const NfcPlacementGuideCard({
+    super.key,
+    required this.selectedDevice,
+    this.isScanning = false,
+    this.pulseAnimation,
+    this.onDeviceChanged,
+  });
+
+  String get _zoneTag {
+    switch (selectedDevice) {
+      case NfcDeviceGuide.samsungAndroid:
+        return 'VÙNG GIỮA LƯNG MÁY';
+      case NfcDeviceGuide.iphone:
+        return 'VÙNG ĐỈNH LƯNG MÁY';
+      case NfcDeviceGuide.xiaomiOppo:
+        return 'VÙNG DƯỚI CỤM CAMERA';
+    }
+  }
+
+  String get _headline {
+    switch (selectedDevice) {
+      case NfcDeviceGuide.samsungAndroid:
+        return 'Áp mặt chip CCCD vào giữa lưng điện thoại';
+      case NfcDeviceGuide.iphone:
+        return 'Chạm cạnh trên thẻ vào đỉnh lưng iPhone';
+      case NfcDeviceGuide.xiaomiOppo:
+        return 'Đặt thẻ áp sát ngay dưới cụm camera sau';
+    }
+  }
+
+  String get _bulletPrimary {
+    switch (selectedDevice) {
+      case NfcDeviceGuide.samsungAndroid:
+        return '• Phù hợp cho Samsung Galaxy, Google Pixel và đa số điện thoại Android.';
+      case NfcDeviceGuide.iphone:
+        return '• Đưa phần đầu mặt có chip CCCD chạm vào mép trên của iPhone cạnh camera.';
+      case NfcDeviceGuide.xiaomiOppo:
+        return '• Phù hợp cho Xiaomi, Redmi, OPPO, realme và vivo có cuộn NFC phía trên.';
+    }
+  }
+
+  String get _bulletSecondary {
+    switch (selectedDevice) {
+      case NfcDeviceGuide.samsungAndroid:
+        return '• Đặt ngang thẻ ở chính giữa mặt lưng, giữ cố định 3 - 5 giây.';
+      case NfcDeviceGuide.iphone:
+        return '• Giữ yên tại đỉnh máy cho tới khi iOS hiển thị dấu tích hoàn tất.';
+      case NfcDeviceGuide.xiaomiOppo:
+        return '• Nếu sau 3 giây chưa nhận, hãy nhích nhẹ thẻ lên sát viền dưới camera.';
+    }
+  }
+
+  String get _step2Subtitle {
+    switch (selectedDevice) {
+      case NfcDeviceGuide.samsungAndroid:
+        return 'Áp phẳng mặt có chip vàng của CCCD vào chính giữa lưng máy.';
+      case NfcDeviceGuide.iphone:
+        return 'Chạm cạnh trên thẻ CCCD vào đỉnh lưng iPhone ngay cạnh cụm camera.';
+      case NfcDeviceGuide.xiaomiOppo:
+        return 'Áp mặt gắn chip CCCD sát ngay phía dưới cụm camera sau.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Animation<double> anim =
+        pulseAnimation ?? const AlwaysStoppedAnimation<double>(0.0);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: _whiteCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: AppColors.infoBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.infoBorder, width: 0.8),
+                ),
+                child: const Icon(
+                  CupertinoIcons.radiowaves_right,
+                  color: AppColors.primaryDark,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Hướng dẫn đặt thẻ đúng vị trí NFC',
+                      style: TextStyle(
+                        color: AppColors.textPrimaryLight,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Chọn dòng máy để xem đúng vùng đặt chip CCCD',
+                      style: TextStyle(
+                        color: AppColors.textSecondaryLight,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Bộ chọn dòng máy (Samsung/Android, iPhone, Xiaomi/OPPO)
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLight,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.borderLight, width: 0.8),
+            ),
+            child: Row(
+              children: [
+                _buildDeviceTab(
+                  label: 'Samsung',
+                  guide: NfcDeviceGuide.samsungAndroid,
+                ),
+                const SizedBox(width: 4),
+                _buildDeviceTab(
+                  label: 'iPhone',
+                  guide: NfcDeviceGuide.iphone,
+                ),
+                const SizedBox(width: 4),
+                _buildDeviceTab(
+                  label: 'Xiaomi / OPPO',
+                  guide: NfcDeviceGuide.xiaomiOppo,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Sơ đồ trực quan lưng máy + thẻ CCCD gắn chip
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLight,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.borderLight, width: 0.8),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 108,
+                  height: 154,
+                  child: AnimatedBuilder(
+                    animation: anim,
+                    builder: (context, _) {
+                      return CustomPaint(
+                        painter: _NfcPlacementPainter(
+                          device: selectedDevice,
+                          isScanning: isScanning,
+                          pulseValue: anim.value,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.infoBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: AppColors.infoBorder, width: 0.8),
+                        ),
+                        child: Text(
+                          _zoneTag,
+                          style: const TextStyle(
+                            color: AppColors.primaryDark,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _headline,
+                        style: const TextStyle(
+                          color: AppColors.textPrimaryLight,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          height: 1.32,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _bulletPrimary,
+                        style: const TextStyle(
+                          color: AppColors.textSecondaryLight,
+                          fontSize: 11.5,
+                          height: 1.38,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _bulletSecondary,
+                        style: const TextStyle(
+                          color: AppColors.textSecondaryLight,
+                          fontSize: 11.5,
+                          height: 1.38,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+          const Divider(
+            height: 1,
+            thickness: 0.8,
+            color: AppColors.dividerLight,
+          ),
+          const SizedBox(height: 14),
+
+          _buildStepRow(
+            step: '1',
+            title: 'Tháo ốp lưng dày hoặc vòng kim loại',
+            subtitle:
+                'Ốp chống sốc dày, ốp ví da hoặc vòng nam châm MagSafe có thể làm yếu tín hiệu sóng NFC.',
+          ),
+          const SizedBox(height: 12),
+          _buildStepRow(
+            step: '2',
+            title: 'Áp sát mặt gắn chip CCCD đúng vị trí',
+            subtitle: _step2Subtitle,
+          ),
+          const SizedBox(height: 12),
+          _buildStepRow(
+            step: '3',
+            title: 'Giữ cố định trong 3 - 5 giây khi máy rung',
+            subtitle:
+                'Không nhấc hoặc trượt thẻ khi hệ thống đang đọc ảnh chân dung DG2 và dữ liệu trên chip.',
+          ),
+
+          const SizedBox(height: 12),
+          const InlineWarningBanner(
+            message:
+                'Mẹo nhanh: Nếu quá 5 giây máy chưa nhận thẻ, hãy nhấc thẻ ra 2 giây rồi áp chậm lại vào vùng ăng-ten được đánh dấu.',
+            type: AlertType.warning,
+            margin: EdgeInsets.zero,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDeviceTab({
+    required String label,
+    required NfcDeviceGuide guide,
+  }) {
+    final selected = selectedDevice == guide;
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onDeviceChanged?.call(guide);
+          },
+          borderRadius: BorderRadius.circular(9),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(9),
+                border: selected
+                    ? Border.all(color: AppColors.infoBorder, width: 0.9)
+                    : null,
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: selected
+                        ? AppColors.primaryDark
+                        : AppColors.textSecondaryLight,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepRow({
+    required String step,
+    required String title,
+    required String subtitle,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: AppColors.infoBg,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.infoBorder, width: 0.9),
+          ),
+          child: Center(
+            child: Text(
+              step,
+              style: const TextStyle(
+                color: AppColors.primaryDark,
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textPrimaryLight,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: AppColors.textSecondaryLight,
+                  fontSize: 12,
+                  height: 1.38,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NfcPlacementPainter extends CustomPainter {
+  final NfcDeviceGuide device;
+  final bool isScanning;
+  final double pulseValue;
+
+  const _NfcPlacementPainter({
+    required this.device,
+    required this.isScanning,
+    required this.pulseValue,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bool isIphone = device == NfcDeviceGuide.iphone;
+    final bool isXiaomi = device == NfcDeviceGuide.xiaomiOppo;
+
+    const double phoneLeft = 20.0;
+    final double phoneTop = isIphone ? 24.0 : 10.0;
+    const double phoneWidth = 68.0;
+    const double phoneHeight = 122.0;
+
+    final phoneRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(phoneLeft, phoneTop, phoneWidth, phoneHeight),
+      const Radius.circular(13),
+    );
+
+    canvas.drawRRect(
+      phoneRect.shift(const Offset(0, 3)),
+      Paint()..color = Colors.black.withValues(alpha: 0.06),
+    );
+
+    canvas.drawRRect(phoneRect, Paint()..color = Colors.white);
+    canvas.drawRRect(
+      phoneRect,
+      Paint()
+        ..color = AppColors.borderSubtle
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    // Cụm camera góc trên bên trái
+    final camRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(phoneLeft + 7, phoneTop + 7, 19, 23),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(camRect, Paint()..color = AppColors.textPrimaryLight);
+    final lensPaint = Paint()..color = const Color(0xFF475569);
+    canvas.drawCircle(
+        Offset(phoneLeft + 13.5, phoneTop + 13.5), 3.0, lensPaint);
+    canvas.drawCircle(
+        Offset(phoneLeft + 13.5, phoneTop + 23.0), 3.0, lensPaint);
+
+    final Offset nfcCenter = isIphone
+        ? Offset(phoneLeft + phoneWidth * 0.56, phoneTop + 6)
+        : isXiaomi
+            ? Offset(phoneLeft + phoneWidth * 0.54, phoneTop + 42)
+            : Offset(
+                phoneLeft + phoneWidth * 0.5, phoneTop + phoneHeight * 0.54);
+
+    if (isScanning) {
+      final outerPulseRadius = 15.0 + (pulseValue * 11.0);
+      canvas.drawCircle(
+        nfcCenter,
+        outerPulseRadius,
+        Paint()
+          ..color =
+              AppColors.primaryDark.withValues(alpha: (1.0 - pulseValue) * 0.35)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+
+    canvas.drawCircle(
+      nfcCenter,
+      20,
+      Paint()..color = AppColors.primaryDark.withValues(alpha: 0.08),
+    );
+    canvas.drawCircle(
+      nfcCenter,
+      14,
+      Paint()
+        ..color = AppColors.primaryDark.withValues(alpha: 0.32)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: nfcCenter, radius: 9),
+      -math.pi * 0.75,
+      math.pi * 0.5,
+      false,
+      Paint()
+        ..color = AppColors.primaryDark.withValues(alpha: 0.65)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 1.6,
+    );
+
+    const cardWidth = 74.0;
+    const cardHeight = 46.0;
+    final Offset cardCenter = isIphone
+        ? Offset(nfcCenter.dx, phoneTop + 8)
+        : Offset(nfcCenter.dx, nfcCenter.dy + 6);
+    final cardRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: cardCenter, width: cardWidth, height: cardHeight),
+      const Radius.circular(7),
+    );
+
+    canvas.drawRRect(
+      cardRect.shift(const Offset(0, 2)),
+      Paint()..color = AppColors.primaryDark.withValues(alpha: 0.14),
+    );
+    canvas.drawRRect(
+      cardRect,
+      Paint()..color = Colors.white.withValues(alpha: 0.96),
+    );
+    canvas.drawRRect(
+      cardRect,
+      Paint()
+        ..color = AppColors.primaryDark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+
+    // Chip vàng trên CCCD
+    final chipLeft = cardRect.left + 10;
+    final chipTop = cardRect.top + 16;
+    final chipRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(chipLeft, chipTop, 13, 10),
+      const Radius.circular(2.5),
+    );
+    canvas.drawRRect(chipRect, Paint()..color = const Color(0xFFF59E0B));
+    canvas.drawRRect(
+      chipRect,
+      Paint()
+        ..color = const Color(0xFFB45309)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.7,
+    );
+
+    final mutedPaint = Paint()..color = AppColors.borderSubtle;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(cardRect.left + 29, cardRect.top + 14, 34, 3.5),
+        const Radius.circular(2),
+      ),
+      Paint()..color = AppColors.primaryDark.withValues(alpha: 0.72),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(cardRect.left + 29, cardRect.top + 22, 28, 3),
+        const Radius.circular(2),
+      ),
+      mutedPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(cardRect.left + 29, cardRect.top + 29, 22, 3),
+        const Radius.circular(2),
+      ),
+      mutedPaint,
+    );
+
+    canvas.drawCircle(
+      Offset(chipLeft + 6.5, chipTop + 5),
+      2.1,
+      Paint()..color = const Color(0xFF78350F),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NfcPlacementPainter oldDelegate) {
+    return oldDelegate.device != device ||
+        oldDelegate.isScanning != isScanning ||
+        oldDelegate.pulseValue != pulseValue;
   }
 }

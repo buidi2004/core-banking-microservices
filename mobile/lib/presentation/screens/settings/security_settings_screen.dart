@@ -7,6 +7,9 @@ import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/biometric_remote_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
 class SecuritySettingsScreen extends StatefulWidget {
@@ -18,17 +21,89 @@ class SecuritySettingsScreen extends StatefulWidget {
 
 class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   bool _biometricLogin = true;
-  final bool _faceMatchQd2345 = true;
+  bool _faceMatchQd2345 = true;
   bool _twoFactorAuth = true;
   bool _pinLockApp = false;
   bool _geoFencingProtection = true;
   int _selectedBioThresholdIdx = 1; // 0: 5tr, 1: 10tr (QĐ 2345), 2: Mọi GD
+  bool _isSavingBiometric = false;
+
+  static const List<int> _thresholdValues = [5000000, 10000000, 0];
 
   final List<String> _thresholdLabels = [
     'Từ 5.000.000 đ',
     'Từ 10.000.000 đ (Chuẩn QĐ 2345)',
     'Mọi giao dịch bất kể số tiền',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBiometricSettings();
+  }
+
+  Future<void> _loadBiometricSettings() async {
+    try {
+      final data = await BiometricRemoteDataSource().getSettings();
+      if (!mounted) return;
+      final enabled = data['biometricPaymentEnabled'] as bool? ?? true;
+      final threshold =
+          (data['biometricThresholdAmount'] as num?)?.toInt() ?? 10000000;
+      int idx = 1;
+      if (threshold == 0) {
+        idx = 2;
+      } else if (threshold <= 5000000) {
+        idx = 0;
+      } else {
+        idx = 1;
+      }
+      setState(() {
+        _faceMatchQd2345 = enabled;
+        _selectedBioThresholdIdx = idx;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveBiometricSettings(
+      {bool? enabled, int? thresholdIdx}) async {
+    if (_isSavingBiometric) return;
+    setState(() => _isSavingBiometric = true);
+    try {
+      final nextEnabled = enabled ?? _faceMatchQd2345;
+      final nextIdx = thresholdIdx ?? _selectedBioThresholdIdx;
+      final nextThreshold = _thresholdValues[nextIdx];
+      await BiometricRemoteDataSource().updateSettings(
+        biometricPaymentEnabled: nextEnabled,
+        biometricThresholdAmount: nextThreshold,
+      );
+      if (!mounted) return;
+      setState(() {
+        _faceMatchQd2345 = nextEnabled;
+        _selectedBioThresholdIdx = nextIdx;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.emeraldGreen,
+          content: Text(
+            nextEnabled
+                ? 'Đã lưu cấu hình quét khuôn mặt: ${_thresholdLabels[nextIdx]}'
+                : 'Đã tắt quét khuôn mặt cho GD < 10 triệu. GD >= 10 triệu vẫn bắt buộc theo QĐ 2345.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text(extractErrorMessage(e)),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingBiometric = false);
+    }
+  }
 
   void _showChangePasswordModal() {
     final oldPassCtrl = TextEditingController();
@@ -737,7 +812,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                         BorderSide(color: Colors.white.withValues(alpha: 0.3)),
                     padding: const EdgeInsets.symmetric(vertical: 8),
                   ),
-                  onPressed: () => context.push('/set-pin'),
+                  onPressed: () => context.push('/auth/set-pin'),
                   child: const Text('Đổi PIN Smart OTP',
                       style: TextStyle(fontSize: 12)),
                 ),
@@ -792,12 +867,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                   TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
             ),
             onChanged: (v) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                      'Quy định 2345/QĐ-NHNN là bắt buộc đối với mọi giao dịch chuyển tiền trên 10 triệu đồng.'),
-                ),
-              );
+              HapticFeedback.selectionClick();
+              _saveBiometricSettings(enabled: v);
             },
           ),
           _buildDivider(),
@@ -862,7 +933,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 child: ListTile(
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    setState(() => _selectedBioThresholdIdx = idx);
+                    _saveBiometricSettings(thresholdIdx: idx);
                   },
                   title: Text(
                     _thresholdLabels[idx],
@@ -937,26 +1008,11 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.infoBg,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Row(
-                children: [
-                  Icon(CupertinoIcons.airplane,
-                      color: AppColors.primary, size: 18),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Khi xuất cảnh ra nước ngoài, hãy tắt tính năng này để giao dịch bình thường.',
-                      style: TextStyle(
-                          color: AppColors.textSecondaryLight, fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
+            const InlineWarningBanner(
+              message:
+                  'Khi xuất cảnh ra nước ngoài, hãy tắt tính năng này để giao dịch bình thường.',
+              type: AlertType.info,
+              margin: EdgeInsets.zero,
             ),
           ],
         ),

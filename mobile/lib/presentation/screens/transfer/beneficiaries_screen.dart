@@ -271,7 +271,7 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                   context,
                                   feature: 'Thêm người thụ hưởng',
                                   reason:
-                                      'Backend chưa cung cấp API danh bạ thụ hưởng (BE-REQ-06).',
+                                      'Tính năng danh bạ thụ hưởng đang được hoàn thiện. Vui lòng thử lại sau.',
                                 );
                                 return;
                               }

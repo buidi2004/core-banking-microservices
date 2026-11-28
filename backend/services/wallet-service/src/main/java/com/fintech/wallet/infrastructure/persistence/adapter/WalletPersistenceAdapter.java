@@ -57,4 +57,9 @@ public class WalletPersistenceAdapter implements WalletPersistencePort {
     public BigDecimal sumAllBalances() {
         return walletRepository.sumAllBalances();
     }
+
+    @Override
+    public void deleteWalletById(String walletId) {
+        walletRepository.deleteById(walletId);
+    }
 }

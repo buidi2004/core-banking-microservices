@@ -168,6 +168,7 @@ def main():
     # -------------------------------------------------------------------------
     run_step(2, total_steps, "Khởi tạo dữ liệu người dùng kiểm thử trong ewallet_identity_db")
     cleanup_sql = f"""
+    DELETE FROM user_biometric_templates WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM user_kycs WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM users WHERE id = '{TEST_USER_ID}' OR phone_number = '{TEST_PHONE}';
     """
@@ -209,14 +210,50 @@ def main():
         f"Không thể khởi tạo user test: tier={tier_before}, status={status_before}"
     )
 
+    code_login, res_login = http_req(
+        f"{GATEWAY_URL}/api/v1/auth/login",
+        method="POST",
+        data={"phoneNumber": TEST_PHONE, "password": "DemoPass#2026!", "deviceId": "e2e-24-dev"},
+    )
+    user_token = (res_login.get("data") or {}).get("accessToken")
+    assert_true(
+        code_login == 200 and bool(user_token),
+        "Đăng nhập Gateway thành công để lấy JWT Bearer Token cho eKYC AI",
+        f"Không thể đăng nhập user test: HTTP {code_login} - {res_login}"
+    )
+    auth_headers = {"Authorization": f"Bearer {user_token}"}
+
     # -------------------------------------------------------------------------
-    # STEP 3: Create Session via API Gateway
+    # STEP 3: Create Session via API Gateway (JWT Required & Internal Paths Blocked)
     # -------------------------------------------------------------------------
-    run_step(3, total_steps, "Khởi tạo eKYC Session có TTL 240s qua API Gateway")
-    code, session = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/session", method="POST", data={"userId": TEST_USER_ID})
+    run_step(3, total_steps, "Khởi tạo eKYC Session có TTL 240s qua API Gateway & kiểm tra phân quyền")
+    code_unauth, _ = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/session", method="POST", data={"userId": TEST_USER_ID})
+    assert_true(
+        code_unauth == 401,
+        "API Gateway chặn thành công truy cập /api/v1/ekyc/ai/session thiếu JWT (HTTP 401)",
+        f"Lỗ hổng bảo mật: Cho phép gọi /session không cần JWT (HTTP {code_unauth})"
+    )
+    code_internal_gw, _ = http_req(
+        f"{GATEWAY_URL}/api/v1/kyc/internal/auto-approve",
+        method="POST",
+        data={"userId": TEST_USER_ID},
+        headers=dict(auth_headers),
+    )
+    assert_true(
+        code_internal_gw == 403,
+        "API Gateway chặn thành công truy cập endpoint nội bộ /api/v1/kyc/internal/* (HTTP 403)",
+        f"Lỗ hổng bảo mật: Endpoint nội bộ không bị Gateway chặn (HTTP {code_internal_gw})"
+    )
+
+    code, session = http_req(
+        f"{GATEWAY_URL}/api/v1/ekyc/ai/session",
+        method="POST",
+        data={"userId": TEST_USER_ID},
+        headers=dict(auth_headers),
+    )
     assert_true(
         code == 200 and "sessionId" in session and "nonce" in session,
-        f"Session tạo thành công: sessionId={session.get('sessionId')[:8]}... (TTL: {session.get('ttlSeconds')}s)",
+        f"Session tạo thành công: sessionId={session.get('sessionId')[:8]}... (TTL: {session.get('ttlSeconds')}s, challenges={session.get('challenges')})",
         f"Lỗi tạo session: HTTP {code} - {session}"
     )
     session_id = session["sessionId"]
@@ -232,6 +269,7 @@ def main():
         "selfie": face_b64,
         "chipPhoto": face_b64,
         "documentNumber": TEST_DOC_NUMBER,
+        "challengesCompleted": session.get("challenges", []),
     }
     hybrid_envelope = encrypt_hybrid_envelope(session_id, nonce, inner_payload)
 
@@ -239,7 +277,8 @@ def main():
     code_swap, res_swap = http_req(
         f"{GATEWAY_URL}/api/v1/ekyc/ai/verify",
         method="POST",
-        data={**hybrid_envelope, "sessionId": "00000000-fake-session-0000-000000000000"}
+        data={**hybrid_envelope, "sessionId": "00000000-fake-session-0000-000000000000"},
+        headers=dict(auth_headers),
     )
     assert_true(
         code_swap in (400, 401),
@@ -255,7 +294,8 @@ def main():
     code_verify, res_verify = http_req(
         f"{GATEWAY_URL}/api/v1/ekyc/ai/verify",
         method="POST",
-        data=hybrid_envelope
+        data=hybrid_envelope,
+        headers=dict(auth_headers),
     )
     inference_wall_ms = (time.perf_counter() - t0) * 1000
     assert_true(
@@ -287,7 +327,8 @@ def main():
     code_replay, res_replay = http_req(
         f"{GATEWAY_URL}/api/v1/ekyc/ai/verify",
         method="POST",
-        data=hybrid_envelope
+        data=hybrid_envelope,
+        headers=dict(auth_headers),
     )
     assert_true(
         code_replay == 401,

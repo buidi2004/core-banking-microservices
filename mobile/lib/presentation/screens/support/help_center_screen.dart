@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
 
@@ -517,41 +518,12 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
   }
 
   Widget _buildAntiFraudNotice() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.warningBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.warningBorder),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(CupertinoIcons.shield_slash_fill,
-              color: AppColors.warningText, size: 20),
-          SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Cảnh Báo An Ninh: Phòng Chống Gian Lận Lừa Đảo',
-                  style: TextStyle(
-                      color: AppColors.warningText,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12.5),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Ngân hàng Sen Hồng KHÔNG BAO GIỜ yêu cầu khách hàng cung cấp mã OTP, mã PIN, hoặc chuyển tiền vào tài khoản cán bộ công an. Tuyệt đối không bấm vào các đường link lạ.',
-                  style: TextStyle(
-                      fontSize: 11, color: AppColors.warningText, height: 1.35),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return const InlineWarningBanner(
+      title: 'Cảnh Báo An Ninh: Phòng Chống Gian Lận Lừa Đảo',
+      message:
+          'Ngân hàng Sen Hồng KHÔNG BAO GIỜ yêu cầu khách hàng cung cấp mã OTP, mã PIN, hoặc chuyển tiền vào tài khoản cán bộ công an. Tuyệt đối không bấm vào các đường link lạ.',
+      type: AlertType.warning,
+      margin: EdgeInsets.zero,
     );
   }
 

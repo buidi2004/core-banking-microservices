@@ -64,9 +64,29 @@ class WalletRemoteDataSource {
       balance: (data['balance'] as num).toDouble(),
       currency: data['currency'] as String? ?? 'VND',
       dailyLimit: (data['dailyLimit'] as num?)?.toDouble() ?? 50000000.0,
+      dailySpent: (data['dailySpent'] as num?)?.toDouble() ?? 0.0,
+      maxPerTransaction: (data['maxPerTransaction'] as num?)?.toDouble() ?? 100000000.0,
+      ecomDailyLimit: (data['ecomDailyLimit'] as num?)?.toDouble() ?? 50000000.0,
+      atmDailyLimit: (data['atmDailyLimit'] as num?)?.toDouble() ?? 50000000.0,
       overdraftLimit: (data['overdraftLimit'] as num?)?.toDouble() ?? 0.0,
       status: data['status'] as String? ?? 'ACTIVE',
     );
+  }
+
+  Future<WalletEntity> updateMyLimits({
+    double? dailyLimit,
+    double? maxPerTransaction,
+    double? ecomDailyLimit,
+    double? atmDailyLimit,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (dailyLimit != null) payload['dailyLimit'] = dailyLimit.round();
+    if (maxPerTransaction != null) payload['maxPerTransaction'] = maxPerTransaction.round();
+    if (ecomDailyLimit != null) payload['ecomDailyLimit'] = ecomDailyLimit.round();
+    if (atmDailyLimit != null) payload['atmDailyLimit'] = atmDailyLimit.round();
+
+    final response = await _dio.put(ApiConstants.walletMyLimits, data: payload);
+    return _parseWallet(response.data);
   }
 
   Future<Map<String, dynamic>> estimateFee({

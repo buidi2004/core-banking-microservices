@@ -18,7 +18,17 @@ class VanSoScreen extends StatefulWidget {
 class _VanSoScreenState extends State<VanSoScreen> {
   int _selectedBirthYear = 1992;
   bool _isTossingCoins = false;
+  bool _isRollingDice = false;
   int _tossCount = 0;
+  List<int> _luckyNumbers = const [];
+  List<int> _diceValues = const [];
+  int? _selectedFortuneCard;
+
+  final List<String> _fortuneCards = const [
+    'Một khởi đầu mới đang chờ bạn. Hãy bắt đầu từ việc nhỏ nhất.',
+    'Kiên nhẫn sẽ giúp bạn nhìn ra cơ hội phù hợp.',
+    'Một cuộc trò chuyện chân thành có thể mở ra hướng đi mới.',
+  ];
   String _fortuneTitle = 'Quẻ Thuần Càn (Nguyên Hanh Lợi Trinh)';
   String _fortuneAdvice =
       'Thời vận hanh thông, công việc làm ăn gặp quý nhân phù trợ. Rất thích hợp để mở tài khoản mới, ký kết hợp đồng thương mại lớn hoặc mở rộng quy mô kinh doanh.';
@@ -158,6 +168,36 @@ class _VanSoScreenState extends State<VanSoScreen> {
       });
       HapticFeedback.mediumImpact();
     });
+  }
+
+  void _drawLuckyNumbers() {
+    HapticFeedback.mediumImpact();
+    final random = Random();
+    final numbers = <int>{};
+    while (numbers.length < 3) {
+      numbers.add(random.nextInt(99) + 1);
+    }
+    setState(() {
+      _luckyNumbers = numbers.toList()..sort();
+    });
+  }
+
+  Future<void> _rollDice() async {
+    if (_isRollingDice) return;
+    HapticFeedback.selectionClick();
+    setState(() => _isRollingDice = true);
+    await Future.delayed(const Duration(milliseconds: 450));
+    if (!mounted) return;
+    setState(() {
+      _diceValues = List.generate(3, (_) => Random().nextInt(6) + 1);
+      _isRollingDice = false;
+    });
+    HapticFeedback.mediumImpact();
+  }
+
+  void _drawFortuneCard(int index) {
+    HapticFeedback.selectionClick();
+    setState(() => _selectedFortuneCard = index);
   }
 
   @override
@@ -389,7 +429,7 @@ class _VanSoScreenState extends State<VanSoScreen> {
                                 child: Text(
                                   info['numbers'] as String,
                                   style: const TextStyle(
-                                      fontFamily: 'BeVietnamPro',
+                                      fontFamily: 'Be Vietnam Pro',
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFFB45309),
                                       fontSize: 13),
@@ -570,10 +610,274 @@ class _VanSoScreenState extends State<VanSoScreen> {
             ),
           ),
 
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Thêm trò chơi may mắn',
+                    style: AppTypography.titleSmall(
+                      color: const Color(0xFF1E293B),
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Các trò chơi nhỏ mang tính giải trí.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildLuckyNumbersGame(),
+                  const SizedBox(height: 12),
+                  _buildDiceGame(),
+                  const SizedBox(height: 12),
+                  _buildFortuneCardsGame(),
+                ],
+              ),
+            ),
+          ),
+
           // Đệm 110dp chống cấn Bottom Bar
           const SliverToBoxAdapter(
             child: SizedBox(height: 110),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGamePanel({
+    required String title,
+    required String description,
+    required Widget child,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.black.withOpacity(0.06), width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: AppTypography.titleSmall(
+              color: const Color(0xFF1E293B),
+            ).copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            description,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLuckyNumbersGame() {
+    return _buildGamePanel(
+      title: 'Quay số may mắn',
+      description: 'Quay ngẫu nhiên ba con số để giải trí.',
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(3, (index) {
+              final hasNumber = index < _luckyNumbers.length;
+              return Container(
+                width: 52,
+                height: 52,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F8FC),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Text(
+                  hasNumber ? '${_luckyNumbers[index]}'.padLeft(2, '0') : '—',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _drawLuckyNumbers,
+              icon: const Icon(CupertinoIcons.shuffle, size: 18),
+              label: const Text('Quay số'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDiceGame() {
+    final total = _diceValues.fold<int>(0, (sum, value) => sum + value);
+    return _buildGamePanel(
+      title: 'Xúc xắc ngũ hành',
+      description: 'Lắc ba viên xúc xắc và xem tổng điểm.',
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(3, (index) {
+              final hasValue = index < _diceValues.length;
+              return Container(
+                width: 52,
+                height: 52,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFD8E0EA)),
+                ),
+                child: Text(
+                  hasValue ? '${_diceValues[index]}' : '·',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+              );
+            }),
+          ),
+          if (_diceValues.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Tổng: $total điểm',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1E293B),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isRollingDice ? null : _rollDice,
+              icon: const Icon(Icons.casino_outlined, size: 18),
+              label: Text(_isRollingDice ? 'Đang lắc…' : 'Lắc xúc xắc'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFortuneCardsGame() {
+    return _buildGamePanel(
+      title: 'Rút thẻ thông điệp',
+      description: 'Chọn một thẻ để nhận lời nhắn hôm nay.',
+      child: Column(
+        children: [
+          Row(
+            children: List.generate(_fortuneCards.length, (index) {
+              final isSelected = _selectedFortuneCard == index;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: index == 2 ? 0 : 10),
+                  child: Semantics(
+                    button: true,
+                    label: 'Rút thẻ ${index + 1}',
+                    child: InkWell(
+                      onTap: () => _drawFortuneCard(index),
+                      borderRadius: BorderRadius.circular(14),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        height: 76,
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFFEAF2FF)
+                              : const Color(0xFFF5F8FC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              isSelected
+                                  ? CupertinoIcons.sparkles
+                                  : CupertinoIcons.square_stack_3d_up,
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : const Color(0xFF64748B),
+                              size: 20,
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Thẻ ${index + 1}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1E293B),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+          if (_selectedFortuneCard != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF5F8FC),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                _fortuneCards[_selectedFortuneCard!],
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: Color(0xFF334155),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

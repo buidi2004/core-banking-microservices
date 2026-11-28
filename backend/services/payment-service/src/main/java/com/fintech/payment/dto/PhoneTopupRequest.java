@@ -29,5 +29,6 @@ public class PhoneTopupRequest {
 
     private String currency;
     private String pinToken;
+    private String biometricToken;
 }
 

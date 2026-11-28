@@ -7,6 +7,7 @@ import java.util.UUID;
 public class LedgerAccount {
 
     public static final String BANK_SETTLEMENT_CODE = "BANK_SETTLEMENT";
+    public static final String SUSPENSE_ACCOUNT_CLOSURE_CODE = "SUSPENSE_ACCOUNT_CLOSURE";
 
     private final String id;
     private final String code;
@@ -45,6 +46,12 @@ public class LedgerAccount {
 
     public static LedgerAccount bankSettlement(String currency) {
         return create(BANK_SETTLEMENT_CODE, "Bank Settlement Account", AccountType.ASSET, currency);
+    }
+
+    public static LedgerAccount accountClosureSuspense(String currency) {
+        return create(SUSPENSE_ACCOUNT_CLOSURE_CODE,
+                "Tài khoản treo chờ giải quyết - số dư tài khoản đã đóng (Suspense)",
+                AccountType.LIABILITY, currency);
     }
 
     public static LedgerAccount cashOnHand(String currency) {

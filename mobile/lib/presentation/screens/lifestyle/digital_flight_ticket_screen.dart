@@ -194,7 +194,7 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
         Text(
           val,
           style: TextStyle(
-            fontFamily: 'BeVietnamPro',
+            fontFamily: 'Be Vietnam Pro',
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
@@ -598,7 +598,7 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                                 Text(
                                   '${CurrencyFormatter.format(flight['price'])} đ',
                                   style: const TextStyle(
-                                    fontFamily: 'BeVietnamPro',
+                                    fontFamily: 'Be Vietnam Pro',
                                     fontFeatures: [
                                       FontFeature.tabularFigures()
                                     ],

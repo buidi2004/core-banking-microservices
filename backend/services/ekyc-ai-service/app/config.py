@@ -21,6 +21,7 @@ ONNX_PROVIDERS: list[str] = [
     for p in os.getenv("EKYC_ONNX_PROVIDERS", "CUDAExecutionProvider,CPUExecutionProvider").split(",")
     if p.strip()
 ]
+GPU_MEM_LIMIT_MB = int(os.getenv("EKYC_GPU_MEM_LIMIT_MB", "3072"))  # 3GB VRAM trên GTX 1650 4GB
 
 MODEL_DIR = Path(os.getenv("EKYC_MODEL_DIR", BASE_DIR / "models"))
 DETECT_MODEL = os.getenv("EKYC_DETECT_MODEL", "det_10g.onnx")          # SCRFD-10G
@@ -29,16 +30,21 @@ LIVENESS_MODEL = os.getenv("EKYC_LIVENESS_MODEL", "minifasnet_v2.onnx")  # MiniF
 
 # Ngưỡng so khớp cosine chuẩn ArcFace ResNet50 theo Quyết định 2345/QĐ-NHNN & InsightFace
 FACE_MATCH_THRESHOLD = float(os.getenv("EKYC_FACE_MATCH_THRESHOLD", "0.42"))
+MANUAL_REVIEW_THRESHOLD = float(os.getenv("EKYC_MANUAL_REVIEW_THRESHOLD", "0.40"))
+AUTO_APPROVE_THRESHOLD = float(os.getenv("EKYC_AUTO_APPROVE_THRESHOLD", "0.52"))
 LIVENESS_THRESHOLD = float(os.getenv("EKYC_LIVENESS_THRESHOLD", "0.60"))
 
 # ---------------------------------------------------------------------------
 # Phiên & bảo mật
 # ---------------------------------------------------------------------------
 
-# TTL phiên eKYC: đủ ngắn chống replay, đủ dài cho luồng NFC + chụp ảnh
-SESSION_TTL_SECONDS = int(os.getenv("EKYC_SESSION_TTL", "240"))  # 4 phút
+# TTL phiên eKYC: đủ thời gian hoàn tất các thử thách camera và gửi ảnh
+SESSION_TTL_SECONDS = int(os.getenv("EKYC_SESSION_TTL", "900"))  # 15 phút
+BIOMETRIC_PROOF_TTL_SECONDS = int(os.getenv("EKYC_BIOMETRIC_PROOF_TTL", "120"))
 
 REDIS_URL = os.getenv("EKYC_REDIS_URL", "redis://localhost:6379/2")
+ALLOW_INMEMORY_FALLBACK = os.getenv("EKYC_ALLOW_INMEMORY_FALLBACK", "false").lower() == "true"
+REQUIRE_AUTH_HEADER = os.getenv("EKYC_REQUIRE_AUTH_HEADER", "false").lower() == "true"
 
 # Khóa RSA-OAEP 2048 để wrap khóa AES phiên (hybrid encryption).
 # Private key chỉ tồn tại phía server; public key đóng gói vào mobile SDK.
@@ -57,7 +63,8 @@ LOG_LEVEL = os.getenv("EKYC_LOG_LEVEL", "INFO")
 
 # Tích hợp Identity Service Webhook / Callback
 IDENTITY_SERVICE_URL = os.getenv("IDENTITY_SERVICE_URL", "http://identity-service:8081")
-INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "senhong-internal-ekyc-key-2026")
+INTERNAL_API_KEY = os.getenv("EKYC_INTERNAL_API_KEY", "")
+BIOMETRIC_PROOF_SIGNING_KEY = os.getenv("EKYC_PROOF_SIGNING_KEY", "")
 
 
 @lru_cache(maxsize=1)

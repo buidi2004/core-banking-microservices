@@ -58,11 +58,17 @@ wQIDAQAB
         'nonce': 'nonce-001',
         'ttlSeconds': 240,
         'cryptoScheme': 'RSA-OAEP-SHA256 + AES-256-GCM',
+        'challenges': ['blink', 'turn_right', 'smile'],
       };
       final session = EkycSession.fromJson(sessionJson);
       expect(session.sessionId, equals('sess-001'));
       expect(session.nonce, equals('nonce-001'));
       expect(session.ttlSeconds, equals(240));
+      expect(session.challenges, equals([
+        LivenessChallenge.blink,
+        LivenessChallenge.turnRight,
+        LivenessChallenge.smile,
+      ]));
 
       final verifyJson = {
         'sessionId': 'sess-001',
@@ -70,6 +76,7 @@ wQIDAQAB
         'liveness': {'is_live': true, 'score': 0.985},
         'faceMatch': {'matched': true, 'similarity': 0.892},
         'latencyMs': 45,
+        'biometricProof': 'abc.def',
       };
       final result = EkycVerificationResult.fromJson(verifyJson);
       expect(result.sessionId, equals('sess-001'));
@@ -78,9 +85,10 @@ wQIDAQAB
       expect(result.isMatched, isTrue);
       expect(result.livenessScore, closeTo(0.985, 0.001));
       expect(result.similarity, closeTo(0.892, 0.001));
+      expect(result.biometricProof, equals('abc.def'));
     });
 
-    test('ActiveLivenessDetector tracks challenges progress', () {
+    test('ActiveLivenessDetector tracks challenges progress and wire names', () {
       final detector = ActiveLivenessDetector(customChallenges: [
         LivenessChallenge.blink,
         LivenessChallenge.turnLeft,
@@ -90,6 +98,8 @@ wQIDAQAB
       expect(detector.currentStepNumber, equals(1));
       expect(detector.totalSteps, equals(2));
       expect(detector.isCompleted, isFalse);
+      expect(detector.completedChallengeWireNames, isEmpty);
+      expect(LivenessChallenge.fromWire('turn_left'), equals(LivenessChallenge.turnLeft));
     });
   });
 }

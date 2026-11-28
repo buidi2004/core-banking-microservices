@@ -74,10 +74,12 @@ class _MoreScreenState extends State<MoreScreen> {
 
       final kyc = await ProfileRemoteDataSource().getKycStatus();
       if (kyc != null && mounted) {
-        final status = kyc['status'] as String? ?? 'VERIFIED';
-        final level = kyc['level'] ?? 2;
+        final status = kyc['verificationStatus'] as String? ??
+            kyc['status'] as String? ??
+            'VERIFIED';
+        final level = kyc['currentKycTier'] ?? kyc['level'] ?? 2;
         setState(() {
-          _kycStatus = 'Hội Viên Sen V-Gold • eKYC Cấp $level ($status)';
+          _kycStatus = 'Hội Viên Sen V-Gold • eKYC $level ($status)';
         });
       }
     } catch (_) {}
@@ -794,7 +796,7 @@ class _MoreScreenState extends State<MoreScreen> {
               fontSize: 13,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
-              color: Color(0xFF6B7280),
+              color: AppColors.textSecondaryLight,
             ),
           ),
         ),
@@ -845,7 +847,7 @@ class _MoreScreenState extends State<MoreScreen> {
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w400,
-                                  color: Color(0xFF6B7280),
+                                  color: AppColors.textSecondaryLight,
                                   height: 1.3,
                                 ),
                               ),
@@ -1149,7 +1151,7 @@ class _MoreScreenState extends State<MoreScreen> {
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w400,
-                                  color: Color(0xFF6B7280),
+                                  color: AppColors.textSecondaryLight,
                                   height: 1.3,
                                 ),
                               ),

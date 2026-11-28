@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
@@ -425,31 +426,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               const SizedBox(height: 14),
 
               // Anti-fraud security warning banner
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.errorBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.errorBorder),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(CupertinoIcons.exclamationmark_triangle_fill,
-                        color: AppColors.error, size: 18),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'CẢNH BÁO: Ngân hàng KHÔNG BAO GIỜ yêu cầu cung cấp OTP. Tuyệt đối không chia sẻ mã này cho bất kỳ ai!',
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.errorText,
-                            fontWeight: FontWeight.w600,
-                            height: 1.3),
-                      ),
-                    ),
-                  ],
-                ),
+              const InlineWarningBanner(
+                message:
+                    'CẢNH BÁO: Ngân hàng KHÔNG BAO GIỜ yêu cầu cung cấp OTP. Tuyệt đối không chia sẻ mã này cho bất kỳ ai!',
+                type: AlertType.error,
+                margin: EdgeInsets.zero,
               ),
               const SizedBox(height: 18),
 

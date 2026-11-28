@@ -264,7 +264,9 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                             Icon(Icons.phone_in_talk,
                                 color: Color(0xFF00E676), size: 18),
                             SizedBox(width: 8),
-                            Text('Đã sao chép Hotline: 1900 736 466'),
+                            Expanded(
+                              child: Text('Đã sao chép Hotline: 1900 736 466'),
+                            ),
                           ],
                         ),
                         backgroundColor: const Color(0xFF1E2028),
@@ -583,7 +585,9 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                 Icon(Icons.check_circle_outline,
                                     color: Color(0xFF00E676), size: 18),
                                 SizedBox(width: 8),
-                                Text('Đã sao chép nội dung tin nhắn'),
+                                Expanded(
+                                  child: Text('Đã sao chép nội dung tin nhắn'),
+                                ),
                               ],
                             ),
                             behavior: SnackBarBehavior.floating,

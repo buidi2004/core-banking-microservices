@@ -2,11 +2,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -32,6 +34,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   double _transferLimitPerDay = 50000000;
   double _ecomLimitPerDay = 20000000;
   double _atmLimitPerDay = 30000000;
+  final double _maxAllowedDailyLimit =
+      500000000; // Tối đa 500 triệu/ngày (> 100tr chuẩn VERIFIED)
+
+  @override
+  void initState() {
+    super.initState();
+    _loadWalletLimits();
+  }
+
+  Future<void> _loadWalletLimits() async {
+    try {
+      final wallet = await WalletRemoteDataSource().getMyWallet();
+      if (!mounted) return;
+      setState(() {
+        _transferLimitPerDay =
+            wallet.dailyLimit > 0 ? wallet.dailyLimit : 50000000;
+        _ecomLimitPerDay =
+            wallet.ecomDailyLimit > 0 ? wallet.ecomDailyLimit : 50000000;
+        _atmLimitPerDay =
+            wallet.atmDailyLimit > 0 ? wallet.atmDailyLimit : 50000000;
+      });
+    } catch (_) {}
+  }
 
   final List<String> _wallpapers = [
     'Hoa Sen Cung Đình',
@@ -90,15 +115,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(5, (idx) {
                 return IconButton(
+                  tooltip: 'Đánh giá ${idx + 1} sao',
                   icon: const Icon(CupertinoIcons.star_fill,
                       color: AppColors.bottomBarCyan, size: 32),
                   onPressed: () {
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         backgroundColor: AppColors.emeraldGreen,
-                        content:
-                            Text('Cảm ơn bạn đã đánh giá 5 sao cho Sen Hồng!'),
+                        content: Text(
+                            'Cảm ơn bạn đã đánh giá ${idx + 1} sao cho Sen Hồng!'),
                       ),
                     );
                   },
@@ -287,7 +313,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.only(left: 4),
       child: Text(
         title,
-        style: GoogleFonts.beVietnamPro(
+        style: AppTheme.font(
           color: AppColors.primary,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.1,
@@ -398,7 +424,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTapEdit: () => _showLimitDialog(
                 'Hạn Mức Chuyển Khoản / Ngày',
                 _transferLimitPerDay,
-                (newVal) => setState(() => _transferLimitPerDay = newVal),
+                (newVal) async {
+                  final updated = await WalletRemoteDataSource().updateMyLimits(
+                    dailyLimit: newVal,
+                    maxPerTransaction: newVal,
+                  );
+                  if (mounted)
+                    setState(() => _transferLimitPerDay = updated.dailyLimit);
+                },
               ),
             ),
             _buildDivider(),
@@ -410,7 +443,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTapEdit: () => _showLimitDialog(
                 'Hạn Mức Thanh Toán Trực Tuyến',
                 _ecomLimitPerDay,
-                (newVal) => setState(() => _ecomLimitPerDay = newVal),
+                (newVal) async {
+                  final updated = await WalletRemoteDataSource()
+                      .updateMyLimits(ecomDailyLimit: newVal);
+                  if (mounted)
+                    setState(() => _ecomLimitPerDay = updated.ecomDailyLimit);
+                },
               ),
             ),
             _buildDivider(),
@@ -421,7 +459,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTapEdit: () => _showLimitDialog(
                 'Hạn Mức Rút Tiền Mặt / Ngày',
                 _atmLimitPerDay,
-                (newVal) => setState(() => _atmLimitPerDay = newVal),
+                (newVal) async {
+                  final updated = await WalletRemoteDataSource()
+                      .updateMyLimits(atmDailyLimit: newVal);
+                  if (mounted)
+                    setState(() => _atmLimitPerDay = updated.atmDailyLimit);
+                },
               ),
             ),
           ],
@@ -444,7 +487,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Text(
                 title,
-                style: GoogleFonts.beVietnamPro(
+                style: AppTheme.font(
                   color: const Color(0xFF222222),
                   fontWeight: FontWeight.w600,
                   fontSize: 14.5,
@@ -453,8 +496,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 2),
               Text(
                 sub,
-                style: GoogleFonts.beVietnamPro(
-                  color: const Color(0xFF757575),
+                style: AppTheme.font(
+                  color: AppColors.textSecondaryLight,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w400,
                 ),
@@ -479,7 +522,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Text(
                   CurrencyFormatter.formatVND(val),
-                  style: GoogleFonts.beVietnamPro(
+                  style: AppTheme.font(
                     color: AppColors.primary,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
@@ -498,8 +541,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showLimitDialog(
-      String title, double currentVal, ValueChanged<double> onSaved) {
-    double tempVal = currentVal;
+      String title, double currentVal, Future<void> Function(double) onSaved) {
+    double tempVal = currentVal.clamp(5000000.0, _maxAllowedDailyLimit);
+    bool isSaving = false;
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -525,37 +569,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Slider(
                 value: tempVal,
                 min: 5000000,
-                max: 100000000,
-                divisions: 19,
+                max: _maxAllowedDailyLimit,
+                divisions: 99,
                 activeColor: AppColors.bottomBarCyan,
                 inactiveColor: Colors.white12,
-                onChanged: (v) => setDlgState(() => tempVal = v),
+                onChanged:
+                    isSaving ? null : (v) => setDlgState(() => tempVal = v),
               ),
               const Text(
-                'Điều chỉnh hạn mức tức thì. Với hạn mức > 100 triệu, vui lòng xác thực eKYC Cấp 3.',
+                'Hỗ trợ tối đa 500 triệu/ngày (> 100 triệu cho tài khoản đã eKYC). Giao dịch >= 10 triệu bắt buộc quét khuôn mặt QĐ 2345.',
                 style: TextStyle(color: Colors.white54, fontSize: 11),
               ),
             ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: isSaving ? null : () => Navigator.pop(ctx),
               child: const Text('Hủy', style: TextStyle(color: Colors.white54)),
             ),
             ElevatedButton(
               style:
                   ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-              onPressed: () {
-                onSaved(tempVal);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    backgroundColor: AppColors.emeraldGreen,
-                    content: Text('Đã cập nhật hạn mức thành công!'),
-                  ),
-                );
-              },
-              child: const Text('Lưu Hạn Mức'),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      setDlgState(() => isSaving = true);
+                      try {
+                        await onSaved(tempVal);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: AppColors.emeraldGreen,
+                              content: Text(
+                                  'Đã lưu hạn mức giao dịch mới thành công!'),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDlgState(() => isSaving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppColors.error,
+                              content: Text(extractErrorMessage(e)),
+                            ),
+                          );
+                        }
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Lưu Hạn Mức'),
             ),
           ],
         ),

@@ -41,8 +41,8 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
       0; // 0: Napas 24/7, 1: Chuyển thường Citad, 2: Đặt lịch
   bool _saveBeneficiary = false;
 
-  final double _dailyLimit = 50000000;
-  final double _usedLimitToday = 15000000;
+  double _dailyLimit = 500000000;
+  double _usedLimitToday = 0;
 
   final List<Map<String, dynamic>> _greetingCards = [
     {
@@ -104,6 +104,8 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         setState(() {
           // Số dư khả dụng gồm hạn mức thấu chi (tính năng 4.1): balance + overdraftLimit
           _balance = wallet.availableBalance;
+          _dailyLimit = wallet.dailyLimit > 0 ? wallet.dailyLimit : 50000000.0;
+          _usedLimitToday = wallet.dailySpent;
           _isLoadingBalance = false;
         });
       }

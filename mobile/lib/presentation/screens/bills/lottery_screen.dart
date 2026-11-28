@@ -152,7 +152,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Mua vé số',
-        reason: 'Backend chưa cung cấp API xổ số (BE-REQ-06).',
+        reason: 'Dịch vụ xổ số đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -467,7 +467,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
                           Text(
                             'Kỳ quay 18:00 Hôm nay • Vietlott',
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white70, fontSize: 11),
+                            style:
+                                TextStyle(color: Colors.white70, fontSize: 11),
                           ),
                         ],
                       ),

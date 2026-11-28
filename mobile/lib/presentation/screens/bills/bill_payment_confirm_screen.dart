@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
 
 class BillPaymentConfirmScreen extends StatefulWidget {
   final String billId;
@@ -131,7 +132,8 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Thanh toán hóa đơn',
-        reason: 'Backend chưa cung cấp API hóa đơn (BE-REQ-06).',
+        reason:
+            'Dịch vụ thanh toán hóa đơn đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -172,7 +174,8 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Thanh toán hóa đơn',
-        reason: 'Backend chưa cung cấp API hóa đơn (BE-REQ-06).',
+        reason:
+            'Dịch vụ thanh toán hóa đơn đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -180,6 +183,12 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
     try {
       final wallet = await WalletRemoteDataSource().getMyWallet();
       await WalletTransactionRemoteDataSource().verifyPin(pin);
+      if (!mounted) return;
+      final biometricToken = await Qd2345BiometricHelper.verifyIfNeeded(
+        context,
+        amount: widget.amount,
+        dailySpent: wallet.dailySpent,
+      );
       final effectiveBillId = widget.billId.isNotEmpty
           ? widget.billId
           : (widget.customerCode.isNotEmpty
@@ -189,6 +198,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
         walletId: wallet.walletId,
         billId: effectiveBillId,
         amount: widget.amount,
+        biometricToken: biometricToken,
       );
       if (!mounted) return;
       context.go(

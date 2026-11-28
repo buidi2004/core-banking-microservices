@@ -8,7 +8,9 @@ class ActiveLivenessDetector {
   bool _isCompleted = false;
 
   ActiveLivenessDetector({List<LivenessChallenge>? customChallenges})
-      : challenges = customChallenges ?? _generateRandomChallenges();
+      : challenges = (customChallenges != null && customChallenges.isNotEmpty)
+            ? List.unmodifiable(customChallenges)
+            : _generateRandomChallenges();
 
   static List<LivenessChallenge> _generateRandomChallenges() {
     final list = [
@@ -26,10 +28,15 @@ class ActiveLivenessDetector {
           ? null
           : challenges[_currentStepIndex];
 
-  int get currentStepNumber => _currentStepIndex + 1;
+  int get currentStepNumber =>
+      _currentStepIndex >= challenges.length ? challenges.length : _currentStepIndex + 1;
   int get totalSteps => challenges.length;
   bool get isCompleted => _isCompleted;
   double get progress => _currentStepIndex / challenges.length;
+  List<String> get completedChallengeWireNames => challenges
+      .take(_isCompleted ? challenges.length : _currentStepIndex)
+      .map((c) => c.wireName)
+      .toList(growable: false);
 
   /// Phân tích frame từ ML Kit Face Detector
   bool processFace(Face face) {

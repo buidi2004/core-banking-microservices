@@ -88,7 +88,7 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Nạp tiền vào ví',
-        reason: 'Backend chưa cung cấp API nạp tiền user-level (BE-REQ-06).',
+        reason: 'Tính năng nạp tiền đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }

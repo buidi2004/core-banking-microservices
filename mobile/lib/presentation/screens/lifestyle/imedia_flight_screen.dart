@@ -183,7 +183,7 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
         Text(
           val,
           style: TextStyle(
-            fontFamily: 'BeVietnamPro',
+            fontFamily: 'Be Vietnam Pro',
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
@@ -443,7 +443,7 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                               Text(
                                 '${CurrencyFormatter.format(deal['price'])} đ',
                                 style: const TextStyle(
-                                  fontFamily: 'BeVietnamPro',
+                                  fontFamily: 'Be Vietnam Pro',
                                   fontFeatures: [FontFeature.tabularFigures()],
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,

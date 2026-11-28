@@ -28,8 +28,9 @@ public class WalletMutationController {
     public ResponseEntity<ApiResponse<WithdrawResponse>> withdraw(
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestHeader(value = "X-Pin-Token", required = false) String headerPinToken,
+            @RequestHeader(value = "X-Biometric-Token", required = false) String headerBiometricToken,
             @Valid @RequestBody WithdrawRequest request) {
-        return depositWithdrawController.withdraw(headerUserId, headerPinToken, request);
+        return depositWithdrawController.withdraw(headerUserId, headerPinToken, headerBiometricToken, request);
     }
 }
 

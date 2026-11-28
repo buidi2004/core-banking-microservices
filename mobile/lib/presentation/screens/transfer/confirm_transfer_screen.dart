@@ -1,3 +1,4 @@
+import 'package:ekyc_sdk/ekyc_sdk.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/ekyc_ai_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
@@ -162,20 +164,33 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
     try {
       final transferApi = TransferRemoteDataSource();
 
-      // Xác thực mã PIN trước với Identity Service để nhận pinToken
-      final pinToken = await WalletTransactionRemoteDataSource().verifyPin(pin);
-
-      // QĐ 2345/QĐ-NHNN: Giao dịch từ 10.000.000 VND trở lên bắt buộc phải có sinh trắc học
-      String? biometricToken;
-      if (widget.amount >= 10000000) {
+      // QĐ 2345/QĐ-NHNN & cấu hình người dùng:
+      // - Bắt buộc quét mặt khi giao dịch >= 10.000.000 VND hoặc tổng chi tiêu ngày > 20.000.000 VND
+      // - Hoặc khi người dùng bật ngưỡng thấp hơn (Mọi GD / >= 5.000.000 VND)
+      bool needFaceScan = widget.amount >= 10000000;
+      double dailySpent = 0;
+      String sourceUserId = _sourceUserId;
+      try {
+        final wallet = await WalletRemoteDataSource().getMyWallet();
+        dailySpent = wallet.dailySpent;
+        if (sourceUserId.isEmpty) sourceUserId = wallet.userId;
+      } catch (_) {}
+      if (!needFaceScan && (dailySpent + widget.amount) > 20000000) {
+        needFaceScan = true;
+      }
+      if (!needFaceScan) {
         try {
-          final bioRes = await BiometricRemoteDataSource().verify();
-          biometricToken = bioRes['biometricToken']?.toString() ?? bioRes['pinToken']?.toString();
+          final bioSettings = await BiometricRemoteDataSource().getSettings();
+          final enabled = bioSettings['biometricPaymentEnabled'] as bool? ?? true;
+          final threshold = (bioSettings['biometricThresholdAmount'] as num?)?.toDouble() ?? 10000000.0;
+          if (enabled && widget.amount >= threshold) {
+            needFaceScan = true;
+          }
         } catch (_) {}
       }
 
-      // MOB-014 / OPT-01: dùng userId (session + recipient-info) thay vì tra ví.
-      String sourceUserId = _sourceUserId;
+      // Chuẩn bị danh tính người gửi/nhận trước camera để sau khi cấp biometricToken
+      // có thể khởi tạo giao dịch ngay, tránh để token 5 phút bị cũ vì các API tra cứu.
       if (sourceUserId.isEmpty) {
         final wallet = await WalletRemoteDataSource().getMyWallet();
         sourceUserId = wallet.userId;
@@ -187,6 +202,15 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         final recipient = await transferApi.getRecipient(query);
         targetUserId = (recipient['ownerId'] ?? '').toString();
       }
+
+      String? biometricToken;
+      if (needFaceScan) {
+        biometricToken = await _verifyQd2345BiometricFace();
+      }
+
+      // Xác thực PIN sát lúc khởi tạo giao dịch để PIN token 5 phút
+      // không hết hạn trong lúc người dùng hoàn tất quét khuôn mặt.
+      final pinToken = await WalletTransactionRemoteDataSource().verifyPin(pin);
 
       final initialized = await transferApi.initTransfer(
         sourceUserId: sourceUserId,
@@ -250,6 +274,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         setState(() => _pin = '');
         final msg = extractErrorMessage(error);
         final isPinNotSet = msg.contains('chưa thiết lập mã PIN');
+        final isNeedsEkyc = msg.contains('eKYC') || msg.contains('chưa có dữ liệu khuôn mặt');
         final isLocked =
             msg.contains('khóa 15 phút') || msg.contains('temporarily locked');
 
@@ -261,15 +286,105 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
             context,
             msg,
             title: 'Chuyển tiền thất bại',
-            actionLabel: isPinNotSet ? 'Cài mã PIN' : null,
-            onAction:
-                isPinNotSet ? () => context.push('/auth/forgot-pin') : null,
+            actionLabel: isPinNotSet
+                ? 'Cài mã PIN'
+                : (isNeedsEkyc ? 'Xác thực eKYC' : null),
+            onAction: isPinNotSet
+                ? () => context.push('/auth/forgot-pin')
+                : (isNeedsEkyc ? () => context.push('/profile/ekyc') : null),
           );
         }
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<String> _verifyQd2345BiometricFace() async {
+    final aiDs = EkycAiRemoteDataSource();
+    final session = await aiDs.createSession(purpose: 'TRANSACTION_QD2345');
+    if (!mounted) {
+      throw Exception('Màn hình đã đóng trước khi xác thực khuôn mặt.');
+    }
+
+    final captureResult = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: const Text('Xác Thực Khuôn Mặt QĐ 2345'),
+          ),
+          body: SafeArea(
+            child: EkycCameraView(
+              challenges: session.challenges.isNotEmpty
+                  ? session.challenges
+                  : const [LivenessChallenge.blink],
+              onCompletedWithDetails: (bestFrame, auxFrames, completedChallenges) async {
+                final bytes = await bestFrame.readAsBytes();
+                if (mounted) {
+                  Navigator.of(context).pop({
+                    'selfie': bytes,
+                    'auxFrames': auxFrames,
+                    'challenges': completedChallenges,
+                  });
+                }
+              },
+              onCancel: () => Navigator.of(context).pop(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (captureResult == null || captureResult['selfie'] is! Uint8List) {
+      throw Exception('Bạn đã hủy xác thực khuôn mặt bắt buộc theo QĐ 2345/QĐ-NHNN.');
+    }
+
+    final verifyRes = await aiDs.verifyFaceTransaction(
+      session: session,
+      selfieBytes: captureResult['selfie'] as Uint8List,
+      auxFrames: captureResult['auxFrames'] as List<Uint8List>?,
+      challengesCompleted: captureResult['challenges'] as List<String>?,
+    );
+
+    if (verifyRes.decision != EkycDecision.approved ||
+        verifyRes.biometricProof == null ||
+        verifyRes.biometricProof!.isEmpty) {
+      throw Exception(verifyRes.errorMessage ??
+          'Xác thực khuôn mặt không đạt chuẩn QĐ 2345/QĐ-NHNN.');
+    }
+
+    final bioRes = await BiometricRemoteDataSource().verify(
+      metadata: {
+        'biometricProof': verifyRes.biometricProof,
+        'sessionId': verifyRes.sessionId,
+        'similarity': verifyRes.similarity,
+        'livenessScore': verifyRes.livenessScore,
+      },
+    );
+    final token =
+        bioRes['biometricToken']?.toString() ?? bioRes['pinToken']?.toString() ?? '';
+    if (token.isEmpty) {
+      throw Exception('Không nhận được mã xác thực sinh trắc học từ hệ thống.');
+    }
+    return token;
+  }
+
+  void _onBiometricButtonPressed() {
+    if (_pin.length == 6) {
+      _submitTransfer(_pin);
+      return;
+    }
+    HapticFeedback.selectionClick();
+    AppAlerts.showInfo(
+      context,
+      widget.amount >= 10000000
+          ? 'Vui lòng nhập đủ mã PIN 6 số. Sau khi nhập PIN, hệ thống sẽ tự mở camera xác thực khuôn mặt theo QĐ 2345/QĐ-NHNN.'
+          : 'Vui lòng nhập đủ mã PIN 6 số để xác nhận giao dịch.',
+      title: 'Xác thực giao dịch',
+    );
   }
 
   void _showAccountLockedDialog() {
@@ -612,7 +727,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                       maxDigits: 6,
                       showBiometric: true,
                       onPinChanged: _onPinEntered,
-                      onBiometricPressed: () => _submitTransfer(_pin),
+                      onBiometricPressed: _onBiometricButtonPressed,
                     ),
                     const SizedBox(height: 12),
                     Center(

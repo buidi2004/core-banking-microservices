@@ -2,17 +2,23 @@
 
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
-/// Kết quả bóc tách thông tin mặt trước thẻ CCCD gắn chip Việt Nam
+import '../models/ekyc_models.dart';
+import '../nfc/dg13_parser.dart';
+
+/// Kết quả bóc tách thông tin mặt trước thẻ CCCD / Căn cước Việt Nam
 class FrontCccdResult {
   final String? cccdNumber; // 12 chữ số CCCD (vd: 079099000123)
   final String? documentNumber; // 9 chữ số cuối dùng làm mã BAC (vd: 099000123)
   final String? birthDateYYMMDD; // 6 chữ số YYMMDD (vd: 990101)
   final String? expiryDateYYMMDD; // 6 chữ số YYMMDD (vd: 390101)
-  final String? fullName; // Họ và tên in hoa
+  final String? fullName; // Họ và tên có dấu
+  final String? gender; // Giới tính (Nam / Nữ)
+  final String? nationality; // Quốc tịch
   final String? placeOfOrigin; // Quê quán
-  final String? placeOfResidence; // Nơi thường trú
+  final String? placeOfResidence; // Nơi thường trú / Nơi cư trú
   final String? rawText; // Toàn bộ văn bản OCR nhận diện được
 
   const FrontCccdResult({
@@ -21,6 +27,8 @@ class FrontCccdResult {
     this.birthDateYYMMDD,
     this.expiryDateYYMMDD,
     this.fullName,
+    this.gender,
+    this.nationality,
     this.placeOfOrigin,
     this.placeOfResidence,
     this.rawText,
@@ -35,10 +43,14 @@ class FrontCccdResult {
       expiryDateYYMMDD != null &&
       expiryDateYYMMDD!.length == 6;
 
+  String? get birthDateDDMMYYYY => _yymmddToDdMmYyyy(birthDateYYMMDD, isBirth: true);
+  String? get expiryDateDDMMYYYY => _yymmddToDdMmYyyy(expiryDateYYMMDD, isBirth: false);
+
   @override
   String toString() =>
       'FrontCccdResult(cccd: $cccdNumber, doc: $documentNumber, dob: $birthDateYYMMDD, '
-      'exp: $expiryDateYYMMDD, name: $fullName, origin: $placeOfOrigin, residence: $placeOfResidence, hasBacKeys: $hasBacKeys)';
+      'exp: $expiryDateYYMMDD, name: $fullName, gender: $gender, nationality: $nationality, '
+      'origin: $placeOfOrigin, residence: $placeOfResidence, hasBacKeys: $hasBacKeys)';
 }
 
 /// Kết quả bóc tách và tự sửa lỗi chuỗi MRZ thẻ CCCD Việt Nam (Chuẩn ICAO 9303 TD1)
@@ -51,6 +63,9 @@ class MrzResult {
   final bool wasAutoCorrected;
   final String? fullCccdNumber; // 12 số CCCD nếu có
   final String? issueDate; // Ngày cấp thẻ (DD/MM/YYYY)
+  final String? gender; // Giới tính (Nam / Nữ)
+  final String? nationality; // Quốc tịch
+  final List<String> rawLines; // 3 dòng MRZ chuẩn hóa
 
   const MrzResult({
     required this.documentNumber,
@@ -61,12 +76,51 @@ class MrzResult {
     required this.wasAutoCorrected,
     this.fullCccdNumber,
     this.issueDate,
+    this.gender,
+    this.nationality,
+    this.rawLines = const [],
   });
 
   @override
   String toString() =>
       'MrzResult(doc: $documentNumber, dob: $birthDateYYMMDD, exp: $expiryDateYYMMDD, '
-      'name: $fullName, valid: $isValidChecksum, autoCorrected: $wasAutoCorrected, cccd: $fullCccdNumber, issueDate: $issueDate)';
+      'name: $fullName, valid: $isValidChecksum, autoCorrected: $wasAutoCorrected, '
+      'cccd: $fullCccdNumber, issueDate: $issueDate, gender: $gender)';
+}
+
+/// Kết quả bóc tách trọn vẹn thông tin mặt sau thẻ CCCD 2021-2023 hoặc Căn cước 2024
+class BackCccdResult {
+  final String? issueDate; // Ngày cấp (DD/MM/YYYY)
+  final String? expiryDate; // Có giá trị đến (DD/MM/YYYY - in mặt sau mẫu 2024)
+  final String? personalIdentification; // Đặc điểm nhận dạng
+  final String? issuingAuthority; // Nơi cấp (Cục Cảnh sát QLHC về TTXH / Bộ Công an)
+  final String? canNumber; // 6 chữ số CAN nếu in trên thẻ
+  final String? placeOfResidence; // Nơi cư trú (mặt sau mẫu Căn cước 2024)
+  final String? placeOfBirth; // Nơi đăng ký khai sinh (mặt sau mẫu Căn cước 2024)
+  final List<String> mrzRawLines; // 3 dòng MRZ TD1 mặt sau
+  final MrzResult? mrzResult;
+  final String? rawText;
+
+  const BackCccdResult({
+    this.issueDate,
+    this.expiryDate,
+    this.personalIdentification,
+    this.issuingAuthority,
+    this.canNumber,
+    this.placeOfResidence,
+    this.placeOfBirth,
+    this.mrzRawLines = const [],
+    this.mrzResult,
+    this.rawText,
+  });
+
+  String? get cccdNumber => mrzResult?.fullCccdNumber;
+
+  @override
+  String toString() =>
+      'BackCccdResult(issueDate: $issueDate, expiry: $expiryDate, '
+      'personalId: $personalIdentification, authority: $issuingAuthority, '
+      'can: $canNumber, residence: $placeOfResidence, mrzLines: ${mrzRawLines.length})';
 }
 
 /// Thuật toán kiểm tra Checksum và tự động phục hồi ký tự do lóa sáng / nhiễu camera
@@ -82,16 +136,12 @@ class MrzParser {
       int value;
 
       if (code >= 48 && code <= 57) {
-        // '0' - '9'
         value = code - 48;
       } else if (code >= 65 && code <= 90) {
-        // 'A' - 'Z'
         value = code - 55;
       } else if (code >= 97 && code <= 122) {
-        // 'a' - 'z'
         value = code - 87;
       } else {
-        // '<' hoặc ký tự khác
         value = 0;
       }
 
@@ -146,7 +196,6 @@ class MrzParser {
       return rawField;
     }
 
-    // Thử thay thế từng ký tự nghi vấn
     final chars = rawField.split('');
     for (var i = 0; i < chars.length; i++) {
       final currentChar = chars[i];
@@ -162,7 +211,6 @@ class MrzParser {
       }
     }
 
-    // Thử thay thế 2 ký tự lóa sáng đồng thời
     for (var i = 0; i < chars.length; i++) {
       for (var j = i + 1; j < chars.length; j++) {
         final candsI = _glareMap[chars[i]] ?? [];
@@ -182,7 +230,7 @@ class MrzParser {
       }
     }
 
-    return null; // Không thể tự sửa
+    return null;
   }
 
   /// Chuẩn hóa và làm sạch chuỗi số (Ép các ký tự chữ cái lóa sáng về số)
@@ -201,6 +249,23 @@ class MrzParser {
         .replaceAll('B', '8');
   }
 
+  static bool _looksLikeTd1Line1(String line) {
+    if (line.length < 18) return false;
+    if (line.startsWith('I<') || line.startsWith('ID') || line.startsWith('1<')) {
+      return true;
+    }
+    if (line.length >= 6 &&
+        line.substring(0, 6).contains('VNM') &&
+        line.contains('<')) {
+      return true;
+    }
+    // Hỗ trợ 'I' đầu bị đọc nhầm thành '1' khi dòng chứa '<' hoặc VNM
+    if (line.startsWith('1') && (line.contains('VNM') || line.contains('<<'))) {
+      return true;
+    }
+    return false;
+  }
+
   /// Phân tích 3 dòng MRZ của thẻ CCCD gắn chip Việt Nam (TD1 - 3 dòng x 30 ký tự)
   /// Có hỗ trợ đối soát chéo với thông tin mặt trước [knownCccd12], [knownDob], [knownExpiry].
   static MrzResult? parseTd1Lines(
@@ -209,7 +274,6 @@ class MrzParser {
     String? knownDob,
     String? knownExpiry,
   }) {
-    // 1. Chuẩn hóa và làm sạch tất cả các dòng nhận diện được
     final cleaned = rawLines
         .map(normalizeMrzLine)
         .where((l) => l.length >= 18)
@@ -221,13 +285,9 @@ class MrzParser {
     String? line2;
     String? line3;
 
-    // 2. Tìm kiếm 3 dòng theo thứ tự logic hoặc cấu trúc nhận diện đặc thù
     for (var i = 0; i < cleaned.length; i++) {
       final line = cleaned[i];
-      if (line1 == null &&
-          (line.startsWith('I') ||
-              line.startsWith('1') ||
-              (line.length >= 6 && line.substring(0, 6).contains('VNM')))) {
+      if (line1 == null && _looksLikeTd1Line1(line)) {
         line1 = line.padRight(30, '<').substring(0, 30);
         continue;
       }
@@ -244,12 +304,10 @@ class MrzParser {
       }
     }
 
-    // Fallback: nếu không tìm thấy theo loop tuần tự, tìm theo pattern
     if (line1 == null || line2 == null) {
       for (final l in cleaned) {
         final padded = l.padRight(30, '<').substring(0, 30);
-        if (line1 == null &&
-            (padded.startsWith('I<') || padded.contains('VNM'))) {
+        if (line1 == null && _looksLikeTd1Line1(padded)) {
           line1 = padded;
         } else if (line2 == null &&
             RegExp(r'^\d{6}').hasMatch(forceDigits(padded.substring(0, 6)))) {
@@ -265,29 +323,30 @@ class MrzParser {
 
     var wasAutoCorrected = false;
 
-    // Dòng 1: I<VNM0790990001239<<<<<<<<<<<<<
-    // Vị trí 5..14 (9 ký tự): Số giấy tờ (9 số cuối của CCCD 12 số)
-    var rawDocNum = line1.substring(5, 14);
+    final rawDocNum = line1.substring(5, 14);
     final rawDocCheck = int.tryParse(line1.substring(14, 15)) ?? -1;
 
-    // Dòng 2: 9901015M3001018VNM<<<<<<<<<<<0
-    // Vị trí 0..6: Ngày sinh YYMMDD
-    var rawDob = line2.substring(0, 6);
+    final rawDob = line2.substring(0, 6);
     final rawDobCheck = int.tryParse(line2.substring(6, 7)) ?? -1;
 
-    // Vị trí 8..14: Ngày hết hạn YYMMDD
-    var rawExp = line2.substring(8, 14);
+    final genderCode = line2.substring(7, 8);
+    final parsedGender =
+        genderCode == 'M' ? 'Nam' : (genderCode == 'F' ? 'Nữ' : null);
+
+    final rawExp = line2.substring(8, 14);
     final rawExpCheck = int.tryParse(line2.substring(14, 15)) ?? -1;
 
-    // Dòng 3: NGUYEN<<VAN<A<<<<<<<<<<<<<<<<<<
+    final rawNat = line2.substring(15, 18).replaceAll('<', '').trim();
+    final parsedNationality = rawNat == 'VNM'
+        ? 'Việt Nam'
+        : (rawNat.isNotEmpty ? rawNat : null);
+
     final fullName =
         line3.replaceAll('<', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
-    // 3. Đối soát & tự sửa số giấy tờ (Document Number)
     var finalDocNum = forceDigits(rawDocNum);
     if (knownCccd12 != null && knownCccd12.length >= 9) {
-      final expectedDocNum =
-          knownCccd12.substring(knownCccd12.length - 9);
+      final expectedDocNum = knownCccd12.substring(knownCccd12.length - 9);
       if (rawDocCheck != -1 &&
           calculateCheckDigit(expectedDocNum) == rawDocCheck) {
         finalDocNum = expectedDocNum;
@@ -310,7 +369,6 @@ class MrzParser {
       }
     }
 
-    // 4. Đối soát & tự sửa ngày sinh (DOB)
     var finalDob = forceDigits(rawDob);
     if (knownDob != null && knownDob.length == 6) {
       if (rawDobCheck != -1 &&
@@ -334,7 +392,6 @@ class MrzParser {
       }
     }
 
-    // 5. Đối soát & tự sửa ngày hết hạn (Expiry)
     var finalExp = forceDigits(rawExp);
     if (knownExpiry != null && knownExpiry.length == 6) {
       if (rawExpCheck != -1 &&
@@ -358,10 +415,17 @@ class MrzParser {
       }
     }
 
+    // Trích 12 số CCCD từ optionalData dòng 1 nếu caller chưa truyền vào
+    final optRaw = forceDigits(line1.substring(15, 30));
+    final extractedCccd12 = Dg13Parser.extractCccd12FromOptionalData(optRaw);
+    final resolvedCccd12 = (knownCccd12 != null && knownCccd12.length == 12)
+        ? knownCccd12
+        : extractedCccd12;
+
     final isValidChecksum =
         (calculateCheckDigit(finalDocNum) == rawDocCheck || rawDocCheck == -1) &&
-        (calculateCheckDigit(finalDob) == rawDobCheck || rawDobCheck == -1) &&
-        (calculateCheckDigit(finalExp) == rawExpCheck || rawExpCheck == -1);
+            (calculateCheckDigit(finalDob) == rawDobCheck || rawDobCheck == -1) &&
+            (calculateCheckDigit(finalExp) == rawExpCheck || rawExpCheck == -1);
 
     return MrzResult(
       documentNumber: finalDocNum,
@@ -370,23 +434,57 @@ class MrzParser {
       fullName: fullName,
       isValidChecksum: isValidChecksum,
       wasAutoCorrected: wasAutoCorrected,
-      fullCccdNumber: knownCccd12,
+      fullCccdNumber: resolvedCccd12,
+      gender: parsedGender,
+      nationality: parsedNationality,
+      rawLines: List<String>.unmodifiable([line1, line2, line3]),
     );
   }
 }
 
 /// Bộ quét OCR nhận dạng tự động chuỗi MRZ và thông tin thẻ CCCD
 class MrzScanner {
-  /// Quét tự động từ dữ liệu bytes ảnh mặt sau thẻ (JPEG/PNG)
-  /// [frontData] & [knownCccd12]: dữ liệu bóc tách được từ mặt trước dùng để đối chiếu kép.
+  /// Quét tự động từ dữ liệu bytes ảnh mặt sau thẻ (JPEG/PNG) — trả về [MrzResult].
+  /// Giữ tương thích ngược; nội bộ dùng [parseBackTextLines] để trích đủ ngày cấp & MRZ.
   static Future<MrzResult?> scanFromImageBytes(
+    Uint8List bytes, {
+    FrontCccdResult? frontData,
+    String? knownCccd12,
+  }) async {
+    final back = await scanBackCard(
+      bytes,
+      frontData: frontData,
+      knownCccd12: knownCccd12,
+    );
+    if (back?.mrzResult != null) return back!.mrzResult;
+
+    if (frontData != null && frontData.hasBacKeys) {
+      return MrzResult(
+        documentNumber: frontData.documentNumber!,
+        birthDateYYMMDD: frontData.birthDateYYMMDD!,
+        expiryDateYYMMDD: frontData.expiryDateYYMMDD!,
+        fullName: frontData.fullName ?? '',
+        isValidChecksum: true,
+        wasAutoCorrected: true,
+        fullCccdNumber: frontData.cccdNumber,
+        issueDate: back?.issueDate,
+        gender: frontData.gender,
+        nationality: frontData.nationality,
+      );
+    }
+    return null;
+  }
+
+  /// Quét đầy đủ thông tin mặt sau thẻ CCCD / Căn cước 2024:
+  /// Ngày cấp, Ngày hết hạn (mẫu 2024), Đặc điểm nhận dạng, Nơi cấp, CAN, Nơi cư trú, 3 dòng MRZ.
+  static Future<BackCccdResult?> scanBackCard(
     Uint8List bytes, {
     FrontCccdResult? frontData,
     String? knownCccd12,
   }) async {
     final tempDir = Directory.systemTemp;
     final tempFile = File(
-        '${tempDir.path}/mrz_card_${DateTime.now().millisecondsSinceEpoch}.jpg');
+        '${tempDir.path}/back_card_${DateTime.now().millisecondsSinceEpoch}.jpg');
     try {
       await tempFile.writeAsBytes(bytes);
       final inputImage = InputImage.fromFilePath(tempFile.path);
@@ -395,7 +493,6 @@ class MrzScanner {
       final recognizedText = await textRecognizer.processImage(inputImage);
       await textRecognizer.close();
 
-      // Sắp xếp các dòng theo trục thẳng đứng (top to bottom)
       final allLines = <TextLine>[];
       for (final block in recognizedText.blocks) {
         allLines.addAll(block.lines);
@@ -409,98 +506,27 @@ class MrzScanner {
       }
 
       // ignore: avoid_print
-      print('[SEN HỒNG MRZ] ML Kit nhận diện ${lines.length} dòng văn bản từ ảnh mặt sau thẻ');
+      print('[SEN HỒNG OCR BACK] ML Kit nhận diện ${lines.length} dòng từ ảnh mặt sau');
 
-      final effectiveCccd12 = knownCccd12 ?? frontData?.cccdNumber;
-      final effectiveDob = frontData?.birthDateYYMMDD;
-      final effectiveExpiry = frontData?.expiryDateYYMMDD;
-
-      // Bóc tách Ngày cấp mặt sau thẻ (Dòng laser trên chữ ký C06)
-      String? extractedIssueDate;
-      for (final line in lines) {
-        // Mẫu 1: DD/MM/YYYY hoặc DD-MM-YYYY
-        final dateMatch = RegExp(r'\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})\b').firstMatch(line);
-        if (dateMatch != null) {
-          final d = dateMatch.group(1)!.padLeft(2, '0');
-          final m = dateMatch.group(2)!.padLeft(2, '0');
-          final y = dateMatch.group(3)!;
-          final yymmdd = '${y.substring(2, 4)}$m$d';
-          if (yymmdd != effectiveDob && yymmdd != effectiveExpiry) {
-            extractedIssueDate = '$d/$m/$y';
-            break;
-          }
-        }
-        // Mẫu 2: Ngày ... tháng ... năm ...
-        final textDateMatch = RegExp(r'(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})', caseSensitive: false).firstMatch(line);
-        if (textDateMatch != null) {
-          final d = textDateMatch.group(1)!.padLeft(2, '0');
-          final m = textDateMatch.group(2)!.padLeft(2, '0');
-          final y = textDateMatch.group(3)!;
-          extractedIssueDate = '$d/$m/$y';
-          break;
-        }
-      }
-      if (extractedIssueDate != null) {
-        // ignore: avoid_print
-        print('[SEN HỒNG OCR BACK] Bóc tách thành công Ngày cấp thẻ: $extractedIssueDate');
-      }
-
-      final result = MrzParser.parseTd1Lines(
+      return parseBackTextLines(
         lines,
-        knownCccd12: effectiveCccd12,
-        knownDob: effectiveDob,
-        knownExpiry: effectiveExpiry,
+        frontData: frontData,
+        knownCccd12: knownCccd12,
       );
-
-      if (result != null) {
-        final fullResult = MrzResult(
-          documentNumber: result.documentNumber,
-          birthDateYYMMDD: result.birthDateYYMMDD,
-          expiryDateYYMMDD: result.expiryDateYYMMDD,
-          fullName: result.fullName,
-          isValidChecksum: result.isValidChecksum,
-          wasAutoCorrected: result.wasAutoCorrected,
-          fullCccdNumber: result.fullCccdNumber,
-          issueDate: extractedIssueDate,
-        );
-        // ignore: avoid_print
-        print('[SEN HỒNG MRZ] Bóc tách MRZ thành công: doc=${fullResult.documentNumber}, dob=${fullResult.birthDateYYMMDD}, exp=${fullResult.expiryDateYYMMDD}, issueDate=${fullResult.issueDate}, checkValid=${fullResult.isValidChecksum}');
-        return fullResult;
-      }
-
-      // Fallback: Nếu ảnh mặt sau mờ hoặc xước dải MRZ, nhưng mặt trước đã quét được đủ bộ khóa BAC
-      if (frontData != null && frontData.hasBacKeys) {
-        // ignore: avoid_print
-        print('[SEN HỒNG MRZ] Không đọc được MRZ từ mặt sau, tự động kích hoạt bộ khóa BAC từ mặt trước!');
-        return MrzResult(
-          documentNumber: frontData.documentNumber!,
-          birthDateYYMMDD: frontData.birthDateYYMMDD!,
-          expiryDateYYMMDD: frontData.expiryDateYYMMDD!,
-          fullName: frontData.fullName ?? '',
-          isValidChecksum: true,
-          wasAutoCorrected: true,
-          fullCccdNumber: frontData.cccdNumber,
-          issueDate: extractedIssueDate,
-        );
-      }
-
-      // ignore: avoid_print
-      print('[SEN HỒNG MRZ] Không tìm thấy 3 dòng chuẩn TD1 ICAO trong các dòng đã nhận diện');
-      return null;
     } catch (e) {
       // ignore: avoid_print
-      print('[SEN HỒNG MRZ] Lỗi khi nhận diện MRZ: $e');
-
-      // Trong trường hợp ngoại lệ nhưng mặt trước đã có khóa BAC, vẫn trả về kết quả
+      print('[SEN HỒNG OCR BACK] Lỗi nhận diện mặt sau: $e');
       if (frontData != null && frontData.hasBacKeys) {
-        return MrzResult(
-          documentNumber: frontData.documentNumber!,
-          birthDateYYMMDD: frontData.birthDateYYMMDD!,
-          expiryDateYYMMDD: frontData.expiryDateYYMMDD!,
-          fullName: frontData.fullName ?? '',
-          isValidChecksum: true,
-          wasAutoCorrected: true,
-          fullCccdNumber: frontData.cccdNumber,
+        return BackCccdResult(
+          mrzResult: MrzResult(
+            documentNumber: frontData.documentNumber!,
+            birthDateYYMMDD: frontData.birthDateYYMMDD!,
+            expiryDateYYMMDD: frontData.expiryDateYYMMDD!,
+            fullName: frontData.fullName ?? '',
+            isValidChecksum: true,
+            wasAutoCorrected: true,
+            fullCccdNumber: frontData.cccdNumber,
+          ),
         );
       }
       return null;
@@ -513,8 +539,171 @@ class MrzScanner {
     }
   }
 
+  /// Hàm thuần (testable) bóc tách văn bản OCR mặt sau thẻ CCCD / Căn cước 2024.
+  static BackCccdResult parseBackTextLines(
+    List<String> rawLines, {
+    FrontCccdResult? frontData,
+    String? knownCccd12,
+  }) {
+    final lines =
+        rawLines.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    final fullText = lines.join('\n');
+
+    final effectiveCccd12 = knownCccd12 ?? frontData?.cccdNumber;
+    final effectiveDob = frontData?.birthDateYYMMDD;
+    final effectiveExpiry = frontData?.expiryDateYYMMDD;
+
+    final parsedMrz = MrzParser.parseTd1Lines(
+      lines,
+      knownCccd12: effectiveCccd12,
+      knownDob: effectiveDob,
+      knownExpiry: effectiveExpiry,
+    );
+
+    final mrzDob = parsedMrz?.birthDateYYMMDD ?? effectiveDob;
+    final mrzExp = parsedMrz?.expiryDateYYMMDD ?? effectiveExpiry;
+
+    String? issueDate;
+    String? expiryDate;
+    String? personalIdentification;
+    String? issuingAuthority;
+    String? canNumber;
+    String? placeOfResidence;
+    String? placeOfBirth;
+
+    // 1. Đặc điểm nhận dạng (mẫu CCCD 2021-2023)
+    personalIdentification = _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(r'(?:Đặc điểm nhận dạng|Personal identification)',
+            caseSensitive: false),
+      ],
+      stopPatterns: _backStopLabels,
+      maxContinuationLines: 2,
+    );
+
+    // 2. Nơi cư trú / Nơi đăng ký khai sinh (in mặt sau trên thẻ Căn cước 2024)
+    placeOfResidence = _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(r'(?:Nơi cư trú|Place of residence)', caseSensitive: false),
+      ],
+      stopPatterns: _backStopLabels,
+      maxContinuationLines: 2,
+    );
+    placeOfBirth = _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(r'(?:Nơi đăng ký khai sinh|Place of birth)',
+            caseSensitive: false),
+      ],
+      stopPatterns: _backStopLabels,
+      maxContinuationLines: 2,
+    );
+
+    // 3. Ngày cấp & Ngày hết hạn trên mặt sau
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final lower = line.toLowerCase();
+
+      if (lower.contains('giá trị') ||
+          lower.contains('hết hạn') ||
+          lower.contains('date of expiry')) {
+        final d = _extractDateDdMmYyyy(line) ??
+            (i + 1 < lines.length ? _extractDateDdMmYyyy(lines[i + 1]) : null);
+        if (d != null) expiryDate ??= d;
+        continue;
+      }
+
+      if (lower.contains('ngày, tháng, năm') ||
+          lower.contains('ngày cấp') ||
+          lower.contains('date of issue') ||
+          lower.contains('cấp ngày')) {
+        final d = _extractDateDdMmYyyy(line) ??
+            (i + 1 < lines.length ? _extractDateDdMmYyyy(lines[i + 1]) : null);
+        if (d != null) issueDate ??= d;
+      }
+    }
+
+    // Fallback tìm ngày theo thứ tự nhưng tránh nhầm Ngày sinh hoặc Ngày hết hạn
+    if (issueDate == null) {
+      for (final line in lines) {
+        final d = _extractDateDdMmYyyy(line);
+        if (d == null) continue;
+        final parts = d.split('/');
+        final yymmdd = '${parts[2].substring(2, 4)}${parts[1]}${parts[0]}';
+        if (yymmdd != mrzDob && yymmdd != mrzExp && d != expiryDate) {
+          issueDate = d;
+          break;
+        }
+      }
+    }
+
+    if (expiryDate == null && mrzExp != null && mrzExp.length == 6) {
+      expiryDate = _yymmddToDdMmYyyy(mrzExp, isBirth: false);
+    }
+
+    // 4. Nơi cấp (Cục Cảnh sát QLHC về TTXH / Bộ Công an)
+    for (final line in lines) {
+      final upper = line.toUpperCase();
+      if (upper.contains('CỤC CẢNH SÁT') ||
+          upper.contains('QLHC') ||
+          upper.contains('BỘ CÔNG AN')) {
+        if (upper.contains('CỤC')) {
+          issuingAuthority = 'Cục Cảnh sát QLHC về TTXH';
+        } else if (upper.contains('BỘ CÔNG AN')) {
+          issuingAuthority = 'Bộ Công an';
+        }
+        break;
+      }
+    }
+    issuingAuthority ??= _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(r'(?:Nơi cấp|Place of issue)', caseSensitive: false),
+      ],
+      stopPatterns: _backStopLabels,
+      maxContinuationLines: 1,
+    );
+
+    // 5. Mã CAN 6 số (nếu OCR đọc được trên mẫu thẻ mới)
+    final canMatch = RegExp(r'(?:CAN|\bSố\s*CAN)[\s:]*(\d{6})\b',
+            caseSensitive: false)
+        .firstMatch(fullText);
+    canNumber = canMatch?.group(1);
+
+    final enrichedMrz = parsedMrz != null
+        ? MrzResult(
+            documentNumber: parsedMrz.documentNumber,
+            birthDateYYMMDD: parsedMrz.birthDateYYMMDD,
+            expiryDateYYMMDD: parsedMrz.expiryDateYYMMDD,
+            fullName: parsedMrz.fullName,
+            isValidChecksum: parsedMrz.isValidChecksum,
+            wasAutoCorrected: parsedMrz.wasAutoCorrected,
+            fullCccdNumber: parsedMrz.fullCccdNumber ?? effectiveCccd12,
+            issueDate: issueDate ?? parsedMrz.issueDate,
+            gender: parsedMrz.gender ?? frontData?.gender,
+            nationality: parsedMrz.nationality ?? frontData?.nationality,
+            rawLines: parsedMrz.rawLines,
+          )
+        : null;
+
+    return BackCccdResult(
+      issueDate: issueDate,
+      expiryDate: expiryDate,
+      personalIdentification: personalIdentification,
+      issuingAuthority: issuingAuthority,
+      canNumber: canNumber,
+      placeOfResidence: placeOfResidence,
+      placeOfBirth: placeOfBirth,
+      mrzRawLines: enrichedMrz?.rawLines ?? const [],
+      mrzResult: enrichedMrz,
+      rawText: fullText,
+    );
+  }
+
   /// Quét tự động từ dữ liệu bytes ảnh mặt trước thẻ (JPEG/PNG)
-  /// Trích xuất: 12 số CCCD, 9 số cuối (BAC docNum), Ngày sinh (YYMMDD), Ngày hết hạn (YYMMDD), Họ và tên
+  /// Trích xuất: 12 số CCCD, 9 số cuối (BAC docNum), Ngày sinh, Ngày hết hạn, Họ tên, Giới tính, Quốc tịch, Quê quán, Nơi thường trú.
   static Future<FrontCccdResult?> scanFrontCard(Uint8List bytes) async {
     final tempDir = Directory.systemTemp;
     final tempFile = File(
@@ -527,107 +716,16 @@ class MrzScanner {
       final recognizedText = await textRecognizer.processImage(inputImage);
       await textRecognizer.close();
 
-      final fullText = recognizedText.text;
-      // ignore: avoid_print
-      print('[SEN HỒNG OCR FRONT] ML Kit đọc được ${recognizedText.blocks.length} khối văn bản mặt trước');
-
-      // 1. Tìm số CCCD 12 chữ số
-      var cccdNumber = extract12DigitCccdFromText(fullText);
-
-      // Fallback tìm từng dòng nếu chưa ra
-      if (cccdNumber == null) {
-        for (final block in recognizedText.blocks) {
-          for (final line in block.lines) {
-            final cleaned = line.text.replaceAll(RegExp(r'\s+'), '');
-            final match = RegExp(r'\b0\d{11}\b').firstMatch(cleaned);
-            if (match != null) {
-              cccdNumber = match.group(0);
-              break;
-            }
-          }
-          if (cccdNumber != null) break;
-        }
+      final allLines = <TextLine>[];
+      for (final block in recognizedText.blocks) {
+        allLines.addAll(block.lines);
       }
+      allLines.sort((a, b) => a.boundingBox.top.compareTo(b.boundingBox.top));
+      final orderedLines =
+          allLines.map((e) => e.text.trim()).where((e) => e.isNotEmpty).toList();
 
-      final documentNumber =
-          (cccdNumber != null && cccdNumber.length == 12)
-              ? cccdNumber.substring(3)
-              : null;
-
-      // 2. Tìm Ngày sinh (DD/MM/YYYY) -> chuyển thành YYMMDD
-      String? birthDateYYMMDD;
-      final dobMatch = RegExp(
-        r'(?:sinh|birth)[\s\S]{0,30}?(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})',
-        caseSensitive: false,
-      ).firstMatch(fullText);
-
-      if (dobMatch != null) {
-        final d = dobMatch.group(1)!.padLeft(2, '0');
-        final m = dobMatch.group(2)!.padLeft(2, '0');
-        final y = dobMatch.group(3)!;
-        birthDateYYMMDD = '${y.substring(2, 4)}$m$d';
-      }
-
-      // 3. Tìm Ngày hết hạn (DD/MM/YYYY) -> chuyển thành YYMMDD
-      String? expiryDateYYMMDD;
-      if (fullText.toLowerCase().contains('không thời hạn') ||
-          fullText.toLowerCase().contains('vô thời hạn')) {
-        expiryDateYYMMDD = '991231';
-      } else {
-        final expMatch = RegExp(
-          r'(?:giá trị|hết hạn|expiry|valid until)[\s\S]{0,30}?(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})',
-          caseSensitive: false,
-        ).firstMatch(fullText);
-
-        if (expMatch != null) {
-          final d = expMatch.group(1)!.padLeft(2, '0');
-          final m = expMatch.group(2)!.padLeft(2, '0');
-          final y = expMatch.group(3)!;
-          expiryDateYYMMDD = '${y.substring(2, 4)}$m$d';
-        }
-      }
-
-      // 4. Tìm Họ và tên
-      String? fullName;
-      final nameMatch = RegExp(
-        r'(?:Họ và tên|Full name)[\s\S]{0,30}?\n\s*([A-ZÀ-ỸĐ\s]{3,40})\n',
-        caseSensitive: false,
-      ).firstMatch(fullText);
-      if (nameMatch != null) {
-        fullName = nameMatch.group(1)?.trim();
-      }
-
-      // 5. Tìm Quê quán
-      String? placeOfOrigin;
-      final originMatch = RegExp(
-        r'(?:Quê quán|Place of origin)[\s\S]{0,25}?:?\s*([^\n\r]+)',
-        caseSensitive: false,
-      ).firstMatch(fullText);
-      if (originMatch != null) {
-        placeOfOrigin = originMatch.group(1)?.trim();
-      }
-
-      // 6. Tìm Nơi thường trú
-      String? placeOfResidence;
-      final residenceMatch = RegExp(
-        r'(?:Nơi thường trú|Place of residence)[\s\S]{0,25}?:?\s*([^\n\r]+)',
-        caseSensitive: false,
-      ).firstMatch(fullText);
-      if (residenceMatch != null) {
-        placeOfResidence = residenceMatch.group(1)?.trim();
-      }
-
-      final result = FrontCccdResult(
-        cccdNumber: cccdNumber,
-        documentNumber: documentNumber,
-        birthDateYYMMDD: birthDateYYMMDD,
-        expiryDateYYMMDD: expiryDateYYMMDD,
-        fullName: fullName,
-        placeOfOrigin: placeOfOrigin,
-        placeOfResidence: placeOfResidence,
-        rawText: fullText,
-      );
-
+      final result =
+          parseFrontText(recognizedText.text, orderedLines: orderedLines);
       // ignore: avoid_print
       print('[SEN HỒNG OCR FRONT] Kết quả bóc tách mặt trước: $result');
       return result;
@@ -644,20 +742,433 @@ class MrzScanner {
     }
   }
 
+  /// Hàm thuần (testable) bóc tách văn bản OCR mặt trước thẻ CCCD / Căn cước 2024.
+  static FrontCccdResult parseFrontText(
+    String fullText, {
+    List<String>? orderedLines,
+  }) {
+    final lines = (orderedLines ?? fullText.split(RegExp(r'\r?\n')))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    var cccdNumber = extract12DigitCccdFromText(fullText);
+    if (cccdNumber == null) {
+      for (final line in lines) {
+        final cleaned = line.replaceAll(RegExp(r'\s+'), '');
+        final match = RegExp(r'\b0\d{11}\b').firstMatch(cleaned);
+        if (match != null) {
+          cccdNumber = match.group(0);
+          break;
+        }
+      }
+    }
+
+    final documentNumber =
+        (cccdNumber != null && cccdNumber.length == 12)
+            ? cccdNumber.substring(3)
+            : null;
+
+    String? birthDateYYMMDD;
+    final dobMatch = RegExp(
+      r'(?:sinh|date of birth)[\s\S]{0,35}?(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})',
+      caseSensitive: false,
+    ).firstMatch(fullText);
+    if (dobMatch != null) {
+      final d = dobMatch.group(1)!.padLeft(2, '0');
+      final m = dobMatch.group(2)!.padLeft(2, '0');
+      final y = dobMatch.group(3)!;
+      birthDateYYMMDD = '${y.substring(2, 4)}$m$d';
+    }
+
+    String? expiryDateYYMMDD;
+    if (fullText.toLowerCase().contains('không thời hạn') ||
+        fullText.toLowerCase().contains('vô thời hạn')) {
+      expiryDateYYMMDD = '991231';
+    } else {
+      final expMatch = RegExp(
+        r'(?:giá trị|hết hạn|expiry|valid until)[\s\S]{0,35}?(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})',
+        caseSensitive: false,
+      ).firstMatch(fullText);
+      if (expMatch != null) {
+        final d = expMatch.group(1)!.padLeft(2, '0');
+        final m = expMatch.group(2)!.padLeft(2, '0');
+        final y = expMatch.group(3)!;
+        expiryDateYYMMDD = '${y.substring(2, 4)}$m$d';
+      }
+    }
+
+    final fullName = _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(
+          r'(?:Họ,\s*chữ đệm và tên(?:\s*khai sinh)?|Họ và tên|Full name)',
+          caseSensitive: false,
+        ),
+      ],
+      stopPatterns: _frontStopLabels,
+      maxContinuationLines: 1,
+    );
+
+    final rawGender = _extractLabeledValue(
+      lines,
+      labelPatterns: [RegExp(r'(?:Giới tính|Sex)', caseSensitive: false)],
+      stopPatterns: _frontStopLabels,
+      maxContinuationLines: 0,
+    );
+    String? gender;
+    if (rawGender != null) {
+      final low = rawGender.toLowerCase();
+      if (low.contains('nam') || low == 'm') {
+        gender = 'Nam';
+      } else if (low.contains('nữ') || low.contains('nu') || low == 'f') {
+        gender = 'Nữ';
+      }
+    }
+
+    final rawNationality = _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(r'(?:Quốc tịch|Nationality)', caseSensitive: false),
+      ],
+      stopPatterns: _frontStopLabels,
+      maxContinuationLines: 0,
+    );
+    final nationality = (rawNationality != null && rawNationality.isNotEmpty)
+        ? rawNationality
+        : null;
+
+    final placeOfOrigin = _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(r'(?:Quê quán|Place of origin)', caseSensitive: false),
+      ],
+      stopPatterns: _frontStopLabels,
+      maxContinuationLines: 2,
+    );
+
+    final placeOfResidence = _extractLabeledValue(
+      lines,
+      labelPatterns: [
+        RegExp(
+          r'(?:Nơi thường trú|Nơi cư trú|Place of residence)',
+          caseSensitive: false,
+        ),
+      ],
+      stopPatterns: _frontStopLabels,
+      maxContinuationLines: 2,
+    );
+
+    return FrontCccdResult(
+      cccdNumber: cccdNumber,
+      documentNumber: documentNumber,
+      birthDateYYMMDD: birthDateYYMMDD,
+      expiryDateYYMMDD: expiryDateYYMMDD,
+      fullName: fullName,
+      gender: gender,
+      nationality: nationality,
+      placeOfOrigin: placeOfOrigin,
+      placeOfResidence: placeOfResidence,
+      rawText: fullText,
+    );
+  }
+
   /// Trích xuất nhanh số CCCD 12 chữ số từ văn bản mặt trước thẻ
   static String? extract12DigitCccdFromText(String rawText) {
-    // Ưu tiên dòng có tiền tố Số / No.
     final matchPrefix = RegExp(
-      r'(?:Số|No\.?|SỐ|NO)[\s:]*([0-9\s]{12,16})',
+      r'(?:Số|No\.?|SỐ|NO|Định danh)[\s:\/]*([0-9\s]{12,16})',
       caseSensitive: false,
     ).firstMatch(rawText);
     if (matchPrefix != null) {
-      final cleaned =
-          matchPrefix.group(1)?.replaceAll(RegExp(r'\s+'), '');
+      final cleaned = matchPrefix.group(1)?.replaceAll(RegExp(r'\s+'), '');
       if (cleaned != null && cleaned.length == 12) return cleaned;
     }
 
     final match = RegExp(r'\b0\d{11}\b').firstMatch(rawText);
     return match?.group(0);
   }
+
+  // -------------------- Helpers bóc tách nhãn song ngữ --------------------
+
+  static final List<RegExp> _frontStopLabels = [
+    RegExp(r'^(?:Số|No\.?)\s*[:\/]', caseSensitive: false),
+    RegExp(r'^(?:Họ|Full name)', caseSensitive: false),
+    RegExp(r'^(?:Ngày sinh|Ngày,\s*tháng|Date of birth)', caseSensitive: false),
+    RegExp(r'^(?:Giới tính|Sex)\b', caseSensitive: false),
+    RegExp(r'^(?:Quốc tịch|Nationality)\b', caseSensitive: false),
+    RegExp(r'^(?:Quê quán|Place of origin)', caseSensitive: false),
+    RegExp(r'^(?:Nơi thường trú|Nơi cư trú|Place of residence)',
+        caseSensitive: false),
+    RegExp(r'^(?:Có giá trị|Date of expiry)', caseSensitive: false),
+  ];
+
+  static final List<RegExp> _backStopLabels = [
+    RegExp(r'^(?:Đặc điểm|Personal identification)', caseSensitive: false),
+    RegExp(r'^(?:Ngày,\s*tháng,\s*năm|Ngày cấp|Date of issue)',
+        caseSensitive: false),
+    RegExp(r'^(?:Có giá trị|Ngày hết hạn|Date of expiry)',
+        caseSensitive: false),
+    RegExp(r'^(?:Nơi cư trú|Place of residence)', caseSensitive: false),
+    RegExp(r'^(?:Nơi đăng ký khai sinh|Place of birth)', caseSensitive: false),
+    RegExp(r'^(?:Nơi cấp|Place of issue|CỤC TRƯỞNG|CỤC CẢNH SÁT|BỘ CÔNG AN)',
+        caseSensitive: false),
+    RegExp(r'^(?:I<VNM|IDVNM)', caseSensitive: false),
+  ];
+
+  static final RegExp _englishTailStrip = RegExp(
+    r'^(?:\/\s*)?(?:Full name|Date of birth|Sex|Nationality|Place of origin|Place of residence|Place of birth|Personal identification|Date of issue|Date of expiry|Place of issue)\b\s*:?\s*',
+    caseSensitive: false,
+  );
+
+  static String? _extractLabeledValue(
+    List<String> lines, {
+    required List<RegExp> labelPatterns,
+    required List<RegExp> stopPatterns,
+    int maxContinuationLines = 1,
+  }) {
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      RegExp? matchedPattern;
+      RegExpMatch? match;
+      for (final p in labelPatterns) {
+        final m = p.firstMatch(line);
+        if (m != null) {
+          matchedPattern = p;
+          match = m;
+          break;
+        }
+      }
+      if (matchedPattern == null || match == null) continue;
+
+      final parts = <String>[];
+      var inlineRest = line.substring(match.end).trim();
+      // Cắt bỏ phần tiêu đề tiếng Anh song ngữ đi kèm, vd `/ Place of origin:`
+      inlineRest = inlineRest.replaceFirst(_englishTailStrip, '').trim();
+      inlineRest = inlineRest.replaceFirst(RegExp(r'^[:\/\-]+\s*'), '').trim();
+
+      if (inlineRest.isNotEmpty && !_isEnglishHeaderOnly(inlineRest)) {
+        parts.add(inlineRest);
+      }
+
+      for (var k = 1; k <= maxContinuationLines + 1 && (i + k) < lines.length; k++) {
+        final nextLine = lines[i + k].trim();
+        if (nextLine.isEmpty) break;
+        if (stopPatterns.any((sp) => sp.hasMatch(nextLine))) break;
+        if (_looksLikeMrzLine(nextLine)) break;
+
+        // Bỏ qua dòng chỉ chứa nhãn tiếng Anh con, vd: `Place of origin:`
+        final stripped = nextLine
+            .replaceFirst(_englishTailStrip, '')
+            .replaceFirst(RegExp(r'^[:\/\-]+\s*'), '')
+            .trim();
+        if (_isEnglishHeaderOnly(nextLine)) continue;
+        if (stripped.isNotEmpty) {
+          parts.add(stripped);
+          if (parts.length > maxContinuationLines && parts.join(', ').length > 24) {
+            break;
+          }
+        }
+      }
+
+      if (parts.isNotEmpty) {
+        return parts.join(', ').replaceAll(RegExp(r'\s*,\s*,\s*'), ', ').trim();
+      }
+    }
+    return null;
+  }
+
+  static bool _isEnglishHeaderOnly(String text) {
+    final clean = text
+        .replaceAll('/', '')
+        .replaceAll(':', '')
+        .trim()
+        .toLowerCase();
+    return clean == 'full name' ||
+        clean == 'date of birth' ||
+        clean == 'sex' ||
+        clean == 'nationality' ||
+        clean == 'place of origin' ||
+        clean == 'place of residence' ||
+        clean == 'place of birth' ||
+        clean == 'personal identification' ||
+        clean == 'date of issue' ||
+        clean == 'date of expiry' ||
+        clean == 'place of issue';
+  }
+
+  static bool _looksLikeMrzLine(String line) {
+    final compact = line.replaceAll(' ', '');
+    return compact.length >= 20 &&
+        (compact.contains('<<') ||
+            compact.startsWith('I<VNM') ||
+            compact.startsWith('IDVNM'));
+  }
+
+  static String? _extractDateDdMmYyyy(String text) {
+    final numeric =
+        RegExp(r'\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})\b')
+            .firstMatch(text);
+    if (numeric != null) {
+      final d = numeric.group(1)!.padLeft(2, '0');
+      final m = numeric.group(2)!.padLeft(2, '0');
+      final y = numeric.group(3)!;
+      return '$d/$m/$y';
+    }
+    final vn = RegExp(
+      r'(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (vn != null) {
+      final d = vn.group(1)!.padLeft(2, '0');
+      final m = vn.group(2)!.padLeft(2, '0');
+      final y = vn.group(3)!;
+      return '$d/$m/$y';
+    }
+    return null;
+  }
+}
+
+/// Extension hợp nhất dữ liệu đọc từ Chip NFC với kết quả OCR mặt trước / mặt sau
+/// (ưu tiên dữ liệu chip DG13/DG11/DG12; dùng OCR mặt thẻ để bổ sung trường còn thiếu
+/// hoặc phục hồi tiếng Việt có dấu chuẩn khi chip chỉ trả DG1 ASCII).
+extension CccdChipDataOcrMerge on CccdChipData {
+  CccdChipData mergeWithOcr({
+    FrontCccdResult? front,
+    BackCccdResult? back,
+    MrzResult? mrz,
+  }) {
+    final effMrz = mrz ?? back?.mrzResult;
+
+    final resolvedCccd12 = _firstNonEmptyString([
+      cccdNumber,
+      if (RegExp(r'^\d{12}$').hasMatch(documentNumber)) documentNumber,
+      front?.cccdNumber,
+      effMrz?.fullCccdNumber,
+    ]);
+
+    final resolvedDocNum = resolvedCccd12 ??
+        _firstNonEmptyString([
+          documentNumber,
+          front?.documentNumber,
+          effMrz?.documentNumber,
+        ]) ??
+        '';
+
+    final resolvedMrzDoc = _firstNonEmptyString([
+      mrzDocumentNumber,
+      front?.documentNumber,
+      effMrz?.documentNumber,
+    ]);
+
+    // Nếu chip chỉ có tên không dấu (DG1 ASCII) và mặt trước có tên có dấu khớp ký tự -> giữ có dấu
+    var resolvedName = fullName.trim();
+    final frontName = front?.fullName?.trim();
+    if (frontName != null && frontName.isNotEmpty) {
+      if (resolvedName.isEmpty ||
+          (!_hasVietnameseDiacritics(resolvedName) &&
+              _hasVietnameseDiacritics(frontName))) {
+        resolvedName = frontName;
+      }
+    } else if (resolvedName.isEmpty && effMrz != null && effMrz.fullName.isNotEmpty) {
+      resolvedName = effMrz.fullName;
+    }
+
+    final resolvedDob = _firstNonEmptyString([
+          dateOfBirth,
+          front?.birthDateDDMMYYYY,
+          _yymmddToDdMmYyyy(effMrz?.birthDateYYMMDD, isBirth: true),
+        ]) ??
+        '';
+
+    final resolvedExpiry = _firstNonEmptyString([
+          expiryDate,
+          back?.expiryDate,
+          front?.expiryDateDDMMYYYY,
+          _yymmddToDdMmYyyy(effMrz?.expiryDateYYMMDD, isBirth: false),
+        ]) ??
+        '';
+
+    final resolvedGender = _firstNonEmptyString([
+          gender,
+          front?.gender,
+          effMrz?.gender,
+        ]) ??
+        '';
+
+    final resolvedNationality = _firstNonEmptyString([
+      nationality,
+      front?.nationality,
+      effMrz?.nationality,
+    ]);
+
+    final resolvedOrigin = _firstNonEmptyString([
+      placeOfOrigin,
+      front?.placeOfOrigin,
+      back?.placeOfBirth,
+    ]);
+
+    final resolvedResidence = _firstNonEmptyString([
+      placeOfResidence,
+      front?.placeOfResidence,
+      back?.placeOfResidence,
+    ]);
+
+    final resolvedPersonalId = _firstNonEmptyString([
+      personalIdentification,
+      back?.personalIdentification,
+    ]);
+
+    final resolvedIssueDate = _firstNonEmptyString([
+      issueDate,
+      back?.issueDate,
+      effMrz?.issueDate,
+    ]);
+
+    final resolvedAuthority = _firstNonEmptyString([
+      issuingAuthority,
+      back?.issuingAuthority,
+    ]);
+
+    final resolvedMrzLines = mrzRawLines.isNotEmpty
+        ? mrzRawLines
+        : (back != null && back.mrzRawLines.isNotEmpty
+            ? back.mrzRawLines
+            : (effMrz?.rawLines ?? const <String>[]));
+
+    return copyWith(
+      documentNumber: resolvedDocNum,
+      cccdNumber: resolvedCccd12,
+      mrzDocumentNumber: resolvedMrzDoc,
+      fullName: resolvedName,
+      dateOfBirth: resolvedDob,
+      expiryDate: resolvedExpiry,
+      gender: resolvedGender,
+      nationality: resolvedNationality,
+      placeOfOrigin: resolvedOrigin,
+      placeOfResidence: resolvedResidence,
+      personalIdentification: resolvedPersonalId,
+      issueDate: resolvedIssueDate,
+      issuingAuthority: resolvedAuthority,
+      mrzRawLines: resolvedMrzLines,
+    );
+  }
+}
+
+String? _yymmddToDdMmYyyy(String? yymmdd, {required bool isBirth}) {
+  if (yymmdd == null || !RegExp(r'^\d{6}$').hasMatch(yymmdd)) return null;
+  final yy = int.parse(yymmdd.substring(0, 2));
+  final nowYy = DateTime.now().year % 100;
+  final year = isBirth ? (yy > nowYy ? 1900 + yy : 2000 + yy) : 2000 + yy;
+  return '${yymmdd.substring(4, 6)}/${yymmdd.substring(2, 4)}/$year';
+}
+
+String? _firstNonEmptyString(List<String?> values) {
+  for (final v in values) {
+    if (v != null && v.trim().isNotEmpty) return v.trim();
+  }
+  return null;
+}
+
+bool _hasVietnameseDiacritics(String input) {
+  return RegExp(r'[À-ỹĐđ]', unicode: true).hasMatch(input);
 }

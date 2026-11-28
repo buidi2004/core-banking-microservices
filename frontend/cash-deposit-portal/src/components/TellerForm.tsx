@@ -26,44 +26,47 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
   const [backendCustomer, setBackendCustomer] = useState<CustomerAccount | null>(null);
   const [isSearchingBackend, setIsSearchingBackend] = useState(false);
 
-  // Tự động tra cứu khách hàng qua Backend thời gian thực
+  // Tự động tra cứu khách hàng qua Backend thời gian thực theo SĐT / Số CCCD / Mã ví
   useEffect(() => {
     let active = true;
     const cleanQ = query.trim();
-    if (!cleanQ || cleanQ.length < 8) {
+    const minLen = searchMethod === 'ACCOUNT_NUMBER' ? 4 : 9;
+    if (!cleanQ || cleanQ.length < minLen) {
       setBackendCustomer(null);
-      return;
-    }
-    const localMatch = accounts.find(a => {
-      if (searchMethod === 'PHONE') return a.phoneNumber.toLowerCase() === cleanQ.toLowerCase();
-      if (searchMethod === 'CITIZEN_ID') return a.citizenId.toLowerCase() === cleanQ.toLowerCase();
-      return a.accountNumber.toLowerCase() === cleanQ.toLowerCase();
-    });
-    if (localMatch) {
-      setBackendCustomer(null);
+      setIsSearchingBackend(false);
       return;
     }
 
+    const localMatch = accounts.find(a => {
+      if (searchMethod === 'PHONE') return a.phoneNumber.toLowerCase() === cleanQ.toLowerCase();
+      if (searchMethod === 'CITIZEN_ID') return (a.citizenId || '').toLowerCase() === cleanQ.toLowerCase();
+      return a.accountNumber.toLowerCase() === cleanQ.toLowerCase();
+    });
+    if (localMatch && localMatch.citizenId) {
+      setBackendCustomer(null);
+      setIsSearchingBackend(false);
+      return;
+    }
+
+    setIsSearchingBackend(true);
     const timer = setTimeout(async () => {
-      if (searchMethod === 'PHONE' || cleanQ.startsWith('0')) {
-        setIsSearchingBackend(true);
-        const res = await ApiService.lookupRecipientInfo(currentStaff, cleanQ);
-        if (active && res && res.fullName) {
-          setBackendCustomer({
-            customerName: res.fullName,
-            phoneNumber: res.phoneNumber || cleanQ,
-            citizenId: 'Đã xác thực ví',
-            accountNumber: res.accountNumber || res.walletId || cleanQ,
-            balance: 0,
-            status: (res.status === 'ACTIVE' ? 'ACTIVE' : 'BLOCKED'),
-            kycTier: 'VERIFIED_BIOMETRIC',
-            branchName: 'Chi nhánh Trực tuyến (Mobile App)',
-          });
-        } else if (active) {
-          setBackendCustomer(null);
-        }
-        if (active) setIsSearchingBackend(false);
+      const res = await ApiService.lookupRecipientInfo(currentStaff, cleanQ, searchMethod);
+      if (active && res && res.fullName) {
+        setBackendCustomer({
+          userId: res.ownerId,
+          customerName: res.fullName,
+          phoneNumber: res.phoneNumber || '',
+          citizenId: res.citizenId || (searchMethod === 'CITIZEN_ID' ? cleanQ : 'Chưa cập nhật CCCD'),
+          accountNumber: res.accountNumber || res.walletId || cleanQ,
+          balance: res.balance ?? 0,
+          status: res.status === 'ACTIVE' ? 'ACTIVE' : 'BLOCKED',
+          kycTier: (res.kycTier as any) || 'VERIFIED_BIOMETRIC',
+          branchName: 'Chi nhánh Trực tuyến (Core Banking)',
+        });
+      } else if (active) {
+        setBackendCustomer(null);
       }
+      if (active) setIsSearchingBackend(false);
     }, 250);
 
     return () => {
@@ -78,10 +81,10 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
     if (!q) return undefined;
     const local = accounts.find(a => {
       if (searchMethod === 'PHONE') return a.phoneNumber.toLowerCase().includes(q);
-      if (searchMethod === 'CITIZEN_ID') return a.citizenId.toLowerCase().includes(q);
+      if (searchMethod === 'CITIZEN_ID') return (a.citizenId || '').toLowerCase().includes(q);
       return a.accountNumber.toLowerCase().includes(q);
     });
-    return local || backendCustomer || undefined;
+    return backendCustomer || local || undefined;
   }, [query, searchMethod, accounts, backendCustomer]);
 
   const isAutoApprove = amount <= AUTO_APPROVE_LIMIT;
@@ -145,7 +148,7 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
           <button
             type="button"
             className={`search-tab-btn ${searchMethod === 'CITIZEN_ID' ? 'active' : ''}`}
-            onClick={() => { setSearchMethod('CITIZEN_ID'); setQuery('079204001234'); }}
+            onClick={() => { setSearchMethod('CITIZEN_ID'); setQuery(''); setBackendCustomer(null); }}
           >
             <IdCard size={14} />
             <span>Số Căn Cước (CCCD)</span>
@@ -153,7 +156,7 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
           <button
             type="button"
             className={`search-tab-btn ${searchMethod === 'ACCOUNT_NUMBER' ? 'active' : ''}`}
-            onClick={() => { setSearchMethod('ACCOUNT_NUMBER'); setQuery('W-ALICE-1001'); }}
+            onClick={() => { setSearchMethod('ACCOUNT_NUMBER'); setQuery(''); setBackendCustomer(null); }}
           >
             <Wallet size={14} />
             <span>Số Tài Khoản Ví</span>
@@ -241,6 +244,36 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
               <ShieldCheck size={14} />
               <span>Định danh điện tử: ĐÃ ĐỐI SOÁT SINH TRẮC HỌC QUA C06 BỘ CÔNG AN</span>
             </div>
+          </div>
+        ) : isSearchingBackend ? (
+          <div style={{
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1d4ed8',
+            padding: '12px 14px',
+            fontSize: '13px',
+            marginBottom: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}>
+            <Loader2 size={16} className="spin" />
+            <span>Đang tra cứu thông tin khách hàng trên Core Banking...</span>
+          </div>
+        ) : !query.trim() ? (
+          <div style={{
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            color: '#475569',
+            padding: '12px 14px',
+            fontSize: '13px',
+            marginBottom: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}>
+            <Search size={16} />
+            <span>Nhập {searchMethod === 'PHONE' ? 'số điện thoại' : searchMethod === 'CITIZEN_ID' ? 'số CCCD/CMND (9–12 số)' : 'mã tài khoản ví'} để tra cứu thông tin khách hàng.</span>
           </div>
         ) : (
           <div style={{

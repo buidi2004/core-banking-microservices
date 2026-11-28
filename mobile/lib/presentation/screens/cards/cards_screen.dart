@@ -1248,57 +1248,66 @@ class _CardsScreenState extends State<CardsScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               // Mascot Avatar
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('SenBank Assistant: Xin chào Quý khách!'),
-                      duration: Duration(seconds: 1),
+              Semantics(
+                button: true,
+                label: 'Trợ lý SenBank',
+                child: GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('SenBank Assistant: Xin chào Quý khách!'),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFFE2E8F0),
+                        width: 1,
+                      ),
                     ),
-                  );
-                },
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      'assets/icons/card_mascot_bee.png',
-                      width: 34,
-                      height: 34,
-                      fit: BoxFit.cover,
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/icons/card_mascot_bee.png',
+                        width: 34,
+                        height: 34,
+                        fit: BoxFit.cover,
+                        semanticLabel: 'Linh vật SenBank',
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               // AI Search Icon
-              GestureDetector(
-                onTap: () => context.push('/ai-assistant'),
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF64748B),
-                      width: 1.2,
+              Semantics(
+                button: true,
+                label: 'Trợ lý AI',
+                child: GestureDetector(
+                  onTap: () => context.push('/support/live-chat'),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF64748B),
+                        width: 1.2,
+                      ),
                     ),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'AI',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF1E293B),
+                    child: const Center(
+                      child: Text(
+                        'AI',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1E293B),
+                        ),
                       ),
                     ),
                   ),
@@ -1306,22 +1315,30 @@ class _CardsScreenState extends State<CardsScreen> {
               ),
               const SizedBox(width: 12),
               // Notification Bell
-              GestureDetector(
-                onTap: () => context.push('/notifications'),
-                child: const Icon(
-                  Icons.notifications_none_rounded,
-                  size: 26,
-                  color: Color(0xFF1E293B),
+              Semantics(
+                button: true,
+                label: 'Thông báo',
+                child: GestureDetector(
+                  onTap: () => context.push('/notifications'),
+                  child: const Icon(
+                    Icons.notifications_none_rounded,
+                    size: 26,
+                    color: Color(0xFF1E293B),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               // Menu Icon
-              GestureDetector(
-                onTap: () => context.push('/search'),
-                child: const Icon(
-                  Icons.menu_rounded,
-                  size: 26,
-                  color: Color(0xFF1E293B),
+              Semantics(
+                button: true,
+                label: 'Tìm kiếm và menu',
+                child: GestureDetector(
+                  onTap: () => context.push('/search'),
+                  child: const Icon(
+                    Icons.menu_rounded,
+                    size: 26,
+                    color: Color(0xFF1E293B),
+                  ),
                 ),
               ),
             ],
@@ -1338,28 +1355,34 @@ class _CardsScreenState extends State<CardsScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Thẻ (${_cards.length})',
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF1E1E1E),
-                  letterSpacing: -0.5,
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Thẻ (${_cards.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1E1E1E),
+                      letterSpacing: -0.5,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: _showCardTermsModal,
-                child: const Icon(
-                  CupertinoIcons.info_circle,
-                  size: 18,
-                  color: Color(0xFF8D7B68),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: _showCardTermsModal,
+                  child: const Icon(
+                    CupertinoIcons.info_circle,
+                    size: 18,
+                    color: Color(0xFF8D7B68),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           OutlinedButton(
             onPressed: () => context.push('/bank-cards'),
@@ -2129,12 +2152,16 @@ class _CardsScreenState extends State<CardsScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Đã sở hữu thẻ vật lý?',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white,
+                        const Flexible(
+                          child: Text(
+                            'Đã sở hữu thẻ vật lý?',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                         GestureDetector(

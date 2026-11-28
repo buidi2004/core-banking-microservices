@@ -1,4 +1,4 @@
-import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter } from './types';
+import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod } from './types';
 
 const API_BASE = ''; // Proxied by Vite to http://localhost:8080
 
@@ -205,9 +205,21 @@ export const ApiService = {
   },
 
   // --- P2P TRANSFERS & TRA CỨU KHÁCH HÀNG ---
-  async lookupRecipientInfo(staff?: LoggedInStaff | null, phoneNumber: string = ''): Promise<{ ownerId?: string; fullName?: string; walletId?: string; accountNumber?: string; phoneNumber?: string; status?: string } | null> {
+  async lookupRecipientInfo(
+    staff?: LoggedInStaff | null,
+    queryValue: string = '',
+    method: SearchMethod = 'PHONE'
+  ): Promise<{ ownerId?: string; fullName?: string; walletId?: string; accountNumber?: string; phoneNumber?: string; citizenId?: string; balance?: number; kycTier?: string; status?: string } | null> {
     try {
-      const res = await authFetch(`${API_BASE}/api/v1/wallets/recipient-info?phoneNumber=${encodeURIComponent(phoneNumber.trim())}`, {
+      const clean = queryValue.trim();
+      if (!clean) return null;
+      const paramKey =
+        method === 'CITIZEN_ID'
+          ? 'citizenId'
+          : method === 'ACCOUNT_NUMBER'
+            ? 'walletId'
+            : 'phoneNumber';
+      const res = await authFetch(`${API_BASE}/api/v1/wallets/recipient-info?${paramKey}=${encodeURIComponent(clean)}`, {
         headers: getAuthHeaders(staff),
       });
       if (res.ok) {
@@ -218,7 +230,10 @@ export const ApiService = {
             fullName: json.data.fullName || json.data.customerName,
             walletId: json.data.walletId || json.data.id,
             accountNumber: json.data.accountNumber || json.data.walletId,
-            phoneNumber: json.data.phoneNumber || phoneNumber.trim(),
+            phoneNumber: json.data.phoneNumber || (method === 'PHONE' ? clean : ''),
+            citizenId: json.data.citizenId || (method === 'CITIZEN_ID' ? clean : undefined),
+            balance: json.data.balance !== undefined ? Number(json.data.balance) : 0,
+            kycTier: json.data.kycTier,
             status: json.data.status || 'ACTIVE',
           };
         }
@@ -378,6 +393,7 @@ export const ApiService = {
             userId: item.userId || item.ownerId,
             customerName: item.customerName || 'Khách hàng',
             phoneNumber: item.phoneNumber || 'N/A',
+            citizenId: item.citizenId || '',
             balance: Number(item.balance || 0),
             overdraftLimit: Number(item.overdraftLimit || 0),
             currency: item.currency || 'VND',
@@ -1337,6 +1353,26 @@ export const ApiService = {
     } catch (e) {
       console.error('fetchAmlCaseEvents error:', e);
       return [];
+    }
+  },
+
+  // --- XOÁ TÀI KHOẢN KHÁCH HÀNG (Admin / Giám đốc) ---
+  async deleteCustomerAccount(
+    staff: LoggedInStaff,
+    walletId: string
+  ): Promise<{ success: boolean; message?: string; data?: any }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/wallets/admin/accounts/${walletId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        return { success: true, message: json.message || 'Xoá tài khoản khách hàng thành công', data: json.data };
+      }
+      return { success: false, message: json.message || 'Lỗi khi xoá tài khoản khách hàng' };
+    } catch (err: any) {
+      return { success: false, message: err.message || 'Lỗi kết nối khi xoá tài khoản' };
     }
   },
 

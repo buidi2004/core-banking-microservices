@@ -58,7 +58,7 @@ spring:
     host: ${SPRING_MAIL_HOST:smtp.gmail.com}
     port: ${SPRING_MAIL_PORT:587}
     username: ${SPRING_MAIL_USERNAME:buidi7170@gmail.com}
-    password: ${SPRING_MAIL_PASSWORD:hoykscffvyeesbox}
+    password: ${SPRING_MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
@@ -72,9 +72,17 @@ spring:
 
 wallet:
   jwt:
-    secret: ${JWT_SECRET:SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!}
+    secret: ${JWT_SECRET:}
     access-token-expiration-seconds: 3600       # 1 giờ
     refresh-token-expiration-seconds: 604800   # 7 ngày
+
+ekyc:
+  internal:
+    api:
+      key: ${EKYC_INTERNAL_API_KEY:}
+  proof:
+    signing:
+      key: ${EKYC_PROOF_SIGNING_KEY:}
   rabbitmq:
     exchange: wallet.exchange
     routing-key:

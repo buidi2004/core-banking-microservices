@@ -160,15 +160,17 @@ class _NotificationSettingsScreenState
             Icon(
               CupertinoIcons.speaker_2_fill,
               color: AppColors.bottomBarCyan,
-              size: 20,
+              size: 18,
             ),
             SizedBox(width: 10),
-            Text(
-              'Ting Ting! Bạn vừa nhận được tiền từ SenBank',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
+            Expanded(
+              child: Text(
+                'Ting Ting! Bạn vừa nhận được tiền từ SenBank',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
             ),
           ],
@@ -577,12 +579,15 @@ class _NotificationSettingsScreenState
                         size: 14,
                       ),
                       SizedBox(width: 6),
-                      Text(
-                        'Nghe thử âm báo Ting Ting',
-                        style: TextStyle(
-                          color: AppColors.bottomBarCyan,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
+                      Flexible(
+                        child: Text(
+                          'Nghe thử âm báo Ting Ting',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.bottomBarCyan,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ],
@@ -874,12 +879,15 @@ class _NotificationSettingsScreenState
               size: 20,
             ),
             SizedBox(width: 10),
-            Text(
-              'Lưu cấu hình thông báo',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
+            Flexible(
+              child: Text(
+                'Lưu cấu hình thông báo',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                ),
               ),
             ),
           ],

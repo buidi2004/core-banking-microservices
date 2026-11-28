@@ -136,9 +136,15 @@ def encrypt_hybrid_envelope(session_id: str, nonce: str, payload_dict: dict) -> 
     }
 
 
-def create_session(user_id: str) -> tuple[str, str]:
+def create_session(user_id: str, token: str | None = None) -> tuple[str, str]:
     subprocess.run(["docker", "exec", "ewallet-redis", "redis-cli", "-n", "2", "del", f"ekyc:fail_count:{user_id}"], capture_output=True)
-    code, session = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/session", method="POST", data={"userId": user_id})
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    code, session = http_req(
+        f"{GATEWAY_URL}/api/v1/ekyc/ai/session",
+        method="POST",
+        data={"userId": user_id},
+        headers=headers,
+    )
     if code != 200 or "sessionId" not in session:
         raise RuntimeError(f"Không thể tạo session: {code} - {session}")
     return session["sessionId"], session["nonce"]
@@ -154,6 +160,7 @@ def main():
 
     # Dọn dẹp dữ liệu cũ trước khi chạy
     cleanup_sql = f"""
+    DELETE FROM user_biometric_templates WHERE user_id IN ('{TEST_USER_A}', '{TEST_USER_B}');
     DELETE FROM user_kycs WHERE user_id IN ('{TEST_USER_A}', '{TEST_USER_B}');
     DELETE FROM user_profiles WHERE user_id IN ('{TEST_USER_A}', '{TEST_USER_B}');
     DELETE FROM users WHERE id IN ('{TEST_USER_A}', '{TEST_USER_B}') OR phone_number IN ('{TEST_PHONE_A}', '{TEST_PHONE_B}');
@@ -186,6 +193,17 @@ def main():
     );
     """
     run_psql(seed_sql)
+    code_login, res_login = http_req(
+        f"{GATEWAY_URL}/api/v1/auth/login",
+        method="POST",
+        data={"phoneNumber": TEST_PHONE_A, "password": "DemoPass#2026!", "deviceId": "e2e-25-dev"},
+    )
+    token_a = (res_login.get("data") or {}).get("accessToken")
+    assert_true(
+        code_login == 200 and bool(token_a),
+        "Đăng nhập User A lấy JWT thành công",
+        f"Không thể đăng nhập User A: HTTP {code_login} - {res_login}"
+    )
 
     # =========================================================================
     # SCENARIO 1: Gateway & GPU Runtime Health Check
@@ -202,14 +220,14 @@ def main():
     # SCENARIO 2: Happy Path - Real Biometric Match & Profile Auto-Sync
     # =========================================================================
     run_step(2, total_steps, "Happy Path: So khớp dữ liệu thật (Face A ↔ Face A) & Đồng bộ Profile")
-    sess_id_1, nonce_1 = create_session(TEST_USER_A)
+    sess_id_1, nonce_1 = create_session(TEST_USER_A, token_a)
     env_1 = encrypt_hybrid_envelope(sess_id_1, nonce_1, {
         "selfie": face_a_b64,
         "chipPhoto": face_a_b64,
         "documentNumber": TEST_DOC_A,
         "expiryDate": "351231",  # 2035-12-31 (Còn hạn)
     })
-    code_1, res_1 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_1)
+    code_1, res_1 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_1, headers={"Authorization": f"Bearer {token_a}"})
     assert_true(
         code_1 == 200,
         f"Verify thành công (HTTP 200) | Sim: {res_1.get('faceMatch', {}).get('similarity')} | Quyết định: {res_1.get('decision')}",
@@ -254,14 +272,14 @@ def main():
     # SCENARIO 3: Exception - Face Mismatch (Face A ↔ Face B / Khác người)
     # =========================================================================
     run_step(3, total_steps, "Ngoại lệ: Mặt không khớp giữa Selfie (Face A) và Chip CCCD (Face B)")
-    sess_id_3, nonce_3 = create_session(TEST_USER_A)
+    sess_id_3, nonce_3 = create_session(TEST_USER_A, token_a)
     env_3 = encrypt_hybrid_envelope(sess_id_3, nonce_3, {
         "selfie": face_a_b64,
         "chipPhoto": face_b_b64,  # Người khác hoàn toàn
         "documentNumber": TEST_DOC_A,
         "expiryDate": "351231",
     })
-    code_3, res_3 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_3)
+    code_3, res_3 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_3, headers={"Authorization": f"Bearer {token_a}"})
     assert_true(
         code_3 == 200 and res_3.get("decision") == "REJECTED",
         f"Hệ thống từ chối thành công: decision={res_3.get('decision')}, code={res_3.get('errorCode')}",
@@ -277,14 +295,14 @@ def main():
     # SCENARIO 4: Exception - Expired Document (CCCD Hết Hạn)
     # =========================================================================
     run_step(4, total_steps, "Ngoại lệ: Thẻ CCCD đã hết hạn sử dụng (expiryDate = '200101')")
-    sess_id_4, nonce_4 = create_session(TEST_USER_A)
+    sess_id_4, nonce_4 = create_session(TEST_USER_A, token_a)
     env_4 = encrypt_hybrid_envelope(sess_id_4, nonce_4, {
         "selfie": face_a_b64,
         "chipPhoto": face_a_b64,
         "documentNumber": TEST_DOC_A,
         "expiryDate": "200101",  # 2020-01-01 (Đã hết hạn)
     })
-    code_4, res_4 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_4)
+    code_4, res_4 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_4, headers={"Authorization": f"Bearer {token_a}"})
     assert_true(
         code_4 == 200 and res_4.get("decision") == "REJECTED" and res_4.get("errorCode") == "EKYC_EXPIRED_DOCUMENT",
         f"Phát hiện và từ chối thẻ hết hạn thành công: errorCode={res_4.get('errorCode')}",
@@ -302,13 +320,13 @@ def main():
     black_bytes = buf.getvalue()
     black_b64 = base64.b64encode(black_bytes).decode("utf-8")
 
-    sess_id_5, nonce_5 = create_session(TEST_USER_A)
+    sess_id_5, nonce_5 = create_session(TEST_USER_A, token_a)
     env_5 = encrypt_hybrid_envelope(sess_id_5, nonce_5, {
         "selfie": black_b64,
         "chipPhoto": face_a_b64,
         "documentNumber": TEST_DOC_A,
     })
-    code_5, res_5 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_5)
+    code_5, res_5 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_5, headers={"Authorization": f"Bearer {token_a}"})
     assert_true(
         code_5 == 200 and res_5.get("decision") == "REJECTED" and res_5.get("errorCode") == "EKYC_NO_FACE",
         f"Phát hiện chính xác ảnh rỗng không có mặt: errorCode={res_5.get('errorCode')} (Liveness is_live={res_5.get('liveness', {}).get('is_live')})",
@@ -319,12 +337,12 @@ def main():
     # SCENARIO 6: Exception - Corrupted / Garbage Base64 Stream
     # =========================================================================
     run_step(6, total_steps, "Ngoại lệ: Dữ liệu ảnh bị hỏng / Chuỗi Base64 rác")
-    sess_id_6, nonce_6 = create_session(TEST_USER_A)
+    sess_id_6, nonce_6 = create_session(TEST_USER_A, token_a)
     env_6 = encrypt_hybrid_envelope(sess_id_6, nonce_6, {
         "selfie": "SGVsbG8gV29ybGQgbm90IGFuIGltYWdlIQ==",  # "Hello World not an image!"
         "chipPhoto": face_a_b64,
     })
-    code_6, res_6 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_6)
+    code_6, res_6 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_6, headers={"Authorization": f"Bearer {token_a}"})
     assert_true(
         code_6 == 400,
         f"Hệ thống từ chối ảnh hỏng an toàn với HTTP 400 Bad Request (Detail: {res_6.get('detail', '')[:40]}...)",
@@ -340,12 +358,12 @@ def main():
     bomb_bytes = buf_bomb.getvalue()
     bomb_b64 = base64.b64encode(bomb_bytes).decode("utf-8")
 
-    sess_id_7, nonce_7 = create_session(TEST_USER_A)
+    sess_id_7, nonce_7 = create_session(TEST_USER_A, token_a)
     env_7 = encrypt_hybrid_envelope(sess_id_7, nonce_7, {
         "selfie": bomb_b64,
         "chipPhoto": face_a_b64,
     })
-    code_7, res_7 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_7)
+    code_7, res_7 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_7, headers={"Authorization": f"Bearer {token_a}"})
     assert_true(
         code_7 == 400 and "Image Bomb" in res_7.get("detail", ""),
         f"Kích hoạt lá chắn Image Bomb Protection thành công (HTTP 400 - {res_7.get('detail')})",
@@ -356,7 +374,7 @@ def main():
     # SCENARIO 8: Security Exception - Tampered Session AAD
     # =========================================================================
     run_step(8, total_steps, "Ngoại lệ bảo mật: Tráo Session ID & AAD Mismatch (Session Hijacking)")
-    sess_id_8, nonce_8 = create_session(TEST_USER_A)
+    sess_id_8, nonce_8 = create_session(TEST_USER_A, token_a)
     env_8 = encrypt_hybrid_envelope(sess_id_8, nonce_8, {
         "selfie": face_a_b64,
         "chipPhoto": face_a_b64,
@@ -365,7 +383,8 @@ def main():
     code_8, res_8 = http_req(
         f"{GATEWAY_URL}/api/v1/ekyc/ai/verify",
         method="POST",
-        data={**env_8, "sessionId": "11111111-fake-session-1111-111111111111"}
+        data={**env_8, "sessionId": "11111111-fake-session-1111-111111111111"},
+        headers={"Authorization": f"Bearer {token_a}"},
     )
     assert_true(
         code_8 in (400, 401),
@@ -377,15 +396,15 @@ def main():
     # SCENARIO 9: Security Exception - Replay Attack (Reusing Nonce)
     # =========================================================================
     run_step(9, total_steps, "Ngoại lệ bảo mật: Tấn công phát lại (Replay Attack với Nonce đã tiêu thụ)")
-    sess_id_9, nonce_9 = create_session(TEST_USER_A)
+    sess_id_9, nonce_9 = create_session(TEST_USER_A, token_a)
     env_9 = encrypt_hybrid_envelope(sess_id_9, nonce_9, {
         "selfie": face_a_b64,
         "chipPhoto": face_a_b64,
     })
     # Lần 1: Thành công
-    code_9_1, _ = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_9)
+    code_9_1, _ = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_9, headers={"Authorization": f"Bearer {token_a}"})
     # Lần 2: Thử gửi lại
-    code_9_2, res_9_2 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_9)
+    code_9_2, res_9_2 = http_req(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", data=env_9, headers={"Authorization": f"Bearer {token_a}"})
     assert_true(
         code_9_1 == 200 and code_9_2 == 401,
         f"Chống Replay Attack thành công: Lần 1 HTTP {code_9_1} -> Lần 2 HTTP {code_9_2} (Nonce bị tiêu hủy)",

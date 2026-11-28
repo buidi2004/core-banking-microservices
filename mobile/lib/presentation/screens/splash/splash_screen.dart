@@ -54,7 +54,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 5000),
+      duration: const Duration(milliseconds: 1400),
     );
 
     // Khởi tạo animations thoát màn hình êm ái ở 300ms cuối (Interval 0.940 -> 1.000)
@@ -88,12 +88,15 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _prefetchAuthStatus() async {
     try {
       const storage = AppSecureStorage.instance;
-      final token = await AppSecureStorage.safeRead(storage, key: AppConstants.keyAccessToken);
+      final token = await AppSecureStorage.safeRead(storage,
+          key: AppConstants.keyAccessToken);
       if (token != null && token.isNotEmpty) {
         if (_isJwtExpired(token)) {
           // Token cũ đã hết hạn, chủ động dọn dẹp và đánh dấu sessionExpired để hiển thị rõ thông báo yêu cầu đăng nhập
-          await AppSecureStorage.safeDelete(storage, key: AppConstants.keyAccessToken);
-          await AppSecureStorage.safeDelete(storage, key: AppConstants.keyRefreshToken);
+          await AppSecureStorage.safeDelete(storage,
+              key: AppConstants.keyAccessToken);
+          await AppSecureStorage.safeDelete(storage,
+              key: AppConstants.keyRefreshToken);
           _isLoggedIn = false;
           _sessionExpired = true;
         } else {
@@ -337,9 +340,12 @@ class _WaterRipplesPainter extends CustomPainter {
     // 1. Ánh sáng lân tinh huyền ảo nơi cuống sen rẽ nước vươn lên
     final mistProgress = ((currentMs - 1000.0) / 900.0).clamp(0.0, 1.0);
     final mistOpacity = (0.35 * mistProgress) *
-        (currentMs > 3400.0 ? (1.0 - (currentMs - 3400.0) / 600.0).clamp(0.0, 1.0) : 1.0);
+        (currentMs > 3400.0
+            ? (1.0 - (currentMs - 3400.0) / 600.0).clamp(0.0, 1.0)
+            : 1.0);
     if (mistOpacity > 0.0) {
-      _mistPaint.color = AppColors.bottomBarGlow.withOpacity(mistOpacity * 0.45);
+      _mistPaint.color =
+          AppColors.bottomBarGlow.withOpacity(mistOpacity * 0.45);
       canvas.drawOval(
         Rect.fromCenter(center: waterCenter, width: 100.0, height: 30.0),
         _mistPaint,
@@ -347,7 +353,15 @@ class _WaterRipplesPainter extends CustomPainter {
     }
 
     // 2. 7 đợt sóng nước đồng tâm hình elip lan tỏa theo phối cảnh mặt hồ
-    const waveOrigins = [1000.0, 1280.0, 1560.0, 1840.0, 2120.0, 2400.0, 2700.0];
+    const waveOrigins = [
+      1000.0,
+      1280.0,
+      1560.0,
+      1840.0,
+      2120.0,
+      2400.0,
+      2700.0
+    ];
     const waveLife = 850.0;
 
     for (int i = 0; i < waveOrigins.length; i++) {
@@ -368,10 +382,12 @@ class _WaterRipplesPainter extends CustomPainter {
       final waveAlpha = (1.0 - progress) * 0.65;
       if (waveAlpha <= 0.0) continue;
 
-      final rect = Rect.fromCenter(center: waterCenter, width: rx * 2, height: ry * 2);
+      final rect =
+          Rect.fromCenter(center: waterCenter, width: rx * 2, height: ry * 2);
 
       // Quầng ánh nước ngọc lam
-      _causticPaint.color = AppColors.bottomBarGlow.withOpacity(waveAlpha * 0.40);
+      _causticPaint.color =
+          AppColors.bottomBarGlow.withOpacity(waveAlpha * 0.40);
       _causticPaint.strokeWidth = 3.5 * (1.0 - progress * 0.6);
       canvas.drawOval(rect, _causticPaint);
 
@@ -384,7 +400,8 @@ class _WaterRipplesPainter extends CustomPainter {
       if (progress < 0.6) {
         _wavePaint.color = Colors.white.withOpacity(waveAlpha * 0.50);
         _wavePaint.strokeWidth = 1.0;
-        final highlightRect = Rect.fromCenter(center: waterCenter, width: rx * 1.6, height: ry * 1.6);
+        final highlightRect = Rect.fromCenter(
+            center: waterCenter, width: rx * 1.6, height: ry * 1.6);
         canvas.drawArc(highlightRect, -0.4, 0.8, false, _wavePaint);
         canvas.drawArc(highlightRect, math.pi - 0.4, 0.8, false, _wavePaint);
       }
@@ -394,7 +411,8 @@ class _WaterRipplesPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WaterRipplesPainter oldDelegate) {
     final isActive = currentMs >= 1000.0 && currentMs <= 3800.0;
-    final wasActive = oldDelegate.currentMs >= 1000.0 && oldDelegate.currentMs <= 3800.0;
+    final wasActive =
+        oldDelegate.currentMs >= 1000.0 && oldDelegate.currentMs <= 3800.0;
     return isActive || wasActive;
   }
 }
@@ -441,7 +459,8 @@ class _LightParticlesPainter extends CustomPainter {
           final driftY = -math.cos(i * 2.1 + k * 2.7) * (progress * 5.0);
 
           // Đồng bộ độ cao nổi lên của chữ (vươn nổi 12px từ dưới lên)
-          final letterElevateP = ((currentMs - letter.startMs) / 220.0).clamp(0.0, 1.0);
+          final letterElevateP =
+              ((currentMs - letter.startMs) / 220.0).clamp(0.0, 1.0);
           final curvedRise = Curves.easeOutCubic.transform(letterElevateP);
           final elevateY = (1.0 - curvedRise) * 12.0;
 
@@ -455,7 +474,8 @@ class _LightParticlesPainter extends CustomPainter {
           canvas.drawCircle(pos, radius, _corePaint);
 
           // Quầng hào quang ngọc lam cyan
-          _glowPaint.color = AppColors.bottomBarGlow.withOpacity(opacity * 0.45);
+          _glowPaint.color =
+              AppColors.bottomBarGlow.withOpacity(opacity * 0.45);
           canvas.drawCircle(pos, radius * 1.8, _glowPaint);
         }
       }
@@ -465,7 +485,8 @@ class _LightParticlesPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LightParticlesPainter oldDelegate) {
     final isActive = currentMs >= 200.0 && currentMs <= 1200.0;
-    final wasActive = oldDelegate.currentMs >= 200.0 && oldDelegate.currentMs <= 1200.0;
+    final wasActive =
+        oldDelegate.currentMs >= 200.0 && oldDelegate.currentMs <= 1200.0;
     return isActive || wasActive;
   }
 }
@@ -540,15 +561,20 @@ class _SenBankTextPainter extends CustomPainter {
     return list;
   }
 
-  static Path _createLetterPath(String char, double x, double y, double w, double h) {
+  static Path _createLetterPath(
+      String char, double x, double y, double w, double h) {
     final path = Path();
     switch (char) {
       case 'S':
         path.moveTo(x + w * 0.88, y + h * 0.16);
-        path.cubicTo(x + w * 0.80, y, x + w * 0.15, y, x + w * 0.12, y + h * 0.28);
-        path.cubicTo(x + w * 0.10, y + h * 0.48, x + w * 0.45, y + h * 0.50, x + w * 0.60, y + h * 0.54);
-        path.cubicTo(x + w * 0.92, y + h * 0.60, x + w * 0.90, y + h * 0.82, x + w * 0.84, y + h * 0.88);
-        path.cubicTo(x + w * 0.75, y + h, x + w * 0.15, y + h, x + w * 0.10, y + h * 0.84);
+        path.cubicTo(
+            x + w * 0.80, y, x + w * 0.15, y, x + w * 0.12, y + h * 0.28);
+        path.cubicTo(x + w * 0.10, y + h * 0.48, x + w * 0.45, y + h * 0.50,
+            x + w * 0.60, y + h * 0.54);
+        path.cubicTo(x + w * 0.92, y + h * 0.60, x + w * 0.90, y + h * 0.82,
+            x + w * 0.84, y + h * 0.88);
+        path.cubicTo(x + w * 0.75, y + h, x + w * 0.15, y + h, x + w * 0.10,
+            y + h * 0.84);
         break;
       case 'E':
         path.moveTo(x + w * 0.88, y);
@@ -568,10 +594,12 @@ class _SenBankTextPainter extends CustomPainter {
         path.moveTo(x + w * 0.12, y + h);
         path.lineTo(x + w * 0.12, y);
         path.lineTo(x + w * 0.55, y);
-        path.cubicTo(x + w * 0.92, y, x + w * 0.92, y + h * 0.48, x + w * 0.55, y + h * 0.48);
+        path.cubicTo(x + w * 0.92, y, x + w * 0.92, y + h * 0.48, x + w * 0.55,
+            y + h * 0.48);
         path.lineTo(x + w * 0.12, y + h * 0.48);
         path.moveTo(x + w * 0.55, y + h * 0.48);
-        path.cubicTo(x + w * 0.96, y + h * 0.48, x + w * 0.96, y + h, x + w * 0.55, y + h);
+        path.cubicTo(x + w * 0.96, y + h * 0.48, x + w * 0.96, y + h,
+            x + w * 0.55, y + h);
         path.lineTo(x + w * 0.12, y + h);
         break;
       case 'A':
@@ -606,7 +634,8 @@ class _SenBankTextPainter extends CustomPainter {
       if (currentMs < 3480.0) {
         flashAlpha = Curves.easeIn.transform((currentMs - 3400.0) / 80.0);
       } else {
-        flashAlpha = Curves.easeOut.transform(1.0 - (currentMs - 3480.0) / 120.0);
+        flashAlpha =
+            Curves.easeOut.transform(1.0 - (currentMs - 3480.0) / 120.0);
       }
     }
 
@@ -628,7 +657,8 @@ class _SenBankTextPainter extends CustomPainter {
 
       // 1. Lớp đổ bóng dập nổi 3D phía dưới chân chữ
       if (curvedRise > 0.0) {
-        _shadowPaint.color = AppColors.bgSurfaceDark.withOpacity(curvedRise * 0.70);
+        _shadowPaint.color =
+            AppColors.bgSurfaceDark.withOpacity(curvedRise * 0.70);
         canvas.drawPath(letter.path.shift(const Offset(0, 3.0)), _shadowPaint);
       }
 
@@ -640,7 +670,8 @@ class _SenBankTextPainter extends CustomPainter {
 
         // Flash sáng chốt nhịp tại 3400ms
         if (flashAlpha > 0.0) {
-          _glowPaint.color = AppColors.bottomBarGlow.withOpacity(flashAlpha * 0.90);
+          _glowPaint.color =
+              AppColors.bottomBarGlow.withOpacity(flashAlpha * 0.90);
           canvas.drawPath(letter.path, _glowPaint);
 
           _strokePaint.color = Colors.white;
@@ -691,8 +722,10 @@ class _SenBankTextPainter extends CustomPainter {
   bool shouldRepaint(covariant _SenBankTextPainter oldDelegate) {
     final inDrawPhase = currentMs >= 200.0 && currentMs <= 1000.0;
     final inFlashPhase = currentMs >= 3400.0 && currentMs <= 3600.0;
-    final wasInDraw = oldDelegate.currentMs >= 200.0 && oldDelegate.currentMs <= 1000.0;
-    final wasInFlash = oldDelegate.currentMs >= 3400.0 && oldDelegate.currentMs <= 3600.0;
+    final wasInDraw =
+        oldDelegate.currentMs >= 200.0 && oldDelegate.currentMs <= 1000.0;
+    final wasInFlash =
+        oldDelegate.currentMs >= 3400.0 && oldDelegate.currentMs <= 3600.0;
     return inDrawPhase || inFlashPhase || wasInDraw || wasInFlash;
   }
 }
@@ -743,7 +776,8 @@ class _LotusBloomPainter extends CustomPainter {
   });
 
   static final Path _stemPath = _buildStemPath();
-  static final List<PathMetric> _stemMetrics = _stemPath.computeMetrics().toList();
+  static final List<PathMetric> _stemMetrics =
+      _stemPath.computeMetrics().toList();
   static final double _stemTotalLength =
       _stemMetrics.fold<double>(0.0, (sum, m) => sum + m.length);
 
@@ -803,8 +837,7 @@ class _LotusBloomPainter extends CustomPainter {
     ..style = PaintingStyle.fill
     ..color = Colors.white;
 
-  static final Paint _seedSpotPaint = Paint()
-    ..style = PaintingStyle.fill;
+  static final Paint _seedSpotPaint = Paint()..style = PaintingStyle.fill;
 
   static final Paint _coreGlowPaint = Paint()
     ..style = PaintingStyle.fill
@@ -878,7 +911,8 @@ class _LotusBloomPainter extends CustomPainter {
     // =========================================================================
     for (final angle in [-0.78, 0.78]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(68, 138, tipCurvature: angle > 0 ? 1.0 : -1.0),
+        path: _createRealisticPetalPath(68, 138,
+            tipCurvature: angle > 0 ? 1.0 : -1.0),
         veinPath: _createPetalVeinsPath(68, 138),
         pathHeight: 138.0,
         baseAngle: angle,
@@ -889,7 +923,8 @@ class _LotusBloomPainter extends CustomPainter {
     }
     for (final angle in [-0.42, 0.42]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(70, 148, tipCurvature: angle > 0 ? 0.6 : -0.6),
+        path: _createRealisticPetalPath(70, 148,
+            tipCurvature: angle > 0 ? 0.6 : -0.6),
         veinPath: _createPetalVeinsPath(70, 148),
         pathHeight: 148.0,
         baseAngle: angle,
@@ -913,7 +948,8 @@ class _LotusBloomPainter extends CustomPainter {
     // =========================================================================
     for (final angle in [-1.08, 1.08]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(64, 128, tipCurvature: angle > 0 ? 1.4 : -1.4),
+        path: _createRealisticPetalPath(64, 128,
+            tipCurvature: angle > 0 ? 1.4 : -1.4),
         veinPath: _createPetalVeinsPath(64, 128),
         pathHeight: 128.0,
         baseAngle: angle,
@@ -924,7 +960,8 @@ class _LotusBloomPainter extends CustomPainter {
     }
     for (final angle in [-0.64, 0.64]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(66, 136, tipCurvature: angle > 0 ? 0.8 : -0.8),
+        path: _createRealisticPetalPath(66, 136,
+            tipCurvature: angle > 0 ? 0.8 : -0.8),
         veinPath: _createPetalVeinsPath(66, 136),
         pathHeight: 136.0,
         baseAngle: angle,
@@ -935,7 +972,8 @@ class _LotusBloomPainter extends CustomPainter {
     }
     for (final angle in [-0.28, 0.28]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(68, 142, tipCurvature: angle > 0 ? 0.4 : -0.4),
+        path: _createRealisticPetalPath(68, 142,
+            tipCurvature: angle > 0 ? 0.4 : -0.4),
         veinPath: _createPetalVeinsPath(68, 142),
         pathHeight: 142.0,
         baseAngle: angle,
@@ -950,7 +988,8 @@ class _LotusBloomPainter extends CustomPainter {
     // =========================================================================
     for (final angle in [-0.54, 0.54]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(60, 122, tipCurvature: angle > 0 ? 0.6 : -0.6),
+        path: _createRealisticPetalPath(60, 122,
+            tipCurvature: angle > 0 ? 0.6 : -0.6),
         veinPath: _createPetalVeinsPath(60, 122),
         pathHeight: 122.0,
         baseAngle: angle,
@@ -961,7 +1000,8 @@ class _LotusBloomPainter extends CustomPainter {
     }
     for (final angle in [-0.26, 0.26]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(62, 118, tipCurvature: angle > 0 ? 0.3 : -0.3),
+        path: _createRealisticPetalPath(62, 118,
+            tipCurvature: angle > 0 ? 0.3 : -0.3),
         veinPath: _createPetalVeinsPath(62, 118),
         pathHeight: 118.0,
         baseAngle: angle,
@@ -986,7 +1026,8 @@ class _LotusBloomPainter extends CustomPainter {
     // =========================================================================
     for (final angle in [-0.36, 0.36]) {
       list.add(_PetalSpec(
-        path: _createRealisticPetalPath(46, 92, tipCurvature: angle > 0 ? 0.2 : -0.2),
+        path: _createRealisticPetalPath(46, 92,
+            tipCurvature: angle > 0 ? 0.2 : -0.2),
         veinPath: _createPetalVeinsPath(46, 92),
         pathHeight: 92.0,
         baseAngle: angle,
@@ -1011,20 +1052,27 @@ class _LotusBloomPainter extends CustomPainter {
   }
 
   /// Vẽ cánh sen chân thật với đường cong bụng mềm mại, thon dài và chóp nhọn uốn tự nhiên
-  static Path _createRealisticPetalPath(double width, double height, {double tipCurvature = 0.0}) {
+  static Path _createRealisticPetalPath(double width, double height,
+      {double tipCurvature = 0.0}) {
     final path = Path();
     path.moveTo(0, 0);
     // Cạnh trái: bắt đầu từ cuống hẹp, phình mềm mại tại bụng cánh, vuốt thon mượt về chóp
     path.cubicTo(
-      -width * 0.52, -height * 0.28,
-      -width * 0.58 + tipCurvature * 6, -height * 0.72,
-      tipCurvature * 5, -height,
+      -width * 0.52,
+      -height * 0.28,
+      -width * 0.58 + tipCurvature * 6,
+      -height * 0.72,
+      tipCurvature * 5,
+      -height,
     );
     // Cạnh phải: đối xứng hữu cơ với đỉnh chóp mềm mại
     path.cubicTo(
-      width * 0.58 + tipCurvature * 6, -height * 0.72,
-      width * 0.52, -height * 0.28,
-      0, 0,
+      width * 0.58 + tipCurvature * 6,
+      -height * 0.72,
+      width * 0.52,
+      -height * 0.28,
+      0,
+      0,
     );
     path.close();
     return path;
@@ -1035,21 +1083,26 @@ class _LotusBloomPainter extends CustomPainter {
     final path = Path();
     // Gân sống chính giữa
     path.moveTo(0, 0);
-    path.cubicTo(-width * 0.02, -height * 0.35, width * 0.02, -height * 0.65, 0, -height * 0.88);
+    path.cubicTo(-width * 0.02, -height * 0.35, width * 0.02, -height * 0.65, 0,
+        -height * 0.88);
 
     // Gân nhánh tầng dưới
     path.moveTo(-width * 0.01, -height * 0.25);
-    path.cubicTo(-width * 0.18, -height * 0.35, -width * 0.32, -height * 0.45, -width * 0.38, -height * 0.55);
+    path.cubicTo(-width * 0.18, -height * 0.35, -width * 0.32, -height * 0.45,
+        -width * 0.38, -height * 0.55);
 
     path.moveTo(width * 0.01, -height * 0.25);
-    path.cubicTo(width * 0.18, -height * 0.35, width * 0.32, -height * 0.45, width * 0.38, -height * 0.55);
+    path.cubicTo(width * 0.18, -height * 0.35, width * 0.32, -height * 0.45,
+        width * 0.38, -height * 0.55);
 
     // Gân nhánh tầng trên
     path.moveTo(-width * 0.01, -height * 0.50);
-    path.cubicTo(-width * 0.16, -height * 0.60, -width * 0.26, -height * 0.68, -width * 0.32, -height * 0.76);
+    path.cubicTo(-width * 0.16, -height * 0.60, -width * 0.26, -height * 0.68,
+        -width * 0.32, -height * 0.76);
 
     path.moveTo(width * 0.01, -height * 0.50);
-    path.cubicTo(width * 0.16, -height * 0.60, width * 0.26, -height * 0.68, width * 0.32, -height * 0.76);
+    path.cubicTo(width * 0.16, -height * 0.60, width * 0.26, -height * 0.68,
+        width * 0.32, -height * 0.76);
 
     return path;
   }
@@ -1074,8 +1127,8 @@ class _LotusBloomPainter extends CustomPainter {
       springVal = 1.0;
     }
 
-    final currentStemLength =
-        (_stemTotalLength * springVal.clamp(0.0, 1.0)).clamp(0.0, _stemTotalLength);
+    final currentStemLength = (_stemTotalLength * springVal.clamp(0.0, 1.0))
+        .clamp(0.0, _stemTotalLength);
     Offset budTipPos = const Offset(0, 130);
     double budAngle = 0.0;
 
@@ -1083,7 +1136,8 @@ class _LotusBloomPainter extends CustomPainter {
     if (currentStemLength > 0.0 && _stemMetrics.isNotEmpty) {
       final m = _stemMetrics.first;
       final extractedStem = m.extractPath(0.0, currentStemLength);
-      _stemPaint.color = AppColors.primary.withOpacity((springVal * 0.85).clamp(0.0, 1.0));
+      _stemPaint.color =
+          AppColors.primary.withOpacity((springVal * 0.85).clamp(0.0, 1.0));
       canvas.drawPath(extractedStem, _stemPaint);
 
       final tangent = m.getTangentForOffset(currentStemLength);
@@ -1108,7 +1162,8 @@ class _LotusBloomPainter extends CustomPainter {
       canvas.rotate(budAngle);
 
       // Búp sen non lớn dần từ 35% kích thước mầm lên 100% khi vươn tới đỉnh
-      final budScale = (0.35 + 0.65 * springVal.clamp(0.0, 1.0)) * (1.0 + 0.08 * sepalOpenP);
+      final budScale =
+          (0.35 + 0.65 * springVal.clamp(0.0, 1.0)) * (1.0 + 0.08 * sepalOpenP);
       canvas.scale(budScale, budScale);
 
       // Thân búp trắng ngọc bên trong hé lộ
@@ -1136,13 +1191,16 @@ class _LotusBloomPainter extends CustomPainter {
       for (final petal in _petals) {
         if (currentMs < petal.startMs) continue;
 
-        final p = ((currentMs - petal.startMs) / petal.durationMs).clamp(0.0, 1.0);
+        final p =
+            ((currentMs - petal.startMs) / petal.durationMs).clamp(0.0, 1.0);
         // Curves.easeOutBack mang lại hiệu ứng overshoot nhẹ khi nở và xoay 3-5 độ (~0.065 rad = 3.72 độ)
         final curvedP = Curves.easeOutBack.transform(p);
 
         final currentScale = curvedP;
         // Xoay chuẩn 3-5 độ từ tư thế búp hé bung xòe ra vị trí xòe trọn vẹn
-        final rotationOffset = (petal.baseAngle == 0.0 ? 0.0 : (petal.baseAngle > 0 ? 1.0 : -1.0)) *
+        final rotationOffset = (petal.baseAngle == 0.0
+                ? 0.0
+                : (petal.baseAngle > 0 ? 1.0 : -1.0)) *
             (0.065 * (1.0 - curvedP));
         final currentAngle = petal.baseAngle - rotationOffset;
 
@@ -1173,19 +1231,23 @@ class _LotusBloomPainter extends CustomPainter {
         final coreRadius = 17.0 * easedP;
 
         // Quầng hào quang ngọc lam tâm hoa
-        _coreGlowPaint.color = AppColors.bottomBarGlow.withOpacity(0.55 * coreBloomP);
+        _coreGlowPaint.color =
+            AppColors.bottomBarGlow.withOpacity(0.55 * coreBloomP);
         canvas.drawCircle(Offset.zero, coreRadius * 2.4, _coreGlowPaint);
 
         // Vòng 20 tua nhị đực tỏa tròn 360 độ (Stamen filaments)
-        _filamentPaint.color = AppColors.primaryLight.withOpacity(0.88 * coreBloomP);
+        _filamentPaint.color =
+            AppColors.primaryLight.withOpacity(0.88 * coreBloomP);
         const int numFilaments = 20;
         for (int i = 0; i < numFilaments; i++) {
           final angle = (i * 2 * math.pi / numFilaments);
           final innerR = coreRadius * 0.40;
           // Nhị sen xòe dài và uốn cong nhẹ ra ngoài
           final outerR = coreRadius * (1.30 + 0.15 * math.sin(i * 1.5));
-          final start = Offset(math.cos(angle) * innerR, math.sin(angle) * innerR);
-          final end = Offset(math.cos(angle) * outerR, math.sin(angle) * outerR);
+          final start =
+              Offset(math.cos(angle) * innerR, math.sin(angle) * innerR);
+          final end =
+              Offset(math.cos(angle) * outerR, math.sin(angle) * outerR);
           canvas.drawLine(start, end, _filamentPaint);
 
           // Bao phấn sen (Anther) hình hạt gạo phát sáng ở đầu mỗi sợi nhị
@@ -1194,7 +1256,8 @@ class _LotusBloomPainter extends CustomPainter {
           canvas.translate(end.dx, end.dy);
           canvas.rotate(antherAngle);
           canvas.drawOval(
-            Rect.fromCenter(center: Offset.zero, width: 3.2 * easedP, height: 1.6 * easedP),
+            Rect.fromCenter(
+                center: Offset.zero, width: 3.2 * easedP, height: 1.6 * easedP),
             _antherPaint,
           );
           canvas.restore();
@@ -1211,7 +1274,8 @@ class _LotusBloomPainter extends CustomPainter {
         // 8 mắt sen vòng quanh
         for (int i = 0; i < 8; i++) {
           final angle = i * math.pi / 4.0;
-          final spotPos = Offset(math.cos(angle) * coreRadius * 0.52, math.sin(angle) * coreRadius * 0.52);
+          final spotPos = Offset(math.cos(angle) * coreRadius * 0.52,
+              math.sin(angle) * coreRadius * 0.52);
           canvas.drawCircle(spotPos, 1.5 * easedP, _seedSpotPaint);
         }
       }
@@ -1223,7 +1287,8 @@ class _LotusBloomPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LotusBloomPainter oldDelegate) {
     final isActive = currentMs >= 1000.0 && currentMs <= 3400.0;
-    final wasActive = oldDelegate.currentMs >= 1000.0 && oldDelegate.currentMs <= 3400.0;
+    final wasActive =
+        oldDelegate.currentMs >= 1000.0 && oldDelegate.currentMs <= 3400.0;
     return isActive || wasActive;
   }
 }

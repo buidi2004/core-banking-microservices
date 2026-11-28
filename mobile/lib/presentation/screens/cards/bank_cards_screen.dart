@@ -287,7 +287,7 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                                 context,
                                 feature: 'Liên kết tài khoản ngân hàng',
                                 reason:
-                                    'Backend chưa cung cấp API tài khoản ngân hàng (BE-REQ-06).',
+                                    'Tính năng liên kết tài khoản ngân hàng đang được hoàn thiện. Vui lòng thử lại sau.',
                               );
                               return;
                             }
@@ -403,7 +403,7 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                       context,
                       feature: 'Hủy liên kết tài khoản',
                       reason:
-                          'Backend chưa cung cấp API tài khoản ngân hàng (BE-REQ-06).',
+                          'Tính năng liên kết tài khoản ngân hàng đang được hoàn thiện. Vui lòng thử lại sau.',
                     );
                     return;
                   }

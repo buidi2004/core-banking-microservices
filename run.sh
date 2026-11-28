@@ -15,6 +15,7 @@
 #   9. Cấp mới JWT Token cho Cán bộ quầy (Teller 1, Teller 2, Manager 1)
 #   10. Kiểm tra Sức khỏe và Độ trễ toàn hệ thống (Health Check & Latency Audit)
 #   11. Biên dịch, dọn dẹp và đóng gói hệ thống (Maven, Docker build)
+#   12. Compile Java + rebuild & tái tạo container Docker với code mới nhất (./run.sh rebuild [svc|all])
 # ==============================================================================
 
 # Thiết lập thư mục gốc
@@ -35,7 +36,7 @@ FE_LOG_FILE="$ROOT_DIR/.fe.log"
 
 # Cấu hình Ngrok Public Tunnel (chuyển tiếp tới API Gateway :8080)
 NGROK_BIN="$(command -v ngrok 2>/dev/null || echo "$HOME/.local/bin/ngrok")"
-NGROK_DOMAIN="mutation-tubby-overstock.ngrok-free.dev"
+NGROK_DOMAIN="drove-bats-joyous.ngrok-free.dev"
 NGROK_LOG_FILE="$ROOT_DIR/.ngrok.log"
 
 # Bảng mã màu ANSI
@@ -726,6 +727,178 @@ build_all() {
     esac
 }
 
+# 14. Compile Java + build lại Docker image + tái tạo container (Rebuild & Redeploy)
+# Lưu ý: Dockerfile các service Java chỉ COPY target/*.jar (không biên dịch), nên bắt buộc
+# chạy Maven package trước, nếu không container chỉ đóng gói lại jar cũ.
+declare -A REBUILD_PORT=(
+    [api-gateway]=8080 [identity-service]=8081 [wallet-service]=8082
+    [payment-service]=8083 [ledger-service]=8084 [notification-service]=8085
+    [chatbot-service]=8000 [ekyc-ai-service]=8900
+)
+declare -A REBUILD_HEALTH=(
+    [api-gateway]=/actuator/health [identity-service]=/actuator/health
+    [wallet-service]=/actuator/health [payment-service]=/actuator/health
+    [ledger-service]=/actuator/health [notification-service]=/actuator/health
+    [chatbot-service]=/health [ekyc-ai-service]=/api/v1/ekyc/ai/health
+)
+ALL_BE_SERVICES="api-gateway identity-service wallet-service payment-service ledger-service notification-service chatbot-service ekyc-ai-service"
+JAVA_BE_SERVICES="api-gateway identity-service wallet-service payment-service ledger-service notification-service"
+
+is_java_service() {
+    [[ " $JAVA_BE_SERVICES " == *" $1 "* ]]
+}
+
+# Đối chiếu sha256 jar trên host với jar đang chạy trong container.
+# Health check chỉ chứng minh service đã lên, không chứng minh container chạy code mới.
+verify_deployed_jar() {
+    local svc="$1"
+    local jar_label="$2"
+    local jar
+    jar=$(ls "$ROOT_DIR/backend/services/$svc"/target/*.jar 2>/dev/null | head -n 1)
+    if [ -z "$jar" ]; then
+        echo -e "  ${YELLOW}⚠️  $svc: không tìm thấy jar trong target/ để đối chiếu${NC}"
+        return 0
+    fi
+    local host_sha container_sha
+    host_sha=$(sha256sum "$jar" | awk '{print $1}')
+    container_sha=$("$DOCKER_BIN" exec "ewallet-$svc" sha256sum /app/app.jar 2>/dev/null | awk '{print $1}')
+    if [ -n "$container_sha" ] && [ "$host_sha" == "$container_sha" ]; then
+        echo -e "  ${GREEN}✓ $svc: container đang chạy đúng ${jar_label}${NC} ${GRAY}($(basename "$jar"), sha ${host_sha:0:12})${NC}"
+    else
+        echo -e "  ${RED}❌ $svc: container KHÔNG chạy đúng ${jar_label} (host=${host_sha:0:12} container=${container_sha:0:12})${NC}"
+        return 1
+    fi
+    # Cảnh báo khi source mới hơn jar (thường do bỏ qua Maven) — container khi đó chạy code cũ.
+    local newer_src
+    newer_src=$(find "$ROOT_DIR/backend/services/$svc/src" -type f -newer "$jar" 2>/dev/null | head -n 1)
+    if [ -n "$newer_src" ]; then
+        echo -e "  ${YELLOW}⚠️  $svc: có source mới hơn jar (${newer_src##*/}) — jar có thể cũ, chạy lại không kèm --skip-maven${NC}"
+        return 1
+    fi
+    return 0
+}
+
+rebuild_containers() {
+    local max_wait=60
+    local skip_maven=0
+    local -a requested=()
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            --skip-maven) skip_maven=1 ;;
+            *) requested+=("$arg") ;;
+        esac
+    done
+    local target="${requested[0]:-menu}"
+
+    if [ -z "$target" ] || [ "$target" == "menu" ]; then
+        print_banner
+        echo -e "\n${BOLD}${CYAN}🔄 REBUILD & REDEPLOY CONTAINER VỚI CODE MỚI NHẤT (MAVEN PACKAGE + DOCKER UP --BUILD)${NC}"
+        echo -e "  ${GRAY}Dùng khi vừa sửa code backend và cần container chạy bản mới.${NC}\n"
+        local i=1
+        for svc in $ALL_BE_SERVICES; do
+            echo -e "  ${GREEN}${i}.${NC} $svc ${GRAY}(:${REBUILD_PORT[$svc]})${NC}"
+            i=$((i + 1))
+        done
+        echo -e "  ${GREEN}9.${NC} 📦 TẤT CẢ 8 Backend Services"
+        echo -e "  ${GRAY}0.${NC} ↩️  Quay lại menu chính"
+        read -rp "👉 Chọn service cần rebuild [0-9]: " r_choice
+        case "$r_choice" in
+            [1-8]) target=$(echo $ALL_BE_SERVICES | cut -d' ' -f"$r_choice") ;;
+            9) target="all" ;;
+            0) return 0 ;;
+            *) echo -e "${RED}Lựa chọn không hợp lệ!${NC}"; return 1 ;;
+        esac
+    fi
+
+    if [ "$target" == "all" ]; then
+        requested=($ALL_BE_SERVICES)
+    fi
+
+    # Kiểm tra tên service hợp lệ trước khi build
+    for svc in "${requested[@]}"; do
+        if [ -z "${REBUILD_PORT[$svc]:-}" ]; then
+            echo -e "${RED}❌ Service không hợp lệ: $svc${NC}"
+            echo -e "${GRAY}Danh sách hợp lệ: $ALL_BE_SERVICES (hoặc 'all')${NC}"
+            return 1
+        fi
+    done
+
+    # [1/3] Biên dịch Java: Dockerfile chỉ COPY target/*.jar nên phải tạo jar mới trước.
+    local -a java_targets=()
+    local svc
+    for svc in "${requested[@]}"; do
+        if is_java_service "$svc"; then
+            java_targets+=("$svc")
+        fi
+    done
+    local jar_label="jar vừa build"
+    if [ ${#java_targets[@]} -gt 0 ]; then
+        if [ $skip_maven -eq 1 ]; then
+            jar_label="jar có sẵn trong target/"
+            echo -e "\n${YELLOW}⚙️  [1/3] --skip-maven: bỏ qua biên dịch, dùng ${jar_label}${NC}"
+        else
+            if ! command -v mvn >/dev/null 2>&1; then
+                echo -e "\n${RED}❌ Không tìm thấy mvn. Cài Maven hoặc dùng './run.sh rebuild <svc> --skip-maven'.${NC}"
+                return 1
+            fi
+            local -a modules=()
+            for svc in "${java_targets[@]}"; do
+                modules+=("backend/services/$svc")
+            done
+            local module_list
+            module_list=$(IFS=,; echo "${modules[*]}")
+            echo -e "\n${BLUE}⚙️  [1/3] MAVEN PACKAGE: ${java_targets[*]} (-am kéo theo common-library)${NC}"
+            echo -e "  ${GRAY}(Maven chạy im lặng, chỉ in khi có lỗi — có thể mất vài phút)${NC}"
+            if ! mvn -f "$ROOT_DIR/pom.xml" -q -DskipTests -pl "$module_list" -am package; then
+                echo -e "  ${RED}❌ Biên dịch Java thất bại! Sửa lỗi build rồi chạy lại.${NC}"
+                return 1
+            fi
+            echo -e "  ${GREEN}✓ Đã biên dịch xong: ${java_targets[*]}${NC}"
+        fi
+    fi
+
+    echo -e "\n${BLUE}🐳 [2/3] BUILD IMAGE & TÁI TẠO CONTAINER: ${requested[*]} ...${NC}"
+    echo -e "  ${GRAY}(Build có thể mất vài phút lần đầu hoặc khi dependency thay đổi)${NC}"
+    if ! dc up -d --build "${requested[@]}"; then
+        echo -e "  ${RED}❌ Rebuild thất bại! Kiểm tra lỗi build phía trên.${NC}"
+        return 1
+    fi
+    echo -e "  ${GREEN}✓ Đã build image và tái tạo container: ${requested[*]}${NC}"
+    echo -e "\n${BLUE}🩺 [3/3] KIỂM TRA SỨC KHỎE & ĐỐI CHIẾU JAR:${NC}"
+
+    # Chờ từng service trả lời health endpoint sau khi tái tạo
+    local failed=0
+    local svc
+    for svc in "${requested[@]}"; do
+        local port="${REBUILD_PORT[$svc]}"
+        local path="${REBUILD_HEALTH[$svc]}"
+        local wait_s=0
+        until curl -s -m 3 "http://localhost:$port$path" >/dev/null 2>&1 || [ $wait_s -ge $max_wait ]; do
+            sleep 1
+            wait_s=$((wait_s + 1))
+            echo -ne "  • Chờ $svc sẵn sàng (:${port}${path})... ($wait_s/${max_wait}s)\r"
+        done
+        echo ""
+        if curl -s -m 3 "http://localhost:$port$path" >/dev/null 2>&1; then
+            echo -e "  ${GREEN}✓ $svc ONLINE tại http://localhost:$port${NC}"
+        else
+            echo -e "  ${RED}❌ $svc chưa phản hồi sau ${max_wait}s — kiểm tra: ./run.sh logs $svc${NC}"
+            failed=1
+        fi
+        if is_java_service "$svc" && [ $failed -eq 0 ]; then
+            verify_deployed_jar "$svc" "$jar_label" || failed=1
+        fi
+    done
+
+    if [ $failed -eq 0 ]; then
+        echo -e "\n${GREEN}${BOLD}🎉 REBUILD HOÀN TẤT! Toàn bộ container chọn đã lên và chạy đúng bản vừa build.${NC}"
+    else
+        echo -e "\n${YELLOW}⚠️ Rebuild xong nhưng có service chưa sẵn sàng hoặc chưa chạy đúng jar, xem log phía trên.${NC}"
+    fi
+    return $failed
+}
+
 # 15. Xem Logs Dịch Vụ
 view_logs() {
     local target="${1:-fe}"
@@ -767,9 +940,10 @@ interactive_menu() {
         echo -e "  ${BLUE}13.${NC} 📄 ${BOLD}Xem Logs Dịch Vụ${NC} (Frontend React / Docker / Ngrok)"
         echo -e "  ${YELLOW}14.${NC} 🔄 ${BOLD}Khởi Động Lại Hệ Thống${NC} (Restart Toàn Diện)"
         echo -e "  ${RED}15.${NC} 🛑 ${BOLD}Dừng Toàn Bộ Hệ Thống${NC} (Tắt FE, BE, Ngrok & Cleanup)"
+        echo -e "  ${CYAN}16.${NC} 🩹 ${BOLD}Rebuild Container Với Code Mới${NC} (Compile Java + build image + tái tạo container)"
         echo -e "  ${GRAY}0.${NC}  🚪 ${BOLD}Thoát Menu${NC}"
         echo -e " ----------------------------------------------------------------------------------------"
-        read -rp "👉 Nhập lựa chọn của bạn [0-15]: " choice
+        read -rp "👉 Nhập lựa chọn của bạn [0-16]: " choice
 
         case "$choice" in
             1) start_all; read -rp "Ấn Enter để tiếp tục..." ;;
@@ -804,8 +978,9 @@ interactive_menu() {
                 read -rp "Ấn Enter để tiếp tục..."
                 ;;
             15) stop_all; read -rp "Ấn Enter để tiếp tục..." ;;
+            16) rebuild_containers; read -rp "Ấn Enter để tiếp tục..." ;;
             0) echo -e "\n${GREEN}Tạm biệt! Chúc bạn làm việc hiệu quả.${NC}\n"; exit 0 ;;
-            *) echo -e "${RED}Lựa chọn không hợp lệ! Vui lòng chọn từ 0 đến 15.${NC}"; sleep 1 ;;
+            *) echo -e "${RED}Lựa chọn không hợp lệ! Vui lòng chọn từ 0 đến 16.${NC}"; sleep 1 ;;
         esac
     done
 }
@@ -860,6 +1035,10 @@ case "$COMMAND" in
         shift
         build_all "$@"
         ;;
+    rebuild|redeploy)
+        shift
+        rebuild_containers "$@"
+        ;;
     status|health)
         check_status
         ;;
@@ -890,6 +1069,8 @@ case "$COMMAND" in
         echo "  ./run.sh test [scenario]  Chạy kiểm thử E2E (08, ekyc, ekyc-deep, chatbot, master)"
         echo "  ./run.sh status           Kiểm tra sức khỏe, độ trễ và trạng thái ports"
         echo "  ./run.sh build [target]   Biên dịch và đóng gói (maven, docker, all)"
+        echo "  ./run.sh rebuild [svc...]  Compile Java + build image + tái tạo container với code mới"
+        echo "                            (svc: api-gateway, wallet-service, ... 'all'; --skip-maven để bỏ qua Maven)"
         echo "  ./run.sh ledger           Xem bảng đối soát Sổ cái kép trực tiếp (Delta=0)"
         echo "  ./run.sh vault            Xem số dư tồn két quầy chi nhánh"
         echo "  ./run.sh tokens           Cấp mới JWT tokens cho Teller & Manager"

@@ -93,7 +93,8 @@ class _BillInputScreenState extends State<BillInputScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Thanh toán hóa đơn',
-        reason: 'Backend chưa cung cấp API hóa đơn (BE-REQ-06).',
+        reason:
+            'Dịch vụ thanh toán hóa đơn đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }

@@ -209,7 +209,7 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
         Text(
           val,
           style: TextStyle(
-            fontFamily: 'BeVietnamPro',
+            fontFamily: 'Be Vietnam Pro',
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
@@ -607,7 +607,7 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                               Text(
                                 '${CurrencyFormatter.format(pkg['price'])} đ',
                                 style: const TextStyle(
-                                  fontFamily: 'BeVietnamPro',
+                                  fontFamily: 'Be Vietnam Pro',
                                   fontFeatures: [FontFeature.tabularFigures()],
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
@@ -674,7 +674,7 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                             Text(
                               '${CurrencyFormatter.format(amount)} đ',
                               style: TextStyle(
-                                fontFamily: 'BeVietnamPro',
+                                fontFamily: 'Be Vietnam Pro',
                                 fontFeatures: const [
                                   FontFeature.tabularFigures()
                                 ],

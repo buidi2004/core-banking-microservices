@@ -4,7 +4,7 @@
 # ==============================================================================
 
 export PATH="$HOME/.local/bin:$PATH"
-DOMAIN="mutation-tubby-overstock.ngrok-free.dev"
+DOMAIN="drove-bats-joyous.ngrok-free.dev"
 
 if systemctl --user is-active ngrok >/dev/null 2>&1 || pgrep -f "ngrok start" >/dev/null 2>&1; then
     echo "✅ Ngrok tunnel đã đang hoạt động!"

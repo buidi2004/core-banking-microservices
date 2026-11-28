@@ -1,0 +1,3 @@
+wallet:
+  jwt:
+    secret: SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!

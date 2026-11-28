@@ -41,7 +41,7 @@ graphify affected "TransactionEvent" --depth 2                   # ảnh hưởn
 | `backend/services/ledger-service` | :8084 — double-entry, JournalEntry/Posting bất biến, chống duplicate |
 | `backend/services/notification-service` | :8085 — STOMP WebSocket, FCM, SMS Banking |
 | `backend/common-library` | proto `wallet.proto`, gRPC stubs, shared DTO/event envelope |
-| `backend/pom.xml`, `pom.xml` | Maven multi-module (Java 17 / Spring Boot 3.2.5) |
+| `backend/pom.xml`, `pom.xml` | Maven multi-module (Java 25 runtime / Spring Boot 3.2.5; Java 17 bytecode target) |
 | `mobile/` | Flutter app “Sen Hồng Bank”, Clean Architecture (`lib/{core,data,domain,presentation}`) |
 | `frontend/cash-deposit-portal` | React 18 + Vite + Tailwind — Teller Portal (:5173) |
 | `scripts/` | `init-5-databases.sql`, E2E scenarios (`scripts/e2e/*.sh`), maintenance |
@@ -79,7 +79,7 @@ graphify affected "TransactionEvent" --depth 2                   # ảnh hưởn
 
 ## 5. Quy ước code
 
-- **Backend**: Java 17, package `com.fintech.<service>.{domain,application,infrastructure,controller,…}`
+- **Backend**: Java 25 runtime (Java 17 bytecode target), package `com.fintech.<service>.{domain,application,infrastructure,controller,…}`
   (hexagonal-ish); DTO ↔ domain mapper riêng; Flyway `src/main/resources/db/migration/V*__*.sql`.
 - **Database-per-service**: không join/truy vấn chéo DB; giao tiếp qua REST, gRPC hoặc event.
 - **Tiền tệ**: `BigDecimal`, ISO-8601 UTC, không dùng `double`.

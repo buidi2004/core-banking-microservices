@@ -12,6 +12,7 @@ import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.UUID;
 
 /**
  * Kafka Producer cho Wallet Service.
@@ -45,12 +46,22 @@ public class WalletBalanceChangedKafkaProducer {
      * @param payload thông tin biến động số dư
      */
     public void publishBalanceChanged(WalletBalanceChangedPayload payload) {
+        publishBalanceChanged(payload, UUID.randomUUID());
+    }
+
+    /** Publish với eventId ổn định, dùng cho retry của Transactional Outbox. */
+    public CompletableFuture<SendResult<String, Object>> publishBalanceChanged(
+            WalletBalanceChangedPayload payload, UUID eventId) {
         if (payload == null || payload.walletId() == null || payload.walletId().isBlank()) {
             log.warn("Bỏ qua publish: payload walletId trống");
-            return;
+            return CompletableFuture.failedFuture(new IllegalArgumentException("walletId is required"));
         }
 
-        KafkaEventEnvelope<WalletBalanceChangedPayload> envelope = KafkaEventEnvelope.of(
+        UUID stableEventId = eventId != null ? eventId : UUID.randomUUID();
+        KafkaEventEnvelope<WalletBalanceChangedPayload> envelope = new KafkaEventEnvelope<>(
+                stableEventId,
+                stableEventId.toString(),
+                java.time.Instant.now(),
                 SERVICE_NAME,
                 KafkaTopicConstants.TOPIC_WALLET_BALANCE_CHANGED,
                 payload
@@ -59,12 +70,11 @@ public class WalletBalanceChangedKafkaProducer {
         log.debug("Publishing balance changed: walletId={}, changeType={}, amount={}",
                 payload.walletId(), payload.changeType(), payload.changeAmount());
 
-        CompletableFuture<SendResult<String, Object>> future =
-                kafkaTemplate.send(
-                        KafkaTopicConstants.TOPIC_WALLET_BALANCE_CHANGED,
-                        payload.walletId(),   // ← Partition Key = wallet_id
-                        envelope
-                );
+        CompletableFuture<SendResult<String, Object>> future = kafkaTemplate.send(
+                KafkaTopicConstants.TOPIC_WALLET_BALANCE_CHANGED,
+                payload.walletId(),   // ← Partition Key = wallet_id
+                envelope
+        );
         if (auditEventPublisher != null) {
             auditEventPublisher.publish(new AuditEvent(
                     java.util.UUID.randomUUID(), java.time.Instant.now(), SERVICE_NAME,
@@ -88,5 +98,6 @@ public class WalletBalanceChangedKafkaProducer {
                         payload.transactionId());
             }
         });
+        return future;
     }
 }

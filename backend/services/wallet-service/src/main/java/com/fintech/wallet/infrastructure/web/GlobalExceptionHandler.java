@@ -1,6 +1,7 @@
 package com.fintech.wallet.infrastructure.web;
 
 import com.fintech.wallet.domain.exception.AccountLockedException;
+import com.fintech.wallet.domain.exception.AccountClosureBlockedException;
 import com.fintech.wallet.domain.exception.InsufficientBalanceException;
 import com.fintech.wallet.domain.exception.InvalidMoneyException;
 import com.fintech.wallet.domain.exception.LockAcquisitionException;
@@ -31,6 +32,13 @@ public class GlobalExceptionHandler {
         log.warn("Wallet not found: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(error("WALLET_NOT_FOUND", e.getMessage()));
+    }
+
+    @ExceptionHandler(AccountClosureBlockedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccountClosureBlocked(AccountClosureBlockedException e) {
+        log.warn("Account closure blocked: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(error("ACCOUNT_CLOSURE_BLOCKED", e.getMessage()));
     }
 
     @ExceptionHandler(InsufficientBalanceException.class)

@@ -166,6 +166,25 @@ public class LedgerService {
         }
     }
 
+    private LedgerAccount resolveAccountClosureSuspenseAccount(String currency) {
+        String safeCurrency = currency != null ? currency : "VND";
+        LedgerAccount existing = persistencePort.findAccountByCode(LedgerAccount.SUSPENSE_ACCOUNT_CLOSURE_CODE)
+                .orElse(null);
+        if (existing != null) {
+            if (!safeCurrency.equals(existing.getCurrency())) {
+                throw new LedgerUnbalancedException("Currency mismatch: event " + safeCurrency
+                        + " vs account-closure suspense account " + existing.getCurrency());
+            }
+            return existing;
+        }
+        try {
+            return persistencePort.saveAccount(LedgerAccount.accountClosureSuspense(safeCurrency));
+        } catch (Exception e) {
+            return persistencePort.findAccountByCode(LedgerAccount.SUSPENSE_ACCOUNT_CLOSURE_CODE)
+                    .orElseThrow(() -> new RuntimeException("Could not resolve account-closure suspense account", e));
+        }
+    }
+
     private LedgerAccount resolveCashOnHandAccount(String currency) {
         String safeCurrency = currency != null ? currency : "VND";
         LedgerAccount existing = persistencePort.findAccountByCode(LedgerAccount.CASH_ON_HAND_CODE)
@@ -241,6 +260,14 @@ public class LedgerService {
                 return List.of(
                         posting(source.getId(), PostingSide.DEBIT, event),
                         posting(bank.getId(), PostingSide.CREDIT, event));
+            }
+            case "ACCOUNT_CLOSURE" -> {
+                requireWallet(event.getSourceWalletId(), "ACCOUNT_CLOSURE event must carry sourceWalletId");
+                LedgerAccount source = resolveWalletAccount(event.getSourceWalletId(), event.getCurrency());
+                LedgerAccount suspense = resolveAccountClosureSuspenseAccount(event.getCurrency());
+                return List.of(
+                        posting(source.getId(), PostingSide.DEBIT, event),
+                        posting(suspense.getId(), PostingSide.CREDIT, event));
             }
             case "TRANSFER", "P2P", "TRANSFER_IN" -> {
                 if (event.getSourceWalletId() == null || event.getTargetWalletId() == null) {

@@ -4,28 +4,39 @@ import com.fintech.wallet.domain.model.Money;
 import com.fintech.wallet.domain.model.Wallet;
 import com.fintech.wallet.domain.model.WalletStatus;
 import com.fintech.wallet.domain.port.out.WalletPersistencePort;
+import com.fintech.wallet.application.service.WalletAccountClosureService;
 import com.fintech.wallet.infrastructure.kafka.WalletBalanceChangedKafkaProducer;
 import com.fintech.wallet.kafka.WalletBalanceChangedPayload;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.SecretKey;
+import java.math.BigDecimal;
 
 /**
  * REST adapter cho Mobile (chỉ đọc thông tin ví).
@@ -40,15 +51,28 @@ public class WalletRestController {
     private static final Logger log = LoggerFactory.getLogger(WalletRestController.class);
 
     private final WalletPersistencePort walletPersistencePort;
+    private final WalletAccountClosureService walletAccountClosureService;
     private final RestClient identityClient;
     private final WalletBalanceChangedKafkaProducer walletKafkaProducer;
+    private final StringRedisTemplate redisTemplate;
+    private final SecretKey jwtSecretKey;
+    private final String internalApiKey;
 
     public WalletRestController(WalletPersistencePort walletPersistencePort,
+                                WalletAccountClosureService walletAccountClosureService,
                                 @Value("${identity.service.url:http://localhost:8081}") String identityServiceUrl,
+                                @Value("${ekyc.internal.api.key:}") String internalApiKey,
+                                @Value("${wallet.jwt.secret:}") String jwtSecret,
+                                StringRedisTemplate redisTemplate,
                                 @Autowired(required = false) WalletBalanceChangedKafkaProducer walletKafkaProducer) {
         this.walletPersistencePort = walletPersistencePort;
-        this.identityClient = RestClient.builder().baseUrl(identityServiceUrl).build();
+        this.walletAccountClosureService = walletAccountClosureService;
+        this.internalApiKey = internalApiKey;
+        this.identityClient = RestClient.builder().baseUrl(identityServiceUrl)
+                .defaultHeader("X-Internal-Key", internalApiKey).build();
         this.walletKafkaProducer = walletKafkaProducer;
+        this.redisTemplate = redisTemplate;
+        this.jwtSecretKey = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
 
     @GetMapping("/me")
@@ -64,6 +88,114 @@ public class WalletRestController {
                         .body(error("Không tìm thấy ví cho người dùng: " + userId)));
     }
 
+    /**
+     * Cập nhật hạn mức giao dịch của ví (hỗ trợ đặt hạn mức > 100 triệu VND theo hạng KYC).
+     * PUT /api/v1/wallets/me/limits
+     */
+    @PutMapping("/me/limits")
+    public ResponseEntity<Map<String, Object>> updateMyLimits(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(error("Missing trusted header X-User-Id"));
+        }
+        Optional<Wallet> walletOpt = walletPersistencePort.findWalletByOwnerId(userId.trim());
+        if (walletOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(error("Không tìm thấy ví cho người dùng: " + userId));
+        }
+        if (body == null || body.isEmpty()) {
+            return ResponseEntity.badRequest().body(error("Thiếu dữ liệu hạn mức cần cập nhật"));
+        }
+
+        // Xác định trần hạn mức theo hạng KYC (chuẩn ngân hàng)
+        Map<String, Object> identity = lookupIdentity("id", userId.trim());
+        String kycTier = identity != null && identity.get("kycTier") != null
+                ? identity.get("kycTier").toString().toUpperCase(java.util.Locale.ROOT)
+                : "VERIFIED";
+
+        long tierMaxDaily;
+        long tierMaxPerTx;
+        switch (kycTier) {
+            case "VIP", "ENTERPRISE", "PREMIER" -> {
+                tierMaxDaily = 2_000_000_000L; // 2 tỷ VND/ngày
+                tierMaxPerTx = 500_000_000L;   // 500 triệu VND/giao dịch
+            }
+            case "BASIC", "UNVERIFIED" -> {
+                tierMaxDaily = 20_000_000L;    // 20 triệu VND/ngày
+                tierMaxPerTx = 5_000_000L;     // 5 triệu VND/giao dịch
+            }
+            default -> {
+                // VERIFIED (đã eKYC CCCD Chip)
+                tierMaxDaily = 500_000_000L;   // 500 triệu VND/ngày (> 100 triệu)
+                tierMaxPerTx = 500_000_000L;   // 500 triệu VND/giao dịch
+            }
+        }
+
+        Wallet wallet = walletOpt.get();
+        final long minLimit = 1_000_000L;
+
+        Long newDailyLimit = parseOptionalLong(body.get("dailyLimit"));
+        Long newMaxPerTx = parseOptionalLong(body.get("maxPerTransaction"));
+        Long newEcomLimit = parseOptionalLong(body.get("ecomDailyLimit"));
+        Long newAtmLimit = parseOptionalLong(body.get("atmDailyLimit"));
+
+        if (newDailyLimit != null) {
+            if (newDailyLimit < minLimit || newDailyLimit > tierMaxDaily) {
+                return ResponseEntity.badRequest().body(error(
+                        "Hạn mức ngày phải trong khoảng [" + minLimit + " - " + tierMaxDaily + "] VND cho hạng " + kycTier));
+            }
+            wallet.setDailyLimit(newDailyLimit);
+        }
+        if (newMaxPerTx != null) {
+            long effectiveDaily = newDailyLimit != null ? newDailyLimit
+                    : (wallet.getDailyLimit() != null ? wallet.getDailyLimit() : tierMaxDaily);
+            if (newMaxPerTx < minLimit || newMaxPerTx > tierMaxPerTx) {
+                return ResponseEntity.badRequest().body(error(
+                        "Hạn mức mỗi giao dịch phải trong khoảng [" + minLimit + " - " + tierMaxPerTx + "] VND cho hạng " + kycTier));
+            }
+            if (newMaxPerTx > effectiveDaily) {
+                return ResponseEntity.badRequest().body(error(
+                        "Hạn mức mỗi giao dịch không được vượt quá hạn mức ngày (" + effectiveDaily + " VND)"));
+            }
+            wallet.setMaxPerTransaction(newMaxPerTx);
+        }
+        if (newEcomLimit != null) {
+            if (newEcomLimit < minLimit || newEcomLimit > tierMaxDaily) {
+                return ResponseEntity.badRequest().body(error(
+                        "Hạn mức thanh toán trực tuyến phải trong khoảng [" + minLimit + " - " + tierMaxDaily + "] VND"));
+            }
+            wallet.setEcomDailyLimit(newEcomLimit);
+        }
+        if (newAtmLimit != null) {
+            if (newAtmLimit < minLimit || newAtmLimit > tierMaxDaily) {
+                return ResponseEntity.badRequest().body(error(
+                        "Hạn mức rút tiền ATM phải trong khoảng [" + minLimit + " - " + tierMaxDaily + "] VND"));
+            }
+            wallet.setAtmDailyLimit(newAtmLimit);
+        }
+
+        Wallet saved = walletPersistencePort.saveWallet(wallet);
+        Map<String, Object> data = walletData(saved);
+        data.put("kycTier", kycTier);
+        data.put("tierMaxDaily", tierMaxDaily);
+        data.put("tierMaxPerTransaction", tierMaxPerTx);
+        log.info("User {} updated wallet limits: dailyLimit={}, maxPerTx={}, ecom={}, atm={}",
+                userId, saved.getDailyLimit(), saved.getMaxPerTransaction(), saved.getEcomDailyLimit(), saved.getAtmDailyLimit());
+        return ResponseEntity.ok(ok("Cập nhật hạn mức giao dịch thành công", data));
+    }
+
+    private Long parseOptionalLong(Object val) {
+        if (val == null) return null;
+        if (val instanceof Number n) return n.longValue();
+        try {
+            return Long.parseLong(val.toString().trim());
+        } catch (NumberFormatException e) {
+            return -1L;
+        }
+    }
+
     @GetMapping("/{walletId}")
     public ResponseEntity<Map<String, Object>> walletDetail(@PathVariable String walletId) {
         return walletPersistencePort.findWalletById(walletId)
@@ -73,21 +205,29 @@ public class WalletRestController {
     }
 
     /**
-     * Tra cứu người nhận trước khi chuyển tiền.
-     * Hỗ trợ walletId hoặc phoneNumber (gọi identity-service nội bộ để map phone -> userId).
+     * Tra cứu người nhận trước khi chuyển tiền / nộp tiền quầy.
+     * Hỗ trợ walletId, phoneNumber, citizenId (CCCD/CMND) hoặc alias.
      */
     @GetMapping("/recipient-info")
     public ResponseEntity<Map<String, Object>> recipientInfo(
             @RequestParam(required = false) String walletId,
             @RequestParam(required = false) String phoneNumber,
+            @RequestParam(required = false) String citizenId,
             @RequestParam(required = false) String alias) {
 
         Optional<Wallet> wallet = Optional.empty();
         Map<String, Object> identity = null;
 
         if (walletId != null && !walletId.isBlank()) {
-            wallet = walletPersistencePort.findWalletById(walletId.trim())
-                    .or(() -> walletPersistencePort.findWalletByOwnerId(walletId.trim()));
+            String trimmedId = walletId.trim();
+            wallet = walletPersistencePort.findWalletById(trimmedId)
+                    .or(() -> walletPersistencePort.findWalletByOwnerId(trimmedId));
+        } else if (citizenId != null && !citizenId.isBlank()) {
+            identity = lookupIdentityByCitizenId(citizenId.trim());
+            String ownerId = identity != null ? asString(identity.get("id")) : null;
+            if (ownerId != null) {
+                wallet = walletPersistencePort.findWalletByOwnerId(ownerId);
+            }
         } else if (alias != null && !alias.isBlank()) {
             identity = lookupIdentity("phone", alias.trim().toUpperCase());
             String ownerId = identity != null ? asString(identity.get("id")) : null;
@@ -105,7 +245,7 @@ public class WalletRestController {
                 wallet = walletPersistencePort.findWalletByOwnerId(ownerId);
             }
         } else {
-            return ResponseEntity.badRequest().body(error("Cần truyền walletId, phoneNumber hoặc alias"));
+            return ResponseEntity.badRequest().body(error("Cần truyền walletId, phoneNumber, citizenId hoặc alias"));
         }
 
         if (wallet.isEmpty()) {
@@ -123,6 +263,9 @@ public class WalletRestController {
         data.put("ownerId", w.getOwnerId());
         data.put("fullName", identity != null ? identity.get("fullName") : null);
         data.put("phoneNumber", identity != null ? identity.get("phoneNumber") : null);
+        data.put("citizenId", identity != null ? identity.get("citizenId") : null);
+        data.put("kycTier", identity != null ? identity.get("kycTier") : null);
+        data.put("balance", w.getBalance().getAmount());
         data.put("currency", w.getBalance().getCurrency());
         data.put("status", w.getStatus() != null ? w.getStatus().name() : "ACTIVE");
         data.put("accountNumber", w.getId());
@@ -147,7 +290,7 @@ public class WalletRestController {
 
     /**
      * Tra cứu & Lọc danh mục tài khoản khách hàng dành cho Admin / Giám đốc:
-     * - keyword: Lọc theo SĐT, Tên khách hàng, Mã ví/Số tài khoản
+     * - keyword: Lọc theo SĐT, Tên khách hàng, Mã ví/Số tài khoản, Số CCCD/CMND
      * - status: ALL, ACTIVE, BLOCKED, LOCKED
      * - minBalance / maxBalance: Khoảng số dư ví
      */
@@ -163,6 +306,15 @@ public class WalletRestController {
 
         String kw = keyword != null ? keyword.trim().toLowerCase() : null;
         String filterStatus = status != null && !"ALL".equalsIgnoreCase(status.trim()) ? status.trim().toUpperCase() : null;
+
+        // Nếu keyword giống CCCD/CMND (9-12 chữ số, bao gồm CCCD bắt đầu bằng 0 như 079...), tra cứu trực tiếp qua identity-service
+        String cccdOwnerId = null;
+        if (kw != null && kw.matches("^[0-9]{9,12}$")) {
+            Map<String, Object> cccdIdentity = lookupIdentityByCitizenId(kw);
+            if (cccdIdentity != null && cccdIdentity.get("id") != null) {
+                cccdOwnerId = String.valueOf(cccdIdentity.get("id"));
+            }
+        }
 
         for (Wallet w : allWallets) {
             String currentStatus = w.getStatus() != null ? w.getStatus().name() : "ACTIVE";
@@ -182,13 +334,16 @@ public class WalletRestController {
             String phone = identity != null && identity.get("phoneNumber") != null ? String.valueOf(identity.get("phoneNumber")) : "";
             String name = identity != null && identity.get("fullName") != null ? String.valueOf(identity.get("fullName")) : "Khách hàng " + w.getOwnerId().substring(0, Math.min(8, w.getOwnerId().length()));
             String kycTier = identity != null && identity.get("kycTier") != null ? String.valueOf(identity.get("kycTier")) : "VERIFIED";
+            String citizenId = identity != null && identity.get("citizenId") != null ? String.valueOf(identity.get("citizenId")) : "";
 
             if (kw != null && !kw.isBlank()) {
                 boolean matchId = w.getId().toLowerCase().contains(kw);
                 boolean matchPhone = phone.toLowerCase().contains(kw);
                 boolean matchName = name.toLowerCase().contains(kw);
                 boolean matchOwner = w.getOwnerId().toLowerCase().contains(kw);
-                if (!matchId && !matchPhone && !matchName && !matchOwner) {
+                boolean matchCitizenId = !citizenId.isEmpty() && citizenId.toLowerCase().contains(kw);
+                boolean matchCccdLookup = cccdOwnerId != null && w.getOwnerId().equals(cccdOwnerId);
+                if (!matchId && !matchPhone && !matchName && !matchOwner && !matchCitizenId && !matchCccdLookup) {
                     continue;
                 }
             }
@@ -197,8 +352,10 @@ public class WalletRestController {
             item.put("walletId", w.getId());
             item.put("accountNumber", w.getId());
             item.put("ownerId", w.getOwnerId());
+            item.put("userId", w.getOwnerId());
             item.put("customerName", name);
             item.put("phoneNumber", phone);
+            item.put("citizenId", citizenId);
             item.put("balance", w.getBalance().getAmount());
             item.put("currency", w.getBalance().getCurrency());
             item.put("status", currentStatus);
@@ -380,6 +537,102 @@ public class WalletRestController {
         return ResponseEntity.ok(ok("Đã tính và ghi nhận lãi vay thấu chi thành công", summary));
     }
 
+    /**
+     * XÓA TÀI KHOẢN KHÁCH HÀNG — Xoá toàn bộ thông tin: ví (wallet-service) + hồ sơ người dùng (identity-service).
+     * Số dư dương được chuyển vào tài khoản treo chờ bằng outbox + bút toán kép.
+     * Điều kiện: ví không bị khóa AML, không có khoản giữ chỗ và không âm.
+     * Chỉ MANAGER / ADMIN mới được thực hiện thao tác này.
+     */
+    @DeleteMapping("/admin/accounts/{walletId}")
+    public ResponseEntity<Map<String, Object>> deleteCustomerAccount(
+            @PathVariable String walletId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId) {
+
+        // Verify JWT at this service too; direct access to port 8082 must not trust spoofable gateway headers.
+        Claims actorClaims = verifyAdminToken(authorization, actorId);
+        if (actorClaims == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error("JWT không hợp lệ hoặc đã bị thu hồi"));
+        }
+        if (!hasAdministrativeRole(actorClaims)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(error("Chỉ Giám đốc / Quản trị viên mới được phép xoá tài khoản khách hàng"));
+        }
+        if (internalApiKey == null || internalApiKey.length() < 32) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(error("Cấu hình xác thực nội bộ chưa sẵn sàng; chưa xóa dữ liệu nào"));
+        }
+
+        // Khóa dòng ví, ghi outbox cùng transaction rồi mới xóa ví.
+        WalletAccountClosureService.ClosureResult closure = walletAccountClosureService.close(walletId);
+        String ownerId = closure.ownerId();
+        log.info("Admin {} closed wallet {} (ownerId={}, suspenseAmount={} {})",
+                actorClaims.getSubject(), walletId, ownerId,
+                closure.sweptToSuspenseAmount(), closure.currency());
+
+        // 6. Gọi identity-service để xoá thông tin người dùng (soft delete → status = CLOSED)
+        try {
+            identityClient.delete()
+                    .uri("/api/v1/internal/users/{id}", ownerId)
+                    .header("X-Internal-Key", internalApiKey)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Deleted identity profile for ownerId={}", ownerId);
+        } catch (Exception e) {
+            log.error("Wallet {} was deleted but identity deletion failed for ownerId={}: {}",
+                    walletId, ownerId, e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(error(
+                    "Ví đã bị xoá nhưng hồ sơ identity chưa xoá được. Cần xử lý đối soát trước khi thử lại."));
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("walletId", walletId);
+        data.put("ownerId", ownerId);
+        data.put("deletedBy", actorClaims.getSubject());
+        data.put("deletedAt", java.time.Instant.now().toString());
+        data.put("sweptToSuspenseAmount", closure.sweptToSuspenseAmount());
+        data.put("currency", closure.currency());
+        data.put("suspenseAccount", WalletAccountClosureService.SUSPENSE_ACCOUNT);
+        data.put("ledgerTransactionId", closure.ledgerTransactionId());
+
+        String message = "Xoá tài khoản khách hàng thành công. Số dư "
+                + closure.sweptToSuspenseAmount().toPlainString() + " " + closure.currency()
+                + " đã được chuyển vào tài khoản treo chờ và chờ hạch toán sổ cái kép.";
+        return ResponseEntity.ok(ok(message, data));
+    }
+
+    private Claims verifyAdminToken(String authorization, String expectedUserId) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) return null;
+        try {
+            Claims claims = Jwts.parser().verifyWith(jwtSecretKey).build()
+                    .parseSignedClaims(authorization.substring(7)).getPayload();
+            String userId = claims.getSubject();
+            String tokenType = claims.get("type", String.class);
+            if (userId == null || userId.isBlank() || !userId.equals(expectedUserId)
+                    || !"ACCESS".equals(tokenType)) return null;
+            String jti = claims.getId();
+            if (jti != null && Boolean.TRUE.equals(redisTemplate.hasKey("identity:blacklist:" + jti))) return null;
+            return claims;
+        } catch (Exception e) {
+            log.debug("Rejecting invalid admin JWT: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private boolean hasAdministrativeRole(Claims claims) {
+        java.util.Set<String> roles = new java.util.HashSet<>();
+        Object role = claims.get("role");
+        if (role != null) roles.add(role.toString().toUpperCase(java.util.Locale.ROOT));
+        Object rolesClaim = claims.get("roles");
+        if (rolesClaim instanceof Iterable<?> values) {
+            for (Object value : values) if (value != null) roles.add(value.toString().toUpperCase(java.util.Locale.ROOT));
+        } else if (rolesClaim instanceof String value) {
+            for (String part : value.split(",")) roles.add(part.trim().toUpperCase(java.util.Locale.ROOT));
+        }
+        return roles.contains("ADMIN") || roles.contains("ROLE_ADMIN")
+                || roles.contains("MANAGER") || roles.contains("ROLE_MANAGER");
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> lookupIdentity(String field, String value) {
         try {
@@ -389,6 +642,22 @@ public class WalletRestController {
             return identityClient.get().uri(uri, value).retrieve().body(Map.class);
         } catch (Exception e) {
             log.warn("Identity lookup failed ({}={}): {}", field, value, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Tra cứu người dùng theo số CCCD/CMND qua identity-service nội bộ.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> lookupIdentityByCitizenId(String citizenId) {
+        try {
+            return identityClient.get()
+                    .uri("/api/v1/internal/users/by-citizen-id?citizenId={citizenId}", citizenId)
+                    .retrieve()
+                    .body(Map.class);
+        } catch (Exception e) {
+            log.warn("Identity lookup by citizenId failed ({}): {}", citizenId, e.getMessage());
             return null;
         }
     }
@@ -403,7 +672,14 @@ public class WalletRestController {
         data.put("currency", wallet.getBalance().getCurrency());
         data.put("status", wallet.getStatus() != null ? wallet.getStatus().name() : "ACTIVE");
         data.put("reservedBalance", wallet.getReservedBalance());
-        data.put("dailyLimit", wallet.getDailyLimit());
+        long dailyLimit = wallet.getDailyLimit() != null ? wallet.getDailyLimit() : 50_000_000L;
+        long dailySpent = wallet.getEffectiveDailySpent();
+        data.put("dailyLimit", dailyLimit);
+        data.put("dailySpent", dailySpent);
+        data.put("dailyRemaining", Math.max(0L, dailyLimit - dailySpent));
+        data.put("maxPerTransaction", wallet.getMaxPerTransaction() != null ? wallet.getMaxPerTransaction() : 100_000_000L);
+        data.put("ecomDailyLimit", wallet.getEcomDailyLimit() != null ? wallet.getEcomDailyLimit() : 50_000_000L);
+        data.put("atmDailyLimit", wallet.getAtmDailyLimit() != null ? wallet.getAtmDailyLimit() : 50_000_000L);
         data.put("overdraftLimit", wallet.getOverdraftLimit());
         // Số dư khả dụng = balance + overdraftLimit (tính năng 4.1 — thấu chi)
         java.math.BigDecimal overdraftDaily = wallet.getOverdraftLimit() != null

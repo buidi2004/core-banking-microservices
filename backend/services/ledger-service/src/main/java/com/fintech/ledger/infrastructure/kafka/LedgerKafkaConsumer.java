@@ -123,11 +123,22 @@ public class LedgerKafkaConsumer {
                     envelope.getEventId(), event.getTransactionId(), e.getMessage());
             acknowledgment.acknowledge();
         } catch (DataIntegrityViolationException e) {
-            // Xảy ra khi Rabbit và Kafka xử lý song song cùng giao dịch: unique index
-            // uq_journal_entries_transaction_posted đã chặn bút toán trùng.
-            log.warn("Duplicate journal posting ignored (already posted): eventId={}, txId={}",
-                    envelope.getEventId(), event.getTransactionId());
-            acknowledgment.acknowledge();
+            // Chỉ ACK khi xác nhận bút toán hoặc event đã được ghi. Các lỗi constraint
+            // khác (ví dụ transaction_id vượt giới hạn cột) phải được retry/DLT.
+            String referenceId = event.getEventId() != null ? event.getEventId() : envelope.getEventId();
+            boolean eventAlreadyPosted = referenceId != null
+                    && persistencePort.existsJournalEntryByReference(referenceId);
+            boolean transactionAlreadyPosted = event.getTransactionId() != null
+                    && persistencePort.findPostedEntryByTransactionId(event.getTransactionId()).isPresent();
+            if (eventAlreadyPosted || transactionAlreadyPosted) {
+                log.warn("Duplicate journal posting ignored (already posted): eventId={}, txId={}",
+                        envelope.getEventId(), event.getTransactionId());
+                acknowledgment.acknowledge();
+                return;
+            }
+            log.error("Ledger constraint failure was not a confirmed duplicate; allowing retry: eventId={}, txId={}",
+                    envelope.getEventId(), event.getTransactionId(), e);
+            throw e;
         } catch (RuntimeException e) {
             log.error("Kafka ledger posting failed (will retry / DLT): eventId={}, txId={}",
                     envelope.getEventId(), event.getTransactionId(), e);

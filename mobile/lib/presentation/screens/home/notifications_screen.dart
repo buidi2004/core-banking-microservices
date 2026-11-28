@@ -483,7 +483,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Kênh thông báo $tabName đang được tích hợp cùng máy chủ (BE-REQ-PROMO). Quý khách vui lòng đón chờ ở bản cập nhật tiếp theo!',
+                        'Kênh thông báo $tabName sẽ sớm được cập nhật. Quý khách vui lòng quay lại sau.',
                         style: AppTypography.bodySmall(
                             color: AppColors.textSecondaryLight),
                         textAlign: TextAlign.center,

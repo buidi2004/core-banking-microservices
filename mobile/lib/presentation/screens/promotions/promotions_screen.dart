@@ -110,7 +110,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'tagIcon': CupertinoIcons.airplane,
       'accentColor': const Color(0xFFFBBF24),
       'gradient': const [Color(0xFF1E1B4B), Color(0xFF4338CA)],
-      'route': '/lifestyle/travel',
+      'route': '/imedia-flight',
       'imagePath': 'assets/images/banners/banner_tropical_travel.jpg',
       'cardImagePath': 'assets/images/banners/clean_thailand_banner.png',
     },
@@ -199,8 +199,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         }
         _events.addAll(results[0].map(_campaignToEvent));
         final catalog = results[1];
-        _allPromotions.addAll(
-            catalog.asMap().entries.map((e) => _voucherToPromotion(e.value, e.key)));
+        _allPromotions.addAll(catalog
+            .asMap()
+            .entries
+            .map((e) => _voucherToPromotion(e.value, e.key)));
         _apiVouchers.addAll(catalog);
         _loadingContent = false;
       });
@@ -287,9 +289,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     return {
       'title': (c['name'] as String?) ?? '',
       'subtitle': (c['description'] as String?) ?? '',
-      'tag': ((rules['badge'] as String?) ??
-              (c['type'] as String? ?? 'SEN HỒNG'))
-          .toUpperCase(),
+      'tag':
+          ((rules['badge'] as String?) ?? (c['type'] as String? ?? 'SEN HỒNG'))
+              .toUpperCase(),
       'tagIcon': visual['icon'] as IconData,
       'accentColor': visual['accent'] as Color,
       'gradient': visual['gradient'] as List<Color>,
@@ -891,7 +893,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         if (_installmentDeals.isEmpty)
           _buildEmptyContentHint(
             icon: CupertinoIcons.doc_text_fill,
-            message: 'Chưa có chương trình trả góp nào đang diễn ra.\nVui lòng quay lại sau.',
+            message:
+                'Chưa có chương trình trả góp nào đang diễn ra.\nVui lòng quay lại sau.',
           )
         else
           ..._installmentDeals.map((deal) => Padding(
@@ -903,7 +906,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   /// Gợi ý trung thực khi chưa có nội dung từ Backend (không còn dữ liệu cứng)
-  Widget _buildEmptyContentHint({required IconData icon, required String message}) {
+  Widget _buildEmptyContentHint(
+      {required IconData icon, required String message}) {
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
@@ -918,7 +922,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white38, fontSize: 13, height: 1.5),
+            style: const TextStyle(
+                color: Colors.white38, fontSize: 13, height: 1.5),
           ),
         ],
       ),
@@ -975,13 +980,14 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         if (_events.isEmpty && !_loadingContent)
           _buildEmptyContentHint(
             icon: CupertinoIcons.sparkles,
-            message: 'Chưa có sự kiện nào đang diễn ra.\nCác chương trình mới sẽ xuất hiện tại đây.',
+            message:
+                'Chưa có sự kiện nào đang diễn ra.\nCác chương trình mới sẽ xuất hiện tại đây.',
           )
         else
           ..._events.map((e) => Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _buildEventCard(e),
-            )),
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _buildEventCard(e),
+              )),
       ],
     );
   }
@@ -1199,8 +1205,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     if (_loadingContent) {
       return const SizedBox(
         height: 202,
-        child: Center(
-            child: CircularProgressIndicator(color: AppColors.primary)),
+        child:
+            Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     }
     if (_heroBanners.isEmpty) {
@@ -1221,18 +1227,20 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               final banner = _heroBanners[index];
               final String? imagePath =
                   (banner['imagePath'] ?? banner['image']) as String?;
-              final String? cardImagePath =
-                  (banner['cardImagePath'] ?? banner['cardImage'] ?? banner['card'])
-                      as String?;
-              final List<Color> gradient = (banner['gradient'] as List<Color>?) ??
-                  const [Color(0xFF0C2340), Color(0xFF0369A1)];
+              final String? cardImagePath = (banner['cardImagePath'] ??
+                  banner['cardImage'] ??
+                  banner['card']) as String?;
+              final List<Color> gradient =
+                  (banner['gradient'] as List<Color>?) ??
+                      const [Color(0xFF0C2340), Color(0xFF0369A1)];
               final Color accentColor =
                   (banner['accentColor'] as Color?) ?? AppColors.brandBlue;
               final IconData? tagIcon = banner['tagIcon'] as IconData?;
               final String tag = (banner['tag'] as String?) ?? '';
               final String title = (banner['title'] as String?) ?? '';
               final String subtitle = (banner['subtitle'] as String?) ?? '';
-              final String route = (banner['route'] as String?) ?? '/promotions';
+              final String route =
+                  (banner['route'] as String?) ?? '/promotions';
 
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1466,8 +1474,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                               BorderRadius.circular(11),
                                           boxShadow: [
                                             BoxShadow(
-                                              color:
-                                                  Colors.black.withOpacity(0.25),
+                                              color: Colors.black
+                                                  .withOpacity(0.25),
                                               blurRadius: 8,
                                               offset: const Offset(0, 2),
                                             ),
@@ -1825,18 +1833,15 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'car' => _allPromotions
           .where((item) => const {'promo_3', 'promo_9'}.contains(item['id']))
           .toList(),
-      'home' => _allPromotions
-          .where((item) => item['id'] == 'promo_4')
-          .toList(),
-      'electronics' => _allPromotions
-          .where((item) => item['id'] == 'promo_5')
-          .toList(),
+      'home' =>
+        _allPromotions.where((item) => item['id'] == 'promo_4').toList(),
+      'electronics' =>
+        _allPromotions.where((item) => item['id'] == 'promo_5').toList(),
       'highlands' => _allPromotions
           .where((item) => item['brand'] == 'Highlands Coffee')
           .toList(),
-      'travel' => _allPromotions
-          .where((item) => item['category'] == 'Du lịch')
-          .toList(),
+      'travel' =>
+        _allPromotions.where((item) => item['category'] == 'Du lịch').toList(),
       'shopee' => _allPromotions
           .where((item) => (item['brand'] as String).contains('Shopee'))
           .toList(),
@@ -1862,12 +1867,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'car' => _installmentDeals
           .where((item) => item['type'] == 'car' || item['type'] == 'bike')
           .toList(),
-      'home' => _installmentDeals
-          .where((item) => item['type'] == 'house')
-          .toList(),
-      'electronics' => _installmentDeals
-          .where((item) => item['type'] == 'tech')
-          .toList(),
+      'home' =>
+        _installmentDeals.where((item) => item['type'] == 'house').toList(),
+      'electronics' =>
+        _installmentDeals.where((item) => item['type'] == 'tech').toList(),
       _ => <Map<String, dynamic>>[],
     };
 
@@ -1971,7 +1974,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: _buildEmptyContentHint(
           icon: CupertinoIcons.clock_fill,
-          message: 'Chưa có deal nào trong giờ vàng.\nTheo dõi để không bỏ lỡ chương trình tiếp theo.',
+          message:
+              'Chưa có deal nào trong giờ vàng.\nTheo dõi để không bỏ lỡ chương trình tiếp theo.',
         ),
       );
     }

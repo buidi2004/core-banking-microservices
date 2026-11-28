@@ -218,6 +218,7 @@ def main():
     # =========================================================================
     log_step(4, total_steps, "Khởi tạo dữ liệu người dùng UNVERIFIED trong ewallet_identity_db")
     sql_seed = f"""
+    DELETE FROM user_biometric_templates WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM user_kycs WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM user_profiles WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM users WHERE id = '{TEST_USER_ID}' OR phone_number = '{TEST_PHONE}';
@@ -232,6 +233,14 @@ def main():
                          capture_output=True, text=True)
     assert_ok(res.returncode == 0, "Đã khởi tạo user test trong ewallet_identity_db", f"Lỗi tạo user test: {res.stderr}")
 
+    code_login, login_res = http_json(
+        f"{GATEWAY_URL}/api/v1/auth/login",
+        method="POST",
+        payload={"phoneNumber": TEST_PHONE, "password": "DemoPass#2026!", "deviceId": "e2e-26-dev"},
+    )
+    user_token = (login_res.get("data") or {}).get("accessToken")
+    assert_ok(code_login == 200 and bool(user_token), "Đăng nhập Gateway lấy JWT cho phiên CCCD NFC", f"Lỗi login user test: HTTP {code_login} - {login_res}")
+
     # =========================================================================
     # BƯỚC 5: ĐỌC CHIP CCCD THẬT (DG2 PORTRAIT) & SO KHỚP SINH TRẮC HỌC QĐ 2345
     # =========================================================================
@@ -242,7 +251,12 @@ def main():
         pub_key = serialization.load_pem_public_key(f.read())
 
     # Tạo Session với Nonce một lần
-    code, sess = http_json(f"{GATEWAY_URL}/api/v1/ekyc/ai/session", method="POST", payload={"userId": TEST_USER_ID})
+    code, sess = http_json(
+        f"{GATEWAY_URL}/api/v1/ekyc/ai/session",
+        method="POST",
+        payload={"userId": TEST_USER_ID},
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
     assert_ok(code == 200 and "sessionId" in sess, f"Tạo eKYC Session thành công (ID: {sess.get('sessionId')[:8]}...)", f"Lỗi tạo session: HTTP {code}")
     session_id = sess["sessionId"]
     nonce = sess["nonce"]
@@ -263,7 +277,12 @@ def main():
     envelope = create_hybrid_payload(session_id, nonce, inner_payload, pub_key)
 
     t0 = time.perf_counter()
-    code, verify_res = http_json(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", payload=envelope)
+    code, verify_res = http_json(
+        f"{GATEWAY_URL}/api/v1/ekyc/ai/verify",
+        method="POST",
+        payload=envelope,
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
     t_elapsed = (time.perf_counter() - t0) * 1000
 
     assert_ok(code == 200, f"AI GPU verify thành công HTTP 200 (Thời gian phản hồi mạng: {t_elapsed:.1f}ms)", f"Verify lỗi HTTP {code}: {verify_res}")
@@ -327,14 +346,24 @@ def main():
     log_step(7, total_steps, "Kiểm chứng hàng rào an ninh: Phát hiện mạo danh khuôn mặt & Chống Replay Attack")
 
     # 1. Chống Replay: Dùng lại envelope cũ (nonce đã bị hủy)
-    code_replay, res_replay = http_json(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", payload=envelope)
+    code_replay, res_replay = http_json(
+        f"{GATEWAY_URL}/api/v1/ekyc/ai/verify",
+        method="POST",
+        payload=envelope,
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
     assert_ok(code_replay == 401, f"Tấn công phát lại (Replay Attack) bị chặn đứng ngay lập tức với HTTP 401 (Detail: {res_replay.get('detail')})", "Lỗi: Không chặn được Replay Attack")
 
     # 2. Chống mạo danh: Selfie của Kẻ tấn công (Face B) vs Ảnh Chip CCCD (Face A)
     with open(FACE_B_PATH, "rb") as f:
         face_b_b64 = base64.b64encode(f.read()).decode("utf-8")
 
-    code, sess_fake = http_json(f"{GATEWAY_URL}/api/v1/ekyc/ai/session", method="POST", payload={"userId": TEST_USER_ID})
+    code, sess_fake = http_json(
+        f"{GATEWAY_URL}/api/v1/ekyc/ai/session",
+        method="POST",
+        payload={"userId": TEST_USER_ID},
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
     fake_envelope = create_hybrid_payload(
         sess_fake["sessionId"],
         sess_fake["nonce"],
@@ -345,7 +374,12 @@ def main():
         },
         pub_key,
     )
-    code_fake, res_fake = http_json(f"{GATEWAY_URL}/api/v1/ekyc/ai/verify", method="POST", payload=fake_envelope)
+    code_fake, res_fake = http_json(
+        f"{GATEWAY_URL}/api/v1/ekyc/ai/verify",
+        method="POST",
+        payload=fake_envelope,
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
     assert_ok(code_fake == 200 and res_fake.get("decision") == "REJECTED" and res_fake.get("faceMatch", {}).get("matched") is False,
               f"Phát hiện và chặn đứng kẻ mạo danh khuôn mặt thành công:\n"
               f"    ├─ Decision  : {res_fake.get('decision')}\n"
@@ -356,6 +390,7 @@ def main():
 
     # Dọn dẹp dữ liệu test
     sql_cleanup = f"""
+    DELETE FROM user_biometric_templates WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM user_kycs WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM user_profiles WHERE user_id = '{TEST_USER_ID}';
     DELETE FROM users WHERE id = '{TEST_USER_ID}';

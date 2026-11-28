@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
 
 /// AppTypography — tất cả base style được cache dưới dạng static final.
 /// Mỗi lần gọi chỉ chạy copyWith(color:) thay vì tạo TextStyle hoàn toàn mới,
@@ -8,57 +8,57 @@ class AppTypography {
   AppTypography._();
 
   // ── Cached base styles ──────────────────────────────────────────────────
-  static final _displayLargeBase = GoogleFonts.outfit(
+  static final _displayLargeBase = AppTheme.font(
     fontSize: 32,
     fontWeight: FontWeight.bold,
     letterSpacing: -0.5,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
-  static final _displayMediumBase = GoogleFonts.outfit(
+  static final _displayMediumBase = AppTheme.font(
     fontSize: 24,
     fontWeight: FontWeight.bold,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
-  static final _displaySmallBase = GoogleFonts.outfit(
+  static final _displaySmallBase = AppTheme.font(
     fontSize: 20,
     fontWeight: FontWeight.w600,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
-  static final _titleLargeBase = GoogleFonts.inter(
+  static final _titleLargeBase = AppTheme.font(
     fontSize: 18,
     fontWeight: FontWeight.w600,
   );
-  static final _titleMediumBase = GoogleFonts.inter(
+  static final _titleMediumBase = AppTheme.font(
     fontSize: 16,
     fontWeight: FontWeight.w600,
   );
-  static final _titleSmallBase = GoogleFonts.inter(
+  static final _titleSmallBase = AppTheme.font(
     fontSize: 15,
     fontWeight: FontWeight.w600,
   );
-  static final _bodyLargeBase = GoogleFonts.inter(
+  static final _bodyLargeBase = AppTheme.font(
     fontSize: 16,
     fontWeight: FontWeight.normal,
   );
-  static final _bodyMediumBase = GoogleFonts.inter(
+  static final _bodyMediumBase = AppTheme.font(
     fontSize: 14,
     fontWeight: FontWeight.normal,
   );
-  static final _bodySmallBase = GoogleFonts.inter(
+  static final _bodySmallBase = AppTheme.font(
     fontSize: 13,
     fontWeight: FontWeight.w500,
   );
-  static final _labelLargeBase = GoogleFonts.inter(
+  static final _labelLargeBase = AppTheme.font(
     fontSize: 14,
     fontWeight: FontWeight.w600,
   );
-  static final _balanceTextBase = GoogleFonts.outfit(
+  static final _balanceTextBase = AppTheme.font(
     fontSize: 28,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.5,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
-  static final _financialFiguresBase = GoogleFonts.inter(
+  static final _financialFiguresBase = AppTheme.font(
     fontSize: 24,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.5,
@@ -66,57 +66,57 @@ class AppTypography {
   );
 
   // ── Apple HIG Hierarchy cached base styles ──────────────────────────────
-  static final _largeTitleBase = GoogleFonts.inter(
+  static final _largeTitleBase = AppTheme.font(
     fontSize: 34,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.37,
   );
-  static final _title1Base = GoogleFonts.inter(
+  static final _title1Base = AppTheme.font(
     fontSize: 28,
     fontWeight: FontWeight.w600,
     letterSpacing: 0.36,
   );
-  static final _title2Base = GoogleFonts.inter(
+  static final _title2Base = AppTheme.font(
     fontSize: 22,
     fontWeight: FontWeight.w600,
     letterSpacing: 0.35,
   );
-  static final _title3Base = GoogleFonts.inter(
+  static final _title3Base = AppTheme.font(
     fontSize: 20,
     fontWeight: FontWeight.w600,
     letterSpacing: 0.38,
   );
-  static final _headlineBase = GoogleFonts.inter(
+  static final _headlineBase = AppTheme.font(
     fontSize: 17,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.41,
   );
-  static final _bodyBase = GoogleFonts.inter(
+  static final _bodyBase = AppTheme.font(
     fontSize: 17,
     fontWeight: FontWeight.w400,
     letterSpacing: -0.41,
   );
-  static final _calloutBase = GoogleFonts.inter(
+  static final _calloutBase = AppTheme.font(
     fontSize: 16,
     fontWeight: FontWeight.w400,
     letterSpacing: -0.32,
   );
-  static final _subheadlineBase = GoogleFonts.inter(
+  static final _subheadlineBase = AppTheme.font(
     fontSize: 15,
     fontWeight: FontWeight.w400,
     letterSpacing: -0.24,
   );
-  static final _footnoteBase = GoogleFonts.inter(
+  static final _footnoteBase = AppTheme.font(
     fontSize: 13,
     fontWeight: FontWeight.w400,
     letterSpacing: -0.08,
   );
-  static final _caption1Base = GoogleFonts.inter(
+  static final _caption1Base = AppTheme.font(
     fontSize: 12,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.0,
   );
-  static final _caption2Base = GoogleFonts.inter(
+  static final _caption2Base = AppTheme.font(
     fontSize: 11,
     fontWeight: FontWeight.w400,
     letterSpacing: 0.07,
@@ -203,8 +203,9 @@ class AppTypography {
       color == null ? _calloutBase : _calloutBase.copyWith(color: color);
 
   /// Apple HIG Subheadline (15pt, Regular)
-  static TextStyle subheadline({Color? color}) =>
-      color == null ? _subheadlineBase : _subheadlineBase.copyWith(color: color);
+  static TextStyle subheadline({Color? color}) => color == null
+      ? _subheadlineBase
+      : _subheadlineBase.copyWith(color: color);
 
   /// Apple HIG Footnote (13pt, Regular)
   static TextStyle footnote({Color? color}) =>

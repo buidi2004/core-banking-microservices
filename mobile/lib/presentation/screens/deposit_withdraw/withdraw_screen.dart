@@ -529,7 +529,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                               context,
                               feature: 'Rút tiền về ngân hàng',
                               reason:
-                                  'Backend chưa cung cấp API rút tiền user-level (BE-REQ-06).',
+                                  'Tính năng rút tiền đang được hoàn thiện. Vui lòng thử lại sau.',
                             );
                             return;
                           }

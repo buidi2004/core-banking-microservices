@@ -30,7 +30,7 @@ public class JwtTokenProvider {
     private static final String BLACKLIST_KEY_PREFIX = "identity:blacklist:";
 
     public JwtTokenProvider(
-            @Value("${wallet.jwt.secret:SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!}") String secret,
+            @Value("${wallet.jwt.secret:}") String secret,
             @Value("${wallet.jwt.access-token-expiration-seconds:3600}") long accessTokenExpirationSeconds,
             @Value("${wallet.jwt.refresh-token-expiration-seconds:604800}") long refreshTokenExpirationSeconds,
             StringRedisTemplate redisTemplate) {
@@ -109,7 +109,7 @@ public class JwtTokenProvider {
 
     public String generateBiometricToken(String userId) {
         Instant now = Instant.now();
-        Instant expiry = now.plusSeconds(300); // 5 phút chuẩn QĐ 2345/QĐ-NHNN
+        Instant expiry = now.plusSeconds(120); // Token giao dịch ngắn hạn, một lần dùng
         String jti = UUID.randomUUID().toString();
 
         return Jwts.builder()

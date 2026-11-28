@@ -5,6 +5,8 @@ import com.fintech.wallet.domain.exception.InvalidMoneyException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -27,6 +29,10 @@ public class Wallet {
     private WalletStatus status;
     private Long dailyLimit;
     private Long dailySpent;
+    private LocalDate lastResetDate;
+    private Long maxPerTransaction;
+    private Long ecomDailyLimit;
+    private Long atmDailyLimit;
     private Long overdraftLimit;
 
     public Wallet(String id, String ownerId, Money balance, Instant createdAt, Instant updatedAt, Long version) {
@@ -47,6 +53,14 @@ public class Wallet {
     public Wallet(String id, String ownerId, Money balance, BigDecimal reservedBalance,
                   Instant createdAt, Instant updatedAt, Long version,
                   WalletStatus status, Long dailyLimit, Long dailySpent, Long overdraftLimit) {
+        this(id, ownerId, balance, reservedBalance, createdAt, updatedAt, version, status,
+                dailyLimit, dailySpent, overdraftLimit, 100000000L, 50000000L, 50000000L, LocalDate.now(ZoneOffset.UTC));
+    }
+
+    public Wallet(String id, String ownerId, Money balance, BigDecimal reservedBalance,
+                  Instant createdAt, Instant updatedAt, Long version,
+                  WalletStatus status, Long dailyLimit, Long dailySpent, Long overdraftLimit,
+                  Long maxPerTransaction, Long ecomDailyLimit, Long atmDailyLimit, LocalDate lastResetDate) {
         this.id = id != null ? id : UUID.randomUUID().toString();
         this.ownerId = ownerId;
         this.balance = balance != null ? balance : Money.zero("VND");
@@ -58,6 +72,10 @@ public class Wallet {
         this.dailyLimit = dailyLimit;
         this.dailySpent = dailySpent;
         this.overdraftLimit = overdraftLimit != null ? overdraftLimit : 0L;
+        this.maxPerTransaction = maxPerTransaction != null ? maxPerTransaction : 100000000L;
+        this.ecomDailyLimit = ecomDailyLimit != null ? ecomDailyLimit : 50000000L;
+        this.atmDailyLimit = atmDailyLimit != null ? atmDailyLimit : 50000000L;
+        this.lastResetDate = lastResetDate != null ? lastResetDate : LocalDate.now(ZoneOffset.UTC);
     }
 
     public static Wallet createNew(String ownerId, String currency) {
@@ -162,8 +180,61 @@ public class Wallet {
         return dailyLimit;
     }
 
+    public void setDailyLimit(Long dailyLimit) {
+        this.dailyLimit = dailyLimit;
+        this.updatedAt = Instant.now();
+    }
+
     public Long getDailySpent() {
         return dailySpent;
+    }
+
+    public void setDailySpent(Long dailySpent) {
+        this.dailySpent = dailySpent;
+        this.updatedAt = Instant.now();
+    }
+
+    public LocalDate getLastResetDate() {
+        return lastResetDate;
+    }
+
+    public void setLastResetDate(LocalDate lastResetDate) {
+        this.lastResetDate = lastResetDate;
+    }
+
+    public Long getMaxPerTransaction() {
+        return maxPerTransaction;
+    }
+
+    public void setMaxPerTransaction(Long maxPerTransaction) {
+        this.maxPerTransaction = maxPerTransaction;
+        this.updatedAt = Instant.now();
+    }
+
+    public Long getEcomDailyLimit() {
+        return ecomDailyLimit;
+    }
+
+    public void setEcomDailyLimit(Long ecomDailyLimit) {
+        this.ecomDailyLimit = ecomDailyLimit;
+        this.updatedAt = Instant.now();
+    }
+
+    public Long getAtmDailyLimit() {
+        return atmDailyLimit;
+    }
+
+    public void setAtmDailyLimit(Long atmDailyLimit) {
+        this.atmDailyLimit = atmDailyLimit;
+        this.updatedAt = Instant.now();
+    }
+
+    public long getEffectiveDailySpent() {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        if (lastResetDate == null || lastResetDate.isBefore(today)) {
+            return 0L;
+        }
+        return dailySpent != null ? dailySpent : 0L;
     }
 
     public Long getOverdraftLimit() {

@@ -29,5 +29,6 @@ public class BillPaymentRequest {
 
     private String currency;
     private String pinToken;
+    private String biometricToken;
 }
 

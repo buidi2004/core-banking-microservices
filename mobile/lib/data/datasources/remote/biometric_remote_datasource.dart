@@ -19,4 +19,28 @@ class BiometricRemoteDataSource {
     if (json['success'] != true || json['data'] is! Map) throw apiException(json);
     return Map<String, dynamic>.from(json['data'] as Map);
   }
+
+  Future<Map<String, dynamic>> getSettings() async {
+    final response = await _dio.get(ApiConstants.biometricSettings);
+    final json = Map<String, dynamic>.from(response.data as Map);
+    if (json['success'] != true || json['data'] is! Map) throw apiException(json);
+    return Map<String, dynamic>.from(json['data'] as Map);
+  }
+
+  Future<Map<String, dynamic>> updateSettings({
+    bool? biometricPaymentEnabled,
+    int? biometricThresholdAmount,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (biometricPaymentEnabled != null) {
+      payload['biometricPaymentEnabled'] = biometricPaymentEnabled;
+    }
+    if (biometricThresholdAmount != null) {
+      payload['biometricThresholdAmount'] = biometricThresholdAmount;
+    }
+    final response = await _dio.put(ApiConstants.biometricSettings, data: payload);
+    final json = Map<String, dynamic>.from(response.data as Map);
+    if (json['success'] != true || json['data'] is! Map) throw apiException(json);
+    return Map<String, dynamic>.from(json['data'] as Map);
+  }
 }

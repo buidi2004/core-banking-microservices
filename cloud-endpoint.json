@@ -1,8 +1,8 @@
 {
-  "codespaceName": "ngrok-tunnel-mutation-tubby-overstock",
-  "gatewayUrl": "https://mutation-tubby-overstock.ngrok-free.dev",
-  "apiUrl": "https://mutation-tubby-overstock.ngrok-free.dev/api/v1",
-  "wsUrl": "wss://mutation-tubby-overstock.ngrok-free.dev/ws-native",
+  "codespaceName": "ngrok-tunnel-drove-bats-joyous",
+  "gatewayUrl": "https://drove-bats-joyous.ngrok-free.dev",
+  "apiUrl": "https://drove-bats-joyous.ngrok-free.dev/api/v1",
+  "wsUrl": "wss://drove-bats-joyous.ngrok-free.dev/ws-native",
   "portalUrl": "http://localhost:5173",
-  "updatedAt": "2026-11-01T15:57:02Z"
+  "updatedAt": "2026-11-26T09:35:00Z"
 }

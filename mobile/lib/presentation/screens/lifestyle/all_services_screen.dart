@@ -313,7 +313,7 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                                           style: const TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w400,
-                                            color: Color(0xFF6B7280),
+                                            color: AppColors.textSecondaryLight,
                                             height: 1.3,
                                           ),
                                         ),

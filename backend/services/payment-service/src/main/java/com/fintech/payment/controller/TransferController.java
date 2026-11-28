@@ -90,8 +90,10 @@ public class TransferController {
             String bioToken = (request.getBiometricToken() != null && !request.getBiometricToken().isBlank())
                     ? request.getBiometricToken()
                     : headerBiometricToken;
-            boolean hasBiometric = (bioToken != null && !bioToken.isBlank() && pinTokenValidator.validatePinToken(bioToken, sourceUserId))
-                    || (pinToken != null && pinTokenValidator.validatePinToken(pinToken, sourceUserId) && pinTokenValidator.isBiometricToken(pinToken));
+            boolean hasBiometric = (bioToken != null && !bioToken.isBlank()
+                    && pinTokenValidator.consumeBiometricToken(bioToken, sourceUserId))
+                    || (pinToken != null && pinTokenValidator.isBiometricToken(pinToken)
+                    && pinTokenValidator.consumeBiometricToken(pinToken, sourceUserId));
 
             if (!hasBiometric) {
                 log.warn("QĐ 2345/QĐ-NHNN: Chuyển tiền {} VND vượt ngưỡng 10.000.000 VND chưa có sinh trắc học cho sourceUserId={}",

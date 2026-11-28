@@ -220,7 +220,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
       await showFeatureUnavailable(
         context,
         feature: 'Thanh toán hóa đơn',
-        reason: 'Backend chưa cung cấp API hóa đơn (BE-REQ-06).',
+        reason: 'Dịch vụ thanh toán hóa đơn đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -379,7 +379,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
             Text(
               '${_savedBills.length} mẫu đã lưu',
               style: const TextStyle(
-                color: Color(0xFF6B7280),
+                color: AppColors.textSecondaryLight,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
               ),
@@ -431,7 +431,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w400,
-                                color: Color(0xFF6B7280),
+                                color: AppColors.textSecondaryLight,
                                 height: 1.3,
                               ),
                             ),
@@ -531,7 +531,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                 Text(
                   'Tự động trừ tiền khi có cước mới, không lo trễ hạn',
                   style: TextStyle(
-                    color: Color(0xFF6B7280),
+                    color: AppColors.textSecondaryLight,
                     fontSize: 12,
                     height: 1.3,
                   ),
@@ -598,7 +598,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
               ],
             ),
             labelColor: const Color(0xFF111827),
-            unselectedLabelColor: const Color(0xFF6B7280),
+            unselectedLabelColor: AppColors.textSecondaryLight,
             labelStyle:
                 const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
             unselectedLabelStyle:
@@ -695,7 +695,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w400,
-                            color: Color(0xFF6B7280),
+                            color: AppColors.textSecondaryLight,
                           ),
                         ),
                       ],
@@ -889,7 +889,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                       style: TextStyle(
                         color: isDone
                             ? const Color(0xFF059669)
-                            : const Color(0xFF6B7280),
+                            : AppColors.textSecondaryLight,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                       ),
@@ -942,7 +942,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
             child: const Center(
               child: Text(
                 'Chưa có lịch sử thanh toán hóa đơn trong tháng này.',
-                style: TextStyle(color: Color(0xFF6B7280), fontSize: 12.5),
+                style: TextStyle(color: AppColors.textSecondaryLight, fontSize: 12.5),
               ),
             ),
           )
@@ -978,7 +978,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                           Text(
                             '${item['provider']} • ${item['code']} • ${item['date']}',
                             style: const TextStyle(
-                              color: Color(0xFF6B7280),
+                              color: AppColors.textSecondaryLight,
                               fontSize: 12,
                             ),
                           ),

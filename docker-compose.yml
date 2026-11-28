@@ -285,6 +285,8 @@ services:
       REDIS_PORT: 6379
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
+      WALLET_JWT_SECRET: ${JWT_SECRET:-}
+      EKYC_INTERNAL_API_KEY: ${EKYC_INTERNAL_API_KEY:-}
     depends_on:
       redis:
         condition: service_healthy
@@ -310,11 +312,14 @@ services:
       DB_HOST: postgres-identity
       DB_PORT: 5432
       REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:-}
+      EKYC_INTERNAL_API_KEY: ${EKYC_INTERNAL_API_KEY:-}
+      EKYC_PROOF_SIGNING_KEY: ${EKYC_PROOF_SIGNING_KEY:-}
       RABBITMQ_HOST: rabbitmq
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # Gmail SMTP cho tính năng gửi OTP qua Email
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-buidi7170@gmail.com}
-      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-hoykscffvyeesbox}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
     depends_on:
       postgres-identity:
         condition: service_healthy
@@ -337,10 +342,13 @@ services:
       REDIS_PORT: 6379
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
+      WALLET_JWT_SECRET: ${JWT_SECRET:-}
       RABBITMQ_HOST: rabbitmq
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # wallet-service gọi identity-service nội bộ để map phone -> userId
       IDENTITY_SERVICE_URL: http://identity-service:8081
+      EKYC_INTERNAL_API_KEY: ${EKYC_INTERNAL_API_KEY:-}
+      EKYC_PROOF_SIGNING_KEY: ${EKYC_PROOF_SIGNING_KEY:-}
     depends_on:
       postgres-wallet:
         condition: service_healthy
@@ -362,6 +370,7 @@ services:
       REDIS_PORT: 6379
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
+      WALLET_JWT_SECRET: ${JWT_SECRET:-}
       WALLET_GRPC_HOST: wallet-service
       WALLET_GRPC_PORT: 9090
       RABBITMQ_HOST: rabbitmq
@@ -407,6 +416,8 @@ services:
       # Tra cứu số điện thoại chủ ví để hiển thị trong nội dung thông báo
       IDENTITY_SERVICE_URL: http://identity-service:8081
       WALLET_SERVICE_URL: http://wallet-service:8082
+      # Inject service account outside source control for real FCM delivery.
+      FIREBASE_CREDENTIALS_JSON: ${FIREBASE_CREDENTIALS_JSON:-}
     depends_on:
       postgres-notification:
         condition: service_healthy
@@ -470,14 +481,17 @@ services:
     container_name: ewallet-ekyc-ai-service
     restart: unless-stopped
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8900", "--workers", "1"]
-    mem_limit: 2g
+    mem_limit: 3g
     environment:
       EKYC_REDIS_URL: redis://redis:6379/2
-      EKYC_SESSION_TTL: "240"
+      EKYC_SESSION_TTL: "900"
       EKYC_FACE_MATCH_THRESHOLD: "0.42"
+      EKYC_REQUIRE_AUTH_HEADER: "true"
       EKYC_ONNX_PROVIDERS: CUDAExecutionProvider,CPUExecutionProvider
+      EKYC_GPU_MEM_LIMIT_MB: "3072"
       IDENTITY_SERVICE_URL: http://identity-service:8081
-      INTERNAL_API_KEY: senhong-internal-ekyc-key-2026
+      EKYC_INTERNAL_API_KEY: ${EKYC_INTERNAL_API_KEY:-}
+      EKYC_PROOF_SIGNING_KEY: ${EKYC_PROOF_SIGNING_KEY:-}
       NVIDIA_VISIBLE_DEVICES: all
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
     volumes:

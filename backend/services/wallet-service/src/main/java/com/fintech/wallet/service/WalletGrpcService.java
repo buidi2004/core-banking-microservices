@@ -63,6 +63,22 @@ public class WalletGrpcService {
             return DebitResult.failure("DEBIT_WALLET_FROZEN", "Ví không hoạt động: " + walletId);
         }
 
+        wallet.resetDailySpentIfNewDay();
+        long dailySpent = wallet.getDailySpent() != null ? wallet.getDailySpent() : 0L;
+        long dailyLimit = wallet.getDailyLimit() != null ? wallet.getDailyLimit() : 50_000_000L;
+        long maxPerTx = wallet.getMaxPerTransaction() != null ? wallet.getMaxPerTransaction() : 100_000_000L;
+
+        if (maxPerTx > 0 && amount > maxPerTx) {
+            redisTemplate.delete(IDEMPOTENCY_PREFIX + opKey);
+            return DebitResult.failure("DEBIT_TX_LIMIT_EXCEEDED",
+                    "Số tiền vượt hạn mức tối đa mỗi giao dịch (" + maxPerTx + " VND)");
+        }
+        if (dailyLimit > 0 && (dailySpent + amount) > dailyLimit) {
+            redisTemplate.delete(IDEMPOTENCY_PREFIX + opKey);
+            return DebitResult.failure("DEBIT_DAILY_LIMIT_EXCEEDED",
+                    "Giao dịch vượt hạn mức ngày (" + dailySpent + " + " + amount + " > " + dailyLimit + " VND)");
+        }
+
         if (wallet.getBalance() == null || wallet.getBalance() < amount) {
             // Tính năng 4.1: Hạn mức thấu chi — cho phép số dư âm tới -overdraft_limit
             long overdraft = wallet.getOverdraftLimit() != null ? wallet.getOverdraftLimit() : 0L;
@@ -76,6 +92,7 @@ public class WalletGrpcService {
 
         long previousBalance = wallet.getBalance() != null ? wallet.getBalance() : 0L;
         wallet.setBalance(previousBalance - amount);
+        wallet.setDailySpent(dailySpent + amount);
         walletRepository.save(wallet);
 
         if (kafkaProducer != null) {
@@ -147,6 +164,20 @@ public class WalletGrpcService {
             return ReserveResult.failure("RESERVE_WALLET_FROZEN", "Ví không hoạt động");
         }
 
+        wallet.resetDailySpentIfNewDay();
+        long dailySpent = wallet.getDailySpent() != null ? wallet.getDailySpent() : 0L;
+        long dailyLimit = wallet.getDailyLimit() != null ? wallet.getDailyLimit() : 50_000_000L;
+        long maxPerTx = wallet.getMaxPerTransaction() != null ? wallet.getMaxPerTransaction() : 100_000_000L;
+
+        if (maxPerTx > 0 && amount > maxPerTx) {
+            return ReserveResult.failure("RESERVE_TX_LIMIT_EXCEEDED",
+                    "Số tiền vượt hạn mức tối đa mỗi giao dịch (" + maxPerTx + " VND)");
+        }
+        if (dailyLimit > 0 && (dailySpent + amount) > dailyLimit) {
+            return ReserveResult.failure("RESERVE_DAILY_LIMIT_EXCEEDED",
+                    "Giao dịch vượt hạn mức ngày (" + dailySpent + " + " + amount + " > " + dailyLimit + " VND)");
+        }
+
         Long available = wallet.effectiveAvailableBalance();
         if (available == null || available < amount) {
             return ReserveResult.failure("RESERVE_INSUFFICIENT",
@@ -194,16 +225,20 @@ public class WalletGrpcService {
         Wallet wallet = walletRepository.findById(walletId)
                 .orElseThrow(() -> new IllegalArgumentException("Wallet not found: " + walletId));
 
+        wallet.resetDailySpentIfNewDay();
         Long available = wallet.effectiveAvailableBalance();
-        boolean allowed = wallet.isActive() && available != null && available >= amount;
+        long dailyLimit = wallet.getDailyLimit() != null ? wallet.getDailyLimit() : 50_000_000L;
+        long dailySpent = wallet.getDailySpent() != null ? wallet.getDailySpent() : 0L;
+        long maxPerTx = wallet.getMaxPerTransaction() != null ? wallet.getMaxPerTransaction() : 100_000_000L;
+        long dailyRemaining = Math.max(0L, dailyLimit - dailySpent);
 
-        Long dailyRemaining = wallet.getDailyLimit() - (wallet.getDailySpent() != null ? wallet.getDailySpent() : 0L);
+        boolean allowed = wallet.isActive() && available != null && available >= amount;
 
         return LimitCheckResult.builder()
                 .allowed(allowed)
                 .availableBalance(available)
-                .dailyLimitRemaining(dailyRemaining > 0 ? dailyRemaining : 0L)
-                .transactionLimitRemaining(available)
+                .dailyLimitRemaining(dailyRemaining)
+                .transactionLimitRemaining(maxPerTx > 0 ? Math.min(available != null ? available : 0L, maxPerTx) : available)
                 .errorCode(allowed ? null : "LIMIT_EXCEEDED")
                 .errorMessage(allowed ? null : "Vượt hạn mức hoặc không đủ số dư")
                 .build();

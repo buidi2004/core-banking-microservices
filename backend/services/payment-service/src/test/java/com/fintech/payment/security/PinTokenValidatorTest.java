@@ -5,6 +5,8 @@ import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -13,17 +15,27 @@ import java.util.Date;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class PinTokenValidatorTest {
 
     private static final String SECRET = "SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!";
     private PinTokenValidator validator;
     private SecretKey secretKey;
+    private StringRedisTemplate redisTemplate;
+    private ValueOperations<String, String> valueOperations;
 
     @BeforeEach
     void setUp() {
         secretKey = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
-        validator = new PinTokenValidator(SECRET);
+        redisTemplate = mock(StringRedisTemplate.class);
+        valueOperations = mock(ValueOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        validator = new PinTokenValidator(SECRET, redisTemplate);
     }
 
     private String createToken(String userId, String type, String scope, Instant expiry) {
@@ -32,6 +44,20 @@ class PinTokenValidatorTest {
                 .subject(userId)
                 .claim("type", type)
                 .claim("scope", scope)
+                .issuedAt(Date.from(Instant.now()))
+                .expiration(Date.from(expiry))
+                .signWith(secretKey)
+                .compact();
+    }
+
+    private String createBiometricToken(String userId, Instant expiry) {
+        return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .subject(userId)
+                .claim("type", "PIN_TOKEN")
+                .claim("scope", "TRANSACTION_AUTH")
+                .claim("authMethod", "BIOMETRIC_QD2345")
+                .claim("biometricVerified", true)
                 .issuedAt(Date.from(Instant.now()))
                 .expiration(Date.from(expiry))
                 .signWith(secretKey)
@@ -78,6 +104,27 @@ class PinTokenValidatorTest {
         assertThat(validator.validatePinToken(null, "user-123")).isFalse();
         assertThat(validator.validatePinToken("", "user-123")).isFalse();
         assertThat(validator.validatePinToken("not-a-valid-jwt-token", "user-123")).isFalse();
+    }
+
+    @Test
+    @DisplayName("Biometric token is consumed atomically once and expires with its JWT")
+    void biometricToken_ShouldBeConsumedOnce() {
+        String token = createBiometricToken("user-123", Instant.now().plusSeconds(90));
+        when(valueOperations.setIfAbsent(anyString(), eq("1"), any(java.time.Duration.class)))
+                .thenReturn(true, false);
+
+        assertThat(validator.consumeBiometricToken(token, "user-123")).isTrue();
+        assertThat(validator.consumeBiometricToken(token, "user-123")).isFalse();
+    }
+
+    @Test
+    @DisplayName("Biometric token consumption fails closed when Redis is unavailable")
+    void biometricToken_ShouldFailClosedWhenRedisFails() {
+        String token = createBiometricToken("user-123", Instant.now().plusSeconds(90));
+        when(valueOperations.setIfAbsent(anyString(), eq("1"), any(java.time.Duration.class)))
+                .thenThrow(new IllegalStateException("redis unavailable"));
+
+        assertThat(validator.consumeBiometricToken(token, "user-123")).isFalse();
     }
 }
 

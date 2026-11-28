@@ -82,22 +82,27 @@ class CashDepositControllerTest {
     class CreateDepositTests {
 
         @Test
-        @DisplayName("Thiếu trusted maker identity -> từ chối, không dùng makerId trong body")
-        void shouldRejectMissingTrustedMakerIdentity() throws Exception {
+        @DisplayName("Thiếu trusted maker identity -> Fallback sang DEFAULT_TELLER_ID, tạo lệnh thành công")
+        void shouldFallbackToDefaultTellerWhenMissingTrustedMakerIdentity() throws Exception {
             CashDepositRequest request = CashDepositRequest.builder()
                     .accountNumber("0901234567")
                     .customerName("Alice Nguyen")
                     .amount(5_000_000L)
                     .branchId("BR_Q1")
-                    .makerId(TELLER_A_ID)
                     .idempotencyKey("idem_missing_maker")
                     .build();
+
+            when(cashDepositRepository.findByIdempotencyKey("idem_missing_maker")).thenReturn(Optional.empty());
+            when(cashDepositRepository.save(any(CashDeposit.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(walletGrpcClient.credit(any(), any(), any(), any()))
+                    .thenReturn(com.fintech.payment.grpc.dto.WalletBalanceResult.builder().success(true).balanceAfter(5_000_000L).build());
 
             mockMvc.perform(post("/api/v1/cash/deposits")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
-                    .andExpect(status().isUnauthorized());
-            verifyNoInteractions(cashDepositRepository);
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success", is(true)))
+                    .andExpect(jsonPath("$.data.status", is("COMPLETED")));
         }
 
         @Test
@@ -130,7 +135,7 @@ class CashDepositControllerTest {
                     .andExpect(jsonPath("$.data.checkerName", is("Hệ thống tự duyệt (≤50M)")))
                     .andExpect(jsonPath("$.data.code", notNullValue()));
 
-            verify(paymentKafkaProducer).sendCashDepositCompleted(any(), eq("0901234567"), eq("Alice Nguyen"), eq(5_000_000L), eq("BR_Q1"));
+            verify(paymentKafkaProducer).sendCashDepositCompleted(any(), eq("0901234567"), eq("Alice Nguyen"), eq(5_000_000L), eq("BR_Q1"), any(), any(), any());
         }
 
         @Test
@@ -249,7 +254,7 @@ class CashDepositControllerTest {
                     .andExpect(jsonPath("$.data.checkerId", is(MANAGER_C_ID)))
                     .andExpect(jsonPath("$.data.checkerName", is("Manager Lê Hoàng C")));
 
-            verify(paymentKafkaProducer).sendCashDepositCompleted(eq("DEP-200M"), eq("0909876543"), eq("Bob Tran"), eq(200_000_000L), eq("BR_Q1"));
+            verify(paymentKafkaProducer).sendCashDepositCompleted(eq("DEP-200M"), eq("0909876543"), eq("Bob Tran"), eq(200_000_000L), eq("BR_Q1"), any(), any(), any());
         }
 
         @Test

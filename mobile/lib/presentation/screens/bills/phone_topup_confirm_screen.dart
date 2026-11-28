@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
 
 class PhoneTopupConfirmScreen extends StatefulWidget {
   final String phoneNumber;
@@ -114,7 +115,8 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Nạp tiền điện thoại',
-        reason: 'Backend chưa cung cấp API nạp tiền điện thoại (BE-REQ-06).',
+        reason:
+            'Dịch vụ nạp tiền điện thoại đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -151,7 +153,8 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
       await showFeatureUnavailable(
         context,
         feature: 'Nạp tiền điện thoại',
-        reason: 'Backend chưa cung cấp API nạp tiền điện thoại (BE-REQ-06).',
+        reason:
+            'Dịch vụ nạp tiền điện thoại đang được hoàn thiện. Vui lòng thử lại sau.',
       );
       return;
     }
@@ -172,10 +175,17 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
     try {
       await WalletTransactionRemoteDataSource().verifyPin(pin);
       final wallet = await WalletRemoteDataSource().getMyWallet();
+      if (!mounted) return;
+      final biometricToken = await Qd2345BiometricHelper.verifyIfNeeded(
+        context,
+        amount: widget.amount,
+        dailySpent: wallet.dailySpent,
+      );
       final result = await BillRemoteDataSource().topup(
         walletId: wallet.walletId,
         phoneNumber: widget.phoneNumber,
         amount: widget.amount,
+        biometricToken: biometricToken,
       );
       if (!mounted) return;
       context.go(

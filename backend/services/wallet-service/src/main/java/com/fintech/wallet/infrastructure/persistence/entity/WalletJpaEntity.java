@@ -8,6 +8,7 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "wallets")
@@ -36,6 +37,18 @@ public class WalletJpaEntity {
 
     @Column(name = "daily_spent")
     private Long dailySpent;
+
+    @Column(name = "last_reset_date")
+    private LocalDate lastResetDate;
+
+    @Column(name = "max_per_transaction")
+    private Long maxPerTransaction;
+
+    @Column(name = "ecom_daily_limit")
+    private Long ecomDailyLimit;
+
+    @Column(name = "atm_daily_limit")
+    private Long atmDailyLimit;
 
     @Column(name = "overdraft_limit", nullable = false)
     private Long overdraftLimit;
@@ -103,6 +116,34 @@ public class WalletJpaEntity {
     }
     public void setDailySpent(Long dailySpent) {
         this.dailySpent = dailySpent;
+    }
+
+    public LocalDate getLastResetDate() {
+        return lastResetDate;
+    }
+    public void setLastResetDate(LocalDate lastResetDate) {
+        this.lastResetDate = lastResetDate;
+    }
+
+    public Long getMaxPerTransaction() {
+        return maxPerTransaction;
+    }
+    public void setMaxPerTransaction(Long maxPerTransaction) {
+        this.maxPerTransaction = maxPerTransaction;
+    }
+
+    public Long getEcomDailyLimit() {
+        return ecomDailyLimit;
+    }
+    public void setEcomDailyLimit(Long ecomDailyLimit) {
+        this.ecomDailyLimit = ecomDailyLimit;
+    }
+
+    public Long getAtmDailyLimit() {
+        return atmDailyLimit;
+    }
+    public void setAtmDailyLimit(Long atmDailyLimit) {
+        this.atmDailyLimit = atmDailyLimit;
     }
 
     public Long getOverdraftLimit() {

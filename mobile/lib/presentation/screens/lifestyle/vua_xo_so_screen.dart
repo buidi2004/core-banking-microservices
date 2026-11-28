@@ -403,7 +403,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                     Text(
                       current['special'] as String,
                       style: const TextStyle(
-                        fontFamily: 'BeVietnamPro',
+                        fontFamily: 'Be Vietnam Pro',
                         fontFeatures: [FontFeature.tabularFigures()],
                         fontSize: 38,
                         fontWeight: FontWeight.w800,
@@ -558,7 +558,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                         child: Text(
                           _simulatedNumber,
                           style: const TextStyle(
-                            fontFamily: 'BeVietnamPro',
+                            fontFamily: 'Be Vietnam Pro',
                             fontFeatures: [FontFeature.tabularFigures()],
                             fontSize: 32,
                             fontWeight: FontWeight.w800,
@@ -651,7 +651,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
             child: Text(
               numbers,
               style: const TextStyle(
-                fontFamily: 'BeVietnamPro',
+                fontFamily: 'Be Vietnam Pro',
                 fontFeatures: [FontFeature.tabularFigures()],
                 fontSize: 13,
                 fontWeight: FontWeight.w700,

@@ -72,11 +72,18 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             "/api/v1/loans/products",
             "/api/v1/config/limits",
             "/api/v1/lottery/results",
-            "/api/v1/ekyc/ai/",
+            "/api/v1/ekyc/ai/health",
             "/actuator/health",
             "/fallback/",
             "/ws",
             "/ws-native"
+    );
+
+    /** Các endpoint nội bộ service-to-service: tuyệt đối chặn gọi từ ngoài qua API Gateway. */
+    private static final List<String> INTERNAL_ONLY_PATH_PREFIXES = List.of(
+            "/api/v1/kyc/internal/",
+            "/api/v1/security/internal/",
+            "/api/v1/internal/users/"
     );
 
     private final SecretKey secretKey;
@@ -85,7 +92,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private final java.util.Map<String, Long> validTokenL1Cache = new java.util.concurrent.ConcurrentHashMap<>();
 
     public JwtAuthenticationFilter(
-            @Value("${wallet.jwt.secret:SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!}") String secret,
+            @Value("${wallet.jwt.secret:}") String secret,
             ReactiveStringRedisTemplate redisTemplate) {
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.redisTemplate = redisTemplate;
@@ -106,8 +113,14 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     headers.remove(HEADER_USER_ROLE);
                     headers.remove(HEADER_USER_ROLES);
                     headers.remove(HEADER_BRANCH_ID);
+                    headers.remove("X-Ekyc-Gateway-Key");
                 })
                 .build();
+
+        if (isInternalOnlyPath(path)) {
+            log.warn("Gateway blocked external access to internal path={}", path);
+            return forbidden(exchange, "Internal endpoint cannot be accessed via API Gateway");
+        }
 
         if (isPublicPath(path)) {
             return chain.filter(exchange.mutate().request(sanitizedRequest).build());
@@ -247,6 +260,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return false;
     }
 
+    private boolean isInternalOnlyPath(String rawPath) {
+        if (rawPath == null) return false;
+        String path = org.springframework.util.StringUtils.cleanPath(rawPath);
+        for (String prefix : INTERNAL_ONLY_PATH_PREFIXES) {
+            if (path.startsWith(prefix) || path.equals(prefix.substring(0, prefix.length() - 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private String extractBearerToken(ServerHttpRequest request) {
         String header = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith("Bearer ")) {
@@ -256,10 +280,18 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {
+        return errorResponse(exchange, 401, "UNAUTHORIZED", message);
+    }
+
+    private Mono<Void> forbidden(ServerWebExchange exchange, String message) {
+        return errorResponse(exchange, 403, "FORBIDDEN", message);
+    }
+
+    private Mono<Void> errorResponse(ServerWebExchange exchange, int status, String code, String message) {
         ServerHttpResponse response = exchange.getResponse();
-        response.setStatusCode(HttpStatusCode.valueOf(401));
+        response.setStatusCode(HttpStatusCode.valueOf(status));
         response.getHeaders().set("Content-Type", "application/json;charset=UTF-8");
-        String body = "{\"success\":false,\"error\":\"UNAUTHORIZED\",\"message\":\"" + message + "\"}";
+        String body = "{\"success\":false,\"error\":\"" + code + "\",\"message\":\"" + message + "\"}";
         DataBuffer buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
         return response.writeWith(Mono.just(buffer));
     }

@@ -556,11 +556,13 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
         content: Row(
           children: [
             const Icon(CupertinoIcons.arrow_down_doc_fill,
-                color: AppColors.bottomBarCyan, size: 20),
+                color: AppColors.bottomBarCyan, size: 18),
             const SizedBox(width: 10),
-            Text(
-              'Đang tải file Lịch trả nợ & Bảng khấu hao $_contractNumber (PDF)...',
-              style: const TextStyle(color: Colors.white),
+            Expanded(
+              child: Text(
+                'Đang tải file Lịch trả nợ & Bảng khấu hao $_contractNumber (PDF)...',
+                style: const TextStyle(color: Colors.white),
+              ),
             ),
           ],
         ),

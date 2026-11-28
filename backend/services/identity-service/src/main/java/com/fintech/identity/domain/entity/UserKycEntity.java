@@ -62,6 +62,18 @@ public class UserKycEntity {
     @Column(name = "verified_at")
     private Instant verifiedAt;
 
+    @Column(name = "liveness_score")
+    private Double livenessScore;
+
+    @Column(name = "face_similarity")
+    private Double faceSimilarity;
+
+    @Column(name = "ekyc_session_id", length = 64)
+    private String ekycSessionId;
+
+    @Column(name = "decision", length = 32)
+    private String decision;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
