@@ -181,7 +181,8 @@ class VietnamHeroHeader extends StatelessWidget {
                 left: 0,
                 right: 0,
                 height: bannerHeight,
-                child: ShaderMask(
+                child: RepaintBoundary(
+                  child: ShaderMask(
                   shaderCallback: (Rect bounds) {
                     return LinearGradient(
                       begin: Alignment.topCenter,
@@ -247,6 +248,7 @@ class VietnamHeroHeader extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
 
           // 3. NỘI DUNG TÀI KHOẢN Ở NỬA TRÊN (Không che tòa nhà hay quảng trường)
           Positioned(

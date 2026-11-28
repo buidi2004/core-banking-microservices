@@ -247,6 +247,7 @@ class HeroBannerNotifier {
     Alignment alignment = Alignment.topCenter,
     double? width,
     double? height,
+    int? cacheWidth,
   }) {
     if (source.startsWith('assets/')) {
       return Image.asset(
@@ -256,11 +257,13 @@ class HeroBannerNotifier {
         alignment: alignment,
         width: width,
         height: height,
+        cacheWidth: cacheWidth,
         errorBuilder: (_, __, ___) => _fallbackAsset(
           fit: fit,
           alignment: alignment,
           width: width,
           height: height,
+          cacheWidth: cacheWidth,
         ),
       );
     }
@@ -275,12 +278,14 @@ class HeroBannerNotifier {
           alignment: alignment,
           width: width,
           height: height,
+          cacheWidth: cacheWidth,
           gaplessPlayback: true,
           errorBuilder: (_, __, ___) => _fallbackAsset(
             fit: fit,
             alignment: alignment,
             width: width,
             height: height,
+            cacheWidth: cacheWidth,
           ),
         );
       }
@@ -296,11 +301,13 @@ class HeroBannerNotifier {
           alignment: alignment,
           width: width,
           height: height,
+          cacheWidth: cacheWidth,
           errorBuilder: (_, __, ___) => _fallbackAsset(
             fit: fit,
             alignment: alignment,
             width: width,
             height: height,
+            cacheWidth: cacheWidth,
           ),
         );
       }
@@ -311,6 +318,7 @@ class HeroBannerNotifier {
       alignment: alignment,
       width: width,
       height: height,
+      cacheWidth: cacheWidth,
     );
   }
 
@@ -319,6 +327,7 @@ class HeroBannerNotifier {
     required Alignment alignment,
     double? width,
     double? height,
+    int? cacheWidth,
   }) {
     return Image.asset(
       defaultAssetPath,
@@ -327,6 +336,7 @@ class HeroBannerNotifier {
       alignment: alignment,
       width: width,
       height: height,
+      cacheWidth: cacheWidth,
     );
   }
 

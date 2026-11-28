@@ -23,24 +23,26 @@ class ChatbotLottieAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Lottie.asset(
-        assetPath,
+    return RepaintBoundary(
+      child: SizedBox(
         width: size,
         height: size,
-        fit: fit,
-        repeat: repeat,
-        animate: animate,
-        errorBuilder: (context, error, stackTrace) {
-          return Image.asset(
-            fallbackAsset,
-            width: size,
-            height: size,
-            fit: fit,
-          );
-        },
+        child: Lottie.asset(
+          assetPath,
+          width: size,
+          height: size,
+          fit: fit,
+          repeat: repeat,
+          animate: animate,
+          errorBuilder: (context, error, stackTrace) {
+            return Image.asset(
+              fallbackAsset,
+              width: size,
+              height: size,
+              fit: fit,
+            );
+          },
+        ),
       ),
     );
   }

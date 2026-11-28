@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ekyc_sdk/ekyc_sdk.dart';
@@ -107,7 +109,7 @@ final GlobalKey<NavigatorState> _rootNavigatorKey =
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
   initialLocation: '/splash',
-  redirect: (BuildContext context, GoRouterState state) async {
+  redirect: (BuildContext context, GoRouterState state) {
     final path = state.uri.toString();
 
     // 1. Màn hình Splash được phép chạy để hiển thị hiệu ứng khởi động
@@ -122,24 +124,16 @@ final GoRouter appRouter = GoRouter(
         path == '/settings/config';
     final isPublicRoute = isAuthRoute || isPublicSupport;
 
-    // 3. Kiểm tra Access Token trong SecureStorage an toàn
-    final token = await AppSecureStorage.safeRead(AppSecureStorage.instance,
-        key: AppConstants.keyAccessToken);
-    final isLoggedIn = token != null && token.isNotEmpty;
-
-    // Chưa đăng nhập hoặc chưa mở khóa trong lần mở app này -> chuyển về Đăng nhập (FaceID / mật khẩu)
-    if ((!isLoggedIn || !AppSession.unlocked) && !isPublicRoute) {
-      return '/auth/login';
+    // 3. Ưu tiên đọc đồng bộ từ L1 RAM cache (0ms) để push/pop không bị trễ microtask
+    if (AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)) {
+      return _resolveAuthRedirect(
+        path: path,
+        isPublicRoute: isPublicRoute,
+        token: AppSecureStorage.readCached(AppConstants.keyAccessToken),
+      );
     }
 
-    // Đã đăng nhập + đã mở khóa mà vào màn hình đăng nhập hoặc đăng ký -> chuyển về Trang chủ
-    if (isLoggedIn &&
-        AppSession.unlocked &&
-        (path.startsWith('/auth/login') || path == '/auth/register')) {
-      return '/';
-    }
-
-    return null;
+    return _redirectWithAsyncStorage(path, isPublicRoute);
   },
   routes: [
     // Màn hình Splash khởi động với hiệu ứng Hoa Sen Nở (Blooming Lotus)
@@ -949,3 +943,40 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+
+String? _resolveAuthRedirect({
+  required String path,
+  required bool isPublicRoute,
+  required String? token,
+}) {
+  final isLoggedIn = token != null && token.isNotEmpty;
+
+  // Chưa đăng nhập hoặc chưa mở khóa trong lần mở app này -> chuyển về Đăng nhập (FaceID / mật khẩu)
+  if ((!isLoggedIn || !AppSession.unlocked) && !isPublicRoute) {
+    return '/auth/login';
+  }
+
+  // Đã đăng nhập + đã mở khóa mà vào màn hình đăng nhập hoặc đăng ký -> chuyển về Trang chủ
+  if (isLoggedIn &&
+      AppSession.unlocked &&
+      (path.startsWith('/auth/login') || path == '/auth/register')) {
+    return '/';
+  }
+
+  return null;
+}
+
+Future<String?> _redirectWithAsyncStorage(
+  String path,
+  bool isPublicRoute,
+) async {
+  final token = await AppSecureStorage.safeRead(
+    AppSecureStorage.instance,
+    key: AppConstants.keyAccessToken,
+  );
+  return _resolveAuthRedirect(
+    path: path,
+    isPublicRoute: isPublicRoute,
+    token: token,
+  );
+}

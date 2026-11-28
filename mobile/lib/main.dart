@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'core/constants/app_constants.dart';
 import 'core/network/dio_client.dart';
 import 'core/network/push_notification_service.dart';
+import 'core/storage/app_secure_storage.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/hero_banner_notifier.dart';
@@ -19,9 +21,15 @@ void main() async {
   // Khôi phục địa chỉ Gateway (Local / GitHub Codespaces) đã lưu nếu có
   await DioClient.initSavedGateway();
 
-  // Nạp avatar và hero banner đã lưu trong bộ nhớ
-  await UserAvatarNotifier.init();
-  await HeroBannerNotifier.init();
+  // Nạp avatar, hero banner và access token vào L1 RAM cache song song
+  await Future.wait([
+    UserAvatarNotifier.init(),
+    HeroBannerNotifier.init(),
+    AppSecureStorage.safeRead(
+      AppSecureStorage.instance,
+      key: AppConstants.keyAccessToken,
+    ),
+  ]);
 
   // Pre-warm fragment shader để tránh hiện tượng nháy trắng (warmup jank) lần đầu
   await LiquidGlassWidgets.initialize();
@@ -63,11 +71,24 @@ class SenHongApp extends StatefulWidget {
 
 class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
   bool _isBackgrounded = false;
+  bool? _lastLightSurface;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Giải mã sẵn ảnh nền kính và banner trang chủ để chuyển màn không bị khựng khung hình
+      precacheImage(
+        const AssetImage('assets/images/glass_background_pattern.png'),
+        context,
+      );
+      final heroSource = HeroBannerNotifier.bannerNotifier.value.source;
+      if (heroSource.startsWith('assets/')) {
+        precacheImage(AssetImage(heroSource), context);
+      }
+    });
   }
 
   @override
@@ -121,15 +142,18 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
           systemNavigationBarDividerColor: Colors.transparent,
           systemNavigationBarContrastEnforced: false,
         );
-        SystemChrome.setSystemUIOverlayStyle(overlayStyle);
+        if (_lastLightSurface != lightSurface) {
+          _lastLightSurface = lightSurface;
+          SystemChrome.setSystemUIOverlayStyle(overlayStyle);
+        }
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayStyle,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Ảnh nền tách thành const widget riêng — không bị tạo lại khi route thay đổi
-              const _AppBackground(),
+              // Ảnh nền tách thành const widget riêng bọc RepaintBoundary — không bao giờ vẽ lại khi chuyển route
+              const RepaintBoundary(child: _AppBackground()),
               // Các màn hình hiển thị đè lên trên ảnh nền kèm Thông báo nổi toàn app
               GlobalFloatingNotificationOverlay(
                 child: Material(

@@ -210,6 +210,7 @@ class _HeroBannerSettingsCardState extends State<HeroBannerSettingsCard> {
                   predecodedBytes: heroState.decodedBytes,
                   fit: BoxFit.cover,
                   alignment: Alignment.topCenter,
+                  cacheWidth: 960,
                 ),
               ),
             ),
@@ -529,6 +530,7 @@ class _HeroBannerSettingsCardState extends State<HeroBannerSettingsCard> {
                     predecodedBytes: heroState.customDecodedBytes,
                     fit: BoxFit.cover,
                     alignment: Alignment.center,
+                    cacheWidth: 420,
                   ),
                 ),
               ),
@@ -629,6 +631,7 @@ class _HeroBannerSettingsCardState extends State<HeroBannerSettingsCard> {
                       preset.assetPath,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
+                      cacheWidth: 420,
                     ),
                     if (isSelected)
                       Positioned(

@@ -22,6 +22,14 @@ class AppSecureStorage {
 
   /// Bộ đệm L1 RAM cache tốc độ cao (0ms, loại bỏ overhead MethodChannel IPC cho mỗi request)
   static final Map<String, String> _memoryCache = {};
+  static final Set<String> _knownReadKeys = {};
+
+  /// Đọc đồng bộ từ L1 RAM cache (0ms, không tạo Future/microtask).
+  static String? readCached(String key) => _memoryCache[key];
+
+  /// Kiểm tra khóa đã từng được đọc/ghi vào L1 cache hay chưa (kể cả khi giá trị null).
+  static bool isKeyKnown(String key) =>
+      _memoryCache.containsKey(key) || _knownReadKeys.contains(key);
 
   /// Đọc dữ liệu an toàn từ L1 Cache hoặc SecureStorage.
   static Future<String?> safeRead(FlutterSecureStorage storage, {required String key}) async {
@@ -30,6 +38,7 @@ class AppSecureStorage {
     }
     try {
       final val = await storage.read(key: key);
+      _knownReadKeys.add(key);
       if (val != null) {
         _memoryCache[key] = val;
       }
@@ -110,6 +119,7 @@ class AppSecureStorage {
   /// Xóa khóa an toàn khỏi cả L1 cache và SecureStorage.
   static Future<void> safeDelete(FlutterSecureStorage storage, {required String key}) async {
     _memoryCache.remove(key);
+    _knownReadKeys.add(key);
     try {
       await storage.delete(key: key);
     } on MissingPluginException {
@@ -120,6 +130,7 @@ class AppSecureStorage {
   /// Xóa toàn bộ dữ liệu an toàn
   static Future<void> safeDeleteAll(FlutterSecureStorage storage) async {
     _memoryCache.clear();
+    _knownReadKeys.clear();
     try {
       await storage.deleteAll();
     } catch (_) {}
