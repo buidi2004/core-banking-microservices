@@ -44,6 +44,31 @@ export interface CustomerAccount {
   branchName: string;
 }
 
+// --- Customer Detail View (Xem chi tiết khách hàng) ---
+export interface CustomerDetail {
+  userId: string;
+  phoneNumber: string;
+  fullName: string;
+  email?: string;
+  role?: string;
+  status?: string;
+  kycTier?: string;
+  avatarUrl?: string;
+  dateOfBirth?: string;
+  address?: string;
+  gender?: string;
+  identityCardNumber?: string;
+  identityCardIssuedDate?: string;
+  identityCardIssuedPlace?: string;
+  walletId?: string;
+  accountNumber?: string;
+  balance?: number;
+  overdraftLimit?: number;
+  branchName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface VaultSummary {
   openingBalance: number;
   totalCashIn: number;
@@ -132,6 +157,7 @@ export interface AdminAccount {
   kycTier: string;
   createdAt?: string;
   updatedAt?: string;
+  branchName?: string;
 }
 
 export interface LedgerReconciliation {
@@ -173,6 +199,8 @@ export interface KycApplication {
   frontImageUrl?: string;
   backImageUrl?: string;
   faceImageUrl?: string;
+  // Ảnh chip CCCD (DG2) BE nhúng sẵn trong response /kyc/pending — dùng cho portal kiểm duyệt
+  chipPhotoBase64?: string;
   verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   rejectReason?: string;
   currentKycTier?: string;

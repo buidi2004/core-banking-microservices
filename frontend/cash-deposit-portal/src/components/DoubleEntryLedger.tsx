@@ -13,7 +13,7 @@ export function DoubleEntryLedger({ ledger }: DoubleEntryLedgerProps) {
   return (
     <div className="card">
       <div className="card-header">
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
           <Scale size={18} color="var(--primary-blue)" />
           <span>HẠCH TOÁN SỔ CÁI KÉP (DOUBLE-ENTRY BALANCE)</span>
         </div>
@@ -31,8 +31,8 @@ export function DoubleEntryLedger({ ledger }: DoubleEntryLedgerProps) {
           </span>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', padding: '8px 0' }}>
-          <span style={{ color: 'var(--primary-blue)', fontWeight: 600 }}>● CÓ (Credit) TK 4211 - Tiền gửi ví khách hàng:</span>
-          <span className="mono" style={{ fontWeight: 700, color: 'var(--primary-blue)' }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>● CÓ (Credit) TK 4211 - Tiền gửi ví khách hàng:</span>
+          <span className="mono" style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
             +{formatCurrency(ledger.credit4211)}
           </span>
         </div>

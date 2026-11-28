@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LoggedInStaff, KycApplication } from '../types';
 import { ApiService } from '../api';
-import { CheckCircle2, XCircle, RefreshCw, AlertCircle, ShieldCheck, UserCheck, Eye, FileText, Image as ImageIcon, Download } from 'lucide-react';
+import { CheckCircle2, XCircle, RefreshCw, AlertCircle, ShieldCheck, UserCheck, Eye, FileText, Image as ImageIcon, Download, Loader2 } from 'lucide-react';
 
 interface KycManagementProps {
   currentStaff: LoggedInStaff;
@@ -14,6 +14,13 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [selectedKyc, setSelectedKyc] = useState<KycApplication | null>(null);
+  // Ảnh giấy tờ tải từ endpoint mới GET /api/v1/kyc/images/{type} của identity-service
+  const [kycImages, setKycImages] = useState<{ front: string | null; back: string | null; face: string | null; loading: boolean }>({
+    front: null,
+    back: null,
+    face: null,
+    loading: false,
+  });
 
   const loadData = async () => {
     setLoading(true);
@@ -30,6 +37,71 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
   useEffect(() => {
     loadData();
   }, []);
+
+  // Tải 3 loại ảnh (mặt trước / mặt sau / chân dung) từ BE khi mở modal chi tiết
+  useEffect(() => {
+    if (!selectedKyc) return;
+    let active = true;
+    let createdUrls: string[] = [];
+    setKycImages({ front: null, back: null, face: null, loading: true });
+    (async () => {
+      const types = ['front', 'back', 'selfie'] as const;
+      const results = await Promise.all(
+        types.map(t => ApiService.fetchKycImage(currentStaff, selectedKyc.userId, t))
+      );
+      if (!active) return;
+      const [front, back, face] = results;
+      createdUrls = results.filter((u): u is string => !!u);
+      setKycImages({ front, back, face, loading: false });
+    })();
+    return () => {
+      active = false;
+      createdUrls.forEach(u => URL.revokeObjectURL(u));
+    };
+  }, [selectedKyc?.userId]);
+
+  // Hiển thị 1 ô ảnh: đang tải → spinner, có ảnh → <img>, không có → placeholder (fallback đã cập nhật ảnh bị lỗi)
+  const chipPhotoDataUri = selectedKyc?.chipPhotoBase64
+    ? `data:image/jpeg;base64,${selectedKyc.chipPhotoBase64}`
+    : null;
+  const renderKycSlot = (src: string | null, alt: string) => {
+    const boxStyle: React.CSSProperties = {
+      height: '110px',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: '6px',
+      background: 'var(--bg-card-subtle)',
+      border: '1px dashed var(--border-strong)',
+      color: 'var(--text-muted)',
+      fontSize: '11.5px',
+      fontWeight: 600
+    };
+    if (kycImages.loading) {
+      return (
+        <div style={boxStyle}>
+          <Loader2 size={26} className="spin" />
+          <span>Đang tải ảnh từ Core Banking...</span>
+        </div>
+      );
+    }
+    if (src) {
+      return (
+        <img
+          src={src}
+          alt={alt}
+          style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '4px' }}
+        />
+      );
+    }
+    return (
+      <div style={boxStyle}>
+        <ImageIcon size={26} />
+        <span>Chưa có ảnh trong hồ sơ</span>
+      </div>
+    );
+  };
 
   const handleReview = async (kycId: string, status: 'APPROVED' | 'REJECTED') => {
     let reason: string | undefined;
@@ -56,13 +128,13 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
       setActionMessage({
         type: 'success',
         text: status === 'APPROVED'
-          ? `✅ Phê duyệt thành công hồ sơ eKYC ${kycId}! Hạn mức người dùng đã được kích hoạt.`
-          : `ℹ️ Đã từ chối hồ sơ eKYC ${kycId}.`
+          ? `Phê duyệt thành công hồ sơ eKYC ${kycId}! Hạn mức người dùng đã được kích hoạt.`
+          : `Đã từ chối hồ sơ eKYC ${kycId}.`
       });
       loadData();
       if (onRefresh) onRefresh();
     } else {
-      setActionMessage({ type: 'error', text: `❌ ${result.message}` });
+      setActionMessage({ type: 'error', text: `${result.message}` });
     }
   };
 
@@ -92,7 +164,7 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
         <div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ShieldCheck size={20} color="var(--primary-blue)" />
             QUẢN TRỊ &amp; DUYỆT HỒ SƠ eKYC (XÁC THỰC DANH TÍNH SỐ)
           </h2>
@@ -106,7 +178,7 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
             className="btn btn-outline"
             onClick={handleExportKycCsv}
             disabled={loading || kycs.length === 0}
-            style={{ padding: '6px 14px', fontSize: '12px', gap: '6px', color: 'var(--primary-blue)' }}
+            style={{ padding: '6px 14px', fontSize: '12px', gap: '6px', color: 'var(--text-secondary)' }}
           >
             <Download size={14} />
             Xuất Báo Cáo eKYC (CSV)
@@ -128,13 +200,13 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '18px' }}>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>HỒ SƠ CHỜ DUYỆT</div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#f59e0b', marginTop: '4px' }}>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--tone-warning)', marginTop: '4px' }}>
             {kycs.length} hồ sơ
           </div>
         </div>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>LOẠI GIẤY TỜ</div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--primary-navy)', marginTop: '4px' }}>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
             CCCD Gắn Chip / Hộ Chiếu
           </div>
         </div>
@@ -152,9 +224,9 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
           padding: '12px 16px',
           borderRadius: '8px',
           marginBottom: '16px',
-          background: actionMessage.type === 'success' ? '#ecfdf5' : '#fef2f2',
-          border: `1px solid ${actionMessage.type === 'success' ? '#10b981' : '#ef4444'}`,
-          color: actionMessage.type === 'success' ? '#065f46' : '#991b1b',
+          background: actionMessage.type === 'success' ? '#f1f5f9' : '#f1f5f9',
+          border: `1px solid ${actionMessage.type === 'success' ? 'var(--tone-positive)' : 'var(--tone-negative)'}`,
+          color: actionMessage.type === 'success' ? 'var(--tone-positive)' : 'var(--tone-negative)',
           fontSize: '13px',
           fontWeight: 600,
           display: 'flex',
@@ -203,8 +275,8 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
                       borderRadius: '4px',
                       fontSize: '11px',
                       fontWeight: 700,
-                      background: '#e0f2fe',
-                      color: '#0369a1',
+                      background: '#e2e8f0',
+                      color: 'var(--text-main)',
                     }}>
                       {kyc.documentType || 'CCCD'}
                     </span>
@@ -233,7 +305,7 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
                         className="btn btn-primary"
                         onClick={() => handleReview(kyc.id, 'APPROVED')}
                         disabled={actionLoadingId === kyc.id}
-                        style={{ padding: '6px 12px', fontSize: '12px', gap: '4px', background: '#059669', borderColor: '#059669' }}
+                        style={{ padding: '6px 12px', fontSize: '12px', gap: '4px', background: 'var(--tone-positive)', borderColor: 'var(--tone-positive)' }}
                       >
                         <CheckCircle2 size={13} />
                         Duyệt
@@ -243,7 +315,7 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
                         className="btn btn-outline"
                         onClick={() => handleReview(kyc.id, 'REJECTED')}
                         disabled={actionLoadingId === kyc.id}
-                        style={{ padding: '6px 12px', fontSize: '12px', gap: '4px', color: '#dc2626', borderColor: '#fca5a5' }}
+                        style={{ padding: '6px 12px', fontSize: '12px', gap: '4px', color: 'var(--tone-negative)', borderColor: '#cbd5e1' }}
                       >
                         <XCircle size={13} />
                         Từ chối
@@ -281,7 +353,7 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
             boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+              <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-main)' }}>
                 Chi Tiết Hồ Sơ eKYC #{selectedKyc.id.substring(0, 8)}
               </h3>
               <button
@@ -300,36 +372,22 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
               <div><strong>Thời gian gửi:</strong> {new Date(selectedKyc.createdAt).toLocaleString('vi-VN')}</div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '20px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '20px' }}>
+              <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', padding: '10px', textAlign: 'center' }}>
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>ẢNH CHIP CCCD (DG2)</div>
+                {renderKycSlot(chipPhotoDataUri, 'Ảnh chip CCCD')}
+              </div>
               <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', padding: '10px', textAlign: 'center' }}>
                 <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>MẶT TRƯỚC CCCD</div>
-                {selectedKyc.frontImageUrl ? (
-                  <img src={selectedKyc.frontImageUrl} alt="Front" style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '4px' }} />
-                ) : (
-                  <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', color: '#94a3b8' }}>
-                    <ImageIcon size={32} />
-                  </div>
-                )}
+                {renderKycSlot(kycImages.front, 'Mặt trước CCCD')}
               </div>
               <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', padding: '10px', textAlign: 'center' }}>
                 <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>MẶT SAU CCCD</div>
-                {selectedKyc.backImageUrl ? (
-                  <img src={selectedKyc.backImageUrl} alt="Back" style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '4px' }} />
-                ) : (
-                  <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', color: '#94a3b8' }}>
-                    <ImageIcon size={32} />
-                  </div>
-                )}
+                {renderKycSlot(kycImages.back, 'Mặt sau CCCD')}
               </div>
               <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', padding: '10px', textAlign: 'center' }}>
-                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>ẢNH CHÂN DUNG</div>
-                {selectedKyc.faceImageUrl ? (
-                  <img src={selectedKyc.faceImageUrl} alt="Face" style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '4px' }} />
-                ) : (
-                  <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', color: '#94a3b8' }}>
-                    <ImageIcon size={32} />
-                  </div>
-                )}
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>CHÂN DUNG (SELFIE)</div>
+                {renderKycSlot(kycImages.face, 'Ảnh chân dung')}
               </div>
             </div>
 
@@ -349,7 +407,7 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
                   setSelectedKyc(null);
                   handleReview(id, 'APPROVED');
                 }}
-                style={{ background: '#059669', borderColor: '#059669' }}
+                style={{ background: 'var(--tone-positive)', borderColor: 'var(--tone-positive)' }}
               >
                 Phê duyệt eKYC
               </button>

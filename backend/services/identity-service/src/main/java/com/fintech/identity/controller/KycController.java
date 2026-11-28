@@ -49,6 +49,26 @@ public class KycController {
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
+    @GetMapping("/images/{imageType}")
+    public ResponseEntity<byte[]> getKycImage(
+            @RequestHeader(value = "X-User-Id") String userId,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestParam(value = "ownerId", required = false) String ownerId,
+            @PathVariable String imageType) {
+        // Portal kiểm duyệt (Manager/Checker): cho phép xem ảnh eKYC của khách theo ownerId.
+        // Mobile app không truyền ownerId -> vẫn xem ảnh của chính người gọi (giữ nguyên hành vi cũ).
+        String effectiveUserId = userId;
+        if (ownerId != null && !ownerId.isBlank() && "ROLE_MANAGER".equals(userRole)) {
+            effectiveUserId = ownerId;
+        }
+        byte[] bytes = kycService.getKycImageBytes(effectiveUserId, imageType);
+        return ResponseEntity.ok()
+                .header("Content-Type", "image/jpeg")
+                // Ảnh eKYC có thể được nộp lại — không cache dài để portal & mobile luôn thấy ảnh mới
+                .header("Cache-Control", "private, no-cache")
+                .body(bytes);
+    }
+
     @GetMapping("/pending")
     public ResponseEntity<ApiResponse<List<KycResponse>>> getPendingKycs() {
         List<KycResponse> response = kycService.getPendingKycs();

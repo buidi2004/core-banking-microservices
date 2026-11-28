@@ -14,18 +14,18 @@ export function VaultSummaryWidget({ summary }: VaultSummaryWidgetProps) {
   let badgeClass = 'badge badge-emerald';
   let badgeText = 'KÉT QUẦY AN TOÀN';
   let BadgeIcon = ShieldCheck;
-  let barBg = '#10b981';
+  let barBg = 'var(--tone-positive)';
 
   if (pct > 90) {
     badgeClass = 'badge badge-rose';
     badgeText = 'VƯỢT HẠN MỨC';
     BadgeIcon = AlertTriangle;
-    barBg = '#dc2626';
+    barBg = 'var(--tone-negative)';
   } else if (pct > 70) {
     badgeClass = 'badge badge-amber';
     badgeText = 'TỒN CAO';
     BadgeIcon = AlertTriangle;
-    barBg = '#f59e0b';
+    barBg = 'var(--tone-warning)';
   }
 
   const handleExportVaultReport = () => {
@@ -60,7 +60,7 @@ export function VaultSummaryWidget({ summary }: VaultSummaryWidgetProps) {
   return (
     <div className="card">
       <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
           <Briefcase size={18} color="var(--primary-blue)" />
           <span>TỔNG KẾT KÉT QUỸ TIỀN MẶT TRONG NGÀY</span>
         </div>
@@ -78,7 +78,7 @@ export function VaultSummaryWidget({ summary }: VaultSummaryWidgetProps) {
               background: 'var(--bg-subtle)',
               fontSize: '11px',
               fontWeight: 600,
-              color: 'var(--primary-blue)',
+              color: 'var(--text-secondary)',
               cursor: 'pointer',
             }}
           >
@@ -116,7 +116,7 @@ export function VaultSummaryWidget({ summary }: VaultSummaryWidgetProps) {
             <Briefcase size={13} color="var(--primary-blue)" />
             <span>Tồn Quỹ Thực Tế Quầy</span>
           </span>
-          <span className="vault-metric-value mono" style={{ color: 'var(--primary-blue)' }}>
+          <span className="vault-metric-value mono" style={{ color: 'var(--text-secondary)' }}>
             {formatCurrency(summary.currentBalance)}
           </span>
         </div>

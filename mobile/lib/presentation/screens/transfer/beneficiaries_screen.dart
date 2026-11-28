@@ -59,11 +59,12 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
         _loading = false;
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = extractErrorMessage(error);
           _loading = false;
         });
+      }
     }
   }
 
@@ -337,54 +338,8 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
     );
   }
 
-  void _editNickname(Map<String, String> b) {
-    if (!BackendCapabilities.beneficiaries) {
-      showFeatureUnavailable(
-        context,
-        feature: 'Đổi biệt danh thụ hưởng',
-        reason: 'Tính năng quản lý danh bạ thụ hưởng đang được hoàn thiện.',
-      );
-      return;
-    }
-    final nickCtrl = TextEditingController(text: b['nickname']);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceLight,
-        title: const Text('Đổi Biệt Danh',
-            style: TextStyle(
-                color: AppColors.textPrimaryLight,
-                fontWeight: FontWeight.bold)),
-        content: TextField(
-          controller: nickCtrl,
-          style: const TextStyle(color: AppColors.textPrimaryLight),
-          decoration: InputDecoration(
-            hintText: 'Nhập biệt danh dễ nhớ',
-            hintStyle: const TextStyle(color: AppColors.textMutedLight),
-            filled: true,
-            fillColor: AppColors.surfaceLight,
-            border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.borderLight)),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy',
-                  style: TextStyle(color: AppColors.textMutedLight))),
-          ElevatedButton(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              setState(() => b['nickname'] = nickCtrl.text.trim());
-              Navigator.pop(ctx);
-            },
-            child: const Text('Lưu'),
-          ),
-        ],
-      ),
-    );
-  }
+  // BE chưa có API cập nhật biệt danh (BeneficiaryController chỉ có all/add/remove)
+  // nên mục "Sửa biệt danh" đã được gỡ — biệt danh chỉ đặt lúc thêm mới.
 
   void _deleteBeneficiary(Map<String, String> b) {
     if (!BackendCapabilities.beneficiaries) {
@@ -651,27 +606,11 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                               borderRadius:
                                                   BorderRadius.circular(16)),
                                           onSelected: (action) {
-                                            if (action == 'edit')
-                                              _editNickname(b);
-                                            if (action == 'delete')
+                                            if (action == 'delete') {
                                               _deleteBeneficiary(b);
+                                            }
                                           },
                                           itemBuilder: (ctx) => [
-                                            const PopupMenuItem(
-                                              value: 'edit',
-                                              child: Row(
-                                                children: [
-                                                  Icon(CupertinoIcons.pencil,
-                                                      size: 16,
-                                                      color: AppColors.primary),
-                                                  SizedBox(width: 8),
-                                                  Text('Sửa biệt danh',
-                                                      style: TextStyle(
-                                                          color: AppColors
-                                                              .textPrimaryLight)),
-                                                ],
-                                              ),
-                                            ),
                                             const PopupMenuItem(
                                               value: 'delete',
                                               child: Row(

@@ -93,6 +93,11 @@ class BackendCapabilities {
   /// BE đã cung cấp API vay tiêu dùng core banking (LoanController qua payment-service).
   static const bool loans = bool.fromEnvironment('BE_CAP_LOANS', defaultValue: true);
 
+  /// BE đã cung cấp API điện chuyển tiền quốc tế SWIFT đa ngoại tệ.
+  /// Hiện backend chưa có endpoint SWIFT — màn hình chỉ cho xem, chặn gửi lệnh.
+  static const bool internationalTransfer =
+      bool.fromEnvironment('BE_CAP_INTERNATIONAL_TRANSFER', defaultValue: false);
+
   // ---------------------------------------------------------------------------
   // Tra cứu endpoint theo đường dẫn (W3 — một nơi quyết định duy nhất)
   // ---------------------------------------------------------------------------

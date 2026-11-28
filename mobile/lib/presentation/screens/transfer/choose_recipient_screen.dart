@@ -229,11 +229,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
         if (note != null && note.isNotEmpty) 'note': note,
       },
     );
-    try {
-      context.push(uri.toString());
-    } catch (_) {
-      Navigator.of(context).pushNamed(uri.toString());
-    }
+    context.push(uri.toString());
   }
 
   Future<void> _pasteFromClipboard() async {
@@ -667,14 +663,14 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: () => _scanFromImage(ImageSource.camera),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Stack(
                               clipBehavior: Clip.none,
-                              children: const [
+                              children: [
                                 Icon(CupertinoIcons.camera,
                                     size: 16, color: AppColors.brandNavy),
                                 Positioned(
@@ -685,8 +681,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                                 ),
                               ],
                             ),
-                            const SizedBox(width: 6),
-                            const Flexible(
+                            SizedBox(width: 6),
+                            Flexible(
                                 child: Text(
                               'Chụp ảnh',
                               style: TextStyle(
@@ -706,14 +702,14 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: () => _scanFromImage(ImageSource.gallery),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Stack(
                               clipBehavior: Clip.none,
-                              children: const [
+                              children: [
                                 Icon(CupertinoIcons.photo,
                                     size: 16, color: AppColors.brandNavy),
                                 Positioned(
@@ -724,8 +720,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                                 ),
                               ],
                             ),
-                            const SizedBox(width: 6),
-                            const Flexible(
+                            SizedBox(width: 6),
+                            Flexible(
                                 child: Text(
                               'Tải ảnh',
                               style: TextStyle(
@@ -745,14 +741,14 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: _pasteFromClipboard,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Stack(
                               clipBehavior: Clip.none,
-                              children: const [
+                              children: [
                                 Icon(CupertinoIcons.doc_on_clipboard,
                                     size: 16, color: AppColors.brandNavy),
                                 Positioned(
@@ -763,8 +759,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                                 ),
                               ],
                             ),
-                            const SizedBox(width: 6),
-                            const Flexible(
+                            SizedBox(width: 6),
+                            Flexible(
                                 child: Text(
                               'Dán',
                               style: TextStyle(
@@ -963,7 +959,6 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
               'account': b['account'] ?? b['phone'] ?? '',
               'subtitle':
                   '${b['account'] ?? b['phone']} | ${b['bank'] ?? 'Ví Sen Hồng'}',
-              'date': '',
               'bank': b['bank'] ?? 'Sen Hồng',
             })
         .where((contact) =>
@@ -1065,7 +1060,6 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
           ...contacts.take(8).map((contact) {
             final name = contact['name'] ?? '';
             final subtitle = contact['subtitle'] ?? '';
-            final date = contact['date'] ?? '';
             final bank = contact['bank'] ?? 'Sen Hồng';
             final account = contact['account'] ?? '';
 
@@ -1119,20 +1113,11 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: date.isNotEmpty
-                      ? Text(
-                          date,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMutedLight,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        )
-                      : const Icon(
-                          CupertinoIcons.chevron_forward,
-                          size: 14,
-                          color: AppColors.textMutedLight,
-                        ),
+                  trailing: const Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 14,
+                    color: AppColors.textMutedLight,
+                  ),
                 ),
               ),
             );

@@ -3,6 +3,9 @@ package com.fintech.identity.dto;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
+import java.util.List;
+import java.util.Map;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,5 +21,10 @@ public class KycManualReviewRequest {
     private Double similarity;
     private String documentNumber;
     private String reason;
-    private java.util.List<Double> faceEmbedding;
+    private List<Double> faceEmbedding;
+    private Map<String, Object> nfcData;
+    private String chipPhotoBase64;
+    private String frontImageBase64;
+    private String backImageBase64;
+    private String selfieBase64;
 }

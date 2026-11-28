@@ -434,8 +434,9 @@ services:
     # Production: KHÔNG dùng --reload (dev-only, watch file tốn CPU); 1 worker vì
     # mỗi worker load riêng model embedding ~470MB.
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-    # 2GB: đủ chỗ cho e5-small (~470MB) + headroom reranker nếu bật qua env
-    mem_limit: 2048m
+    # 3g: e5-small + headroom torch CUDA runtime; weights nặng nằm trên VRAM (GPU)
+    # (GPU: GTX 1650 4GB — e5-small ~470MB + bge-reranker-base ~1.1GB VRAM, còn dư)
+    mem_limit: 3072m
     env_file:
       - ./backend/services/chatbot-service/.env
     expose:
@@ -453,13 +454,33 @@ services:
       DATA_DIR: /app/data
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-20}
-      # Rerank cross-encoder: đo được trên golden set 133 câu (eval/results_rerank.json):
-      # recall +0.28pp, no-info FP KHÔNG giảm (điểm rerank adversarial max 0.74 vs real min 0.00
-      # — chồng lấn hoàn toàn, không ngưỡng tách được), latency +6.7s CPU → MẶC ĐỊNH TẮT.
-      # Bật lại khi có GPU hoặc model nhanh hơn: RERANK_ENABLED=true (cần mem_limit >= 2g).
+      # Rerank cross-encoder: ĐO LẠI TRÊN GPU 28/11 (eval 153 golden, CRAG on):
+      # 12 cand × 900 ký tự → hit 81.3% | 20 × 1500 → hit 74.8% | KHÔNG rerank → hit 85.6%.
+      # bge-reranker-base xếp hạng TỆ hơn RRF trên KB tiếng Việt ngân hàng này
+      # (preview 512-token cắt bảng, domain mismatch) → MẶC ĐỊNH TẮT.
+      # GPU vẫn có giá trị: e5-small embedding trên VRAM; chỉ bật rerank khi thay
+      # model multilingual mạnh hơn và đo lại bằng eval/run_eval.py --rerank.
       RERANK_ENABLED: ${RERANK_ENABLED:-false}
       RERANK_MODEL: ${RERANK_MODEL:-BAAI/bge-reranker-base}
       RERANK_MIN_SCORE: ${RERANK_MIN_SCORE:--5.0}
+      # Knob chỉ có tác dụng khi RERANK_ENABLED=true (12×900 ≈ 0.36s, 20×1500 ≈ 1.1s GPU)
+      RERANK_CANDIDATES: ${RERANK_CANDIDATES:-12}
+      RERANK_PREVIEW_CHARS: ${RERANK_PREVIEW_CHARS:-900}
+      # Multi-Query (kỹ thuật RAG #4): variant deterministic zero-LLM, gộp RRF.
+      MULTI_QUERY_ENABLED: ${MULTI_QUERY_ENABLED:-true}
+      MULTI_QUERY_MAX_VARIANTS: ${MULTI_QUERY_MAX_VARIANTS:-2}
+      # GPU cho embedding (e5-small) + reranker (bge-reranker-base): torch tự fallback
+      # CPU nếu host thiếu nvidia-container-toolkit (EMBED_DEVICE/RERANK_DEVICE=auto).
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      EMBED_DEVICE: ${EMBED_DEVICE:-auto}
+      RERANK_DEVICE: ${RERANK_DEVICE:-auto}
+      # CRAG-lite (kỹ thuật RAG #9): corrective merge (pool không-lọc lấp slot sau top-3
+      # pool có-lọc, sửa domain-filter bẫy) + grading theo tần suất corpus, BAD → từ chối trung thực.
+      CRAG_ENABLED: ${CRAG_ENABLED:-true}
+      CRAG_DISTINCTIVE_MAX_FREQ: ${CRAG_DISTINCTIVE_MAX_FREQ:-0.35}
+      CHILD_CHUNK_OVERLAP_WORDS: ${CHILD_CHUNK_OVERLAP_WORDS:-20}
+      SEMANTIC_CACHE_TTL_SECONDS: ${SEMANTIC_CACHE_TTL_SECONDS:-604800}
     volumes:
       - ./backend/services/chatbot-service/app:/app/app
       - ./backend/services/chatbot-service/data:/app/data
@@ -469,6 +490,14 @@ services:
     depends_on:
       postgres-chatbot:
         condition: service_healthy
+    # GPU reservation (pattern như ekyc-ai-service): GTX 1650 chạy e5-small + reranker
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     networks:
       - microservices-network
 

@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -21,5 +22,10 @@ public class KycAutoApproveRequest {
     private String documentNumber;
     private String verifiedBy;
     private List<Double> faceEmbedding;
+    private Map<String, Object> nfcData;
+    private String chipPhotoBase64;
+    private String frontImageBase64;
+    private String backImageBase64;
+    private String selfieBase64;
 }
 

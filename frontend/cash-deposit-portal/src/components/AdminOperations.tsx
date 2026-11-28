@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { LoggedInStaff, DisputeCase, NotificationDlqStats, NotificationProviderHealth, StaffMember, ResilienceDashboardData } from '../types';
 import { ApiService } from '../api';
+import { FileText, BarChart3, ReceiptText, ClipboardList, History } from 'lucide-react';
 
 type PanelState<T> = { status: 'idle' | 'loading' | 'ready' | 'error'; data?: T; message?: string };
 
@@ -459,7 +460,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       <div className="section-heading">
         <div>
           <h2>Trung tâm vận hành</h2>
-          <p className="text-muted">Dữ liệu thật theo quyền {staff.role} · Chi nhánh {staff.branchName || staff.branchId}</p>
+          <p className="text-muted">Dữ liệu thật theo quyền {staff.role} · {staff.branchName || staff.branchId}</p>
         </div>
         <button className="button button-secondary" onClick={() => void refresh()}>Làm mới</button>
       </div>
@@ -509,7 +510,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               </span>
             </div>
             {eodReadiness.data?.blockingReasons && eodReadiness.data.blockingReasons.length > 0 && (
-              <div style={{ fontSize: '11px', color: '#f59e0b', background: 'rgba(245, 158, 11, 0.1)', padding: '6px', borderRadius: '4px' }}>
+              <div style={{ fontSize: '11px', color: 'var(--tone-warning)', background: 'rgba(245, 158, 11, 0.1)', padding: '6px', borderRadius: '4px' }}>
                 <div style={{ fontWeight: 600 }}>Cảnh báo cổng kiểm soát:</div>
                 <ul style={{ margin: 0, paddingLeft: '16px' }}>
                   {eodReadiness.data.blockingReasons.slice(0, 3).map((r: string, idx: number) => (
@@ -536,7 +537,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 {eodReadiness.data && !eodReadiness.data.readyToClose && reconciliation.data?.balanced && (
                   <button
                     className="button button-secondary"
-                    style={{ fontSize: '11px', padding: '3px 8px', color: '#f59e0b' }}
+                    style={{ fontSize: '11px', padding: '3px 8px', color: 'var(--tone-warning)' }}
                     onClick={() => void closeEndOfDay(true)}
                   >
                     Khóa sổ cưỡng chế (Force)
@@ -545,7 +546,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               </div>
             )}
             {eod.status === 'ready' && <p className="text-muted" style={{ fontSize: '11px' }}>Khóa sổ gần nhất: #{String(eod.data?.eodBatchId)} ({String(eod.data?.status)})</p>}
-            {eod.status === 'error' && <p className="text-muted" style={{ fontSize: '11px', color: '#ef4444' }}>Lỗi: {eod.message}</p>}
+            {eod.status === 'error' && <p className="text-muted" style={{ fontSize: '11px', color: 'var(--tone-negative)' }}>Lỗi: {eod.message}</p>}
           </div>
         ))}
         {card('Tra soát & Đảo bút toán / Hoàn tiền', disputes, (
@@ -558,7 +559,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
                       <span>GD #{d.transactionId?.substring(0, 8)}...</span>
                       <span style={{
-                        color: d.status === 'REVERSED' ? '#10b981' : d.status === 'REJECTED' ? '#ef4444' : '#f59e0b',
+                        color: d.status === 'REVERSED' ? 'var(--tone-positive)' : d.status === 'REJECTED' ? 'var(--tone-negative)' : 'var(--tone-warning)',
                         fontWeight: 700
                       }}>
                         {d.status}
@@ -569,14 +570,14 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                       <div className="inline-actions" style={{ marginTop: '6px' }}>
                         <button
                           className="button button-secondary"
-                          style={{ fontSize: '11px', padding: '3px 8px', background: '#10b981', color: '#fff', border: 'none' }}
+                          style={{ fontSize: '11px', padding: '3px 8px', background: 'var(--tone-positive)', color: '#fff', border: 'none' }}
                           onClick={() => void handleResolveDispute(d.id, 'REFUND')}
                         >
                           Duyệt hoàn tiền
                         </button>
                         <button
                           className="button button-secondary"
-                          style={{ fontSize: '11px', padding: '3px 8px', background: '#ef4444', color: '#fff', border: 'none' }}
+                          style={{ fontSize: '11px', padding: '3px 8px', background: 'var(--tone-negative)', color: '#fff', border: 'none' }}
                           onClick={() => void handleResolveDispute(d.id, 'REJECT')}
                         >
                           Từ chối
@@ -687,7 +688,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                         <div className="inline-actions">
                           <button
                             className="button button-secondary"
-                            style={{ fontSize: '10px', padding: '2px 6px', color: item.status === 'ACTIVE' ? '#ef4444' : '#10b981' }}
+                            style={{ fontSize: '10px', padding: '2px 6px', color: item.status === 'ACTIVE' ? 'var(--tone-negative)' : 'var(--tone-positive)' }}
                             onClick={() => void handleToggleLockStaff(item)}
                           >
                             {item.status === 'ACTIVE' ? 'Khóa' : 'Mở'}
@@ -755,7 +756,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 </button>
                 <button
                   className="button button-secondary"
-                  style={{ fontSize: '11px', padding: '4px 8px', color: '#ef4444' }}
+                  style={{ fontSize: '11px', padding: '4px 8px', color: 'var(--tone-negative)' }}
                   onClick={() => void handlePurgeDlq()}
                   disabled={!notificationDlq.data?.messageCount}
                 >
@@ -830,7 +831,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 )}
                 disabled={Boolean(exportingReport)}
               >
-                📄 Sổ phụ GD (PDF)
+                <FileText size={14} /> Sổ phụ GD (PDF)
               </button>
               <button
                 className="button button-secondary"
@@ -842,7 +843,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 )}
                 disabled={Boolean(exportingReport)}
               >
-                📊 Sao kê GD (CSV)
+                <BarChart3 size={14} /> Sao kê GD (CSV)
               </button>
               <button
                 className="button button-secondary"
@@ -854,7 +855,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 )}
                 disabled={Boolean(exportingReport)}
               >
-                📑 Bút toán Sổ cái (CSV)
+                <ReceiptText size={14} /> Bút toán Sổ cái (CSV)
               </button>
               <button
                 className="button button-secondary"
@@ -866,7 +867,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 )}
                 disabled={Boolean(exportingReport)}
               >
-                📋 Danh mục TK (CSV)
+                <ClipboardList size={14} /> Danh mục TK (CSV)
               </button>
             </div>
             <button
@@ -879,10 +880,10 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               )}
               disabled={Boolean(exportingReport)}
             >
-              ⏳ Lịch sử khóa sổ EOD Batches (CSV)
+              <History size={14} /> Lịch sử khóa sổ EOD Batches (CSV)
             </button>
             {exportingReport && (
-              <div style={{ fontSize: '11px', color: 'var(--brand-primary, #10b981)' }}>
+              <div style={{ fontSize: '11px', color: 'var(--brand-primary, var(--tone-positive))' }}>
                 Đang xuất báo cáo {exportingReport}...
               </div>
             )}
@@ -920,7 +921,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                   {Object.entries(resilience.data.microservices).map(([key, svc]) => (
                     <div key={key} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 6px', background: 'var(--surface-color, rgba(0,0,0,0.02))', borderRadius: '4px' }}>
                       <span style={{ color: 'var(--text-muted)' }}>{svc.name}</span>
-                      <span style={{ color: svc.status === 'UP' ? '#10b981' : '#f59e0b', fontWeight: 600 }}>{svc.status}</span>
+                      <span style={{ color: svc.status === 'UP' ? 'var(--tone-positive)' : 'var(--tone-warning)', fontWeight: 600 }}>{svc.status}</span>
                     </div>
                   ))}
                 </div>

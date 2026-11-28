@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AdminAccount, LoggedInStaff } from '../types';
+import { AdminAccount, LoggedInStaff, CustomerDetail } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
+import { CustomerDetailModal } from './CustomerDetailModal';
 import { 
   Users, Search, Filter, ShieldAlert, ShieldCheck, Lock, Unlock, 
-  RefreshCw, DollarSign, CheckCircle2, AlertCircle, Download, Landmark, Trash2
+  RefreshCw, DollarSign, CheckCircle2, AlertCircle, Download, Landmark, Trash2, Eye
 } from 'lucide-react';
 
 interface AccountManagementProps {
@@ -19,6 +20,8 @@ export function AccountManagement({ staff }: AccountManagementProps) {
   const [minBalance, setMinBalance] = useState<string>('');
   const [maxBalance, setMaxBalance] = useState<string>('');
   const [actionMessage, setActionMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<AdminAccount | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState<boolean>(false);
 
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
@@ -58,13 +61,13 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     const result = await ApiService.updateWalletStatus(staff, account.walletId, nextStatus);
     if (result.success) {
       setActionMessage({
-        text: `✅ ${result.message || 'Cập nhật trạng thái ví thành công'}`,
+        text: `${result.message || 'Cập nhật trạng thái ví thành công'}`,
         type: 'success'
       });
       fetchAccounts();
     } else {
       setActionMessage({
-        text: `❌ ${result.message || 'Cập nhật trạng thái ví thất bại'}`,
+        text: `${result.message || 'Cập nhật trạng thái ví thất bại'}`,
         type: 'error'
       });
       setLoading(false);
@@ -116,10 +119,10 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     setLoading(true);
     const result = await ApiService.setOverdraftLimit(staff, account.walletId, limit);
     if (result.success) {
-      setActionMessage({ text: `✅ ${result.message || 'Cập nhật hạn mức thấu chi thành công'}`, type: 'success' });
+      setActionMessage({ text: `${result.message || 'Cập nhật hạn mức thấu chi thành công'}`, type: 'success' });
       fetchAccounts();
     } else {
-      setActionMessage({ text: `❌ ${result.message || 'Cập nhật hạn mức thấu chi thất bại'}`, type: 'error' });
+      setActionMessage({ text: `${result.message || 'Cập nhật hạn mức thấu chi thất bại'}`, type: 'error' });
       setLoading(false);
     }
   };
@@ -129,7 +132,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     // Kiểm tra ví đang bị khóa AML
     if (account.status === 'BLOCKED') {
       alert(
-        `⛔ Không thể xoá tài khoản đang bị khóa (BLOCKED) do nghi vấn rửa tiền AML.\n\n` +
+        `Không thể xoá tài khoản đang bị khóa (BLOCKED) do nghi vấn rửa tiền AML.\n\n` +
         `Khách hàng: ${account.customerName} (${account.phoneNumber})\n` +
         `Vui lòng hoàn tất điều tra trước khi xoá.`
       );
@@ -137,7 +140,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     }
 
     const confirmed = window.confirm(
-      `⚠️ CẢNH BÁO: Thao tác xoá tài khoản KHÔNG THỂ HOÀN TÁC!\n\n` +
+      `CẢNH BÁO: Thao tác xoá tài khoản KHÔNG THỂ HOÀN TÁC!\n\n` +
       `Bạn đang yêu cầu XOÁ VĨNH VIỄN tài khoản:\n` +
       `• Khách hàng: ${account.customerName}\n` +
       `• Số điện thoại: ${account.phoneNumber}\n` +
@@ -147,9 +150,9 @@ export function AccountManagement({ staff }: AccountManagementProps) {
         ? `Số dư sẽ được đưa vào luồng hạch toán tài khoản treo chờ; bút toán sổ cái kép được xử lý sau khi xác nhận xóa.\n\n`
         : '') +
       `Toàn bộ thông tin sau sẽ bị xoá:\n` +
-      `✗ Ví điện tử (wallet)\n` +
-      `✗ Hồ sơ người dùng (identity profile)\n` +
-      `✗ Thông tin KYC\n\n` +
+      `- Ví điện tử (wallet)\n` +
+      `- Hồ sơ người dùng (identity profile)\n` +
+      `- Thông tin KYC\n\n` +
       `Nhấn OK để xác nhận xoá.`
     );
     if (!confirmed) return;
@@ -158,13 +161,13 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     const result = await ApiService.deleteCustomerAccount(staff, account.walletId);
     if (result.success) {
       setActionMessage({
-        text: `✅ ${result.message || 'Xoá tài khoản khách hàng thành công'}`,
+        text: `${result.message || 'Xoá tài khoản khách hàng thành công'}`,
         type: 'success'
       });
       fetchAccounts();
     } else {
       setActionMessage({
-        text: `❌ ${result.message || 'Xoá tài khoản thất bại'}`,
+        text: `${result.message || 'Xoá tài khoản thất bại'}`,
         type: 'error'
       });
       setLoading(false);
@@ -178,10 +181,10 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     try {
       const res = await ApiService.accrueOverdraftInterest(staff, 16.0, 1);
       if (res.success) {
-        alert(`✅ ${res.message}\nSố ví bị trừ lãi: ${res.data?.walletsCharged}\nTổng tiền lãi: ${formatCurrency(res.data?.totalInterestCharged || 0)}`);
+        alert(`${res.message}\nSố ví bị trừ lãi: ${res.data?.walletsCharged}\nTổng tiền lãi: ${formatCurrency(res.data?.totalInterestCharged || 0)}`);
         fetchAccounts();
       } else {
-        alert(`❌ Lỗi: ${res.message}`);
+        alert(`Lỗi: ${res.message}`);
       }
     } catch (e: any) {
       alert(`Lỗi: ${e.message}`);
@@ -221,9 +224,9 @@ export function AccountManagement({ staff }: AccountManagementProps) {
         padding: '3px 8px',
         borderRadius: '999px',
         fontWeight: 600,
-        background: '#fef3c7',
-        color: '#92400e',
-        border: '1px solid #fcd34d',
+        background: '#f1f5f9',
+        color: 'var(--tone-warning)',
+        border: '1px solid #cbd5e1',
         display: 'inline-block'
       }}>
         Chưa định danh
@@ -249,12 +252,12 @@ export function AccountManagement({ staff }: AccountManagementProps) {
             background: 'rgba(30, 58, 138, 0.1)',
             padding: '12px',
             borderRadius: '12px',
-            color: 'var(--primary-navy)'
+            color: 'var(--text-main)'
           }}>
             <Users size={28} />
           </div>
           <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--text-main)' }}>
               QUẢN TRỊ DANH MỤC &amp; BỘ LỌC TÀI KHOẢN KHÁCH HÀNG
             </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
@@ -269,7 +272,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
             onClick={handleAccrueOverdraftInterest}
             disabled={loading}
             className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', color: 'var(--primary-blue)' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', color: 'var(--text-secondary)' }}
             title="Tính lãi vay thấu chi trên phần dư nợ âm (16%/năm theo ngày)"
           >
             <Landmark size={14} />
@@ -280,7 +283,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
             onClick={handleExportAccountsCsv}
             disabled={loading || accounts.length === 0}
             className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', color: 'var(--primary-blue)' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', color: 'var(--text-secondary)' }}
           >
             <Download size={14} />
             <span>Xuất Danh Mục (CSV)</span>
@@ -302,7 +305,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
         <div className="card" style={{ padding: '16px' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG TÀI KHOẢN HIỂN THỊ</div>
-          <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: 'var(--primary-navy)' }}>
+          <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: 'var(--text-main)' }}>
             {accounts.length}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Tài khoản khách hàng</div>
@@ -325,8 +328,8 @@ export function AccountManagement({ staff }: AccountManagementProps) {
         </div>
 
         <div className="card" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--primary-blue)', fontWeight: 600 }}>TỔNG SỐ DƯ TỒN VÍ</div>
-          <div className="mono" style={{ fontSize: '20px', fontWeight: 800, marginTop: '8px', color: 'var(--primary-blue)' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>TỔNG SỐ DƯ TỒN VÍ</div>
+          <div className="mono" style={{ fontSize: '20px', fontWeight: 800, marginTop: '8px', color: 'var(--text-secondary)' }}>
             {formatCurrency(totalBalance)}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Thanh khoản khách hàng</div>
@@ -342,9 +345,9 @@ export function AccountManagement({ staff }: AccountManagementProps) {
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
-          background: actionMessage.type === 'success' ? '#ecfdf5' : '#fef2f2',
-          border: `1px solid ${actionMessage.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
-          color: actionMessage.type === 'success' ? '#065f46' : '#991b1b',
+          background: actionMessage.type === 'success' ? '#f1f5f9' : '#f1f5f9',
+          border: `1px solid ${actionMessage.type === 'success' ? '#cbd5e1' : '#cbd5e1'}`,
+          color: actionMessage.type === 'success' ? 'var(--tone-positive)' : 'var(--tone-negative)',
         }}>
           {actionMessage.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
           <span>{actionMessage.text}</span>
@@ -353,7 +356,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
 
       {/* Bộ Lọc Đa Tiêu Chí */}
       <div className="card" style={{ padding: '18px 24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', fontSize: '14px', fontWeight: 700, color: 'var(--primary-navy)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', fontSize: '14px', fontWeight: 700, color: 'var(--text-main)' }}>
           <Filter size={16} />
           <span>BỘ LỌC TÀI KHOẢN ĐA TIÊU CHÍ (REAL-TIME FILTER)</span>
         </div>
@@ -493,7 +496,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                   <tr key={acc.walletId} style={{ borderBottom: '1px solid var(--border-color)' }}>
                     {/* 1. KHÁCH HÀNG */}
                     <td style={{ padding: '12px 14px' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--primary-navy)', fontSize: '13px' }}>
+                      <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '13px' }}>
                         {acc.customerName}
                       </div>
                       <div className="mono" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
@@ -507,7 +510,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                         {acc.phoneNumber || '—'}
                       </div>
                       {acc.citizenId && (
-                        <div className="mono" style={{ fontSize: '11px', color: 'var(--primary-blue)', marginTop: '2px' }}>
+                        <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                           CCCD: {acc.citizenId}
                         </div>
                       )}
@@ -527,7 +530,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                       <span className="mono" style={{
                         fontWeight: 800,
                         fontSize: '13.5px',
-                        color: isOverdrawn ? 'var(--danger-red)' : 'var(--primary-navy)'
+                        color: isOverdrawn ? 'var(--danger-red)' : 'var(--text-main)'
                       }}>
                         {formatCurrency(acc.balance || 0)}
                       </span>
@@ -580,6 +583,27 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                       <div style={{ display: 'inline-flex', gap: '6px' }}>
                         <button
                           type="button"
+                          onClick={() => {
+                            setSelectedCustomer(acc);
+                            setShowDetailModal(true);
+                          }}
+                          disabled={loading}
+                          className="btn btn-outline"
+                          style={{
+                            padding: '6px 12px',
+                            fontSize: '11.5px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            color: 'var(--text-secondary)',
+                          }}
+                          title="Xem chi tiết thông tin khách hàng"
+                        >
+                          <Eye size={13} />
+                          <span>Xem chi tiết</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleSetOverdraftLimit(acc)}
                           disabled={loading}
                           className="btn btn-outline"
@@ -589,7 +613,7 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '6px',
-                            color: 'var(--primary-blue)'
+                            color: 'var(--text-secondary)'
                           }}
                           title={acc.overdraftLimit ? `Cấp/thu hồi hạn mức thấu chi (hiện tại: ${formatCurrency(acc.overdraftLimit)})` : 'Cấp hạn mức thấu chi'}
                         >
@@ -624,9 +648,9 @@ export function AccountManagement({ staff }: AccountManagementProps) {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '6px',
-                            background: '#7f1d1d',
-                            color: '#fecaca',
-                            border: '1px solid #991b1b'
+                            background: 'var(--tone-negative)',
+                            color: '#cbd5e1',
+                            border: '1px solid var(--tone-negative)'
                           }}
                           title={staff.role === 'TELLER'
                             ? 'Chỉ Giám đốc hoặc Quản trị viên mới được xoá tài khoản'
@@ -644,6 +668,19 @@ export function AccountManagement({ staff }: AccountManagementProps) {
           </tbody>
         </table>
       </div>
+
+      {/* Modal Xem Chi Tiết Khách Hàng */}
+      {selectedCustomer && (
+        <CustomerDetailModal
+          customer={selectedCustomer}
+          staff={staff}
+          isOpen={showDetailModal}
+          onClose={() => {
+            setShowDetailModal(false);
+            setSelectedCustomer(null);
+          }}
+        />
+      )}
     </div>
   );
 }

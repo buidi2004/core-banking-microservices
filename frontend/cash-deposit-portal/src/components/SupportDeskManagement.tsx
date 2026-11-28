@@ -84,7 +84,7 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
     try {
       const res = await ApiService.resolveSupportTicket(currentStaff, selectedTicketId, notes);
       if (res.success) {
-        alert('✅ ' + res.message);
+        alert('' + res.message);
         setResolutionNote('');
         selectTicket(selectedTicketId);
         loadTickets();
@@ -135,7 +135,7 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
         <div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Headphones size={20} color="var(--primary-blue)" />
             TỔNG ĐÀI HỖ TRỢ KHÁCH HÀNG &amp; XỬ LÝ KHIẾU NẠI (SUPPORT DESK)
           </h2>
@@ -159,7 +159,7 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
               cursor: 'pointer',
               fontSize: '13px',
               fontWeight: 600,
-              color: 'var(--primary-blue)',
+              color: 'var(--text-secondary)',
             }}
           >
             <Download size={14} />
@@ -196,19 +196,19 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '20px' }}>
         <div style={{ padding: '14px 18px', borderRadius: '10px', background: 'var(--bg-subtle)', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Tổng Yêu Cầu Gửi Đến</div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--primary-blue)', marginTop: '4px' }}>{tickets.length}</div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-secondary)', marginTop: '4px' }}>{tickets.length}</div>
         </div>
         <div style={{ padding: '14px 18px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-          <div style={{ fontSize: '12px', color: '#ef4444', fontWeight: 600 }}>Chờ Tiếp Nhận (Mới)</div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: '#ef4444', marginTop: '4px' }}>{openCount}</div>
+          <div style={{ fontSize: '12px', color: 'var(--tone-negative)', fontWeight: 600 }}>Chờ Tiếp Nhận (Mới)</div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--tone-negative)', marginTop: '4px' }}>{openCount}</div>
         </div>
         <div style={{ padding: '14px 18px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.2)' }}>
-          <div style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 600 }}>Đang Xử Lý / Tra Soát</div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: '#f59e0b', marginTop: '4px' }}>{inProgressCount}</div>
+          <div style={{ fontSize: '12px', color: 'var(--tone-warning)', fontWeight: 600 }}>Đang Xử Lý / Tra Soát</div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--tone-warning)', marginTop: '4px' }}>{inProgressCount}</div>
         </div>
         <div style={{ padding: '14px 18px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-          <div style={{ fontSize: '12px', color: '#10b981', fontWeight: 600 }}>Đã Giải Quyết Xong</div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: '#10b981', marginTop: '4px' }}>{resolvedCount}</div>
+          <div style={{ fontSize: '12px', color: 'var(--tone-positive)', fontWeight: 600 }}>Đã Giải Quyết Xong</div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--tone-positive)', marginTop: '4px' }}>{resolvedCount}</div>
         </div>
       </div>
 
@@ -293,8 +293,8 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
                       background: t.status === 'OPEN' ? 'rgba(239, 68, 68, 0.15)' :
                                   t.status === 'IN_PROGRESS' ? 'rgba(245, 158, 11, 0.15)' :
                                   'rgba(16, 185, 129, 0.15)',
-                      color: t.status === 'OPEN' ? '#ef4444' :
-                             t.status === 'IN_PROGRESS' ? '#f59e0b' : '#10b981',
+                      color: t.status === 'OPEN' ? 'var(--tone-negative)' :
+                             t.status === 'IN_PROGRESS' ? 'var(--tone-warning)' : 'var(--tone-positive)',
                     }}>
                       {t.status === 'OPEN' ? 'CHỜ XỬ LÝ' : t.status === 'IN_PROGRESS' ? 'ĐANG TRA SOÁT' : 'ĐÃ GIẢI QUYẾT'}
                     </span>
@@ -307,7 +307,7 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
                   </div>
                   <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
                     <span>Khách: <b className="mono">{t.userId.substring(0, 10)}...</b></span>
-                    <span style={{ fontWeight: 600, color: 'var(--primary-blue)' }}>{t.category}</span>
+                    <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{t.category}</span>
                   </div>
                 </div>
               );
@@ -341,7 +341,7 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
                         alignItems: 'center',
                         gap: '6px',
                         padding: '8px 16px',
-                        background: '#10b981',
+                        background: 'var(--tone-positive)',
                         color: '#ffffff',
                         border: 'none',
                         borderRadius: '8px',

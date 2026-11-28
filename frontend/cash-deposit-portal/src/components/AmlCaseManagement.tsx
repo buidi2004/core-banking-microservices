@@ -10,11 +10,11 @@ interface AmlCaseManagementProps {
 }
 
 const STATUS_META: Record<AmlCaseStatus, { label: string; bg: string; color: string; border: string }> = {
-  OPEN: { label: 'MỚI PHÁT HIỆN', bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
-  ASSIGNED: { label: 'ĐÃ PHÂN CÔNG', bg: '#eef2ff', color: '#4338ca', border: '#c7d2fe' },
-  INVESTIGATING: { label: 'ĐANG ĐIỀU TRA', bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
-  FROZEN: { label: 'VÍ BỊ ĐÓNG BĂNG', bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' },
-  RELEASED: { label: 'ĐÃ GỠ PHONG TỎA', bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+  OPEN: { label: 'MỚI PHÁT HIỆN', bg: '#f1f5f9', color: 'var(--text-main)', border: '#cbd5e1' },
+  ASSIGNED: { label: 'ĐÃ PHÂN CÔNG', bg: '#f1f5f9', color: 'var(--text-main)', border: '#cbd5e1' },
+  INVESTIGATING: { label: 'ĐANG ĐIỀU TRA', bg: '#f8fafc', color: 'var(--tone-warning)', border: '#cbd5e1' },
+  FROZEN: { label: 'VÍ BỊ ĐÓNG BĂNG', bg: '#f1f5f9', color: 'var(--tone-negative)', border: '#cbd5e1' },
+  RELEASED: { label: 'ĐÃ GỠ PHONG TỎA', bg: '#f1f5f9', color: 'var(--tone-positive)', border: '#cbd5e1' },
   CLOSED: { label: 'ĐÃ ĐÓNG', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' },
 };
 
@@ -168,7 +168,7 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
     return (
       <div className="card" style={{ padding: '32px', textAlign: 'center' }}>
         <ShieldAlert size={44} color="#cbd5e1" style={{ margin: '0 auto 12px' }} />
-        <h2 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--primary-navy)' }}>Chức năng dành cho Quản lý / Tuân thủ</h2>
+        <h2 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-main)' }}>Chức năng dành cho Quản lý / Tuân thủ</h2>
         <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '6px' }}>
           Quản lý hồ sơ AML (Luật PCRT 2022) chỉ dành cho Kiểm soát viên, Quản trị viên hoặc Cán bộ tuân thủ.
         </p>
@@ -181,8 +181,8 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
         <div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldAlert size={20} color="#dc2626" />
+          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <ShieldAlert size={20} color="var(--tone-negative)" />
             QUẢN LÝ HỒ SƠ AML — PHÒNG CHỐNG RỬA TIỀN (PCRT 2022)
           </h2>
           <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -206,7 +206,7 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
       </div>
 
       {notice && (
-        <div style={{ padding: '10px 14px', borderRadius: '8px', marginBottom: '14px', fontSize: '13px', fontWeight: 600, background: notice.ok ? '#ecfdf5' : '#fef2f2', color: notice.ok ? '#065f46' : '#b91c1c', border: `1px solid ${notice.ok ? '#a7f3d0' : '#fecaca'}` }}>
+        <div style={{ padding: '10px 14px', borderRadius: '8px', marginBottom: '14px', fontSize: '13px', fontWeight: 600, background: notice.ok ? '#f1f5f9' : '#f1f5f9', color: notice.ok ? 'var(--tone-positive)' : 'var(--tone-negative)', border: `1px solid ${notice.ok ? '#cbd5e1' : '#cbd5e1'}` }}>
           {notice.text}
         </div>
       )}
@@ -242,22 +242,22 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '18px' }}>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG HỒ SƠ</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-blue)', marginTop: '4px' }}>{cases.length}</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-secondary)', marginTop: '4px' }}>{cases.length}</div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Toàn hệ thống</div>
         </div>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>ĐANG XỬ LÝ</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#b45309', marginTop: '4px' }}>{openCount}</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--tone-warning)', marginTop: '4px' }}>{openCount}</div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Chưa đóng hồ sơ</div>
         </div>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>VÍ BỊ ĐÓNG BĂNG</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#b91c1c', marginTop: '4px' }}>{frozenCount}</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--tone-negative)', marginTop: '4px' }}>{frozenCount}</div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Phong tỏa chờ kết luận</div>
         </div>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>QUÁ HẠN SLA</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: overdueCount > 0 ? '#b91c1c' : 'var(--success-green)', marginTop: '4px' }}>{overdueCount}</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: overdueCount > 0 ? 'var(--tone-negative)' : 'var(--success-green)', marginTop: '4px' }}>{overdueCount}</div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Vượt hạn xử lý quy định</div>
         </div>
       </div>
@@ -317,7 +317,7 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
                 const transitions = ALLOWED_TRANSITIONS[item.status] || [];
                 return (
                   <tr key={item.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td style={{ padding: '12px 10px', fontWeight: 700, fontFamily: 'monospace', fontSize: '12px', color: 'var(--primary-navy)' }}>
+                    <td style={{ padding: '12px 10px', fontWeight: 700, fontFamily: 'monospace', fontSize: '12px', color: 'var(--text-main)' }}>
                       {item.transactionId.length > 18 ? `${item.transactionId.slice(0, 18)}…` : item.transactionId}
                     </td>
                     <td style={{ padding: '12px 10px', fontFamily: 'monospace', fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -327,8 +327,8 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
                     <td style={{ padding: '12px 10px', fontSize: '12px' }}>{item.assignedTo || '—'}</td>
                     <td style={{ padding: '12px 10px', fontSize: '12px' }}>
                       {item.slaDueAt ? (
-                        <span style={{ color: overdue ? '#b91c1c' : 'var(--text-muted)', fontWeight: overdue ? 800 : 400 }}>
-                          {formatDateVi(item.slaDueAt)}{overdue ? ' ⚠ Quá hạn' : ''}
+                        <span style={{ color: overdue ? 'var(--tone-negative)' : 'var(--text-muted)', fontWeight: overdue ? 800 : 400 }}>
+                          {formatDateVi(item.slaDueAt)}{overdue ? ' Quá hạn' : ''}
                         </span>
                       ) : '—'}
                     </td>
@@ -377,7 +377,7 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={() => setModal(null)}>
           <div className="card" style={{ width: '480px', maxWidth: '92vw', padding: '24px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-              <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+              <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
                 {modal.kind === 'assign' ? 'Phân công điều tra viên' : `Chuyển trạng thái: ${ACTION_META[modal.next]?.label || modal.next}`}
               </h3>
               <button type="button" onClick={() => setModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}><X size={18} /></button>
@@ -396,12 +396,12 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
               <textarea className="input" style={{ width: '100%', fontSize: '13px', minHeight: '80px' }} value={reason} onChange={e => setReason(e.target.value)} placeholder="Nhập lý do / căn cứ pháp lý..." />
             </div>
             {modal.kind === 'status' && modal.next === 'FROZEN' && (
-              <p style={{ fontSize: '12px', color: '#b91c1c', fontWeight: 600, background: '#fef2f2', padding: '8px 12px', borderRadius: '8px' }}>
-                ⚠ Cảnh báo: Ví của khách hàng sẽ bị phong tỏa giao dịch ngay sau khi xác nhận.
+              <p style={{ fontSize: '12px', color: 'var(--tone-negative)', fontWeight: 600, background: '#f1f5f9', padding: '8px 12px', borderRadius: '8px' }}>
+                Cảnh báo: Ví của khách hàng sẽ bị phong tỏa giao dịch ngay sau khi xác nhận.
               </p>
             )}
             {modal.kind === 'status' && modal.next === 'RELEASED' && (
-              <p style={{ fontSize: '12px', color: '#065f46', fontWeight: 600, background: '#ecfdf5', padding: '8px 12px', borderRadius: '8px' }}>
+              <p style={{ fontSize: '12px', color: 'var(--tone-positive)', fontWeight: 600, background: '#f1f5f9', padding: '8px 12px', borderRadius: '8px' }}>
                 Ví của khách hàng sẽ được gỡ phong tỏa và hoạt động bình thường trở lại.
               </p>
             )}
@@ -420,7 +420,7 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={() => setModal(null)}>
           <div className="card" style={{ width: '560px', maxWidth: '92vw', padding: '24px', maxHeight: '80vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-              <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>Lịch sử xử lý hồ sơ AML</h3>
+              <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>Lịch sử xử lý hồ sơ AML</h3>
               <button type="button" onClick={() => setModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}><X size={18} /></button>
             </div>
             {modal.events.length === 0 ? (
@@ -429,7 +429,7 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {modal.events.map(ev => (
                   <div key={ev.id} style={{ borderLeft: '3px solid var(--primary-blue)', paddingLeft: '12px', padding: '2px 0' }}>
-                    <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--primary-navy)' }}>{ev.action}</div>
+                    <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--text-main)' }}>{ev.action}</div>
                     <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{ev.reason || '—'}</div>
                     <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
                       Bởi {ev.actorId || 'hệ thống'} • {ev.createdAt ? formatDateVi(ev.createdAt) : ''}

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { LoggedInStaff } from '../types';
 import { STAFF_ACCOUNTS } from '../data';
 import { ApiService } from '../api';
-import { Landmark, Lock, User, KeyRound, ShieldCheck, ArrowRight, LogIn, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { Landmark, Lock, User, KeyRound, ShieldCheck, ArrowRight, LogIn, AlertCircle, CheckCircle2, Loader2, Zap } from 'lucide-react';
 
 interface LoginFormProps {
   onLoginSuccess: (staff: LoggedInStaff) => void;
@@ -89,7 +89,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
           }}>
             <Landmark size={28} />
           </div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)', letterSpacing: '-0.3px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.3px' }}>
             ĐĂNG NHẬP HỆ THỐNG GIAO DỊCH QUẦY
           </h2>
           <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -100,10 +100,10 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
         {/* Lỗi đăng nhập nếu có */}
         {errorMsg && (
           <div style={{
-            background: '#fff1f2',
-            border: '1px solid #fecdd3',
+            background: '#f1f5f9',
+            border: '1px solid #cbd5e1',
             borderLeft: '4px solid var(--danger-red)',
-            color: '#be123c',
+            color: 'var(--tone-negative)',
             padding: '10px 14px',
             fontSize: '12.5px',
             marginBottom: '18px',
@@ -171,7 +171,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
         {/* 1-Click Fast Login cho Cán Bộ Ngân Hàng */}
         <div style={{ marginTop: '26px', borderTop: '1px dashed var(--border-color)', paddingTop: '18px' }}>
           <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.5px' }}>
-            ⚡ 1-Click Đăng Nhập Nhanh Cán Bộ (Demo):
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Zap size={13} /> 1-Click Đăng Nhập Nhanh Cán Bộ (Demo):</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

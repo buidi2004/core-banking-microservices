@@ -6,14 +6,17 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/apple_hig_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
 
 class TransferResultScreen extends StatefulWidget {
   final String recipient;
@@ -154,6 +157,32 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
     );
   }
 
+  /// Tính lần chạy đầu tiên theo chu kỳ người dùng chọn thay vì mặc định
+  /// "ngày mai" cho mọi loại chu kỳ.
+  DateTime _computeNextRun(String freq) {
+    final now = DateTime.now();
+    if (freq == 'DAILY') return now.add(const Duration(days: 1));
+    if (freq == 'WEEKLY') {
+      // Thứ 2 hàng tuần (DateTime.monday = 1)
+      final offset = (DateTime.monday - now.weekday) % 7;
+      return now.add(Duration(days: offset == 0 ? 7 : offset));
+    }
+    // MONTHLY: lấy ngày trong nhãn chu kỳ ("Ngày 05 hàng tháng"...),
+    // riêng "Ngày cuối cùng của tháng" lấy ngày cuối tháng.
+    if (_recurringCycle.contains('cuối cùng')) {
+      final lastDay = DateTime(now.year, now.month + 1, 0);
+      return lastDay.isAfter(now)
+          ? lastDay
+          : DateTime(now.year, now.month + 2, 0);
+    }
+    final match = RegExp(r'Ngày (\d{1,2})').firstMatch(_recurringCycle);
+    final day = int.tryParse(match?.group(1) ?? '5') ?? 5;
+    final candidate = DateTime(now.year, now.month, day);
+    return candidate.isAfter(now)
+        ? candidate
+        : DateTime(now.year, now.month + 1, day);
+  }
+
   void _showScheduleModal() {
     showModalBottomSheet(
       context: context,
@@ -244,7 +273,8 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                     final target = (widget.phoneNumber != null && widget.phoneNumber!.isNotEmpty)
                         ? widget.phoneNumber!
                         : widget.recipient;
-                    final nextRun = DateTime.now().add(const Duration(days: 1)).toUtc().toIso8601String();
+                    final nextRun =
+                        _computeNextRun(freq).toUtc().toIso8601String();
                     await TransferRemoteDataSource().createScheduledTransfer(
                       targetAccountNumber: target,
                       amount: widget.amount,
@@ -616,17 +646,53 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                 children: [
                   Expanded(
                     child: GestureDetector(
-                      onTap: () {
-                        setState(
-                            () => _isBeneficiarySaved = !_isBeneficiarySaved);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(_isBeneficiarySaved
-                                ? 'Đã lưu "${widget.recipient}" vào danh bạ tin cậy!'
-                                : 'Đã xóa khỏi danh bạ'),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
+                      onTap: () async {
+                        // Đã lưu: dẫn sang Danh bạ để quản lý (xóa/đổi biệt danh)
+                        if (_isBeneficiarySaved) {
+                          context.push('/beneficiaries');
+                          return;
+                        }
+                        if (!BackendCapabilities.beneficiaries) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: AppColors.error,
+                              content: Text(
+                                  'Danh bạ thụ hưởng chưa khả dụng trên hệ thống'),
+                            ),
+                          );
+                          return;
+                        }
+                        // Capture trước await để không dùng BuildContext
+                        // qua async gap.
+                        final messenger = ScaffoldMessenger.of(context);
+                        try {
+                          await BeneficiaryRemoteDataSource().add({
+                            'beneficiaryWalletId': widget.phoneNumber ?? '',
+                            'nickname': widget.recipient,
+                            'bankCode': 'SENHONG',
+                            'accountNumber': widget.phoneNumber ?? '',
+                          });
+                          if (!mounted) return;
+                          setState(() => _isBeneficiarySaved = true);
+                          messenger.showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppColors.emeraldGreen,
+                              content: Text(
+                                  'Đã lưu "${widget.recipient}" vào danh bạ tin cậy!'),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        } catch (error) {
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppColors.error,
+                              content: Text(
+                                  'Không lưu được danh bạ: ${extractErrorMessage(error)}'),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -697,12 +763,10 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
+                            const Icon(
                               CupertinoIcons.calendar_badge_plus,
                               size: 16,
-                              color: _isRecurringScheduled
-                                  ? AppColors.primary
-                                  : AppColors.primary,
+                              color: AppColors.primary,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
@@ -819,7 +883,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Column(
                     children: [
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.person_2_fill,
                         label: 'Quản lý danh bạ người thụ hưởng',
                         onTap: () => context.push('/beneficiaries'),
@@ -828,7 +892,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.clock_fill,
                         label: 'Xem chi tiết giao dịch trong Lịch sử',
                         onTap: () => context.push('/history'),
@@ -837,7 +901,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.arrow_right_arrow_left_circle_fill,
                         label: 'Tạo yêu cầu chia tiền nhóm cho khoản này',
                         onTap: () => context.push('/transfer/request'),
@@ -846,7 +910,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.qrcode,
                         label: 'Mở mã QR cá nhân nhận tiền chuyển lại',
                         onTap: () => context.push('/my-qr'),
@@ -855,7 +919,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.qrcode_viewfinder,
                         label: 'Quét mã VietQR thanh toán khác',
                         onTap: () => context.push('/scan-qr'),
@@ -948,34 +1012,6 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildRouterTile(
-      {required IconData icon,
-      required String label,
-      required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.primary, size: 18),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style:
-                    AppTypography.bodySmall(color: AppColors.textPrimaryLight)
-                        .copyWith(fontWeight: FontWeight.w600, fontSize: 12),
-              ),
-            ),
-            const Icon(CupertinoIcons.chevron_forward,
-                color: AppColors.textMutedLight, size: 14),
-          ],
-        ),
-      ),
     );
   }
 }

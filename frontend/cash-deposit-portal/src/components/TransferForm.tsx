@@ -11,10 +11,12 @@ interface TransferFormProps {
     receiverPhone: string;
     amount: number;
     note: string;
-  }) => void;
+  }) => void | Promise<void>;
   accounts: CustomerAccount[];
   currentStaff?: LoggedInStaff | null;
 }
+
+const MIN_TRANSFER_AMOUNT = 100_000;
 
 export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFormProps) {
   const [senderPhone, setSenderPhone] = useState(accounts[0]?.phoneNumber || '0909876543');
@@ -24,6 +26,8 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
   const [note, setNote] = useState('Chuyển tiền ví điện tử');
   const [backendCustomer, setBackendCustomer] = useState<CustomerAccount | null>(null);
   const [isSearchingBackend, setIsSearchingBackend] = useState(false);
+  const [validationError, setValidationError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Tra cứu khách hàng nhận qua Backend theo SĐT / Số CCCD / Mã ví
   useEffect(() => {
@@ -95,37 +99,56 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
     20_000_000, 50_000_000, 100_000_000, 200_000_000
   ];
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Ví nguồn đang chọn (để kiểm tra số dư trước khi gửi lệnh)
+  const senderAccount = accounts.find(a => a.phoneNumber === senderPhone);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setValidationError('');
     if (!matchedCustomer) {
-      alert('Không tìm thấy thông tin khách hàng nhận trên hệ thống!');
+      setValidationError('Không tìm thấy thông tin khách hàng nhận trên hệ thống. Vui lòng tra cứu lại.');
       return;
     }
     if (isBlocked) {
-      alert('LỖI NGHIỆP VỤ: Ví của khách hàng nhận đang ở trạng thái BỊ KHÓA (BLOCKED). Không thể thực hiện giao dịch!');
+      setValidationError('LỖI NGHIỆP VỤ: Ví của khách hàng nhận đang ở trạng thái BỊ KHÓA (BLOCKED). Không thể thực hiện giao dịch.');
       return;
     }
-    if (amount <= 0) {
-      alert('Số tiền chuyển phải lớn hơn 0 VND');
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setValidationError('Số tiền chuyển phải lớn hơn 0 VND.');
+      return;
+    }
+    if (amount < MIN_TRANSFER_AMOUNT) {
+      setValidationError(`Số tiền chuyển tối thiểu là ${formatCurrency(MIN_TRANSFER_AMOUNT)} VND.`);
+      return;
+    }
+    if (senderAccount && amount > senderAccount.balance) {
+      setValidationError(
+        `Số dư ví nguồn không đủ: hiện có ${formatCurrency(senderAccount.balance)}, không thể chuyển ${formatCurrency(amount)}.`
+      );
       return;
     }
     if (senderPhone.trim() === matchedCustomer.phoneNumber) {
-      alert('LỖI NGHIỆP VỤ: Số điện thoại người gửi và người nhận không được trùng nhau!');
+      setValidationError('LỖI NGHIỆP VỤ: Số điện thoại người gửi và người nhận không được trùng nhau.');
       return;
     }
 
-    onTransfer({
-      senderPhone: senderPhone.trim(),
-      receiverPhone: matchedCustomer.phoneNumber,
-      amount,
-      note,
-    });
+    setIsSubmitting(true);
+    try {
+      await onTransfer({
+        senderPhone: senderPhone.trim(),
+        receiverPhone: matchedCustomer.phoneNumber,
+        amount,
+        note,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="card">
       <div className="card-header">
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
           <ArrowRight size={19} color="var(--primary-blue)" />
           <span>CHUYỂN TIỀN VÍ ĐIỆN TỬ (P2P)</span>
         </div>
@@ -135,7 +158,14 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
         </span>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ maxWidth: '600px' }}>
+      <form onSubmit={handleSubmit} noValidate style={{ maxWidth: '600px' }}>
+        {/* Lỗi xác thực đầu vào (tiếng Việt, thay cho tooltip mặc định của trình duyệt) */}
+        {validationError && (
+          <div className="form-error" role="alert">
+            <AlertCircle size={16} />
+            <span>{validationError}</span>
+          </div>
+        )}
 
         {/* Nguồn tiền chuyển (Người gửi) */}
         <div className="form-group" style={{ marginBottom: '16px' }}>
@@ -216,7 +246,7 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
                   {matchedCustomer.customerName.charAt(0)}
                 </div>
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--primary-navy)' }}>
+                  <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--text-main)' }}>
                     {matchedCustomer.customerName.toUpperCase()}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -254,22 +284,22 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
               </div>
               <div className="customer-grid-item">
                 <span>Số dư khả dụng: </span>
-                <span className="mono" style={{ color: 'var(--primary-blue)', fontWeight: 800 }}>
+                <span className="mono" style={{ color: 'var(--text-secondary)', fontWeight: 800 }}>
                   {formatCurrency(matchedCustomer.balance)}
                 </span>
               </div>
             </div>
 
-            <div style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', color: '#047857', fontWeight: 600 }}>
+            <div style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--tone-positive)', fontWeight: 600 }}>
               <ShieldCheck size={14} />
               <span>Định danh điện tử: ĐÃ ĐỐI SOÁT SINH TRẮC HỌC QUA C06 BỘ CÔNG AN</span>
             </div>
           </div>
         ) : isSearchingBackend ? (
           <div style={{
-            background: '#eff6ff',
-            border: '1px solid #bfdbfe',
-            color: '#1d4ed8',
+            background: '#f1f5f9',
+            border: '1px solid #cbd5e1',
+            color: 'var(--text-main)',
             padding: '12px 14px',
             fontSize: '13px',
             marginBottom: '16px',
@@ -297,9 +327,9 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
           </div>
         ) : (
           <div style={{
-            background: '#fff1f2',
-            border: '1px solid #fecdd3',
-            color: '#be123c',
+            background: '#f1f5f9',
+            border: '1px solid #cbd5e1',
+            color: 'var(--tone-negative)',
             padding: '12px 14px',
             fontSize: '13px',
             marginBottom: '16px',
@@ -322,11 +352,11 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
             <input
               type="number"
               className="form-input mono"
-              style={{ fontSize: '17px', fontWeight: 800, color: 'var(--success-green)' }}
+              style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)' }}
               value={amount}
               onChange={e => setAmount(Number(e.target.value))}
               step={100_000}
-              min={100_000}
+              aria-label="Số tiền chuyển (VND)"
             />
           </div>
 
@@ -393,9 +423,14 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
             type="submit"
             className="btn btn-primary"
             style={{ width: '100%', padding: '13px', fontSize: '14.5px', gap: '8px' }}
-            disabled={!matchedCustomer || isBlocked}
+            disabled={!matchedCustomer || isBlocked || isSubmitting}
           >
-            {isBlocked ? (
+            {isSubmitting ? (
+              <>
+                <Loader2 size={16} className="spin" />
+                <span>ĐANG XỬ LÝ GIAO DỊCH...</span>
+              </>
+            ) : isBlocked ? (
               <>
                 <Lock size={16} />
                 <span>TÀI KHOẢN ĐANG BỊ KHÓA — KHÔNG THỂ CHUYỂN TIỀN</span>
@@ -403,7 +438,7 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
             ) : isAutoApprove ? (
               <>
                 <Zap size={16} />
-                <span>XÁC NHẬN CHUYỂN TIỀN & IN BIÊN LAI NGAY</span>
+                <span>XÁC NHẬN CHUYỂN TIỀN &amp; IN BIÊN LAI NGAY</span>
                 <ArrowRight size={16} />
               </>
             ) : (

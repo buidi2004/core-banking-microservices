@@ -37,11 +37,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
   double _balance = 0.0;
   bool _isLoadingBalance = true;
   int _selectedCardIdx = 0;
-  int _selectedTransferType =
-      0; // 0: Napas 24/7, 1: Chuyển thường Citad, 2: Đặt lịch
   bool _saveBeneficiary = false;
 
-  double _dailyLimit = 500000000;
+  // Hạn mức mặc định 50.000.000đ — luôn được ghi đè bằng dailyLimit thật
+  // của ví ngay sau khi tải số dư.
+  double _dailyLimit = 50000000;
   double _usedLimitToday = 0;
 
   final List<Map<String, dynamic>> _greetingCards = [
@@ -212,15 +212,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                 _buildGreetingCardsSection(),
                 const SizedBox(height: 22),
 
-                // 5. Transfer Method Selection
-                _buildTransferMethodSection(),
-                const SizedBox(height: 22),
-
-                // 6. Daily Limit Progress Card
+                // 5. Daily Limit Progress Card
                 _buildDailyLimitCard(remainingLimit),
                 const SizedBox(height: 22),
 
-                // 7. Note & Save Beneficiary Section
+                // 6. Note & Save Beneficiary Section
                 _buildNoteAndBeneficiarySection(),
                 const SizedBox(height: 20),
 
@@ -615,138 +611,6 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     );
   }
 
-  Widget _buildTransferMethodSection() {
-    final methods = [
-      {
-        'title': 'NAPAS 24/7 Siêu Tốc',
-        'sub': 'Nhận tức thì sau 3 giây • Miễn phí 100%',
-        'icon': CupertinoIcons.bolt_fill,
-        'badge': 'KHUYÊN DÙNG',
-      },
-      {
-        'title': 'Chuyển Liên Ngân Hàng Citad',
-        'sub': 'Xử lý trong giờ hành chính các ngày làm việc',
-        'icon': CupertinoIcons.building_2_fill,
-        'badge': null,
-      },
-      {
-        'title': 'Đặt Lịch Chuyển Tiền Tương Lai',
-        'sub': 'Tự động gửi vào ngày giờ đã thiết lập',
-        'icon': CupertinoIcons.calendar_today,
-        'badge': 'MỚI',
-      },
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Phương thức xử lý lệnh chuyển',
-          style: TextStyle(
-            color: AppColors.textPrimaryLight,
-            fontWeight: FontWeight.bold,
-            fontSize: 13.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        GlassCard(
-          quality: GlassQuality.minimal,
-          child: Column(
-            children: List.generate(methods.length, (idx) {
-              final m = methods[idx];
-              final isSelected = _selectedTransferType == idx;
-              return Column(
-                children: [
-                  Material(
-                    type: MaterialType.transparency,
-                    child: ListTile(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedTransferType = idx);
-                      },
-                      leading: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary.withValues(alpha: 0.12)
-                              : Colors.black.withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          m['icon'] as IconData,
-                          color: isSelected
-                              ? AppColors.primaryText
-                              : AppColors.textSecondaryLight,
-                          size: 18,
-                        ),
-                      ),
-                      title: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              m['title'] as String,
-                              style: TextStyle(
-                                color: AppColors.textPrimaryLight,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          if (m['badge'] != null) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 2.5),
-                              decoration: BoxDecoration(
-                                color: AppColors.emeraldGreen
-                                    .withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                m['badge'] as String,
-                                style: const TextStyle(
-                                  color: AppColors.successTextLight,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      subtitle: Text(
-                        m['sub'] as String,
-                        style: const TextStyle(
-                            color: AppColors.textSecondaryLight, fontSize: 11),
-                      ),
-                      trailing: Icon(
-                        isSelected
-                            ? CupertinoIcons.checkmark_circle_fill
-                            : CupertinoIcons.circle,
-                        color: isSelected
-                            ? AppColors.primaryText
-                            : AppColors.textMutedLight,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  if (idx < methods.length - 1)
-                    Divider(
-                      height: 1,
-                      indent: 52,
-                      color: Colors.black.withValues(alpha: 0.08),
-                    ),
-                ],
-              );
-            }),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildDailyLimitCard(double remainingLimit) {
     final progress = (_usedLimitToday / _dailyLimit).clamp(0.0, 1.0);
 
@@ -984,6 +848,10 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   if (widget.phoneNumber != null)
                     'phoneNumber': widget.phoneNumber!,
                   if (widget.walletId != null) 'walletId': widget.walletId!,
+                  // Đồng bộ lựa chọn lưu danh bạ + biệt danh sang màn xác nhận
+                  'saveBeneficiary': _saveBeneficiary ? 'true' : 'false',
+                  if (_aliasController.text.trim().isNotEmpty)
+                    'alias': _aliasController.text.trim(),
                 };
                 final uri =
                     Uri(path: '/transfer/confirm', queryParameters: params);

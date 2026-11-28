@@ -455,6 +455,150 @@ def detect_query_topic(query: str) -> str:
 
 
 # ==============================================================================
+# 3b. MULTI-QUERY RETRIEVAL & CRAG GRADER (kỹ thuật RAG #4 + #9)
+# ==============================================================================
+
+# Cặp trigger → replacement dùng để sinh query variant DETERMINISTIC (zero-LLM)
+# theo kỹ thuật Multi-Query: một câu hỏi, nhiều góc nhìn, gộp kết quả bằng RRF.
+# Trigger so khớp trên chuỗi BỎ DẤU của query (strip_vietnamese_accents), replacement
+# giữ dấu tiếng Việt chuẩn để FTS khớp token có dấu trong tài liệu.
+# Quy tắc bổ sung cặp mới: phải xuất phát từ phân tích miss THỰC TẾ trên
+# eval/golden_questions.json (câu hỏi dùng từ khác với cách tài liệu diễn đạt),
+# không thêm theo cảm tính — mỗi cặp vô ích là thêm độ trễ + nhiễu cho retrieval.
+QUERY_VARIANT_RULES: List[Tuple[str, List[str]]] = [
+    (r'\bbi\s+tru\s+tien\b', ["chuyển tiền bị treo"]),
+    (r'\bbi\s+lua\b', ["bị lừa đảo"]),
+    (r'\bdu\s+no\s+vay\s+toi\s+da\b|\bdu\s+no\s+toi\s+da\b', ["hạn mức vay tối đa"]),
+    (r'\bnhan\s+duoc\s+bao\s+nhieu\s+lai\b|\bbao\s+nhieu\s+lai\b', ["lãi suất"]),
+    (r'\btra\s+gop\s+hang\s+thang\b', ["bảng tính trả nợ dư nợ giảm dần"]),
+    (r'\bnguoi\s+moi\s+bat\s+dau\b', ["người mới sử dụng app"]),
+    (r'\bbieu\s+phi\s+rut\s+tien\s+atm\b', ["phí rút tiền mặt ATM biểu phí"]),
+    (r'\btich\s+luy\s+mua\s+nha\b', ["tích lũy mua nhà kế hoạch tài chính"]),
+]
+
+# --- Accent-tolerant regex: pattern viết KHÔNG DẤU phải khớp được text CÓ DẤU ---
+# ("trừ" khớp pattern "tru", "biế" khớp "bie"…). Map ký tự gốc → class chứa tất cả
+# biến thể có dấu strip về cùng ký tự gốc. Xây 1 lần khi import.
+_VI_ACCENTED_CHARS = (
+    "ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ"
+    "ĂÂĐÊÔƠƯÀÁẢÃẠẰẮẲẴẶẦẤẨẪẬÈÉẺẼẸỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌỒỐỔỖỘỜỚỞỠỢÙÚỦŨỤỪỨỬỮỰỲÝỶỸỴ"
+)
+_VARIANTS_BY_BASE: Dict[str, List[str]] = {}
+for _ch in _VI_ACCENTED_CHARS:
+    _base = strip_vietnamese_accents(_ch)
+    _VARIANTS_BY_BASE.setdefault(_base, [_base])
+    if _ch not in _VARIANTS_BY_BASE[_base]:
+        _VARIANTS_BY_BASE[_base].append(_ch)
+for _ch in "abcdefghijklmnopqrstuvwxyz":
+    _VARIANTS_BY_BASE.setdefault(_ch, [_ch])
+
+
+def _accent_tolerant(pattern: str) -> str:
+    """Chuyển pattern không-dấu thành regex khớp cả text có dấu (giữ nguyên escape \\b, \\s…)."""
+    out: List[str] = []
+    i = 0
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == '\\':
+            out.append(pattern[i:i + 2])
+            i += 2
+            continue
+        if ch.isalpha():
+            variants = _VARIANTS_BY_BASE.get(ch.lower())
+            if variants:
+                out.append('[' + ''.join(variants) + ']')
+                i += 1
+                continue
+        out.append(ch)
+        i += 1
+    return ''.join(out)
+
+
+# Pattern đã transform + replacement đầu tiên (biên dịch 1 lần, generate_query_variants chỉ chạy regex)
+_TOLERANT_VARIANT_RULES: List[Tuple[str, str]] = [
+    (_accent_tolerant(pattern), replacements[0])
+    for pattern, replacements in QUERY_VARIANT_RULES
+]
+
+
+def generate_query_variants(query: str, max_variants: int = 2) -> List[str]:
+    """
+    Sinh tối đa `max_variants` query variant DETERMINISTIC từ query gốc (zero-LLM).
+    Mỗi variant = query gốc với MỘT cụm từ khớp trigger được thay bằng cách diễn đạt
+    khác trong knowledge base → mỗi variant là một "góc nhìn" retrieval riêng.
+    Trả về list rỗng nếu query rỗng hoặc không có trigger nào khớp.
+    """
+    if not query or max_variants <= 0:
+        return []
+    variants: List[str] = []
+    for tolerant, replacement in _TOLERANT_VARIANT_RULES:
+        if len(variants) >= max_variants:
+            break
+        try:
+            variant = re.sub(tolerant, replacement, query, flags=re.IGNORECASE)
+        except re.error:
+            continue
+        variant = re.sub(r'\s+', ' ', variant).strip()
+        if variant and variant != query and variant not in variants:
+            variants.append(variant)
+    return variants
+
+
+def distinctive_content_tokens(query: str) -> List[str]:
+    """Trích unigram (>= 3 ký tự, bỏ dấu) của câu hỏi — phục vụ debug/soi grader.
+    Lưu ý: chấm điểm lexical_support dùng CẢ bigram liền kề."""
+    if not query:
+        return []
+    q_acc = strip_vietnamese_accents(query)
+    return [t for t in q_acc.split() if len(t) >= 3]
+
+
+def lexical_signals(query: str) -> Set[str]:
+    """
+    Tập tín hiệu lexical của câu hỏi (bỏ dấu, word tokenized):
+    - unigram: token >= 3 ký tự ("bitcoin", "napas", "cashback"…)
+    - bigram: cặp từ liền kề ("ky han", "rut tien", "the visa"…) — bắt được câu hỏi
+      thuần domain-vocab mà mọi unigram đều là từ chung ngành ("rút tiền ATM không thẻ").
+    Tính chất "đặc trưng hay không" do tần suất corpus quyết định (xem
+    AdvancedRAGEngine._signal_freq) — module này chỉ trích xuất tín hiệu thuần.
+    """
+    if not query:
+        return set()
+    q_acc = strip_vietnamese_accents(query)
+    words = re.findall(r'[a-z0-9]+', q_acc.lower())
+    signals = {w for w in words if len(w) >= 3}
+    signals |= {f"{a} {b}" for a, b in zip(words, words[1:]) if len(a) >= 2 and len(b) >= 2}
+    return signals
+
+
+def lexical_matched(query: str, texts: List[str]) -> Set[str]:
+    """Tập tín hiệu lexical của query ĐƯỢC HỖ TRỢ bởi ngữ cảnh (word-boundary, bỏ dấu)."""
+    signals = lexical_signals(query)
+    if not signals or not texts:
+        return set()
+    matched = set()
+    for text in texts:
+        if not text:
+            continue
+        t_acc = strip_vietnamese_accents(text)
+        words = re.findall(r'[a-z0-9]+', t_acc.lower())
+        word_set = set(words)
+        pair_set = {f"{words[i]} {words[i+1]}" for i in range(len(words) - 1)}
+        matched |= {s for s in signals if (s in pair_set if ' ' in s else s in word_set)}
+        if len(matched) == len(signals):
+            break
+    return matched
+
+
+def lexical_support(query: str, texts: List[str]) -> int:
+    """
+    Đếm số tín hiệu lexical của query có trong ngữ cảnh (so khớp word-boundary, bỏ dấu).
+    Trả về 0 = ngữ cảnh KHÔNG hỗ trợ lexical câu hỏi nào.
+    """
+    return len(lexical_matched(query, texts))
+
+
+# ==============================================================================
 # 4. MA TRẬN ĐIỀU HƯỚNG GỢI Ý ĐA LƯỢT THEO HÀNH TRÌNH KHÁCH HÀNG (MULTI-TURN JOURNEY)
 # ==============================================================================
 

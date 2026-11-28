@@ -19,7 +19,7 @@ export function ReceiptModal({ deposit, tellerName, onClose, onPrint }: ReceiptM
       <div className="modal-content printable-receipt">
         {/* Header Ngân Hàng */}
         <div style={{ textAlign: 'center', borderBottom: '2px solid #0c2340', paddingBottom: '14px', marginBottom: '18px' }}>
-          <div style={{ fontSize: '12px', fontWeight: 800, letterSpacing: '1.5px', color: '#0369a1' }}>
+          <div style={{ fontSize: '12px', fontWeight: 800, letterSpacing: '1.5px', color: 'var(--text-main)' }}>
             HỆ THỐNG NGÂN HÀNG SỐ VIỆT NAM — CORE BANKING
           </div>
           <div style={{ fontSize: '20px', fontWeight: 900, color: '#0c2340', margin: '4px 0' }}>
@@ -42,11 +42,11 @@ export function ReceiptModal({ deposit, tellerName, onClose, onPrint }: ReceiptM
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: '#64748b' }}>Số CCCD / CMND (12 số):</span>
-            <span style={{ fontWeight: 700, fontFamily: 'monospace', color: '#0284c7' }}>{deposit.citizenId || '079090123456'}</span>
+            <span style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{deposit.citizenId || '079090123456'}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: '#64748b' }}>Số ĐT liên kết ví:</span>
-            <span style={{ fontWeight: 700, fontFamily: 'monospace', color: '#0284c7' }}>{deposit.phoneNumber || deposit.accountNumber}</span>
+            <span style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{deposit.phoneNumber || deposit.accountNumber}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: '#64748b' }}>Số tài khoản ví:</span>
@@ -55,7 +55,7 @@ export function ReceiptModal({ deposit, tellerName, onClose, onPrint }: ReceiptM
           
           <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #cbd5e1', paddingTop: '8px', marginTop: '8px' }}>
             <span style={{ color: '#64748b', fontSize: '14px', fontWeight: 600 }}>Số tiền mặt nộp:</span>
-            <span style={{ fontWeight: 900, fontSize: '19px', color: '#16a34a' }}>{formatCurrency(deposit.amount)}</span>
+            <span style={{ fontWeight: 900, fontSize: '19px', color: 'var(--tone-positive)' }}>{formatCurrency(deposit.amount)}</span>
           </div>
           <div>
             <span style={{ color: '#64748b' }}>Bằng chữ: </span>
@@ -72,11 +72,11 @@ export function ReceiptModal({ deposit, tellerName, onClose, onPrint }: ReceiptM
           <div style={{ fontWeight: 800, color: '#1e293b', marginBottom: '4px' }}>HẠCH TOÁN SỔ CÁI KÉP (DOUBLE-ENTRY POSTING):</div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'monospace', color: '#334155' }}>
             <span>• NỢ TK 1011 (Quỹ tiền mặt quầy BR_Q1):</span>
-            <b style={{ color: '#16a34a' }}>+{formatCurrency(deposit.amount)}</b>
+            <b style={{ color: 'var(--tone-positive)' }}>+{formatCurrency(deposit.amount)}</b>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'monospace', color: '#334155' }}>
             <span>• CÓ TK 4211 (Ví điện tử KH {deposit.customerName}):</span>
-            <b style={{ color: '#0284c7' }}>+{formatCurrency(deposit.amount)}</b>
+            <b style={{ color: 'var(--text-main)' }}>+{formatCurrency(deposit.amount)}</b>
           </div>
         </div>
 
@@ -108,22 +108,22 @@ export function ReceiptModal({ deposit, tellerName, onClose, onPrint }: ReceiptM
             opacity: 0.95
           }}>
             <svg width="135" height="135" viewBox="0 0 140 140">
-              <circle cx="70" cy="70" r="64" fill="none" stroke="#dc2626" strokeWidth="3" strokeDasharray="6 2" />
-              <circle cx="70" cy="70" r="58" fill="none" stroke="#dc2626" strokeWidth="1.5" />
+              <circle cx="70" cy="70" r="64" fill="none" stroke="var(--tone-negative)" strokeWidth="3" strokeDasharray="6 2" />
+              <circle cx="70" cy="70" r="58" fill="none" stroke="var(--tone-negative)" strokeWidth="1.5" />
               <path id="curveTopReceipt" d="M 22 70 A 48 48 0 0 1 118 70" fill="none" />
-              <text fontSize="9.5" fontWeight="900" fill="#dc2626" letterSpacing="1">
+              <text fontSize="9.5" fontWeight="900" fill="var(--tone-negative)" letterSpacing="1">
                 <textPath href="#curveTopReceipt" startOffset="50%" textAnchor="middle">
                   CORE BANKING CHI NHÁNH QUẬN 1
                 </textPath>
               </text>
-              <text x="70" y="68" fontSize="14" fontWeight="900" fill="#dc2626" textAnchor="middle" letterSpacing="1.5">
+              <text x="70" y="68" fontSize="14" fontWeight="900" fill="var(--tone-negative)" textAnchor="middle" letterSpacing="1.5">
                 ĐÃ THU TIỀN
               </text>
-              <text x="70" y="83" fontSize="9.5" fontWeight="bold" fill="#dc2626" textAnchor="middle">
+              <text x="70" y="83" fontSize="9.5" fontWeight="bold" fill="var(--tone-negative)" textAnchor="middle">
                 PAID & VERIFIED
               </text>
               <path id="curveBottomReceipt" d="M 118 70 A 48 48 0 0 1 22 70" fill="none" />
-              <text fontSize="8.5" fontWeight="bold" fill="#dc2626">
+              <text fontSize="8.5" fontWeight="bold" fill="var(--tone-negative)">
                 <textPath href="#curveBottomReceipt" startOffset="50%" textAnchor="middle">
                   ★ HỆ THỐNG GIAO DỊCH QUẦY ★
                 </textPath>
@@ -135,7 +135,7 @@ export function ReceiptModal({ deposit, tellerName, onClose, onPrint }: ReceiptM
         {/* Mã băm toàn vẹn */}
         <div style={{ marginTop: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '10px', fontSize: '10px', color: '#64748b' }}>
           <div>Mã xác thực chữ ký số (Integrity Hash SHA-256):</div>
-          <div style={{ fontFamily: 'monospace', wordBreak: 'break-all', color: '#0369a1', marginTop: '2px', fontWeight: 600 }}>
+          <div style={{ fontFamily: 'monospace', wordBreak: 'break-all', color: 'var(--text-main)', marginTop: '2px', fontWeight: 600 }}>
             {hashDisplay}
           </div>
         </div>
@@ -173,7 +173,7 @@ export function ReceiptModal({ deposit, tellerName, onClose, onPrint }: ReceiptM
               }
             }}
             className="btn btn-outline"
-            style={{ padding: '8px 18px', fontSize: '13px', color: '#0284c7', borderColor: '#0284c7' }}
+            style={{ padding: '8px 18px', fontSize: '13px', color: 'var(--text-main)', borderColor: 'var(--primary-navy)' }}
           >
             <Download size={14} />
             <span>Tải Biên Lai PDF Ký Số</span>

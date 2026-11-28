@@ -135,7 +135,7 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
               borderRadius: '6px',
               border: activeView === 'STANDARD' ? '1px solid var(--primary-blue)' : '1px solid var(--border-color)',
               background: activeView === 'STANDARD' ? 'var(--primary-blue)' : 'var(--bg-subtle)',
-              color: activeView === 'STANDARD' ? '#ffffff' : 'var(--text-main)',
+              color: activeView === 'STANDARD' ? 'var(--on-accent)' : 'var(--text-main)',
               fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
@@ -154,9 +154,9 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
             style={{
               padding: '6px 12px',
               borderRadius: '6px',
-              border: activeView === 'AML' ? '1px solid #dc2626' : '1px solid var(--border-color)',
-              background: activeView === 'AML' ? '#dc2626' : 'var(--bg-subtle)',
-              color: activeView === 'AML' ? '#ffffff' : '#dc2626',
+              border: activeView === 'AML' ? '1px solid var(--tone-negative)' : '1px solid var(--border-color)',
+              background: activeView === 'AML' ? 'var(--tone-negative)' : 'var(--bg-subtle)',
+              color: activeView === 'AML' ? 'var(--on-accent)' : 'var(--tone-negative)',
               fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
@@ -185,7 +185,7 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
               background: 'var(--bg-subtle)',
               fontSize: '11px',
               fontWeight: 600,
-              color: activeView === 'AML' ? '#dc2626' : 'var(--primary-blue)',
+              color: activeView === 'AML' ? 'var(--tone-negative)' : 'var(--primary-blue)',
               cursor: 'pointer',
             }}
           >
@@ -213,8 +213,8 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ShieldAlert size={16} color="#dc2626" />
-              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#dc2626' }}>
+              <ShieldAlert size={16} color="var(--tone-negative)" />
+              <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--tone-negative)' }}>
                 Tuân thủ Luật Phòng, chống rửa tiền 2022
               </span>
             </div>
@@ -259,7 +259,7 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-            <span>Phát hiện: <strong style={{ color: '#dc2626' }}>{amlTransactions.length}</strong> giao dịch giá trị lớn</span>
+            <span>Phát hiện: <strong style={{ color: 'var(--tone-negative)' }}>{amlTransactions.length}</strong> giao dịch giá trị lớn</span>
             <span>Tổng giá trị kiểm soát: <strong style={{ color: 'var(--text-main)' }}>{formatCurrency(totalAmlAmount)}</strong></span>
           </div>
         </div>
@@ -311,9 +311,9 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
               ) : (
                 filteredDeposits.map(d => (
                   <tr key={d.id}>
-                    <td className="mono" style={{ fontWeight: 700, color: 'var(--primary-blue)', fontSize: '12px' }}>{d.code}</td>
+                    <td className="mono" style={{ fontWeight: 700, color: 'var(--text-secondary)', fontSize: '12px' }}>{d.code}</td>
                     <td>
-                      <b style={{ color: 'var(--primary-navy)', fontSize: '12.5px' }}>{d.customerName}</b>
+                      <b style={{ color: 'var(--text-main)', fontSize: '12.5px' }}>{d.customerName}</b>
                       <div className="mono" style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
                         {d.phoneNumber || d.accountNumber}
                       </div>
@@ -381,7 +381,7 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
               ) : (
                 filteredAmlTransactions.map(tx => (
                   <tr key={tx.id}>
-                    <td className="mono" style={{ fontWeight: 700, color: '#dc2626', fontSize: '11.5px' }}>
+                    <td className="mono" style={{ fontWeight: 700, color: 'var(--tone-negative)', fontSize: '11.5px' }}>
                       {tx.transactionCode || tx.id}
                       <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                         {tx.createdAt ? new Date(tx.createdAt).toLocaleString('vi-VN') : ''}
@@ -392,14 +392,14 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
                         {tx.type}
                       </span>
                     </td>
-                    <td className="mono" style={{ fontWeight: 800, color: '#dc2626' }}>
+                    <td className="mono" style={{ fontWeight: 800, color: 'var(--tone-negative)' }}>
                       {formatCurrency(tx.amount)}
                     </td>
                     <td style={{ fontSize: '11px' }}>
                       <div className="mono" style={{ color: 'var(--text-muted)' }}>
                         Từ: {tx.sourceWalletId ? `${tx.sourceWalletId.substring(0, 10)}...` : 'Két quỹ chi nhánh'}
                       </div>
-                      <div className="mono" style={{ color: 'var(--primary-blue)', fontWeight: 600 }}>
+                      <div className="mono" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
                         Đến: {tx.targetWalletId ? `${tx.targetWalletId.substring(0, 10)}...` : 'Ví thụ hưởng'}
                       </div>
                     </td>

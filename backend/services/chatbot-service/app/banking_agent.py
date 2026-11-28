@@ -23,7 +23,8 @@ from app.financial_calculator import (
     extract_term_years_from_text,
     generate_comprehensive_financial_analysis
 )
-from app.vietnamese_nlp import normalize_vietnamese_query, enrich_smart_quick_replies, detect_query_topic
+from app.vietnamese_nlp import normalize_vietnamese_query, enrich_smart_quick_replies, detect_query_topic, generate_query_variants
+from app.config import settings
 from app.output_validator import sanitize_and_validate_output
 
 logger = logging.getLogger("banking_agent")
@@ -459,19 +460,26 @@ class BankingToolExecutor:
             return {"error": f"Loại tính toán '{calculation_type}' không được hỗ trợ."}
 
     def _search_knowledge_base(self, query: str) -> Dict[str, Any]:
-        """Tra cứu Hybrid Search trên PostgreSQL pgvector (có lọc domain theo ý định câu hỏi)"""
+        """Tra cứu Hybrid Search trên PostgreSQL pgvector (có lọc domain + Multi-Query + CRAG như luồng chính)"""
         if not query:
             return {"results": "Không có từ khóa tìm kiếm."}
 
         model = self.rag._get_embed_model()
         norm_q = normalize_vietnamese_query(query)
-        q_vec = model.encode(f"query: {norm_q}", normalize_embeddings=True).tolist()
-        # Thu hẹp không gian tìm kiếm trước, rồi mới tìm: lọc domain như luồng RAG chính
+        # Multi-Query (kỹ thuật #4): variant deterministic, embed GỘP batch như luồng chính
+        query_variants = generate_query_variants(norm_q, settings.MULTI_QUERY_MAX_VARIANTS) \
+            if settings.MULTI_QUERY_ENABLED else []
+        embed_texts = [f"query: {norm_q}"] + [f"query: {v}" for v in query_variants]
+        embedded = model.encode(embed_texts, normalize_embeddings=True).tolist()
+        q_vec = embedded[0]
+        # Thu hẹp không gian tìm kiếm trước, rồi mới tìm: lọc domain như luồng RAG chính.
+        # CRAG-lite corrective + rerank đã chạy bên trong _hybrid_search_rrf.
         detected_domain = detect_query_topic(norm_q)
         domain = detected_domain if detected_domain != "GENERAL_ACCOUNT" else None
-        combined_context, sources = self.rag._hybrid_search_rrf(norm_q, q_vec, top_k=3, domain=domain)
-        if not sources and domain is not None:
-            combined_context, sources = self.rag._hybrid_search_rrf(norm_q, q_vec, top_k=3, domain=None)
+        combined_context, sources = self.rag._hybrid_search_rrf(
+            norm_q, q_vec, top_k=3, domain=domain,
+            query_variants=query_variants, variant_vecs=embedded[1:]
+        )
 
         return {
             "search_query": query,

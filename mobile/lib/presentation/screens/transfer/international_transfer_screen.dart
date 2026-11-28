@@ -2,7 +2,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 
 /// Màn hình Chuyển tiền quốc tế SWIFT đa ngoại tệ (USD, EUR, JPY, KRW, SGD...)
 class InternationalTransferScreen extends StatefulWidget {
@@ -123,6 +125,17 @@ class _InternationalTransferScreenState
 
   void _submitTransfer() {
     HapticFeedback.mediumImpact();
+    // BE chưa có API SWIFT (BE-CAP-INTERNATIONAL-TRANSFER=false): chặn gửi lệnh
+    // thay vì báo "thành công" giả như trước.
+    if (!BackendCapabilities.internationalTransfer) {
+      showFeatureUnavailable(
+        context,
+        feature: 'Chuyển tiền quốc tế SWIFT',
+        reason:
+            'Lệnh điện chuyển tiền quốc tế (SWIFT đa ngoại tệ) đang được triển khai trên Core Banking. Vui lòng thử lại sau.',
+      );
+      return;
+    }
     if (_recipientNameCtrl.text.trim().isEmpty ||
         _accountCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -465,8 +478,9 @@ class _InternationalTransferScreenState
                     );
                   }),
                   onChanged: (val) {
-                    if (val != null)
+                    if (val != null) {
                       setState(() => _selectedPurposeIndex = val);
+                    }
                   },
                 ),
               ),

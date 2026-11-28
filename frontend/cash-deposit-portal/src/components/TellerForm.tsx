@@ -13,10 +13,12 @@ interface TellerFormProps {
     phoneNumber: string;
     amount: number;
     note: string;
-  }) => void;
+  }) => void | Promise<void>;
   accounts: CustomerAccount[];
   currentStaff?: LoggedInStaff | null;
 }
+
+const MIN_DEPOSIT_AMOUNT = 100_000;
 
 export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps) {
   const [searchMethod, setSearchMethod] = useState<SearchMethod>('PHONE');
@@ -25,6 +27,8 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
   const [note, setNote] = useState('Nộp tiền mặt tại quầy Chi nhánh Quận 1');
   const [backendCustomer, setBackendCustomer] = useState<CustomerAccount | null>(null);
   const [isSearchingBackend, setIsSearchingBackend] = useState(false);
+  const [validationError, setValidationError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Tự động tra cứu khách hàng qua Backend thời gian thực theo SĐT / Số CCCD / Mã ví
   useEffect(() => {
@@ -95,35 +99,45 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
     20_000_000, 50_000_000, 100_000_000, 200_000_000
   ];
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setValidationError('');
     if (!matchedCustomer) {
-      alert('Không tìm thấy thông tin khách hàng trên hệ thống!');
+      setValidationError('Không tìm thấy thông tin khách hàng trên hệ thống. Vui lòng tra cứu lại số điện thoại / CCCD / số tài khoản.');
       return;
     }
     if (isBlocked) {
-      alert('LỖI NGHIỆP VỤ: Ví của khách hàng đang ở trạng thái BỊ KHÓA (BLOCKED). Không thể thực hiện giao dịch nạp tiền!');
+      setValidationError('LỖI NGHIỆP VỤ: Ví của khách hàng đang ở trạng thái BỊ KHÓA (BLOCKED). Không thể thực hiện giao dịch nạp tiền.');
       return;
     }
-    if (amount <= 0) {
-      alert('Số tiền nộp phải lớn hơn 0 VND');
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setValidationError('Số tiền nộp phải lớn hơn 0 VND.');
+      return;
+    }
+    if (amount < MIN_DEPOSIT_AMOUNT) {
+      setValidationError(`Số tiền nộp tối thiểu là ${formatCurrency(MIN_DEPOSIT_AMOUNT)}.`);
       return;
     }
 
-    onSubmit({
-      accountNumber: matchedCustomer.accountNumber,
-      customerName: matchedCustomer.customerName,
-      citizenId: matchedCustomer.citizenId,
-      phoneNumber: matchedCustomer.phoneNumber,
-      amount,
-      note,
-    });
+    setIsSubmitting(true);
+    try {
+      await onSubmit({
+        accountNumber: matchedCustomer.accountNumber,
+        customerName: matchedCustomer.customerName,
+        citizenId: matchedCustomer.citizenId,
+        phoneNumber: matchedCustomer.phoneNumber,
+        amount,
+        note,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="card">
       <div className="card-header">
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
           <Banknote size={19} color="var(--primary-blue)" />
           <span>LẬP LỆNH NỘP TIỀN MẶT VÀO VÍ ĐIỆN TỬ</span>
         </div>
@@ -133,7 +147,15 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
         </span>
       </div>
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
+        {/* Lỗi xác thực đầu vào (tiếng Việt, thay cho tooltip mặc định của trình duyệt) */}
+        {validationError && (
+          <div className="form-error" role="alert">
+            <AlertCircle size={16} />
+            <span>{validationError}</span>
+          </div>
+        )}
+
         {/* Tab Phương thức tra cứu */}
         <label className="form-label">Chọn phương thức tra cứu khách hàng:</label>
         <div className="search-tabs">
@@ -196,7 +218,7 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
                   {matchedCustomer.customerName.charAt(0)}
                 </div>
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--primary-navy)' }}>
+                  <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--text-main)' }}>
                     {matchedCustomer.customerName.toUpperCase()}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -234,22 +256,22 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
               </div>
               <div className="customer-grid-item">
                 <span>Số dư khả dụng: </span>
-                <span className="mono" style={{ color: 'var(--primary-blue)', fontWeight: 800 }}>
+                <span className="mono" style={{ color: 'var(--text-secondary)', fontWeight: 800 }}>
                   {formatCurrency(matchedCustomer.balance)}
                 </span>
               </div>
             </div>
 
-            <div style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', color: '#047857', fontWeight: 600 }}>
+            <div style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--tone-positive)', fontWeight: 600 }}>
               <ShieldCheck size={14} />
               <span>Định danh điện tử: ĐÃ ĐỐI SOÁT SINH TRẮC HỌC QUA C06 BỘ CÔNG AN</span>
             </div>
           </div>
         ) : isSearchingBackend ? (
           <div style={{
-            background: '#eff6ff',
-            border: '1px solid #bfdbfe',
-            color: '#1d4ed8',
+            background: '#f1f5f9',
+            border: '1px solid #cbd5e1',
+            color: 'var(--text-main)',
             padding: '12px 14px',
             fontSize: '13px',
             marginBottom: '16px',
@@ -277,9 +299,9 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
           </div>
         ) : (
           <div style={{
-            background: '#fff1f2',
-            border: '1px solid #fecdd3',
-            color: '#be123c',
+            background: '#f1f5f9',
+            border: '1px solid #cbd5e1',
+            color: 'var(--tone-negative)',
             padding: '12px 14px',
             fontSize: '13px',
             marginBottom: '16px',
@@ -302,11 +324,11 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
             <input
               type="number"
               className="form-input mono"
-              style={{ fontSize: '17px', fontWeight: 800, color: 'var(--success-green)' }}
+              style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)' }}
               value={amount}
               onChange={e => setAmount(Number(e.target.value))}
               step={100_000}
-              min={100_000}
+              aria-label="Số tiền mặt nộp vào ví (VND)"
             />
           </div>
 
@@ -373,9 +395,14 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
             type="submit"
             className="btn btn-primary"
             style={{ width: '100%', padding: '13px', fontSize: '14.5px' }}
-            disabled={!matchedCustomer || isBlocked}
+            disabled={!matchedCustomer || isBlocked || isSubmitting}
           >
-            {isBlocked ? (
+            {isSubmitting ? (
+              <>
+                <Loader2 size={16} className="spin" />
+                <span>ĐANG XỬ LÝ GIAO DỊCH...</span>
+              </>
+            ) : isBlocked ? (
               <>
                 <Lock size={16} />
                 <span>TÀI KHOẢN ĐANG BỊ KHÓA — KHÔNG THỂ NẠP TIỀN</span>

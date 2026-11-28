@@ -70,7 +70,7 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
         <div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <PiggyBank size={20} color="var(--primary-blue)" />
             QUẢN LÝ TIỀN GỬI TIẾT KIỆM TOÀN HỆ THỐNG (CORE SAVINGS)
           </h2>
@@ -105,7 +105,7 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '18px' }}>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG HUY ĐỘNG VỐN</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-blue)', marginTop: '4px' }}>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-secondary)', marginTop: '4px' }}>
             {formatCurrency(totalPrincipal)}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Toàn bộ danh mục</div>
@@ -126,7 +126,7 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
         </div>
         <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>LÃI SUẤT BÌNH QUÂN</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#f59e0b', marginTop: '4px' }}>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--tone-warning)', marginTop: '4px' }}>
             5.8% - 7.2%
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Kỳ hạn 1 - 24 tháng</div>
@@ -187,7 +187,7 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
                 const isActive = item.status === 'ACTIVE';
                 return (
                   <tr key={item.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td style={{ padding: '12px 10px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--primary-navy)' }}>
+                    <td style={{ padding: '12px 10px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>
                       {item.accountNumber}
                     </td>
                     <td style={{ padding: '12px 10px', color: 'var(--text-muted)', fontSize: '12px' }}>
@@ -197,7 +197,7 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
                       <div style={{ fontWeight: 600 }}>{item.productName}</div>
                       <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{item.rolloverType}</div>
                     </td>
-                    <td style={{ padding: '12px 10px', textAlign: 'right', fontWeight: 800, color: 'var(--primary-blue)' }}>
+                    <td style={{ padding: '12px 10px', textAlign: 'right', fontWeight: 800, color: 'var(--text-secondary)' }}>
                       {formatCurrency(item.principal)}
                     </td>
                     <td style={{ padding: '12px 10px', textAlign: 'center' }}>
@@ -206,8 +206,8 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
                         borderRadius: '4px',
                         fontSize: '11px',
                         fontWeight: 700,
-                        background: '#e0f2fe',
-                        color: '#0369a1',
+                        background: '#e2e8f0',
+                        color: 'var(--text-main)',
                       }}>
                         {item.termMonths} tháng @ {item.interestRate}%
                       </span>
@@ -225,9 +225,9 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
                         borderRadius: '6px',
                         fontSize: '11px',
                         fontWeight: 700,
-                        background: isActive ? '#ecfdf5' : '#f1f5f9',
-                        color: isActive ? '#065f46' : '#64748b',
-                        border: `1px solid ${isActive ? '#a7f3d0' : '#cbd5e1'}`,
+                        background: isActive ? '#f1f5f9' : '#f1f5f9',
+                        color: isActive ? 'var(--tone-positive)' : '#64748b',
+                        border: `1px solid ${isActive ? '#cbd5e1' : '#cbd5e1'}`,
                       }}>
                         {isActive ? 'ĐANG HIỆU LỰC' : 'ĐÃ TẤT TOÁN'}
                       </span>

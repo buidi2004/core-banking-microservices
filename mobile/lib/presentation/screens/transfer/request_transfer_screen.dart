@@ -7,7 +7,9 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/money_request_remote_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
 
 class RequestTransferScreen extends StatefulWidget {
   const RequestTransferScreen({super.key});
@@ -24,7 +26,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
   int _splitMemberCount = 3;
   bool _isSubmitting = false;
 
-  final List<double> _quickAmounts = [
+  final List<int> _quickAmounts = [
     50000,
     100000,
     200000,
@@ -108,8 +110,20 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
             : (_isGroupSplit ? 'Chia tiền nhóm' : 'Yêu cầu chuyển tiền'),
       );
       if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      // Lỗi thật: đóng loading, báo lỗi và DỪNG — không được rơi xuống
+      // khối "Đã tạo yêu cầu!" phía dưới.
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Không tạo được yêu cầu: ${extractErrorMessage(error)}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -427,7 +441,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                     side: const BorderSide(color: AppColors.borderLight),
                     onPressed: () {
                       HapticFeedback.selectionClick();
-                      setState(() => _amountCtrl.text = amt.toInt().toString());
+                      setState(() => _amountCtrl.text = amt.toString());
                     },
                   );
                 }).toList(),
@@ -526,7 +540,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Column(
                     children: [
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.paperplane_fill,
                         label: 'Chuyển tiền trực tiếp ví & liên ngân hàng',
                         onTap: () => context.push('/transfer'),
@@ -535,7 +549,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.qrcode,
                         label: 'Lấy mã VietQR cá nhân nhận tiền chuyển khoản',
                         onTap: () => context.push('/my-qr'),
@@ -544,7 +558,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.qrcode_viewfinder,
                         label: 'Quét mã QR bạn bè để nhận diện tài khoản',
                         onTap: () => context.push('/scan-qr'),
@@ -553,7 +567,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.person_2_fill,
                         label: 'Danh bạ người thụ hưởng đã lưu',
                         onTap: () => context.push('/beneficiaries'),
@@ -562,7 +576,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                           height: 1,
                           indent: 40,
                           color: AppColors.cardBorderLight),
-                      _buildRouterTile(
+                      RouterTile(
                         icon: CupertinoIcons.clock_fill,
                         label: 'Xem lịch sử các yêu cầu nhận & chuyển tiền',
                         onTap: () => context.push('/history'),
@@ -575,34 +589,6 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
               const SizedBox(height: 20),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRouterTile(
-      {required IconData icon,
-      required String label,
-      required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.primaryText, size: 18),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style:
-                    AppTypography.bodySmall(color: AppColors.textPrimaryLight)
-                        .copyWith(fontWeight: FontWeight.w600, fontSize: 12),
-              ),
-            ),
-            const Icon(CupertinoIcons.chevron_forward,
-                color: AppColors.textMutedLight, size: 14),
-          ],
         ),
       ),
     );

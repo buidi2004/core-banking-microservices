@@ -301,25 +301,45 @@ def handle_comprehensive_long_query(query: str) -> Optional[Dict[str, Any]]:
     has_early_withdraw = any(k in q_lower for k in ["rút ra một phần", "rut ra mot phan", "rút trước hạn", "rut truoc han", "giữa chừng", "mất hết tiền lãi", "mất tiền lãi", "mất lãi", "bảo toàn lãi"])
 
     if is_savings_mention and not is_loan_mention_comp and (has_term_compare or has_early_withdraw):
-        extracted_amt = extract_amount_from_text(query) or 200_000_000.0
-        amt_fmt = format_vnd(extracted_amt)
-        interest_12m = extracted_amt * (rate_config.SAVINGS_RATES[12] / 100.0)
-        interest_24m = extracted_amt * (rate_config.SAVINGS_RATES[24] / 100.0) * 2
-
-        answer = (
-            f"Dạ với số tiền **{amt_fmt}**, Sen Hồng Bank xin giải đáp chi tiết băn khoăn về kỳ hạn và quy định rút vốn của Quý khách như sau ạ:\n\n"
-            f"1. 📊 **So sánh lãi suất kỳ hạn 12 tháng vs 24 tháng:**\n"
-            f"  - **Kỳ hạn 12 tháng ({rate_config.SAVINGS_RATES[12]:.1f}%/năm):** Tiền lãi nhận được sau 1 năm là **{format_vnd(interest_12m)}**. Ưu điểm: Thanh khoản tốt, tái tục linh hoạt sau mỗi năm.\n"
-            f"  - **Kỳ hạn 24 tháng ({rate_config.SAVINGS_RATES[24]:.1f}%/năm):** Lãi suất cao hơn **+{rate_config.SAVINGS_RATES[24] - rate_config.SAVINGS_RATES[12]:.1f}%/năm**. Tổng tiền lãi nhận được sau 2 năm là **{format_vnd(interest_24m)}** (trung bình **{format_vnd(interest_24m / 2)}/năm**). Ưu điểm: Khóa mức lãi suất cao tối đa trong dài hạn.\n\n"
-            f"2. 🛡️ **Quy định rút một phần tiền trước hạn (Thông tư 04/2022/TT-NHNN):**\n"
-            f"  - **HOÀN TOÀN KHÔNG BỊ MẤT HẾT TIỀN LÃI**: Khi có việc đột xuất, Quý khách được quyền **rút một phần tiền gốc** trước hạn bất kỳ lúc nào.\n"
-            f"  - **Cơ chế tính lãi bảo toàn:**\n"
-            f"    + Số tiền rút sớm: Áp dụng lãi suất tiền gửi không kỳ hạn hiện hành (**0.2%/năm**).\n"
+        # CHỈ tính số cụ thể khi câu hỏi CÓ amount ("50 triệu", "200.000.000"…).
+        # Không gán mặc định 200 triệu: câu "so sánh kỳ hạn" không nêu số tiền sẽ bị
+        # trả lời kiểu "với số tiền 200.000.000 VNĐ" — giả định sai ngữ cảnh.
+        extracted_amt = extract_amount_from_text(query)
+        tt04_block = (
+            "2. 🛡️ **Quy định rút một phần tiền trước hạn (Thông tư 04/2022/TT-NHNN):**\n"
+            "  - **HOÀN TOÀN KHÔNG BỊ MẤT HẾT TIỀN LÃI**: Khi có việc đột xuất, Quý khách được quyền **rút một phần tiền gốc** trước hạn bất kỳ lúc nào.\n"
+            "  - **Cơ chế tính lãi bảo toàn:**\n"
+            "    + Số tiền rút sớm: Áp dụng lãi suất tiền gửi không kỳ hạn hiện hành (**0.2%/năm**).\n"
             f"    + **TOÀN BỘ PHẦN TIỀN GỐC CÒN LẠI VẪN ĐƯỢC GIỮ NGUYÊN LÃI SUẤT CÓ KỲ HẠN BAN ĐẦU ({rate_config.SAVINGS_RATES[12]:.1f}% hoặc {rate_config.SAVINGS_RATES[24]:.1f}%/năm)** cho đến ngày đáo hạn!\n\n"
-            f"3. 💡 **Lời khuyên tài chính thông minh:** Quý khách có thể chia số tiền {amt_fmt} thành 2 sổ tiết kiệm online (ví dụ: 1 sổ 12 tháng và 1 sổ 24 tháng) để vừa tối ưu hóa lợi nhuận vừa đảm bảo tính linh hoạt thanh khoản.\n\n"
-            f"Quý khách có thể mở sổ tiết kiệm online ngay trong 30 giây bằng nút bấm bên dưới ạ!\n\n"
-            f"👉 Quý khách có thể bấm chọn nhanh các gợi ý bên dưới để xem tiếp câu trả lời chi tiết nhé ạ!"
         )
+        closing = (
+            "Quý khách có thể mở sổ tiết kiệm online ngay trong 30 giây bằng nút bấm bên dưới ạ!\n\n"
+            "👉 Quý khách có thể bấm chọn nhanh các gợi ý bên dưới để xem tiếp câu trả lời chi tiết nhé ạ!"
+        )
+        if extracted_amt:
+            amt_fmt = format_vnd(extracted_amt)
+            interest_12m = extracted_amt * (rate_config.SAVINGS_RATES[12] / 100.0)
+            interest_24m = extracted_amt * (rate_config.SAVINGS_RATES[24] / 100.0) * 2
+            answer = (
+                f"Dạ với số tiền **{amt_fmt}**, Sen Hồng Bank xin giải đáp chi tiết băn khoăn về kỳ hạn và quy định rút vốn của Quý khách như sau ạ:\n\n"
+                f"1. 📊 **So sánh lãi suất kỳ hạn 12 tháng vs 24 tháng:**\n"
+                f"  - **Kỳ hạn 12 tháng ({rate_config.SAVINGS_RATES[12]:.1f}%/năm):** Tiền lãi nhận được sau 1 năm là **{format_vnd(interest_12m)}**. Ưu điểm: Thanh khoản tốt, tái tục linh hoạt sau mỗi năm.\n"
+                f"  - **Kỳ hạn 24 tháng ({rate_config.SAVINGS_RATES[24]:.1f}%/năm):** Lãi suất cao hơn **+{rate_config.SAVINGS_RATES[24] - rate_config.SAVINGS_RATES[12]:.1f}%/năm**. Tổng tiền lãi nhận được sau 2 năm là **{format_vnd(interest_24m)}** (trung bình **{format_vnd(interest_24m / 2)}/năm**). Ưu điểm: Khóa mức lãi suất cao tối đa trong dài hạn.\n\n"
+                f"{tt04_block}"
+                f"3. 💡 **Lời khuyên tài chính thông minh:** Quý khách có thể chia số tiền {amt_fmt} thành 2 sổ tiết kiệm online (ví dụ: 1 sổ 12 tháng và 1 sổ 24 tháng) để vừa tối ưu hóa lợi nhuận vừa đảm bảo tính linh hoạt thanh khoản.\n\n"
+                f"{closing}"
+            )
+        else:
+            answer = (
+                "Dạ Sen Hồng Bank xin so sánh hai kỳ hạn tiết kiệm phổ biến để Quý khách dễ chọn nhé ạ:\n\n"
+                "1. 📊 **So sánh lãi suất kỳ hạn 12 tháng vs 24 tháng:**\n"
+                f"  - **Kỳ hạn 12 tháng ({rate_config.SAVINGS_RATES[12]:.1f}%/năm):** Thanh khoản tốt, tái tục linh hoạt sau mỗi năm — phù hợp khi Quý khách có thể cần dùng tiền trong vòng 1 năm.\n"
+                f"  - **Kỳ hạn 24 tháng ({rate_config.SAVINGS_RATES[24]:.1f}%/năm):** Lãi suất cao hơn **+{rate_config.SAVINGS_RATES[24] - rate_config.SAVINGS_RATES[12]:.1f}%/năm**, khóa mức lãi cao tối đa trong dài hạn — phù hợp với khoản tiền chắc chắn để dài hạn.\n\n"
+                f"{tt04_block}"
+                "3. 💡 **Lời khuyên tài chính thông minh:** Chia nhỏ thành 2 sổ tiết kiệm online (1 sổ 12 tháng + 1 sổ 24 tháng) để vừa tối ưu lợi nhuận vừa đảm bảo thanh khoản.\n\n"
+                "👉 Quý khách cho em biết **số tiền dự định gửi** (ví dụ 10 triệu, 50 triệu) để em tính chính xác tiền lãi nhận được nhé ạ!\n\n"
+                f"{closing}"
+            )
         return {
             "answer": answer,
             "quick_replies": ["Mở sổ tiết kiệm ngay", "Biểu lãi suất tiết kiệm", "Chiến lược tiết kiệm bậc thang"],
@@ -734,9 +754,17 @@ def handle_comprehensive_long_query(query: str) -> Optional[Dict[str, Any]]:
     # =========================================================================
     # KỊCH BẢN 18: THẺ TÍN DỤNG HOÀN TIỀN CASHBACK, MIỄN LÃI 55 NGÀY & TRẢ GÓP 0%
     # Ví dụ: "Thẻ tín dụng hoàn tiền Cashback được miễn lãi bao nhiêu ngày và làm sao để chuyển đổi trả góp 0%?"
+    # Guard: "hoàn tiền" trong ngữ cảnh TRA SOÁT/LỪA ĐẢO (khách bị lừa, chuyển nhầm,
+    # bị trừ tiền…) là nghiệp vụ DISPUTE chứ KHÔNG phải cashback thẻ → bỏ qua kịch bản
+    # này để câu hỏi đi đúng luồng tra soát/RAG thay vì nhét câu marketing thẻ.
     # =========================================================================
     has_card_adv_term = any(k in q_lower for k in ["cashback", "hoàn tiền", "hoan tien", "trả góp 0%", "tra gop 0", "miễn lãi", "mien lai"])
-    if has_card_adv_term and any(k in q_lower for k in ["thẻ", "the", "bao nhiêu ngày", "bao nhieu ngay", "làm sao", "chuyển đổi"]):
+    is_dispute_context = any(k in q_lower for k in [
+        "tra soat", "tra soát", "lừa", "lua", "chuyển nhầm", "chuyen nham",
+        "bị trừ", "bi tru", "không nhận được", "khong nhan duoc",
+        "treo tiền", "treo tien", "khiếu nại", "khieu nai", "lạ", "la tai khoan", "tai khoan la"
+    ])
+    if has_card_adv_term and not is_dispute_context and any(k in q_lower for k in ["thẻ", "the", "bao nhiêu ngày", "bao nhieu ngay", "làm sao", "chuyển đổi"]):
         answer = (
             "Dạ dòng thẻ tín dụng **Sen Hồng Cashback Visa Platinum** mang lại đặc quyền chi tiêu vượt trội cho Quý khách:\n\n"
             "1. 🎁 **Chính Sách Hoàn Tiền (Cashback):**\n"

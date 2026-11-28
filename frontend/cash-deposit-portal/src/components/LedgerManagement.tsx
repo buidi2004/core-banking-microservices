@@ -3,7 +3,7 @@ import { LedgerReconciliation, LedgerJournalEntry, LoggedInStaff } from '../type
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
 import { 
-  Scale, CheckCircle2, AlertTriangle, RefreshCw, FileSpreadsheet, 
+  Scale, CheckCircle2, AlertTriangle, RefreshCw, FileSpreadsheet, Coins, Lock, 
   Search, ArrowDownRight, ArrowUpRight, ShieldCheck, Database, Download
 } from 'lucide-react';
 
@@ -51,10 +51,10 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
       const res = await ApiService.closeEndOfDay(staff);
       if (res.success && res.data) {
         setEodResult(res.data);
-        setActionNotice(`✅ ${res.message}`);
+        setActionNotice(`${res.message}`);
         fetchLedgerData();
       } else {
-        alert(`❌ Khóa sổ thất bại: ${res.message}`);
+        setActionNotice(`Khóa sổ thất bại: ${res.message}`);
       }
     } catch (e: any) {
       alert(`Lỗi: ${e.message}`);
@@ -69,10 +69,10 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
     try {
       const res = await ApiService.accrueCasaInterest(staff, 0.2, 30);
       if (res.success) {
-        alert(`✅ ${res.message}\nSố ví được trả lãi: ${res.data?.walletsAccrued}\nTổng tiền lãi: ${formatCurrency(res.data?.totalInterestPaid || 0)}`);
+        setActionNotice(`${res.message} — Số ví được trả lãi: ${res.data?.walletsAccrued}, tổng tiền lãi: ${formatCurrency(res.data?.totalInterestPaid || 0)}`);
         fetchLedgerData();
       } else {
-        alert(`❌ Lỗi: ${res.message}`);
+        setActionNotice(`Lỗi: ${res.message}`);
       }
     } catch (e: any) {
       alert(`Lỗi: ${e.message}`);
@@ -132,7 +132,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
             <Scale size={28} />
           </div>
           <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--text-main)' }}>
               SỔ CÁI KÉP TOÀN DIỆN &amp; ĐỐI SOÁT BÚT TOÁN (DOUBLE-ENTRY RECONCILIATION)
             </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
@@ -147,10 +147,10 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
             onClick={handleAccrueCasa}
             disabled={loading}
             className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '12.5px', color: 'var(--primary-blue)' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '12.5px', color: 'var(--text-secondary)' }}
             title="Trả lãi tiền gửi không kỳ hạn CASA 0.2%/năm"
           >
-            <span>💰 Trả Lãi CASA</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Coins size={14} /> Trả Lãi CASA</span>
           </button>
 
           <button
@@ -165,14 +165,14 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
               fontSize: '12.5px',
               fontWeight: 700,
               borderRadius: '6px',
-              background: '#b91c1c',
+              background: 'var(--tone-negative)',
               color: '#ffffff',
               border: 'none',
               cursor: 'pointer'
             }}
             title="Khóa sổ kế toán cuối ngày T -> T+1"
           >
-            <span>🔒 Khóa Sổ Cuối Ngày (EOD)</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Lock size={14} /> Khóa Sổ Cuối Ngày (EOD)</span>
           </button>
 
           <button
@@ -191,7 +191,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
       {/* EOD Certificate Banner */}
       {eodResult && (
         <div style={{
-          background: 'linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%)',
+          background: 'var(--primary-navy)',
           color: '#ffffff',
           padding: '18px 24px',
           borderRadius: 'var(--radius-card)',
@@ -204,18 +204,18 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 800 }}>
-              <ShieldCheck size={20} color="#60a5fa" />
+              <ShieldCheck size={20} color="#475569" />
               <span>BIÊN BẢN CHỐT SỔ KẾ TOÁN CUỐI NGÀY: {eodResult.eodBatchId}</span>
             </div>
-            <p style={{ margin: '6px 0 0 0', fontSize: '12.5px', color: '#bfdbfe' }}>
+            <p style={{ margin: '6px 0 0 0', fontSize: '12.5px', color: '#cbd5e1' }}>
               Ngày giá trị: <b>{eodResult.valueDate}</b> &rarr; Chuyển sang ngày mới: <b>{eodResult.nextValueDate}</b> | Bút toán: <b>{eodResult.totalEntries} chứng từ</b> ({eodResult.totalPostings} dòng Nợ/Có)
             </p>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <span style={{ background: '#10b981', color: '#ffffff', padding: '4px 12px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 800 }}>
+            <span style={{ background: 'var(--tone-positive)', color: '#ffffff', padding: '4px 12px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 800 }}>
               ĐÃ CHỐT SỔ THÀNH CÔNG (Δ = 0.00 VND)
             </span>
-            <div style={{ fontSize: '11px', color: '#bfdbfe', marginTop: '4px' }}>
+            <div style={{ fontSize: '11px', color: '#cbd5e1', marginTop: '4px' }}>
               Thời gian: {eodResult.closedAt ? new Date(eodResult.closedAt).toLocaleTimeString('vi-VN') : ''}
             </div>
           </div>
@@ -224,7 +224,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
 
       {/* Đối soát Bất biến Kế toán (Reconciliation Banner) */}
       <div style={{
-        background: isBalanced ? 'linear-gradient(135deg, #064e3b 0%, #047857 100%)' : '#7f1d1d',
+        background: isBalanced ? 'linear-gradient(135deg, var(--tone-positive) 0%, var(--tone-positive) 100%)' : 'var(--tone-negative)',
         color: '#ffffff',
         padding: '24px',
         borderRadius: 'var(--radius-card)',
@@ -244,7 +244,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
             fontSize: '12px',
             fontWeight: 700
           }}>
-            {isBalanced ? '✓ TRẠNG THÁI: CÂN BẰNG HOÀN TOÀN (100%)' : '⚠ CẢNH BÁO: MẤT CÂN BẰNG SỔ CÁI'}
+            {isBalanced ? 'TRẠNG THÁI: CÂN BẰNG HOÀN TOÀN (100%)' : 'CẢNH BÁO: MẤT CÂN BẰNG SỔ CÁI'}
           </span>
         </div>
 
@@ -267,7 +267,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
 
           <div style={{ background: 'rgba(0,0,0,0.15)', padding: '16px', borderRadius: '10px' }}>
             <div style={{ fontSize: '12px', opacity: 0.9 }}>ĐỘ LỆCH SỔ CÁI (DELTA = |ΣD - ΣC|)</div>
-            <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: isBalanced ? '#a7f3d0' : '#fca5a5' }}>
+            <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: isBalanced ? '#cbd5e1' : '#cbd5e1' }}>
               {formatCurrency(reconciliation?.delta || 0)}
             </div>
             <div style={{ fontSize: '11px', opacity: 0.8, marginTop: '4px' }}>
@@ -280,7 +280,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
       {/* Tra cứu Chứng Từ Ghi Sổ (Journal Entries Table) */}
       <div className="card" style={{ padding: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
             <FileSpreadsheet size={18} color="var(--primary-blue)" />
             <span>NHẬT KÝ CHỨNG TỪ GHI SỔ GỐC (JOURNAL ENTRIES - {entries.length} CHỨNG TỪ)</span>
           </div>
@@ -299,7 +299,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
                 background: 'var(--bg-subtle)',
                 fontSize: '12px',
                 fontWeight: 600,
-                color: 'var(--primary-blue)',
+                color: 'var(--text-secondary)',
                 cursor: 'pointer',
               }}
             >
@@ -359,7 +359,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
                       }}
                     >
                       <td style={{ padding: '10px 14px' }}>
-                        <span className="mono" style={{ fontWeight: 700, color: 'var(--primary-blue)' }}>
+                        <span className="mono" style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
                           {entry.id.substring(0, 8)}...
                         </span>
                       </td>
@@ -399,7 +399,7 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
                             borderRadius: '8px',
                             border: '1px solid var(--border-color)'
                           }}>
-                            <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '8px', color: 'var(--primary-navy)' }}>
+                            <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '8px', color: 'var(--text-main)' }}>
                               CHI TIẾT ĐỊNH KHOẢN HẠCH TOÁN (POSTINGS):
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>

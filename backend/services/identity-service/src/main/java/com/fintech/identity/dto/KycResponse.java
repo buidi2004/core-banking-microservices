@@ -3,6 +3,7 @@ package com.fintech.identity.dto;
 import lombok.*;
 
 import java.time.Instant;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -25,6 +26,8 @@ public class KycResponse {
     private Double faceSimilarity;
     private String ekycSessionId;
     private String decision;
+    private Map<String, Object> ocrExtractedData;
+    private String chipPhotoBase64;
     private Instant createdAt;
     private Instant verifiedAt;
 }

@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
@@ -33,6 +34,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   String _otp = '';
   int _selectedChannel = 0; // 0: Gmail, 1: SMS, 2: Smart OTP
   bool _isVerifying = false;
+  bool _otpVerified = false;
 
   @override
   void initState() {
@@ -52,6 +54,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       await AuthRemoteDataSource()
           .sendOtp(phone, purpose: 'REGISTER', email: widget.email);
       if (!mounted) return;
+      setState(() {
+        _otpVerified = false;
+        _otp = '';
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -66,7 +72,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Không thể gửi mã OTP: $e'),
+          content: Text('Không thể gửi mã OTP: ${extractErrorMessage(e)}'),
           backgroundColor: AppColors.error,
         ),
       );
@@ -80,13 +86,15 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       setState(() => _isVerifying = true);
       try {
         final phone = widget.phone ?? '';
-        final success = await AuthRemoteDataSource().verifyOtp(
-          phoneNumber: phone,
-          otp: value,
-          purpose: 'REGISTER',
-        );
+        final success = _otpVerified ||
+            await AuthRemoteDataSource().verifyOtp(
+              phoneNumber: phone,
+              otp: value,
+              purpose: 'REGISTER',
+            );
         if (!mounted) return;
         if (success) {
+          _otpVerified = true;
           // Luồng đăng ký: chỉ tạo tài khoản SAU KHI xác thực Gmail thành công.
           final extra = widget.extra;
           final isRegistration = extra != null &&
@@ -106,13 +114,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               );
               if (!mounted) return;
               AppSession.unlocked = true;
-              unawaited(PermissionService().requestAllAppPermissions());
             } catch (e) {
               if (!mounted) return;
               HapticFeedback.vibrate();
+              setState(() => _otp = '');
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('Tạo tài khoản không thành công: $e'),
+                  content: Text(
+                      'Tạo tài khoản không thành công: ${extractErrorMessage(e)}'),
                   backgroundColor: AppColors.error,
                 ),
               );
@@ -152,7 +161,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         HapticFeedback.vibrate();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi xác thực: $e'),
+            content: Text('Lỗi xác thực: ${extractErrorMessage(e)}'),
             backgroundColor: AppColors.error,
           ),
         );

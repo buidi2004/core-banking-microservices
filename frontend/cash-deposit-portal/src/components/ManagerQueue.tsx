@@ -14,7 +14,7 @@ export function ManagerQueue({ deposits, currentUserId, onApprove, onReject }: M
   return (
     <div className="card">
       <div className="card-header">
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--primary-navy)' }}>
+        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
           <ShieldAlert size={18} color="var(--warning-amber)" />
           <span>HÀNG ĐỢI PHÊ DUYỆT CỦA KIỂM SOÁT VIÊN (MAKER-CHECKER)</span>
         </div>
@@ -44,9 +44,9 @@ export function ManagerQueue({ deposits, currentUserId, onApprove, onReject }: M
               </tr>
             ) : deposits.map(d => (
               <tr key={d.id}>
-                <td className="mono" style={{ fontWeight: 700, color: 'var(--primary-blue)' }}>{d.code}</td>
+                <td className="mono" style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>{d.code}</td>
                 <td>
-                  <b style={{ color: 'var(--primary-navy)' }}>{d.customerName}</b>
+                  <b style={{ color: 'var(--text-main)' }}>{d.customerName}</b>
                   <br />
                   <span className="mono" style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
                     {d.citizenId ? `CCCD: ${d.citizenId}` : d.accountNumber}

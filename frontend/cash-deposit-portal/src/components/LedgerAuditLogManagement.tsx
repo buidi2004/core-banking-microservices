@@ -52,7 +52,7 @@ export function LedgerAuditLogManagement({ currentStaff }: LedgerAuditLogManagem
     return (
       <div className="card" style={{ padding: '32px', textAlign: 'center' }}>
         <ScrollText size={44} color="#cbd5e1" style={{ margin: '0 auto 12px' }} />
-        <h2 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--primary-navy)' }}>Chức năng dành cho Kiểm soát viên</h2>
+        <h2 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-main)' }}>Chức năng dành cho Kiểm soát viên</h2>
         <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '6px' }}>
           Nhật ký kiểm toán sổ cái chỉ dành cho vai trò Quản lý (ROLE_MANAGER) theo quy định kiểm soát nội bộ.
         </p>
@@ -65,7 +65,7 @@ export function LedgerAuditLogManagement({ currentStaff }: LedgerAuditLogManagem
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
         <div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ScrollText size={20} color="var(--primary-blue)" />
             NHẬT KÝ KIỂM TOÁN SỔ CÁI (LEDGER AUDIT TRAIL)
           </h2>
@@ -146,12 +146,12 @@ export function LedgerAuditLogManagement({ currentStaff }: LedgerAuditLogManagem
                     {item.performedAt ? formatDateVi(item.performedAt) : '—'}
                   </td>
                   <td style={{ padding: '10px' }}>
-                    <span style={{ padding: '2px 8px', borderRadius: '5px', fontSize: '11px', fontWeight: 700, background: '#eff6ff', color: '#1d4ed8', fontFamily: 'monospace' }}>
+                    <span style={{ padding: '2px 8px', borderRadius: '5px', fontSize: '11px', fontWeight: 700, background: '#f1f5f9', color: 'var(--text-main)', fontFamily: 'monospace' }}>
                       {item.eventType}
                     </span>
                   </td>
                   <td style={{ padding: '10px', fontSize: '11.5px' }}>
-                    <div style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--primary-navy)' }}>{item.entityType}</div>
+                    <div style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{item.entityType}</div>
                     <div style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>{item.entityId.length > 20 ? `${item.entityId.slice(0, 20)}…` : item.entityId}</div>
                   </td>
                   <td style={{ padding: '10px', fontSize: '11.5px' }}>

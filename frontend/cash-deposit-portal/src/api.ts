@@ -1,4 +1,4 @@
-import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod } from './types';
+import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod, CustomerDetail } from './types';
 
 const API_BASE = ''; // Proxied by Vite to http://localhost:8080
 
@@ -401,6 +401,7 @@ export const ApiService = {
             kycTier: item.kycTier || 'TIER_1',
             createdAt: item.createdAt,
             updatedAt: item.updatedAt,
+            branchName: item.branchName || 'Chi nhánh Quận 1 (TP.HCM)',
           }));
         }
       }
@@ -656,6 +657,7 @@ export const ApiService = {
             frontImageUrl: item.frontImageUrl,
             backImageUrl: item.backImageUrl,
             faceImageUrl: item.faceImageUrl,
+            chipPhotoBase64: item.chipPhotoBase64,
             verificationStatus: item.verificationStatus || 'PENDING',
             rejectReason: item.rejectReason,
             currentKycTier: item.currentKycTier || 'BASIC',
@@ -691,6 +693,28 @@ export const ApiService = {
       return { success: false, message: data.message || 'Thao tác không thành công' };
     } catch (e: any) {
       return { success: false, message: e.message || 'Lỗi kết nối duyệt eKYC' };
+    }
+  },
+
+  // Lấy ảnh giấy tờ eKYC từ identity-service (GET /api/v1/kyc/images/{imageType}?ownerId=...)
+  // Gateway luôn ghi đè header X-User-Id bằng JWT của cán bộ nên phải truyền ownerId qua query param;
+  // BE chỉ chấp nhận ownerId khi người gọi là ROLE_MANAGER (kiểm duyệt portal).
+  async fetchKycImage(
+    staff: LoggedInStaff | null,
+    customerUserId: string,
+    imageType: 'front' | 'back' | 'selfie'
+  ): Promise<string | null> {
+    try {
+      const res = await authFetch(
+        `${API_BASE}/api/v1/kyc/images/${imageType}?ownerId=${encodeURIComponent(customerUserId)}&_t=${Date.now()}`,
+        { headers: getAuthHeaders(staff) }
+      );
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob.size) return null;
+      return URL.createObjectURL(blob);
+    } catch {
+      return null;
     }
   },
 
@@ -1373,6 +1397,34 @@ export const ApiService = {
       return { success: false, message: json.message || 'Lỗi khi xoá tài khoản khách hàng' };
     } catch (err: any) {
       return { success: false, message: err.message || 'Lỗi kết nối khi xoá tài khoản' };
+    }
+  },
+
+  // --- XEM CHI TIẾT KHÁCH HÀNG (Teller / Manager / Admin) ---
+  async fetchCustomerDetail(
+    staff: LoggedInStaff,
+    userId: string
+  ): Promise<{ success: boolean; data?: CustomerDetail; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/customers/${userId}/detail`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          return { success: true, data: json.data as CustomerDetail, message: json.message };
+        }
+        return { success: false, message: json.message || 'Không lấy được chi tiết khách hàng' };
+      }
+      if (res.status === 403) {
+        return { success: false, message: 'Bạn không có quyền xem chi tiết khách hàng này' };
+      }
+      if (res.status === 404) {
+        return { success: false, message: 'Không tìm thấy khách hàng' };
+      }
+      return { success: false, message: 'Lỗi khi lấy chi tiết khách hàng' };
+    } catch (err: any) {
+      return { success: false, message: err.message || 'Lỗi kết nối khi lấy chi tiết khách hàng' };
     }
   },
 

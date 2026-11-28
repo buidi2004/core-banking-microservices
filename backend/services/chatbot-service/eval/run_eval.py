@@ -7,6 +7,11 @@ Bộ Đánh Giá RAG Trên Golden Questions (Evaluation Harness — thuần retr
 - Domain route accuracy: detect_query_topic() đoán đúng domain vàng của câu hỏi
 - No-info FP : với câu adversarial (expect_no_info), tỉ lệ mà retrieval vẫn trả kết quả
               (false positive — retrieval không đủ "chắt lọc" để từ chối)
+- CRAG-lite  : mô phỏng corrective merge (pool không-lọc + variant Multi-Query) và
+              grading lexical support của production:
+              + graded_noinfo_refusal_rate: % câu adversarial bị chấm BAD → từ chối (càng cao càng tốt)
+              + graded_sourced_pass_rate   : % câu có nguồn KHÔNG bị chấm nhầm BAD (càng cao càng tốt)
+              + corrective_merges          : số câu có thêm ứng viên từ pool mở rộng
 
 So sánh: domain-filter ON (production) vs OFF (baseline), tùy chọn --domain on|off|both.
 Nếu bật RERANK_ENABLED=true, thêm bảng so sánh thứ hạng trước/sau rerank.
@@ -28,7 +33,7 @@ SERVICE_ROOT = EVAL_DIR.parent
 if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
-from app.vietnamese_nlp import detect_query_topic, normalize_vietnamese_query  # noqa: E402
+from app.vietnamese_nlp import detect_query_topic, normalize_vietnamese_query, generate_query_variants  # noqa: E402
 from app.config import settings as rag_engine_settings  # noqa: E402
 
 GENERAL_DOMAIN = "GENERAL_ACCOUNT"
@@ -51,9 +56,10 @@ def evaluate_mode(
     use_domain_filter: bool,
     candidate_limit: int,
     apply_threshold: bool = False,
-    apply_rerank: bool = False
+    apply_rerank: bool = False,
+    apply_crag: bool = True
 ) -> dict:
-    """Chạy 1 lượt đánh giá với cấu hình domain-filter/ngưỡng/rerank cố định."""
+    """Chạy 1 lượt đánh giá với cấu hình domain-filter/ngưỡng/rerank/crag cố định."""
     recall_items = []
     mrr_items = []
     latencies = []
@@ -64,10 +70,21 @@ def evaluate_mode(
     per_domain = {}
     empty_results = 0
     threshold_rejects = 0
+    graded_noinfo_total = 0
+    graded_noinfo_refused = 0
+    graded_sourced_total = 0
+    graded_sourced_passed = 0
+    corrective_merges = 0
 
     for item in golden:
         question = normalize_vietnamese_query(item["question"])
-        vec = model.encode(f"query: {question}", normalize_embeddings=True).tolist()
+        # Multi-Query (kỹ thuật #4): variant deterministic, embed GỘP batch như production
+        variants = generate_query_variants(question, rag_engine_settings.MULTI_QUERY_MAX_VARIANTS) \
+            if apply_crag and rag_engine_settings.MULTI_QUERY_ENABLED else []
+        texts = [f"query: {question}"] + [f"query: {v}" for v in variants]
+        vecs = model.encode(texts, normalize_embeddings=True).tolist()
+        vec = vecs[0]
+        variant_vecs = vecs[1:]
         detected = detect_query_topic(question)
 
         # Production: chỉ lọc khi detect ra domain cụ thể (khác GENERAL_ACCOUNT)
@@ -75,6 +92,22 @@ def evaluate_mode(
 
         start = time.time()
         rows = rag_engine._search_parent_rows(question, vec, candidate_limit=candidate_limit, domain=domain)
+
+        # CRAG-lite (kỹ thuật #9): corrective merge + grading như production
+        if apply_crag:
+            extra_pools = []
+            if domain is not None:
+                extra_pools.append(rag_engine._search_parent_rows(
+                    question, vec, candidate_limit=candidate_limit, domain=None))
+            for v, vv in zip(variants, variant_vecs):
+                extra_pools.append(rag_engine._search_parent_rows(
+                    v, vv, candidate_limit=candidate_limit, domain=domain))
+            rows_before = len(rows)
+            rows = rag_engine._merge_candidate_rows(rows, extra_pools)
+            if rows and len(rows) > rows_before and domain is not None:
+                corrective_merges += 1
+            if rag_engine._grade_retrieval(rows, question, variants) == "BAD":
+                rows = []
 
         # Mô phỏng ngưỡng MAX_DISTANCE của production (_hybrid_search_rrf)
         if apply_threshold and rows:
@@ -106,9 +139,16 @@ def evaluate_mode(
 
         if item.get("expect_no_info"):
             noinfo_total += 1
+            graded_noinfo_total += 1
             if top_files:
                 noinfo_fp += 1
+            else:
+                graded_noinfo_refused += 1
             continue
+
+        graded_sourced_total += 1
+        if top_files:
+            graded_sourced_passed += 1
 
         if not top_files:
             empty_results += 1
@@ -143,6 +183,9 @@ def evaluate_mode(
         "p95_latency_ms": round(sorted(latencies)[int(len(latencies) * 0.95) - 1], 1) if len(latencies) >= 20 else 0.0,
         "domain_route_accuracy": round(domain_correct / domain_total, 4) if domain_total else 0.0,
         "no_info_false_positive_rate": round(noinfo_fp / noinfo_total, 4) if noinfo_total else 0.0,
+        "graded_noinfo_refusal_rate": round(graded_noinfo_refused / graded_noinfo_total, 4) if graded_noinfo_total else 0.0,
+        "graded_sourced_pass_rate": round(graded_sourced_passed / graded_sourced_total, 4) if graded_sourced_total else 0.0,
+        "corrective_merges": corrective_merges,
         "empty_results": empty_results,
         "threshold_rejects": threshold_rejects,
         "per_domain_hit_rate": {
@@ -162,6 +205,8 @@ def main():
                         help="Mô phỏng ngưỡng MAX_DISTANCE của production (mặc định on)")
     parser.add_argument("--rerank", action="store_true",
                         help="Mô phỏng rerank cross-encoder (chỉ chạy khi RERANK_ENABLED=true)")
+    parser.add_argument("--crag", choices=["on", "off"], default="on",
+                        help="Mô phỏng CRAG-lite corrective merge + grading của production (mặc định on)")
     parser.add_argument("--limit", type=int, default=0, help="Chạy N câu đầu tiên (0 = toàn bộ, để debug nhanh)")
     parser.add_argument("--json", dest="json_path", default="", help="Ghi kết quả ra file JSON")
     args = parser.parse_args()
@@ -174,17 +219,21 @@ def main():
 
     model = rag_engine._get_embed_model()
     print(f"Golden set: {len(golden)} câu | K={args.k} | candidates={args.candidates}")
-    print(f"RERANK_ENABLED={getattr(__import__('app.config', fromlist=['settings']).settings, 'RERANK_ENABLED', False)}\n")
+    cfg = __import__('app.config', fromlist=['settings']).settings
+    print(f"RERANK_ENABLED={getattr(cfg, 'RERANK_ENABLED', False)} | CRAG={args.crag} | "
+          f"MULTI_QUERY_ENABLED={getattr(cfg, 'MULTI_QUERY_ENABLED', False)}\n")
 
     apply_threshold = args.threshold == "on"
+    apply_crag = args.crag == "on"
     modes = {"on": True, "off": False} if args.domain == "both" else {"on": True} if args.domain == "on" else {"off": False}
     results = []
     for use_filter in modes.values():
-        suffix = f" | threshold={'ON' if apply_threshold else 'OFF'} | rerank={'ON' if args.rerank else 'OFF'}"
+        suffix = (f" | threshold={'ON' if apply_threshold else 'OFF'}"
+                  f" | rerank={'ON' if args.rerank else 'OFF'} | crag={'ON' if apply_crag else 'OFF'}")
         print(f"--- Đang chạy mode domain_filter={'ON' if use_filter else 'OFF'}{suffix} ---")
         res = evaluate_mode(
             rag_engine, model, golden, args.k, use_filter, args.candidates,
-            apply_threshold=apply_threshold, apply_rerank=args.rerank
+            apply_threshold=apply_threshold, apply_rerank=args.rerank, apply_crag=apply_crag
         )
         results.append(res)
 
@@ -196,6 +245,9 @@ def main():
         print(f"Latency tb/p95: {res['avg_latency_ms']}ms / {res['p95_latency_ms']}ms")
         print(f"Domain route accuracy: {res['domain_route_accuracy']:.2%}")
         print(f"No-info FP rate (càng thấp càng tốt): {res['no_info_false_positive_rate']:.2%}")
+        print(f"CRAG: adversarial bị chấm BAD (refusal): {res['graded_noinfo_refusal_rate']:.2%} | "
+              f"sourced không bị chấm nhầm BAD: {res['graded_sourced_pass_rate']:.2%} | "
+              f"corrective merges: {res['corrective_merges']}")
         print(f"Số câu trả rỗng (không retrieval): {res['empty_results']} | Bị ngưỡng MAX_DISTANCE chặn: {res['threshold_rejects']}")
         print("Hit rate theo domain:")
         for d, s in res["per_domain_hit_rate"].items():

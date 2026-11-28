@@ -30,11 +30,11 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
     setLoadingId(null);
 
     if (result.success) {
-      setActionMessage({ type: 'success', text: `✅ Phê duyệt thành công hồ sơ ${loan.id}! Tiền đã giải ngân tức thì.` });
+      setActionMessage({ type: 'success', text: `Phê duyệt thành công hồ sơ ${loan.id}! Tiền đã giải ngân tức thì.` });
       if (onLoanApproved) onLoanApproved(loan.id);
       onRefresh();
     } else {
-      setActionMessage({ type: 'error', text: `❌ ${result.message}` });
+      setActionMessage({ type: 'error', text: `${result.message}` });
     }
   };
 
@@ -52,10 +52,10 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
     setLoadingId(null);
 
     if (result.success) {
-      setActionMessage({ type: 'success', text: `ℹ️ Đã từ chối hồ sơ vay ${loan.id}.` });
+      setActionMessage({ type: 'success', text: `Đã từ chối hồ sơ vay ${loan.id}.` });
       onRefresh();
     } else {
-      setActionMessage({ type: 'error', text: `❌ ${result.message}` });
+      setActionMessage({ type: 'error', text: `${result.message}` });
     }
   };
 
@@ -123,7 +123,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
         <div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary-navy)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <FileText size={20} color="var(--primary-blue)" />
             PHÊ DUYỆT HỒ SƠ TÍN DỤNG &amp; VAY TIÊU DÙNG (MAKER-CHECKER)
           </h2>
@@ -157,13 +157,13 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '20px' }}>
         <div style={{ background: 'var(--bg-card-subtle)', padding: '14px 18px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Hồ sơ chờ phê duyệt</div>
-          <div style={{ fontSize: '24px', fontWeight: 800, color: '#f59e0b', marginTop: '4px' }}>
+          <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--tone-warning)', marginTop: '4px' }}>
             {pendingLoans.length} <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-muted)' }}>hồ sơ</span>
           </div>
         </div>
         <div style={{ background: 'var(--bg-card-subtle)', padding: '14px 18px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Tổng khối lượng vốn chờ giải ngân</div>
-          <div className="mono tabular-nums" style={{ fontSize: '24px', fontWeight: 800, color: 'var(--primary-navy)', marginTop: '4px' }}>
+          <div className="mono tabular-nums" style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
             {formatCurrency(totalPendingAmount)}
           </div>
         </div>
@@ -176,9 +176,9 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
           borderRadius: '6px',
           marginBottom: '16px',
           fontSize: '13px',
-          background: actionMessage.type === 'success' ? '#ecfdf5' : '#fff1f2',
-          borderLeft: `4px solid ${actionMessage.type === 'success' ? '#10b981' : '#f43f5e'}`,
-          color: actionMessage.type === 'success' ? '#065f46' : '#9f1239',
+          background: actionMessage.type === 'success' ? '#f1f5f9' : '#f1f5f9',
+          borderLeft: `4px solid ${actionMessage.type === 'success' ? 'var(--tone-positive)' : 'var(--tone-negative)'}`,
+          color: actionMessage.type === 'success' ? 'var(--tone-positive)' : 'var(--tone-negative)',
           display: 'flex',
           alignItems: 'center',
           gap: '8px'
@@ -213,7 +213,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
               {pendingLoans.map(loan => (
                 <tr key={loan.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                   <td style={{ padding: '12px' }}>
-                    <div style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--primary-blue)' }}>
+                    <div style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--text-secondary)' }}>
                       {loan.contractNumber || (loan.id.length > 14 ? loan.id.substring(0, 14) + '...' : loan.id)}
                     </div>
                     <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
@@ -238,7 +238,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
                             width: '26px',
                             height: '26px',
                             borderRadius: '7px',
-                            background: '#10b981',
+                            background: 'var(--tone-positive)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -251,7 +251,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
                             <div style={{
                               fontWeight: 700,
                               fontSize: '12.5px',
-                              color: '#065f46',
+                              color: 'var(--tone-positive)',
                               letterSpacing: '0.2px',
                               lineHeight: 1.2
                             }}>
@@ -259,7 +259,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
                             </div>
                             <div style={{
                               fontSize: '11px',
-                              color: '#047857',
+                              color: 'var(--tone-positive)',
                               fontWeight: 500,
                               marginTop: '2px',
                               lineHeight: 1.2
@@ -278,7 +278,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
                     <div style={{ fontWeight: 500 }}>{loan.productName || 'Vay tiêu dùng Sen Hồng'}</div>
                     <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{loan.purpose || 'Chi tiêu cá nhân'}</div>
                   </td>
-                  <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700, color: 'var(--primary-blue)' }}>
+                  <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700, color: 'var(--text-secondary)' }}>
                     {formatCurrency(loan.amount)}
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
@@ -299,7 +299,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
                         className="btn btn-primary"
                         onClick={() => handleApprove(loan)}
                         disabled={loadingId === loan.id}
-                        style={{ padding: '5px 12px', fontSize: '12px', background: '#10b981', borderColor: '#10b981' }}
+                        style={{ padding: '5px 12px', fontSize: '12px', background: 'var(--tone-positive)', borderColor: 'var(--tone-positive)' }}
                         title="Phê duyệt khoản vay và giải ngân số dư ví"
                       >
                         <CheckCircle2 size={13} />
@@ -310,7 +310,7 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
                         className="btn btn-outline"
                         onClick={() => handleReject(loan)}
                         disabled={loadingId === loan.id}
-                        style={{ padding: '5px 10px', fontSize: '12px', color: '#ef4444', borderColor: '#fca5a5' }}
+                        style={{ padding: '5px 10px', fontSize: '12px', color: 'var(--tone-negative)', borderColor: '#cbd5e1' }}
                         title="Từ chối hồ sơ cấp tín dụng"
                       >
                         <XCircle size={13} />

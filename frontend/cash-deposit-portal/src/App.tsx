@@ -20,9 +20,20 @@ import { SupportDeskManagement } from './components/SupportDeskManagement';
 import { AdminOperations } from './components/AdminOperations';
 import { AmlCaseManagement } from './components/AmlCaseManagement';
 import { LedgerAuditLogManagement } from './components/LedgerAuditLogManagement';
-import { Landmark, Sun, Moon, ShieldCheck, UserCheck, LogOut, Wallet, FileText, RefreshCw, CheckCircle2, Scale, Users, PiggyBank, Headphones, ShieldAlert, ScrollText, Clock, Layers, X } from 'lucide-react';
+import { Landmark, Sun, Moon, ShieldCheck, UserCheck, LogOut, Wallet, FileText, RefreshCw, CheckCircle2, Scale, Users, PiggyBank, Headphones, ShieldAlert, ScrollText, Clock, Layers, X, AlertCircle, Loader2 } from 'lucide-react';
 import { realtimeNotificationManager, RealtimeNotification } from './realtime';
+import { formatCurrency } from './utils';
 import './styles.css';
+
+type ToastTone = 'success' | 'error' | 'info';
+
+interface AppToast {
+  id: string;
+  title: string;
+  body: string;
+  time: string;
+  tone: ToastTone;
+}
 
 function isJwtExpired(token?: string | null): boolean {
   if (!token) return true;
@@ -64,7 +75,7 @@ export default function App() {
   const [receiptDeposit, setReceiptDeposit] = useState<CashDeposit | null>(null);
   const [isOnlineBackend, setIsOnlineBackend] = useState<boolean>(false);
   const [backendVaultSummary, setBackendVaultSummary] = useState<VaultSummary | null>(null);
-  const [liveToast, setLiveToast] = useState<{ id: string; title: string; body: string; time: string } | null>(null);
+  const [liveToast, setLiveToast] = useState<AppToast | null>(null);
 
   type CategoryId = 'ALL' | 'OPERATIONS' | 'LENDING' | 'CUSTOMERS' | 'LEDGER_GOVERNANCE';
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('ALL');
@@ -155,11 +166,7 @@ export default function App() {
       loadBackendData();
       const title = notif.title || 'Biến động số dư mới';
       const body = notif.body || `${notif.type || 'Giao dịch'}: ${notif.amount ? (notif.amount.toLocaleString('vi-VN') + ' đ') : ''}`;
-      const now = new Date().toLocaleTimeString('vi-VN');
-      setLiveToast({ id: `${Date.now()}`, title, body, time: now });
-      setTimeout(() => {
-        setLiveToast((prev) => (prev && prev.time === now ? null : prev));
-      }, 6000);
+      pushToast(title, body);
     });
 
     // 2. Polling dự phòng thông minh: chỉ poll khi tab đang hiển thị, chu kỳ 20s (thay vì 5s gây nghẽn)
@@ -182,6 +189,19 @@ export default function App() {
       unsubscribe();
     };
   }, [loadBackendData]);
+
+  // Toast hệ thống thống nhất (thay cho alert() native) - đơn sắc, tự động ẩn
+  const pushToast = useCallback((title: string, body: string, tone: ToastTone = 'success') => {
+    const now = new Date().toLocaleTimeString('vi-VN');
+    setLiveToast({ id: `${Date.now()}`, title, body, time: now, tone });
+    setTimeout(() => {
+      setLiveToast((prev) => (prev && prev.time === now ? null : prev));
+    }, 6000);
+  }, []);
+
+  // Phân biệt lỗi mạng (fallback cục bộ) với lỗi nghiệp vụ (từ chối giao dịch)
+  const isNetworkError = (msg?: string) =>
+    !msg || /fetch|network|mạng|ECONN|timed?\s?out|aborted/i.test(msg);
 
   const vaultSummary = useMemo<VaultSummary>(() => {
     if (backendVaultSummary) return backendVaultSummary;
@@ -297,43 +317,56 @@ export default function App() {
   }) => {
     if (!currentStaff) return;
 
-    // 1. Gửi lệnh nạp tiền tới Backend API Gateway thực tế
-    const apiResult = await ApiService.createDeposit(currentStaff, data);
-    const isAutoApprove = data.amount <= 50_000_000;
-    const code = apiResult.data?.depositCode || ('DEP-' + Math.floor(Math.random() * 899999 + 100000));
+    try {
+      // 1. Gửi lệnh nạp tiền tới Backend API Gateway thực tế
+      const apiResult = await ApiService.createDeposit(currentStaff, data);
+      const isAutoApprove = data.amount <= 50_000_000;
+      const code = apiResult.data?.depositCode || ('DEP-' + Math.floor(Math.random() * 899999 + 100000));
 
-    const newDeposit: CashDeposit = {
-      id: apiResult.data?.id || Date.now().toString(),
-      code,
-      customerName: data.customerName,
-      accountNumber: data.accountNumber,
-      citizenId: data.citizenId,
-      phoneNumber: data.phoneNumber,
-      amount: data.amount,
-      makerName: currentStaff.fullName,
-      makerId: currentStaff.id,
-      checkerName: isAutoApprove ? 'Hệ thống tự động duyệt (≤50M)' : null,
-      status: isAutoApprove ? 'COMPLETED' : 'PENDING_APPROVAL',
-      timestamp: new Date().toISOString(),
-      note: data.note,
-      hash: isAutoApprove ? generateReceiptHash(code, data.amount, data.accountNumber) : undefined,
-    };
+      const newDeposit: CashDeposit = {
+        id: apiResult.data?.id || Date.now().toString(),
+        code,
+        customerName: data.customerName,
+        accountNumber: data.accountNumber,
+        citizenId: data.citizenId,
+        phoneNumber: data.phoneNumber,
+        amount: data.amount,
+        makerName: currentStaff.fullName,
+        makerId: currentStaff.id,
+        checkerName: isAutoApprove ? 'Hệ thống tự động duyệt (≤50M)' : null,
+        status: isAutoApprove ? 'COMPLETED' : 'PENDING_APPROVAL',
+        timestamp: new Date().toISOString(),
+        note: data.note,
+        hash: isAutoApprove ? generateReceiptHash(code, data.amount, data.accountNumber) : undefined,
+      };
 
-    setDeposits(prev => [newDeposit, ...prev]);
+      const applyLocal = () => {
+        setDeposits(prev => [newDeposit, ...prev]);
+        // Nếu tự động duyệt -> cộng tiền ví ngay lập tức
+        if (isAutoApprove) {
+          setAccounts(prev => prev.map(a =>
+            a.accountNumber === data.accountNumber
+              ? { ...a, balance: a.balance + data.amount }
+              : a
+          ));
+          setReceiptDeposit(newDeposit);
+        }
+      };
 
-    // Nếu tự động duyệt -> cộng tiền ví ngay lập tức
-    if (isAutoApprove) {
-      setAccounts(prev => prev.map(a => 
-        a.accountNumber === data.accountNumber 
-          ? { ...a, balance: a.balance + data.amount }
-          : a
-      ));
-      setReceiptDeposit(newDeposit);
-    }
-
-    if (apiResult.success) {
-      // Reload lại từ server
-      setTimeout(loadBackendData, 500);
+      if (apiResult.success) {
+        applyLocal();
+        pushToast('Nạp tiền thành công', `Mã GD ${code} • ${formatCurrency(data.amount)} VND ${isAutoApprove ? '• Đã tự động duyệt' : '• Chờ Kiểm soát viên duyệt'}`);
+        // Reload lại từ server
+        setTimeout(loadBackendData, 500);
+      } else if (isNetworkError(apiResult.message)) {
+        // Mất kết nối Backend: giữ lệnh ở chế độ cục bộ (máy trạm quầy) và báo rõ cho giao dịch viên
+        applyLocal();
+        pushToast('Chế độ cục bộ', `Không tới được Backend (${apiResult.message || 'mất kết nối'}). Lệnh ${code} đã lưu tạm trên máy trạm, cần đồng bộ lại.`, 'info');
+      } else {
+        pushToast('LỖI — Lệnh nạp tiền bị từ chối', apiResult.message || 'Backend từ chối lệnh nạp tiền. Vui lòng kiểm tra dữ liệu khách hàng.', 'error');
+      }
+    } catch (err: any) {
+      pushToast('LỖI — Không thể lập lệnh nạp tiền', err?.message || 'Lỗi không xác định khi gửi lệnh tới Backend.', 'error');
     }
   };
 
@@ -342,42 +375,51 @@ export default function App() {
     if (!currentStaff) return;
     const dep = deposits.find(d => d.id === id);
     if (!dep) return;
-    
+
     // Kiểm tra quy chuẩn Maker-Checker
     if (dep.makerId === currentStaff.id) {
-      alert('⛔ LỖI 403 FORBIDDEN: Quy chuẩn Maker-Checker! Bạn là người lập lệnh (Maker) nên KHÔNG ĐƯỢC PHÉP tự phê duyệt lệnh của chính mình.');
+      pushToast('LỖI 403 — Quy chuẩn Maker-Checker', 'Bạn là người lập lệnh (Maker) nên KHÔNG ĐƯỢC PHÉP tự phê duyệt lệnh của chính mình.', 'error');
       return;
     }
 
-    // Gọi Backend API phê duyệt
-    const apiResult = await ApiService.approveDeposit(currentStaff, dep.id);
+    try {
+      // Gọi Backend API phê duyệt
+      const apiResult = await ApiService.approveDeposit(currentStaff, dep.id);
 
-    const hash = generateReceiptHash(dep.code, dep.amount, dep.accountNumber);
+      const hash = generateReceiptHash(dep.code, dep.amount, dep.accountNumber);
 
-    setDeposits(prev => prev.map(d => d.id === id ? {
-      ...d,
-      status: 'COMPLETED',
-      checkerName: currentStaff.fullName,
-      hash,
-    } : d));
+      setDeposits(prev => prev.map(d => d.id === id ? {
+        ...d,
+        status: 'COMPLETED',
+        checkerName: currentStaff.fullName,
+        hash,
+      } : d));
 
-    // Cộng tiền ví khách hàng
-    setAccounts(prev => prev.map(a => 
-      a.accountNumber === dep.accountNumber 
-        ? { ...a, balance: a.balance + dep.amount }
-        : a
-    ));
+      // Cộng tiền ví khách hàng
+      setAccounts(prev => prev.map(a =>
+        a.accountNumber === dep.accountNumber
+          ? { ...a, balance: a.balance + dep.amount }
+          : a
+      ));
 
-    const updated = {
-      ...dep,
-      status: 'COMPLETED' as const,
-      checkerName: currentStaff.fullName,
-      hash,
-    };
-    setReceiptDeposit(updated);
+      const updated = {
+        ...dep,
+        status: 'COMPLETED' as const,
+        checkerName: currentStaff.fullName,
+        hash,
+      };
+      setReceiptDeposit(updated);
 
-    if (apiResult.success) {
-      setTimeout(loadBackendData, 500);
+      if (apiResult.success) {
+        pushToast('Phê duyệt thành công', `Mã GD ${dep.code} • ${formatCurrency(dep.amount)} VND đã vào ví khách hàng.`);
+        setTimeout(loadBackendData, 500);
+      } else if (isNetworkError(apiResult.message)) {
+        pushToast('Chế độ cục bộ', `Không tới được Backend (${apiResult.message || 'mất kết nối'}). Phê duyệt đang áp dụng trên máy trạm.`, 'info');
+      } else {
+        pushToast('LỖI — Phê duyệt thất bại', apiResult.message || 'Backend từ chối phê duyệt lệnh này.', 'error');
+      }
+    } catch (err: any) {
+      pushToast('LỖI — Không thể phê duyệt', err?.message || 'Lỗi không xác định khi gọi Backend.', 'error');
     }
   };
 
@@ -386,9 +428,18 @@ export default function App() {
     const reason = prompt('Nhập lý do từ chối (Tuân thủ phòng chống rửa tiền AML):', 'Nguồn tiền mặt không chứng minh được');
     if (!reason || !currentStaff) return;
 
-    await ApiService.rejectDeposit(currentStaff, id, reason);
-    setDeposits(prev => prev.map(d => d.id === id ? { ...d, status: 'REJECTED', rejectionReason: reason } : d));
-    setTimeout(loadBackendData, 500);
+    try {
+      const apiResult = await ApiService.rejectDeposit(currentStaff, id, reason);
+      setDeposits(prev => prev.map(d => d.id === id ? { ...d, status: 'REJECTED', rejectionReason: reason } : d));
+      if (!apiResult.success) {
+        pushToast('Chế độ cục bộ', `Không đồng bộ được lệnh từ chối với Backend (${apiResult.message || 'mất kết nối'}).`, 'info');
+      } else {
+        pushToast('Đã từ chối lệnh', `Mã GD cập nhật trạng thái REJECTED • Lý do: ${reason}`);
+      }
+      setTimeout(loadBackendData, 500);
+    } catch (err: any) {
+      pushToast('LỖI — Không thể từ chối lệnh', err?.message || 'Lỗi không xác định khi gọi Backend.', 'error');
+    }
   };
 
   // Chuyển tiền P2P
@@ -399,16 +450,20 @@ export default function App() {
     note: string;
   }) => {
     if (!currentStaff) {
-      alert('Vui lòng đăng nhập trước khi thực hiện chuyển tiền!');
+      pushToast('Chưa xác thực', 'Vui lòng đăng nhập trước khi thực hiện chuyển tiền.', 'error');
       return;
     }
 
-    const result = await ApiService.transferP2p(currentStaff, data);
-    if (result.success) {
-      alert('✅ ' + result.message);
-      loadBackendData();
-    } else {
-      alert('❌ ' + result.message);
+    try {
+      const result = await ApiService.transferP2p(currentStaff, data);
+      if (result.success) {
+        pushToast('Chuyển tiền thành công', result.message || 'Giao dịch P2P đã được ghi sổ.');
+        loadBackendData();
+      } else {
+        pushToast('LỖI — Chuyển tiền thất bại', result.message || 'Backend từ chối giao dịch. Vui lòng kiểm tra số dư và thông tin người nhận.', 'error');
+      }
+    } catch (err: any) {
+      pushToast('LỖI — Không thể chuyển tiền', err?.message || 'Lỗi không xác định khi gọi Backend.', 'error');
     }
   };
 
@@ -429,7 +484,7 @@ export default function App() {
 
   return (
     <div className={`app ${isDarkMode ? 'theme-dark' : ''}`}>
-      {/* Toast thông báo Realtime 0s (Không cần F5) */}
+      {/* Toast thông báo hệ thống (Realtime + kết quả thao tác) - đơn sắc, không cần F5 */}
       {liveToast && (
         <div
           role="status"
@@ -444,8 +499,8 @@ export default function App() {
             padding: '10px 12px',
             borderRadius: '4px',
             boxShadow: '0 8px 20px rgba(15, 23, 42, 0.25)',
-            border: '1px solid rgba(16, 185, 129, 0.55)',
-            borderLeft: '3px solid #10b981',
+            border: '1px solid rgba(148, 163, 184, 0.3)',
+            borderLeft: `3px solid ${liveToast.tone === 'error' ? '#ffffff' : liveToast.tone === 'info' ? '#94a3b8' : '#e2e8f0'}`,
             backdropFilter: 'blur(10px)',
             maxWidth: '340px',
             minWidth: '260px',
@@ -455,8 +510,12 @@ export default function App() {
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981', flexShrink: 0 }} />
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#34d399', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {liveToast.tone === 'error' ? (
+                  <AlertCircle size={13} color="#ffffff" style={{ flexShrink: 0 }} />
+                ) : (
+                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: liveToast.tone === 'info' ? '#94a3b8' : '#e2e8f0', flexShrink: 0 }} />
+                )}
+                <span style={{ fontSize: '12px', fontWeight: 700, color: '#f1f5f9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {liveToast.title}
                 </span>
                 <span style={{ fontSize: '10.5px', color: '#94a3b8', marginLeft: 'auto', flexShrink: 0 }}>{liveToast.time}</span>
@@ -538,7 +597,7 @@ export default function App() {
             ) : (
               <ShieldCheck size={14} color="var(--warning-amber)" />
             )}
-            <b style={{ color: 'var(--primary-navy)' }}>{currentStaff.fullName}</b>
+            <b style={{ color: 'var(--text-main)' }}>{currentStaff.fullName}</b>
             <span className={`badge ${role === 'TELLER' ? 'badge-cyan' : 'badge-amber'}`} style={{ padding: '2px 8px', fontSize: '10px' }}>
               {role === 'TELLER' ? 'TELLER' : 'MANAGER'}
             </span>

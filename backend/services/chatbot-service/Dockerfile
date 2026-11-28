@@ -7,8 +7,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Cài đặt torch CPU tối ưu dung lượng image
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+# Torch CUDA từ PyPI mặc định (build Linux đã bundle CUDA 12.x, tải qua CDN pypi.org
+# nhanh hơn nhiều so với download.pytorch.org). GTX 1650 (sm_75) được hỗ trợ.
+# Không mount GPU → torch tự fallback CPU (torch.cuda.is_available()=False),
+# service vẫn chạy bình thường, chỉ image nặng hơn (~4GB).
+RUN pip install --no-cache-dir torch
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
