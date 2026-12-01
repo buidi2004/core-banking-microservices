@@ -1,10 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
@@ -25,7 +25,6 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
   final BankAccountRemoteDataSource _bankDataSource =
       BankAccountRemoteDataSource();
   final ProfileRemoteDataSource _profileDataSource = ProfileRemoteDataSource();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   List<Map<String, dynamic>> _banks = [];
   bool _isLoading = true;
@@ -46,7 +45,10 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
 
   Future<void> _loadUserName() async {
     try {
-      final savedName = await _storage.read(key: AppConstants.keyFullName);
+      final savedName = await AppSecureStorage.safeRead(
+        AppSecureStorage.instance,
+        key: AppConstants.keyFullName,
+      );
       if (savedName != null && savedName.isNotEmpty) {
         if (mounted) setState(() => _userFullName = savedName);
       }
@@ -497,7 +499,7 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                     const SizedBox(height: 16),
                     if (_banks.isEmpty)
                       GlassCard(
-                        quality: GlassQuality.minimal,
+                        quality: GlassQuality.standard,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                               vertical: 36, horizontal: 20),
@@ -536,7 +538,7 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: GlassCard(
-                            quality: GlassQuality.minimal,
+                            quality: GlassQuality.standard,
                             child: Padding(
                               padding: const EdgeInsets.all(16),
                               child: Column(

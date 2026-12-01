@@ -3,32 +3,107 @@ package com.fintech.notification.kafka;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fintech.notification.amqp.NotificationConsumer;
+import com.fintech.notification.notification.NotificationPayload;
+import com.fintech.notification.notification.WebSocketNotifier;
 import com.fintech.wallet.domain.event.TransactionEvent;
 import com.fintech.wallet.kafka.KafkaTopicConstants;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 @Component
 public class NotificationKafkaConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationKafkaConsumer.class);
+    private static final DateTimeFormatter TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
     public static final String TOPIC_CASH_DEPOSIT_COMPLETED = "banking.cash.deposit-completed.v1";
 
     private final NotificationConsumer notificationConsumer;
     private final ObjectMapper objectMapper;
+    private WebSocketNotifier webSocketNotifier;
 
     public NotificationKafkaConsumer(NotificationConsumer notificationConsumer, ObjectMapper objectMapper) {
         this.notificationConsumer = notificationConsumer;
         this.objectMapper = objectMapper;
+    }
+
+    @Autowired(required = false)
+    void setWebSocketNotifier(WebSocketNotifier webSocketNotifier) {
+        this.webSocketNotifier = webSocketNotifier;
+    }
+
+    @KafkaListener(
+            topics = KafkaTopicConstants.TOPIC_EKYC_VERIFICATION_COMPLETED,
+            groupId = KafkaConsumerConfig.CONSUMER_GROUP_ID,
+            containerFactory = KafkaConsumerConfig.LISTENER_CONTAINER_FACTORY)
+    public void onEkycCompletedEvent(ConsumerRecord<String, String> record, Acknowledgment acknowledgment) {
+        try {
+            if (webSocketNotifier == null || record.value() == null || record.value().isBlank()) {
+                return;
+            }
+            JsonNode root = objectMapper.readTree(record.value());
+            JsonNode node = root.hasNonNull("payload") ? root.get("payload") : root;
+            if (node != null && node.isTextual()) {
+                node = objectMapper.readTree(node.asText());
+            }
+            if (node == null) return;
+
+            String userId = node.path("userId").asText(record.key() != null ? record.key() : "");
+            String status = node.path("verificationStatus").asText("PENDING");
+            String decision = node.path("decision").asText(status);
+            String kycTier = node.path("kycTier").asText("UNVERIFIED");
+            String maskedDoc = node.path("documentNumberMasked").asText("");
+            String nowStr = TIME_FORMATTER.format(Instant.now());
+
+            String title = "APPROVED".equalsIgnoreCase(status)
+                    ? "eKYC đã tự động xác thực"
+                    : "Cập nhật hồ sơ eKYC (" + status + ")";
+            String body = "Khách hàng " + userId
+                    + (!maskedDoc.isBlank() ? " • CCCD " + maskedDoc : "")
+                    + " • Trạng thái: " + decision
+                    + " • Hạng: " + kycTier;
+
+            NotificationPayload payload = new NotificationPayload(
+                    "EKYC-" + node.path("applicationId").asText(UUID.randomUUID().toString()),
+                    node.path("sessionId").asText(userId),
+                    "EKYC_COMPLETED",
+                    status,
+                    userId,
+                    BigDecimal.ZERO,
+                    "VND",
+                    BigDecimal.ZERO,
+                    "VND",
+                    nowStr,
+                    kycTier,
+                    title,
+                    body,
+                    userId,
+                    null,
+                    BigDecimal.ZERO,
+                    nowStr
+            );
+            webSocketNotifier.pushToAdmin(payload);
+            if (!userId.isBlank()) {
+                webSocketNotifier.pushToUser(userId, payload);
+            }
+            log.info("Pushed EKYC_COMPLETED STOMP notification for userId={} status={}", userId, status);
+        } catch (Exception e) {
+            log.warn("Failed to process Kafka eKYC event key={}: {}", record.key(), e.getMessage());
+        } finally {
+            acknowledgment.acknowledge();
+        }
     }
 
     @KafkaListener(

@@ -374,7 +374,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
 
               // Transaction Detail GlassCard
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
@@ -441,7 +441,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
 
               // Source Wallet Card
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(

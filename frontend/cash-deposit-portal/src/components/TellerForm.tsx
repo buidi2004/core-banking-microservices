@@ -3,7 +3,15 @@ import { CustomerAccount, SearchMethod, LoggedInStaff } from '../types';
 import { AUTO_APPROVE_LIMIT } from '../data';
 import { formatCurrency, numberToVietnameseWords } from '../utils';
 import { ApiService } from '../api';
-import { Phone, IdCard, Wallet, Search, ShieldCheck, AlertCircle, Banknote, Zap, ShieldAlert, ArrowRight, Lock, Loader2 } from 'lucide-react';
+import { Phone, IdCard, Wallet, Search, ShieldCheck, AlertCircle, Banknote, Zap, ShieldAlert, ArrowRight, Lock } from 'lucide-react';
+import { cn } from 'cn';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { ErrorAlert, Field, Spinner } from '@/components/shared/form';
 
 interface TellerFormProps {
   onSubmit: (data: {
@@ -135,294 +143,208 @@ export function TellerForm({ onSubmit, accounts, currentStaff }: TellerFormProps
   };
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
-          <Banknote size={19} color="var(--primary-blue)" />
-          <span>LẬP LỆNH NỘP TIỀN MẶT VÀO VÍ ĐIỆN TỬ</span>
-        </div>
-        <span className="status-badge badge-verified">
-          <ShieldCheck size={13} />
-          <span>Quầy Giao Dịch: BR_Q1</span>
-        </span>
-      </div>
+    <SectionCard
+      title="Lập lệnh nộp tiền mặt vào ví điện tử"
+      description="Giao dịch viên lập lệnh — hệ thống tra cứu khách hàng thời gian thực qua Core Banking"
+      icon={<Banknote />}
+      actions={
+        <StatusBadge tone="success" icon={<ShieldCheck />} label="Quầy giao dịch: BR_Q1" />
+      }
+    >
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        {validationError ? <ErrorAlert>{validationError}</ErrorAlert> : null}
 
-      <form onSubmit={handleSubmit} noValidate>
-        {/* Lỗi xác thực đầu vào (tiếng Việt, thay cho tooltip mặc định của trình duyệt) */}
-        {validationError && (
-          <div className="form-error" role="alert">
-            <AlertCircle size={16} />
-            <span>{validationError}</span>
-          </div>
-        )}
+        <Field label="Phương thức tra cứu khách hàng">
+          <Tabs value={searchMethod} onValueChange={(v) => setSearchMethod(v as SearchMethod)}>
+            <TabsList className="w-full sm:w-auto">
+              <TabsTrigger
+                value="PHONE"
+                onClick={() => setQuery('0901234567')}
+                className="gap-1.5"
+              >
+                <Phone /> Số điện thoại
+              </TabsTrigger>
+              <TabsTrigger
+                value="CITIZEN_ID"
+                onClick={() => { setQuery(''); setBackendCustomer(null); }}
+                className="gap-1.5"
+              >
+                <IdCard /> Số căn cước
+              </TabsTrigger>
+              <TabsTrigger
+                value="ACCOUNT_NUMBER"
+                onClick={() => { setQuery(''); setBackendCustomer(null); }}
+                className="gap-1.5"
+              >
+                <Wallet /> Số tài khoản
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </Field>
 
-        {/* Tab Phương thức tra cứu */}
-        <label className="form-label">Chọn phương thức tra cứu khách hàng:</label>
-        <div className="search-tabs">
-          <button
-            type="button"
-            className={`search-tab-btn ${searchMethod === 'PHONE' ? 'active' : ''}`}
-            onClick={() => { setSearchMethod('PHONE'); setQuery('0901234567'); }}
-          >
-            <Phone size={14} />
-            <span>Số Điện Thoại</span>
-          </button>
-          <button
-            type="button"
-            className={`search-tab-btn ${searchMethod === 'CITIZEN_ID' ? 'active' : ''}`}
-            onClick={() => { setSearchMethod('CITIZEN_ID'); setQuery(''); setBackendCustomer(null); }}
-          >
-            <IdCard size={14} />
-            <span>Số Căn Cước (CCCD)</span>
-          </button>
-          <button
-            type="button"
-            className={`search-tab-btn ${searchMethod === 'ACCOUNT_NUMBER' ? 'active' : ''}`}
-            onClick={() => { setSearchMethod('ACCOUNT_NUMBER'); setQuery(''); setBackendCustomer(null); }}
-          >
-            <Wallet size={14} />
-            <span>Số Tài Khoản Ví</span>
-          </button>
-        </div>
-
-        {/* Ô tìm kiếm thông minh */}
-        <div className="form-group">
-          <label className="form-label">
-            {searchMethod === 'PHONE' && 'Nhập Số điện thoại liên kết ví (10 chữ số):'}
-            {searchMethod === 'CITIZEN_ID' && 'Nhập Số Căn cước công dân gắn chip (12 chữ số):'}
-            {searchMethod === 'ACCOUNT_NUMBER' && 'Nhập Số tài khoản ví khách hàng:'}
-          </label>
-          <div className="input-with-icon">
-            <span className="input-icon">
-              <Search size={16} />
-            </span>
-            <input
-              type="text"
-              className="form-input mono"
+        <Field
+          label={
+            searchMethod === 'PHONE' ? 'Số điện thoại liên kết ví (10 chữ số)' :
+              searchMethod === 'CITIZEN_ID' ? 'Số căn cước công dân gắn chip (12 chữ số)' :
+                'Số tài khoản ví khách hàng'
+          }
+          htmlFor="teller-query"
+        >
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="teller-query"
+              className="pl-8 font-mono"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder={
                 searchMethod === 'PHONE' ? 'Ví dụ: 0901234567...' :
-                searchMethod === 'CITIZEN_ID' ? 'Ví dụ: 079090123456...' : 'Ví dụ: W-ALICE-1001...'
+                  searchMethod === 'CITIZEN_ID' ? 'Ví dụ: 079090123456...' : 'Ví dụ: W-ALICE-1001...'
               }
             />
           </div>
-        </div>
+        </Field>
 
-        {/* Thẻ Khách Hàng (Customer KYC Card) */}
         {matchedCustomer ? (
-          <div className="customer-kyc-card">
-            <div className="customer-kyc-header">
-              <div className="customer-avatar-info">
-                <div className="customer-avatar">
-                  {matchedCustomer.customerName.charAt(0)}
-                </div>
+          <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <Avatar>
+                  <AvatarFallback>{matchedCustomer.customerName.charAt(0)}</AvatarFallback>
+                </Avatar>
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--text-main)' }}>
-                    {matchedCustomer.customerName.toUpperCase()}
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    {matchedCustomer.branchName}
-                  </div>
+                  <p className="font-medium text-sm">{matchedCustomer.customerName.toUpperCase()}</p>
+                  <p className="text-muted-foreground text-xs">{matchedCustomer.branchName}</p>
                 </div>
               </div>
-              <div>
-                {matchedCustomer.status === 'ACTIVE' ? (
-                  <span className="status-badge badge-completed">
-                    <ShieldCheck size={12} />
-                    <span>ĐANG HOẠT ĐỘNG</span>
-                  </span>
-                ) : (
-                  <span className="status-badge badge-blocked">
-                    <Lock size={12} />
-                    <span>TÀI KHOẢN BỊ KHÓA</span>
-                  </span>
-                )}
+              {matchedCustomer.status === 'ACTIVE' ? (
+                <StatusBadge tone="success" icon={<ShieldCheck />} label="Đang hoạt động" />
+              ) : (
+                <StatusBadge tone="negative" icon={<Lock />} label="Tài khoản bị khóa" />
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted-foreground">Số điện thoại</span>
+                <span className="truncate font-mono">{matchedCustomer.phoneNumber}</span>
+              </div>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted-foreground">Số CCCD</span>
+                <span className="truncate font-mono" title={matchedCustomer.citizenId}>{matchedCustomer.citizenId}</span>
+              </div>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted-foreground">Số tài khoản ví</span>
+                <span className="truncate font-mono" title={matchedCustomer.accountNumber}>{matchedCustomer.accountNumber}</span>
+              </div>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted-foreground">Số dư khả dụng</span>
+                <span className="shrink-0 font-mono font-semibold tabular-nums">{formatCurrency(matchedCustomer.balance)}</span>
               </div>
             </div>
-
-            <div className="customer-grid">
-              <div className="customer-grid-item">
-                <span>Số điện thoại: </span>
-                <span className="mono">{matchedCustomer.phoneNumber}</span>
-              </div>
-              <div className="customer-grid-item">
-                <span>Số CCCD (12 số): </span>
-                <span className="mono">{matchedCustomer.citizenId}</span>
-              </div>
-              <div className="customer-grid-item">
-                <span>Số tài khoản ví: </span>
-                <span className="mono">{matchedCustomer.accountNumber}</span>
-              </div>
-              <div className="customer-grid-item">
-                <span>Số dư khả dụng: </span>
-                <span className="mono" style={{ color: 'var(--text-secondary)', fontWeight: 800 }}>
-                  {formatCurrency(matchedCustomer.balance)}
-                </span>
-              </div>
-            </div>
-
-            <div style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--tone-positive)', fontWeight: 600 }}>
-              <ShieldCheck size={14} />
-              <span>Định danh điện tử: ĐÃ ĐỐI SOÁT SINH TRẮC HỌC QUA C06 BỘ CÔNG AN</span>
-            </div>
+            <p className="flex items-center gap-1.5 text-emerald-600 text-xs dark:text-emerald-400">
+              <ShieldCheck className="size-3.5" />
+              Định danh điện tử: đã đối soát sinh trắc học qua C06 Bộ Công an
+            </p>
           </div>
         ) : isSearchingBackend ? (
-          <div style={{
-            background: '#f1f5f9',
-            border: '1px solid #cbd5e1',
-            color: 'var(--text-main)',
-            padding: '12px 14px',
-            fontSize: '13px',
-            marginBottom: '16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
-            <Loader2 size={16} className="spin" />
-            <span>Đang tra cứu thông tin khách hàng trên Core Banking...</span>
+          <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3.5 py-3 text-sm">
+            <Spinner className="size-4" />
+            Đang tra cứu thông tin khách hàng trên Core Banking...
           </div>
         ) : !query.trim() ? (
-          <div style={{
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
-            color: '#475569',
-            padding: '12px 14px',
-            fontSize: '13px',
-            marginBottom: '16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
-            <Search size={16} />
-            <span>Nhập {searchMethod === 'PHONE' ? 'số điện thoại' : searchMethod === 'CITIZEN_ID' ? 'số CCCD/CMND (9–12 số)' : 'mã tài khoản ví'} để tra cứu thông tin khách hàng.</span>
+          <div className="flex items-center gap-2 rounded-lg border border-dashed px-3.5 py-3 text-muted-foreground text-sm">
+            <Search className="size-4" />
+            Nhập {searchMethod === 'PHONE' ? 'số điện thoại' : searchMethod === 'CITIZEN_ID' ? 'số CCCD/CMND (9–12 số)' : 'mã tài khoản ví'} để tra cứu thông tin khách hàng.
           </div>
         ) : (
-          <div style={{
-            background: '#f1f5f9',
-            border: '1px solid #cbd5e1',
-            color: 'var(--tone-negative)',
-            padding: '12px 14px',
-            fontSize: '13px',
-            marginBottom: '16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
-            <AlertCircle size={16} />
-            <span>Không tìm thấy khách hàng khớp với thông tin tra cứu trên hệ thống Core Banking.</span>
+          <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-destructive text-sm">
+            <AlertCircle className="size-4" />
+            Không tìm thấy khách hàng khớp với thông tin tra cứu trên hệ thống Core Banking.
           </div>
         )}
 
-        {/* Số tiền nộp */}
-        <div className="form-group">
-          <label className="form-label">Số tiền mặt nộp vào ví (VND):</label>
-          <div className="input-with-icon">
-            <span className="input-icon">
-              <Banknote size={18} />
-            </span>
-            <input
+        <Field label="Số tiền mặt nộp vào ví (VND)" htmlFor="teller-amount">
+          <div className="relative">
+            <Banknote className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="teller-amount"
               type="number"
-              className="form-input mono"
-              style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)' }}
+              className="h-10 pl-8 font-mono text-base font-semibold tabular-nums"
               value={amount}
               onChange={e => setAmount(Number(e.target.value))}
               step={100_000}
               aria-label="Số tiền mặt nộp vào ví (VND)"
             />
           </div>
-
-          {/* Đọc tiền thành chữ */}
-          <div className="amount-words-box">
-            <b>Bằng chữ:</b> {numberToVietnameseWords(amount)}
-          </div>
-
-          {/* Mệnh giá nhanh - Bo Viên Thuốc */}
-          <div style={{ marginTop: '10px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>MỆNH GIÁ NHANH:</span>
-            <div className="quick-amounts">
+          <p className="text-muted-foreground text-xs">
+            Bằng chữ: <span className="text-foreground">{numberToVietnameseWords(amount)}</span>
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Mệnh giá nhanh</span>
+            <div className="flex flex-wrap gap-1.5">
               {quickAmounts.map(val => (
-                <button
+                <Button
                   key={val}
                   type="button"
-                  className={`amount-btn ${amount === val ? 'active' : ''}`}
+                  variant={amount === val ? 'default' : 'outline'}
+                  size="sm"
+                  className="font-mono"
                   onClick={() => setAmount(val)}
                 >
                   {val >= 1_000_000 ? `${val / 1_000_000}M` : `${val / 1_000}K`}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
-        </div>
+        </Field>
 
-        {/* Nội dung giao dịch */}
-        <div className="form-group">
-          <label className="form-label">Nội dung / Diễn giải nộp tiền:</label>
-          <input
-            type="text"
-            className="form-input"
-            style={{ paddingLeft: '14px' }}
+        <Field label="Nội dung / diễn giải nộp tiền" htmlFor="teller-note">
+          <Input
+            id="teller-note"
             value={note}
             onChange={e => setNote(e.target.value)}
           />
-        </div>
+        </Field>
 
-        {/* Cảnh báo phân luồng duyệt */}
-        <div className={`rule-callout ${isAutoApprove ? 'auto' : 'maker-checker'}`}>
-          {isAutoApprove ? <Zap size={20} color="var(--success-green)" /> : <ShieldAlert size={20} color="var(--warning-amber)" />}
-          <div>
-            {isAutoApprove ? (
-              <div>
-                <b>HẠN MỨC ≤ 50,000,000 VND: TỰ ĐỘNG DUYỆT TỨC THÌ</b>
-                <div style={{ fontSize: '11.5px', opacity: 0.9 }}>
-                  Hệ thống kiểm toán tự động cộng tiền ví khách hàng và xuất biên lai ngay lập tức.
-                </div>
-              </div>
-            ) : (
-              <div>
-                <b>HẠN MỨC &gt; 50,000,000 VND: YÊU CẦU KIỂM SOÁT VIÊN DUYỆT</b>
-                <div style={{ fontSize: '11.5px', opacity: 0.9 }}>
-                  Giao dịch sẽ được chuyển sang hàng đợi của Kiểm soát viên (Manager) theo quy chuẩn Maker-Checker.
-                </div>
-              </div>
-            )}
+        <div
+          className={cn(
+            'flex items-start gap-3 rounded-lg border p-3.5 text-sm',
+            isAutoApprove
+              ? 'border-emerald-500/30 bg-emerald-500/5'
+              : 'border-amber-500/30 bg-amber-500/5'
+          )}
+        >
+          {isAutoApprove ? (
+            <Zap className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          )}
+          <div className="flex flex-col gap-0.5">
+            <span className="font-medium">
+              {isAutoApprove
+                ? 'Hạn mức ≤ 50.000.000 VND: tự động duyệt tức thì'
+                : 'Hạn mức > 50.000.000 VND: yêu cầu Kiểm soát viên duyệt'}
+            </span>
+            <span className="text-muted-foreground text-xs">
+              {isAutoApprove
+                ? 'Hệ thống kiểm toán tự động cộng tiền ví khách hàng và xuất biên lai ngay lập tức.'
+                : 'Giao dịch chuyển sang hàng đợi của Kiểm soát viên theo quy chuẩn Maker-Checker.'}
+            </span>
           </div>
         </div>
 
-        {/* Submit Button - Bo Viên Thuốc */}
-        <div style={{ marginTop: '20px' }}>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '13px', fontSize: '14.5px' }}
-            disabled={!matchedCustomer || isBlocked || isSubmitting}
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 size={16} className="spin" />
-                <span>ĐANG XỬ LÝ GIAO DỊCH...</span>
-              </>
-            ) : isBlocked ? (
-              <>
-                <Lock size={16} />
-                <span>TÀI KHOẢN ĐANG BỊ KHÓA — KHÔNG THỂ NẠP TIỀN</span>
-              </>
-            ) : isAutoApprove ? (
-              <>
-                <Zap size={16} />
-                <span>XÁC NHẬN NẠP TIỀN &amp; IN BIÊN LAI NGAY</span>
-                <ArrowRight size={16} />
-              </>
-            ) : (
-              <>
-                <ShieldAlert size={16} />
-                <span>GỬI LỆNH SANG KIỂM SOÁT VIÊN PHÊ DUYỆT</span>
-                <ArrowRight size={16} />
-              </>
-            )}
-          </button>
-        </div>
+        <Button type="submit" size="lg" className="w-full" disabled={!matchedCustomer || isBlocked || isSubmitting}>
+          {isSubmitting ? (
+            <><Spinner /><span>Đang xử lý giao dịch...</span></>
+          ) : isBlocked ? (
+            <><Lock /><span>Tài khoản đang bị khóa — không thể nạp tiền</span></>
+          ) : isAutoApprove ? (
+            <><Zap /><span>Xác nhận nạp tiền &amp; in biên lai ngay</span><ArrowRight /></>
+          ) : (
+            <><ShieldAlert /><span>Gửi lệnh sang Kiểm soát viên phê duyệt</span><ArrowRight /></>
+          )}
+        </Button>
       </form>
-    </div>
+    </SectionCard>
   );
 }

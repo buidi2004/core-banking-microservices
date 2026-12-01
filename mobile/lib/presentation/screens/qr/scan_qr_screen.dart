@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/network/permission_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
@@ -788,7 +788,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: GlassCard(
-        quality: GlassQuality.minimal,
+        quality: GlassQuality.standard,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Row(
@@ -947,8 +947,10 @@ class _ScannedQrVerificationSheetState
       }
 
       // 4. Kiểm tra chống tự chuyển tiền cho chính mình
-      const storage = FlutterSecureStorage();
-      final myPhone = await storage.read(key: AppConstants.keyPhoneNumber);
+      final myPhone = await AppSecureStorage.safeRead(
+        AppSecureStorage.instance,
+        key: AppConstants.keyPhoneNumber,
+      );
       if (myPhone != null &&
           myPhone.replaceAll(RegExp(r'[\s\.\-]'), '') ==
               account.replaceAll(RegExp(r'[\s\.\-]'), '')) {

@@ -160,8 +160,12 @@ class _BillInputScreenState extends State<BillInputScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: AdaptiveLiquidGlassLayer(
+            quality: GlassQuality.premium,
+            settings: kGlassGroupedFormMaterial,
+            blendAmount: 0.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Chọn nhà cung cấp dịch vụ',
                   style: AppTypography.titleLarge(
@@ -170,7 +174,6 @@ class _BillInputScreenState extends State<BillInputScreen> {
 
               // Provider Selector
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Column(
                   children: List.generate(_filteredProviders.length, (idx) {
                     final p = _filteredProviders[idx];
@@ -219,7 +222,6 @@ class _BillInputScreenState extends State<BillInputScreen> {
 
               // Customer Code Input Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -394,7 +396,6 @@ class _BillInputScreenState extends State<BillInputScreen> {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: GlassCard(
-                      quality: GlassQuality.minimal,
                       child: Material(
                         type: MaterialType.transparency,
                         child: ListTile(
@@ -438,7 +439,6 @@ class _BillInputScreenState extends State<BillInputScreen> {
               const SizedBox(height: 10),
 
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -475,7 +475,6 @@ class _BillInputScreenState extends State<BillInputScreen> {
               const SizedBox(height: 10),
 
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -528,6 +527,7 @@ class _BillInputScreenState extends State<BillInputScreen> {
 
               const SizedBox(height: 24),
             ],
+          ),
           ),
         ),
       ),

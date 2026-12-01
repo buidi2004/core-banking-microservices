@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package card.v1;
+
+option go_package = "github.com/senhong/core-banking/contracts/gen/go/card/v1;cardv1";
+option java_multiple_files = true;
+option java_package = "com.fintech.contracts.card.v1";
+option java_outer_classname = "CardServiceProto";
+option csharp_namespace = "Fintech.Contracts.Card.V1";
+
+service CardAuthorizationService {
+  rpc AuthorizeCardTransaction(AuthorizeCardTransactionRequest) returns (AuthorizeCardTransactionResponse);
+  rpc ReverseCardAuthorization(ReverseCardAuthorizationRequest) returns (ReverseCardAuthorizationResponse);
+}
+
+enum CardAuthChannel {
+  CARD_AUTH_CHANNEL_UNSPECIFIED = 0;
+  CARD_AUTH_CHANNEL_POS = 1;
+  CARD_AUTH_CHANNEL_ATM = 2;
+  CARD_AUTH_CHANNEL_ECOM = 3;
+  CARD_AUTH_CHANNEL_CONTACTLESS = 4;
+}
+
+message AuthorizeCardTransactionRequest {
+  string idempotency_key = 1;
+  string trace_id = 2;
+  string card_id = 3;
+  string user_id = 4;
+  string mti = 5;
+  string processing_code = 6;
+  int64 amount_vnd = 7;
+  string currency = 8;
+  CardAuthChannel channel = 9;
+  string merchant_id = 10;
+  string merchant_category_code = 11;
+  string stan = 12;
+  string retrieval_reference_number = 13;
+  bool pin_block_verified = 14;
+  bool international = 15;
+}
+
+message AuthorizeCardTransactionResponse {
+  bool approved = 1;
+  string iso_response_code = 2;
+  string auth_code = 3;
+  string decline_reason = 4;
+  string risk_decision = 5;
+  string wallet_reservation_id = 6;
+  int64 available_limit_after_vnd = 7;
+}
+
+message ReverseCardAuthorizationRequest {
+  string idempotency_key = 1;
+  string trace_id = 2;
+  string card_id = 3;
+  string original_retrieval_reference_number = 4;
+  string original_stan = 5;
+  int64 amount_vnd = 6;
+}
+
+message ReverseCardAuthorizationResponse {
+  bool reversed = 1;
+  string iso_response_code = 2;
+  string message = 3;
+}

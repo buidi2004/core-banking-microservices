@@ -219,7 +219,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
 
               // Auth Navigation Router Hub
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

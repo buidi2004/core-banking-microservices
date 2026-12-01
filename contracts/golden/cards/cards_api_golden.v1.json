@@ -1,0 +1,114 @@
+{
+  "version": "1.0.0",
+  "source": "com.fintech.payment.controller.CardController",
+  "endpoints": [
+    {
+      "name": "getCards_starterPack",
+      "method": "GET",
+      "path": "/api/v1/cards",
+      "headers": {
+        "X-User-Id": "golden-user-1",
+        "X-User-Name": "NGUYEN VAN A"
+      },
+      "expectedStatus": 200,
+      "expectedEnvelope": {
+        "success": true,
+        "message": "Danh sách thẻ thanh toán",
+        "error": null,
+        "errorCode": null
+      },
+      "expectedStarterPackTypes": ["credit", "debit", "virtual"],
+      "requiredCardFields": [
+        "id", "type", "title", "tier", "scheme", "number", "maskedNumber",
+        "holder", "expiry", "cvv", "limit", "available", "colorScheme",
+        "useAsset", "status", "onlinePayment", "intlPayment", "contactless",
+        "atmWithdraw", "physical"
+      ]
+    },
+    {
+      "name": "issueCard_debit",
+      "method": "POST",
+      "path": "/api/v1/cards/issue",
+      "headers": {
+        "X-User-Id": "golden-user-1",
+        "X-User-Name": "TRAN THI B"
+      },
+      "requestBody": {
+        "type": "DEBIT",
+        "physical": true,
+        "deliveryAddress": "123 Vo Van Tan, Q3, TP HCM"
+      },
+      "expectedStatus": 200,
+      "expectedEnvelope": {
+        "success": true,
+        "message": "Phát hành thẻ thành công",
+        "error": null,
+        "errorCode": null
+      },
+      "expectedDataSubset": {
+        "type": "debit",
+        "title": "SEN HỒNG NAPAS CHIP",
+        "tier": "THẺ GHI NỢ NỘI ĐỊA",
+        "scheme": "NAPAS",
+        "holder": "TRAN THI B",
+        "limit": 100000000,
+        "available": 100000000,
+        "colorScheme": "napas",
+        "useAsset": false,
+        "status": "ACTIVE",
+        "onlinePayment": true,
+        "intlPayment": false,
+        "contactless": true,
+        "atmWithdraw": true,
+        "physical": true
+      }
+    },
+    {
+      "name": "updateCardStatus_locked",
+      "method": "PATCH",
+      "path": "/api/v1/cards/{id}/status",
+      "headers": {
+        "X-User-Id": "golden-user-1"
+      },
+      "requestBody": {
+        "status": "LOCKED"
+      },
+      "expectedStatus": 200,
+      "expectedEnvelope": {
+        "success": true,
+        "message": "Cập nhật trạng thái thẻ thành công"
+      },
+      "expectedDataSubset": {
+        "status": "LOCKED"
+      }
+    },
+    {
+      "name": "updateCardSettings",
+      "method": "PUT",
+      "path": "/api/v1/cards/{id}/settings",
+      "headers": {
+        "X-User-Id": "golden-user-1"
+      },
+      "requestBody": {
+        "onlinePayment": false,
+        "intlPayment": false,
+        "contactless": true,
+        "atmWithdraw": false,
+        "limit": 80000000
+      },
+      "expectedStatus": 200,
+      "expectedEnvelope": {
+        "success": true,
+        "message": "Cập nhật tính năng thẻ thành công"
+      },
+      "expectedDataSubset": {
+        "onlinePayment": false,
+        "intlPayment": false,
+        "contactless": true,
+        "atmWithdraw": false,
+        "limit": 80000000,
+        "available": 80000000
+      }
+    }
+  ]
+}

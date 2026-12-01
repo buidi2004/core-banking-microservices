@@ -480,9 +480,11 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
 
   _PromotionTheme get _theme => _themes[widget.categoryKey] ?? _themes['car']!;
 
-  @override
-  void initState() {
-    super.initState();
+  bool _tickerEnabled = true;
+
+  void _startTimer() {
+    if (!_tickerEnabled || _theme.slides.length < 2) return;
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 6), (_) {
       if (!_pageController.hasClients || _theme.slides.length < 2) return;
       final next = (_page + 1) % _theme.slides.length;
@@ -492,6 +494,20 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
         curve: Curves.easeOutCubic,
       );
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.of(context);
+    if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
+    _tickerEnabled = enabled;
+    if (enabled) {
+      _startTimer();
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 
   @override

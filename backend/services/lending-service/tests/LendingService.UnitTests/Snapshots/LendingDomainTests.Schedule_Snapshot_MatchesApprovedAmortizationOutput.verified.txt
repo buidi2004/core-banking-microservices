@@ -1,0 +1,54 @@
+﻿{
+  TotalInterest: 630000.0,
+  TotalRepayment: 15630000.0,
+  FirstMonthlyPayment: 2680000.0,
+  Items: [
+    {
+      TermNumber: 1,
+      DueDate: Date_1,
+      PrincipalAmount: 2500000.0,
+      InterestAmount: 180000.0,
+      TotalAmount: 2680000.0,
+      RemainingBalance: 12500000.0
+    },
+    {
+      TermNumber: 2,
+      DueDate: Date_2,
+      PrincipalAmount: 2500000.0,
+      InterestAmount: 150000.0,
+      TotalAmount: 2650000.0,
+      RemainingBalance: 10000000.0
+    },
+    {
+      TermNumber: 3,
+      DueDate: Date_3,
+      PrincipalAmount: 2500000.0,
+      InterestAmount: 120000.0,
+      TotalAmount: 2620000.0,
+      RemainingBalance: 7500000.0
+    },
+    {
+      TermNumber: 4,
+      DueDate: Date_4,
+      PrincipalAmount: 2500000.0,
+      InterestAmount: 90000.0,
+      TotalAmount: 2590000.0,
+      RemainingBalance: 5000000.0
+    },
+    {
+      TermNumber: 5,
+      DueDate: Date_5,
+      PrincipalAmount: 2500000.0,
+      InterestAmount: 60000.0,
+      TotalAmount: 2560000.0,
+      RemainingBalance: 2500000.0
+    },
+    {
+      TermNumber: 6,
+      DueDate: Date_6,
+      PrincipalAmount: 2500000.0,
+      InterestAmount: 30000.0,
+      TotalAmount: 2530000.0
+    }
+  ]
+}

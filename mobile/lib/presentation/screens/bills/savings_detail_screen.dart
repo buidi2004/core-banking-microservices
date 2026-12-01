@@ -1,10 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
@@ -54,10 +54,13 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
   }
 
   Future<void> _loadUserInfo() async {
-    const storage = FlutterSecureStorage();
     try {
-      final name = await storage.read(key: AppConstants.keyFullName);
-      final phone = await storage.read(key: AppConstants.keyPhoneNumber);
+      final cached = await AppSecureStorage.safeReadMany(
+        AppSecureStorage.instance,
+        [AppConstants.keyFullName, AppConstants.keyPhoneNumber],
+      );
+      final name = cached[AppConstants.keyFullName];
+      final phone = cached[AppConstants.keyPhoneNumber];
       if (mounted) {
         setState(() {
           if (name != null && name.isNotEmpty) _userName = name;
@@ -418,7 +421,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
             return Container(
               decoration: const BoxDecoration(
                 color: AppColors.deepNavy,
@@ -981,7 +984,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
       double principal, double accruedInterest, double expectedInterest) {
     final totalExpected = principal + expectedInterest;
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -1123,7 +1126,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
 
   Widget _buildContractDetailsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(

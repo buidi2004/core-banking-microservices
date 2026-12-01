@@ -2,36 +2,113 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
+import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/core/utils/notification_parser.dart';
-import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({
+    super.key,
+    this.initialTab,
+    this.remoteDataSource,
+  });
+
+  final int? initialTab;
+  final NotificationRemoteDataSource? remoteDataSource;
+
+  @visibleForTesting
+  static void resetCacheForTest() =>
+      _NotificationsScreenState.resetCacheForTest();
+
+  /// Nạp sẵn thông báo biến động số dư vào RAM nền khi người dùng vừa vào Trang chủ
+  /// để khi mở màn Thông Báo hiển thị tức thì (0ms spinner).
+  static Future<void> prefetchBalanceNotifications() =>
+      _NotificationsScreenState.prefetchBalanceNotifications();
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
+  static String? _cachedTokenSignature;
+  static List<Map<String, dynamic>>? _cachedBalanceNotifs;
+  static List<Map<String, dynamic>>? _cachedPromoNotifs;
+  static List<Map<String, dynamic>>? _cachedSystemNotifs;
+  static List<Map<String, dynamic>>? _cachedPublicPromoNotifs;
+  static List<Map<String, dynamic>>? _cachedPublicSystemNotifs;
+  static final Map<String, String> _formattedTimeCache = <String, String>{};
+  static Future<void>? _prefetchBalanceInFlight;
+
+  static String _tokenSigOf(String token) =>
+      token.length > 24 ? token.substring(token.length - 24) : token;
+
+  static void resetCacheForTest() {
+    _cachedTokenSignature = null;
+    _cachedBalanceNotifs = null;
+    _cachedPromoNotifs = null;
+    _cachedSystemNotifs = null;
+    _cachedPublicPromoNotifs = null;
+    _cachedPublicSystemNotifs = null;
+    _prefetchBalanceInFlight = null;
+    _formattedTimeCache.clear();
+  }
+
+  static Future<void> prefetchBalanceNotifications() {
+    final existing = _prefetchBalanceInFlight;
+    if (existing != null) return existing;
+    final future = _runPrefetchBalance().whenComplete(() {
+      _prefetchBalanceInFlight = null;
+    });
+    _prefetchBalanceInFlight = future;
+    return future;
+  }
+
+  static Future<void> _runPrefetchBalance() async {
+    try {
+      String? token;
+      if (AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)) {
+        token = AppSecureStorage.readCached(AppConstants.keyAccessToken);
+      } else {
+        token = await AppSecureStorage.safeRead(
+          AppSecureStorage.instance,
+          key: AppConstants.keyAccessToken,
+        );
+      }
+      if (token == null || token.isEmpty) return;
+      final tokenSig = _tokenSigOf(token);
+      if (_cachedTokenSignature == tokenSig &&
+          _cachedBalanceNotifs != null &&
+          _cachedBalanceNotifs!.isNotEmpty) {
+        return;
+      }
+      final items =
+          await NotificationRemoteDataSource().getNotifications('BALANCE');
+      final prepared = _prepareItemsStatic(items);
+      _cachedTokenSignature = tokenSig;
+      _cachedBalanceNotifs = List<Map<String, dynamic>>.from(prepared);
+    } catch (_) {}
+  }
+
   int _selectedTab = 0; // 0: Biến động số dư, 1: Khuyến mãi, 2: Hệ thống
-  bool _isLoading = true;
+  bool _userSelectedTab = false;
+  final Set<int> _loadingTabs = <int>{};
+  final Set<int> _loadedTabs = <int>{};
   bool _isLoggedIn = true;
+  String? _publicLoadError;
 
   // Dữ liệu thực tế 100% từ Backend — KHÔNG DÙNG MOCK DATA
   final List<Map<String, dynamic>> _balanceNotifs = [];
@@ -40,78 +117,133 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   StreamSubscription? _notifSub;
   Timer? _reconcileTimer;
+  Future<void>? _pendingTransitionWait;
 
   void _scheduleReconcile() {
     _reconcileTimer?.cancel();
     _reconcileTimer = Timer(const Duration(milliseconds: 900), () {
-      if (mounted) _loadNotifications(silent: true);
+      if (mounted) _loadNotifications(silent: true, targetTab: 0);
     });
+  }
+
+  List<Map<String, dynamic>> _listForTab(int tab) {
+    if (tab == 0) return _balanceNotifs;
+    if (tab == 1) return _promoNotifs;
+    return _systemNotifs;
+  }
+
+  void _restoreWarmCacheSync() {
+    if (widget.remoteDataSource != null) return;
+    if (!AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)) return;
+    final cachedToken =
+        AppSecureStorage.readCached(AppConstants.keyAccessToken);
+    if (cachedToken != null && cachedToken.isNotEmpty) {
+      _isLoggedIn = true;
+      final tokenSig = cachedToken.length > 24
+          ? cachedToken.substring(cachedToken.length - 24)
+          : cachedToken;
+      if (_cachedTokenSignature != tokenSig) return;
+      if (_cachedBalanceNotifs != null && _cachedBalanceNotifs!.isNotEmpty) {
+        _balanceNotifs.addAll(_cachedBalanceNotifs!);
+      }
+      if (_cachedPromoNotifs != null && _cachedPromoNotifs!.isNotEmpty) {
+        _promoNotifs.addAll(_cachedPromoNotifs!);
+      }
+      if (_cachedSystemNotifs != null && _cachedSystemNotifs!.isNotEmpty) {
+        _systemNotifs.addAll(_cachedSystemNotifs!);
+      }
+    } else if (!AppSession.unlocked) {
+      _isLoggedIn = false;
+      if (_cachedPublicPromoNotifs != null &&
+          _cachedPublicPromoNotifs!.isNotEmpty) {
+        _promoNotifs.addAll(_cachedPublicPromoNotifs!);
+      }
+      if (_cachedPublicSystemNotifs != null &&
+          _cachedPublicSystemNotifs!.isNotEmpty) {
+        _systemNotifs.addAll(_cachedPublicSystemNotifs!);
+      }
+    }
+  }
+
+  void _ensureTabLoaded(int tab) {
+    if (_loadedTabs.contains(tab) || _loadingTabs.contains(tab)) return;
+    if (!_isLoggedIn && tab == 0) return;
+    if (!BackendCapabilities.promoAndSystemNotifications && tab != 0) return;
+    _loadNotifications(
+      silent: _listForTab(tab).isNotEmpty,
+      targetTab: tab,
+    );
   }
 
   @override
   void initState() {
     super.initState();
-    _loadNotifications();
+    final hasKnownToken = AppSecureStorage.isKeyKnown(
+            AppConstants.keyAccessToken) &&
+        (AppSecureStorage.readCached(AppConstants.keyAccessToken)?.isNotEmpty ??
+            false);
+    final requestedTab = widget.initialTab;
+    if (requestedTab != null && requestedTab >= 0 && requestedTab <= 2) {
+      _selectedTab = requestedTab;
+    } else if (!AppSession.unlocked &&
+        AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken) &&
+        !hasKnownToken) {
+      // Chỉ chuyển sang tab Hệ thống công khai khi thiết bị chưa có token phiên lưu sẵn
+      _selectedTab = 2;
+    }
+    _restoreWarmCacheSync();
+    final activeHasData = _listForTab(_selectedTab).isNotEmpty;
+    if (!activeHasData &&
+        (_isLoggedIn || _selectedTab != 0) &&
+        (BackendCapabilities.promoAndSystemNotifications ||
+            _selectedTab == 0)) {
+      _loadingTabs.add(_selectedTab);
+    }
+    _loadNotifications(silent: activeHasData, targetTab: _selectedTab);
     _initRealtime();
   }
 
   void _initRealtime() async {
-    final prefs = await SharedPreferences.getInstance();
-    final local = AuthLocalDataSourceImpl(prefs: prefs);
-    final token = await local.getAccessToken();
-    const secureStorage = FlutterSecureStorage();
-    final userId = await secureStorage.read(key: AppConstants.keyUserId);
-    var walletId = await secureStorage.read(key: AppConstants.keyWalletId);
-    if (walletId == null || walletId.isEmpty) {
-      try {
-        final wallet = await WalletRemoteDataSource().getMyWallet();
-        walletId = wallet.walletId;
-      } catch (_) {}
-    }
+    try {
+      if (!AppSession.unlocked) return;
+      final service = RealtimeNotificationService();
+      void subscribeStream() {
+        _notifSub?.cancel();
+        _notifSub = service.notificationStream.listen((data) {
+          if (!mounted) return;
+          final title = (data['title'] ?? 'Biến động số dư').toString();
+          final body = (data['body'] ?? data['content'] ?? data['message'] ?? '')
+              .toString();
+          final type = (data['type'] ?? '').toString().toUpperCase();
 
-    if (token != null) {
-      RealtimeNotificationService().connect(
-        walletId: walletId,
-        userId: userId,
-        accessToken: token,
-      );
-      _notifSub =
-          RealtimeNotificationService().notificationStream.listen((data) {
-        if (!mounted) return;
-        final title = (data['title'] ?? 'Biến động số dư').toString();
-        final body = (data['body'] ?? data['content'] ?? data['message'] ?? '')
-            .toString();
-        final type = (data['type'] ?? '').toString().toUpperCase();
+          // M-02, M-03: Sử dụng NotificationParser thống nhất
+          final amount = NotificationParser.parseAmount(
+            metadata: data,
+            body: body,
+            type: type,
+          );
+          final endingBalance = NotificationParser.parseEndingBalance(
+            metadata: data,
+            body: body,
+          );
+          final accountNumber = NotificationParser.parseAccountNumber(
+            metadata: data,
+            body: body,
+          );
+          final note = NotificationParser.parseNote(
+            metadata: data,
+            body: body,
+          );
+          final txId = (data['transactionId'] ?? data['id'] ?? '').toString();
 
-        // M-02, M-03: Sử dụng NotificationParser thống nhất
-        final amount = NotificationParser.parseAmount(
-          metadata: data,
-          body: body,
-          type: type,
-        );
-        final endingBalance = NotificationParser.parseEndingBalance(
-          metadata: data,
-          body: body,
-        );
-        final accountNumber = NotificationParser.parseAccountNumber(
-          metadata: data,
-          body: body,
-        );
-        final note = NotificationParser.parseNote(
-          metadata: data,
-          body: body,
-        );
-        final txId = (data['transactionId'] ?? data['id'] ?? '').toString();
-
-        // Chống trùng: cùng 1 giao dịch có thể được đẩy từ wallet topic + user topic,
-        // hoặc từ Rabbit + Kafka. Nếu đã có trong danh sách thì chỉ cập nhật.
-        final existingIndex = txId.isEmpty
-            ? -1
-            : _balanceNotifs
-                .indexWhere((n) => (n['txId']?.toString() ?? '') == txId);
-        if (existingIndex >= 0) {
-          setState(() {
-            _balanceNotifs[existingIndex]
+          // Chống trùng: cùng 1 giao dịch có thể được đẩy từ wallet topic + user topic,
+          // hoặc từ Rabbit + Kafka. Nếu đã có trong danh sách thì chỉ cập nhật.
+          final existingIndex = txId.isEmpty
+              ? -1
+              : _balanceNotifs
+                  .indexWhere((n) => (n['txId']?.toString() ?? '') == txId);
+          if (existingIndex >= 0) {
+            final updated = Map<String, dynamic>.from(_balanceNotifs[existingIndex])
               ..['title'] = title
               ..['body'] = body
               ..['content'] = body
@@ -122,12 +254,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ..['accountNumber'] = accountNumber ??
                   _balanceNotifs[existingIndex]['accountNumber']
               ..['note'] = note ?? _balanceNotifs[existingIndex]['note'];
-          });
-          return;
-        }
+            _prepareNotificationItem(updated);
+            setState(() {
+              _balanceNotifs[existingIndex] = updated;
+              if (_cachedBalanceNotifs != null &&
+                  existingIndex < _cachedBalanceNotifs!.length) {
+                _cachedBalanceNotifs![existingIndex] = updated;
+              }
+            });
+            return;
+          }
 
-        setState(() {
-          _balanceNotifs.insert(0, {
+          final liveItem = <String, dynamic>{
             // `id` là id của bản ghi notification (dùng cho API mark-as-read).
             // Bản realtime chưa có id DB nên dùng id tạm; sau khi đồng bộ sẽ thay bằng id thật.
             'id': 'live-$txId',
@@ -146,14 +284,63 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             'accountNumber': accountNumber,
             'note': note,
             'metadata': data,
-          });
-        });
+          };
+          _prepareNotificationItem(liveItem);
 
-        // Đồng bộ lại từ server sau khi notification đã được persist,
-        // để lấy id thật (mark-as-read) và trạng thái chuẩn.
-        _scheduleReconcile();
-      });
-    }
+          setState(() {
+            _balanceNotifs.insert(0, liveItem);
+            _cachedBalanceNotifs = List<Map<String, dynamic>>.from(_balanceNotifs);
+          });
+
+          // Đồng bộ lại từ server sau khi notification đã được persist,
+          // để lấy id thật (mark-as-read) và trạng thái chuẩn.
+          _scheduleReconcile();
+        });
+      }
+
+      if (service.isConnected) {
+        subscribeStream();
+        return;
+      }
+
+      // Lắng nghe Stream ngay lập tức để không bỏ lỡ thông báo đến trong lúc route đang trượt vào.
+      subscribeStream();
+
+      // Tránh đọc storage/gọi API ví/kết nối STOMP trong lúc route đang trượt vào.
+      await _waitRouteTransitionIfActive();
+      if (!mounted) return;
+
+      const secureStorage = AppSecureStorage.instance;
+      final token = AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)
+          ? AppSecureStorage.readCached(AppConstants.keyAccessToken)
+          : await AppSecureStorage.safeRead(secureStorage,
+              key: AppConstants.keyAccessToken);
+      if (token == null || token.isEmpty) return;
+
+      final cachedKeys = await AppSecureStorage.safeReadMany(
+        secureStorage,
+        const [
+          AppConstants.keyUserId,
+          AppConstants.keyWalletId,
+        ],
+      );
+      final userId = cachedKeys[AppConstants.keyUserId];
+      var walletId = cachedKeys[AppConstants.keyWalletId];
+      if (walletId == null || walletId.isEmpty) {
+        try {
+          final wallet = await WalletRemoteDataSource().getMyWallet();
+          walletId = wallet.walletId;
+        } catch (_) {}
+      }
+
+      if (AppSession.unlocked && !service.isConnected) {
+        service.connect(
+          walletId: walletId,
+          userId: userId,
+          accessToken: token,
+        );
+      }
+    } catch (_) {}
   }
 
   @override
@@ -163,60 +350,315 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     super.dispose();
   }
 
-  Future<void> _loadNotifications({bool silent = false}) async {
+  Future<void> _waitRouteTransitionIfActive() async {
     if (!mounted) return;
-    if (!silent) setState(() => _isLoading = true);
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim == null ||
+        anim.status != AnimationStatus.forward ||
+        anim.value >= 0.65) {
+      return;
+    }
+    if (_pendingTransitionWait != null) {
+      await _pendingTransitionWait;
+      return;
+    }
+    final completer = Completer<void>();
+    _pendingTransitionWait = completer.future;
+    void listener(AnimationStatus status) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
+        anim.removeStatusListener(listener);
+        if (!completer.isCompleted) completer.complete();
+      }
+    }
 
-    final prefs = await SharedPreferences.getInstance();
-    final token = await AuthLocalDataSourceImpl(prefs: prefs).getAccessToken();
-    if (token == null || token.isEmpty) {
+    anim.addStatusListener(listener);
+    await completer.future.timeout(
+      const Duration(milliseconds: 140),
+      onTimeout: () {
+        anim.removeStatusListener(listener);
+      },
+    );
+    _pendingTransitionWait = null;
+  }
+
+  static void _prepareNotificationItemStatic(Map<String, dynamic> item) {
+    final amount = (item['amount'] as num?)?.toDouble() ?? 0.0;
+    final bodyStr =
+        (item['content'] ?? item['body'] ?? item['message'] ?? '').toString();
+    final timeStr = (item['time'] ?? '').toString();
+    final isPositive = amount > 0 || bodyStr.contains('PS: +');
+    item['_isPositive'] = isPositive;
+    item['_bodyStr'] = bodyStr;
+    item['_titleStr'] = (item['title'] ?? '').toString();
+    item['_timeStr'] = timeStr;
+    item['_txIdStr'] = (item['txId'] ?? '').toString();
+    item['_formattedTime'] = _formatNotifTimeStatic(timeStr);
+    item['_formattedAmount'] = amount != 0
+        ? '${isPositive ? "+" : "-"}${CurrencyFormatter.formatVND(amount.abs())}'
+        : '';
+    final rawEnding = item['endingBalance']?.toString();
+    if (rawEnding != null && rawEnding.isNotEmpty) {
+      final endingVal = double.tryParse(rawEnding) ?? 0;
+      item['_formattedEndingBalance'] =
+          'Số dư sau GD: ${CurrencyFormatter.formatVND(endingVal)}';
+    } else {
+      item['_formattedEndingBalance'] = null;
+    }
+  }
+
+  static List<Map<String, dynamic>> _prepareItemsStatic(
+      List<Map<String, dynamic>> raw) {
+    for (final item in raw) {
+      _prepareNotificationItemStatic(item);
+    }
+    return raw;
+  }
+
+  void _prepareNotificationItem(Map<String, dynamic> item) =>
+      _prepareNotificationItemStatic(item);
+
+  List<Map<String, dynamic>> _prepareItems(List<Map<String, dynamic>> raw) =>
+      _prepareItemsStatic(raw);
+
+  bool _areNotifListsEquivalent(
+    List<Map<String, dynamic>> a,
+    List<Map<String, dynamic>> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final ai = a[i];
+      final bi = b[i];
+      if (ai['id'] != bi['id'] ||
+          ai['isRead'] != bi['isRead'] ||
+          ai['read'] != bi['read'] ||
+          ai['title'] != bi['title'] ||
+          ai['content'] != bi['content']) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _loadNotifications({
+    bool silent = false,
+    int? targetTab,
+  }) async {
+    if (!mounted) return;
+    final tab = (targetTab ?? _selectedTab).clamp(0, 2);
+    final useStaticCache = widget.remoteDataSource == null;
+
+    String? token;
+    if (AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)) {
+      token = AppSecureStorage.readCached(AppConstants.keyAccessToken);
+    } else {
+      try {
+        token = await AppSecureStorage.safeRead(
+          AppSecureStorage.instance,
+          key: AppConstants.keyAccessToken,
+        );
+      } catch (_) {
+        token = null;
+      }
+    }
+    final hasSavedToken = token != null && token.isNotEmpty;
+    final api = widget.remoteDataSource ?? NotificationRemoteDataSource();
+
+    if (!hasSavedToken) {
+      if (useStaticCache) {
+        _cachedTokenSignature = null;
+        _cachedBalanceNotifs = null;
+        _cachedPromoNotifs = null;
+        _cachedSystemNotifs = null;
+      }
+      _isLoggedIn = false;
+      _balanceNotifs.clear();
+
+      var effectiveTab = tab;
+      if (widget.initialTab == null && !_userSelectedTab && tab == 0) {
+        // Chưa từng đăng nhập / đã đăng xuất -> chuyển mượt sang tab Hệ thống công khai
+        effectiveTab = 2;
+        if (_selectedTab != 2 && mounted) {
+          setState(() {
+            _selectedTab = 2;
+            _loadingTabs.remove(0);
+          });
+        }
+      }
+
+      if (!BackendCapabilities.promoAndSystemNotifications || effectiveTab == 0) {
+        if (!mounted) return;
+        setState(() {
+          if (!BackendCapabilities.promoAndSystemNotifications) {
+            _promoNotifs.clear();
+            _systemNotifs.clear();
+          }
+          _publicLoadError = null;
+          _loadingTabs.remove(effectiveTab);
+        });
+        return;
+      }
+
+      final targetList = _listForTab(effectiveTab);
+      final publicType = effectiveTab == 1 ? 'PROMOTION' : 'SYSTEM';
+      if (useStaticCache && targetList.isEmpty) {
+        final cachedPublic = effectiveTab == 1
+            ? _cachedPublicPromoNotifs
+            : _cachedPublicSystemNotifs;
+        if (cachedPublic != null && cachedPublic.isNotEmpty) {
+          targetList.addAll(cachedPublic);
+        }
+      }
+
+      if (!silent && targetList.isEmpty && mounted) {
+        setState(() {
+          _loadingTabs.add(effectiveTab);
+          _publicLoadError = null;
+        });
+      }
+
+      try {
+        final prepared = _prepareItems(
+          await api.getPublicNotifications(type: publicType),
+        );
+        if (!mounted) return;
+        final isUnchanged = !_loadingTabs.contains(effectiveTab) &&
+            _publicLoadError == null &&
+            _areNotifListsEquivalent(targetList, prepared);
+        if (isUnchanged) {
+          _loadedTabs.add(effectiveTab);
+          return;
+        }
+        await _waitRouteTransitionIfActive();
+        if (!mounted) return;
+        if (useStaticCache) {
+          final snapshot = List<Map<String, dynamic>>.from(prepared);
+          if (effectiveTab == 1) {
+            _cachedPublicPromoNotifs = snapshot;
+          } else {
+            _cachedPublicSystemNotifs = snapshot;
+          }
+        }
+        _loadedTabs.add(effectiveTab);
+        final wasLoading = _loadingTabs.remove(effectiveTab);
+        if (!wasLoading &&
+            _publicLoadError == null &&
+            _areNotifListsEquivalent(targetList, prepared)) {
+          return;
+        }
+        setState(() {
+          targetList
+            ..clear()
+            ..addAll(prepared);
+          _publicLoadError = null;
+        });
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _publicLoadError = extractErrorMessage(error);
+          _loadingTabs.remove(effectiveTab);
+        });
+      }
+      return;
+    }
+
+    final tokenSig =
+        token.length > 24 ? token.substring(token.length - 24) : token;
+    if (useStaticCache && _cachedTokenSignature != tokenSig) {
+      _cachedBalanceNotifs = null;
+      _cachedPromoNotifs = null;
+      _cachedSystemNotifs = null;
+    }
+
+    if (!BackendCapabilities.promoAndSystemNotifications && tab != 0) {
       if (!mounted) return;
       setState(() {
-        _isLoggedIn = false;
-        _isLoading = false;
+        _isLoggedIn = true;
+        _promoNotifs.clear();
+        _systemNotifs.clear();
+        _loadingTabs.remove(tab);
       });
       return;
     }
 
-    _isLoggedIn = true;
-    try {
-      final api = NotificationRemoteDataSource();
-      if (!BackendCapabilities.promoAndSystemNotifications) {
-        // M-01: Backend chỉ có producer cho BALANCE, không gọi 2 endpoint PROMOTION và SYSTEM trả rỗng
-        final balanceResults = await api.getNotifications('BALANCE');
-        if (!mounted) return;
-        setState(() {
-          _balanceNotifs
-            ..clear()
-            ..addAll(balanceResults);
-          _promoNotifs.clear();
-          _systemNotifs.clear();
-          _isLoading = false;
-        });
-      } else {
-        final results = await Future.wait([
-          api.getNotifications('BALANCE'),
-          api.getNotifications('PROMOTION'),
-          api.getNotifications('SYSTEM'),
-        ]);
+    final targetList = _listForTab(tab);
+    if (useStaticCache &&
+        _cachedTokenSignature == tokenSig &&
+        targetList.isEmpty) {
+      final cachedTab = tab == 0
+          ? _cachedBalanceNotifs
+          : (tab == 1 ? _cachedPromoNotifs : _cachedSystemNotifs);
+      if (cachedTab != null && cachedTab.isNotEmpty) {
+        targetList.addAll(cachedTab);
+      }
+    }
 
-        if (!mounted) return;
+    if (targetList.isNotEmpty && _loadingTabs.contains(tab)) {
+      if (mounted) {
         setState(() {
-          _balanceNotifs
-            ..clear()
-            ..addAll(results[0]);
-          _promoNotifs
-            ..clear()
-            ..addAll(results[1]);
-          _systemNotifs
-            ..clear()
-            ..addAll(results[2]);
-          _isLoading = false;
+          _isLoggedIn = true;
+          _loadingTabs.remove(tab);
         });
       }
+    } else if (!silent && targetList.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _isLoggedIn = true;
+          _loadingTabs.add(tab);
+        });
+      }
+    }
+
+    _isLoggedIn = true;
+    final notifType = tab == 0 ? 'BALANCE' : (tab == 1 ? 'PROMOTION' : 'SYSTEM');
+    try {
+      final prepared = _prepareItems(await api.getNotifications(notifType));
+      if (!mounted) return;
+      final isUnchanged = !_loadingTabs.contains(tab) &&
+          _areNotifListsEquivalent(targetList, prepared);
+      if (isUnchanged) {
+        _loadedTabs.add(tab);
+        return;
+      }
+      // Tránh setState dựng ListView nặng ngay giữa lúc màn hình đang trượt vào.
+      await _waitRouteTransitionIfActive();
+      if (!mounted) return;
+      if (useStaticCache) {
+        _cachedTokenSignature = tokenSig;
+        final snapshot = List<Map<String, dynamic>>.from(prepared);
+        if (tab == 0) {
+          _cachedBalanceNotifs = snapshot;
+        } else if (tab == 1) {
+          _cachedPromoNotifs = snapshot;
+        } else {
+          _cachedSystemNotifs = snapshot;
+        }
+      }
+      _loadedTabs.add(tab);
+      final wasLoading = _loadingTabs.remove(tab);
+      if (!wasLoading && _areNotifListsEquivalent(targetList, prepared)) {
+        return;
+      }
+      setState(() {
+        targetList
+          ..clear()
+          ..addAll(prepared);
+        if (!BackendCapabilities.promoAndSystemNotifications) {
+          _promoNotifs.clear();
+          _systemNotifs.clear();
+        }
+      });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() => _loadingTabs.remove(tab));
+      // Nếu đọc thông báo ở trạng thái chưa mở khóa mà token vừa hết hạn -> rơi về chế độ công khai êm ái
+      if (!AppSession.unlocked) {
+        setState(() => _isLoggedIn = false);
+        if (tab != 0) {
+          unawaited(_loadNotifications(silent: true, targetTab: tab));
+        }
+        return;
+      }
       AppAlerts.showError(
         context,
         extractErrorMessage(error),
@@ -225,16 +667,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  String _formatNotifTime(String? raw) {
+  static String _formatNotifTimeStatic(String? raw) {
     if (raw == null || raw.isEmpty) return '';
+    final cached = _formattedTimeCache[raw];
+    if (cached != null) return cached;
+    var formatted = raw;
     try {
       final dt = DateTime.tryParse(raw);
       if (dt != null) {
         final local = dt.toLocal();
-        return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')} ${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+        formatted =
+            '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')} ${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
       }
     } catch (_) {}
-    return raw;
+    if (_formattedTimeCache.length > 500) {
+      _formattedTimeCache.clear();
+    }
+    _formattedTimeCache[raw] = formatted;
+    return formatted;
+  }
+
+  String _formatNotifTime(String? raw) => _formatNotifTimeStatic(raw);
+
+  String _notificationItemKey(Map<String, dynamic> item, int index) {
+    final txId = (item['_txIdStr'] ?? item['txId'] ?? '').toString();
+    if (txId.isNotEmpty) return 'tx:$txId:$_selectedTab';
+    final id = (item['id'] ?? '').toString();
+    if (id.isNotEmpty) return 'id:$id:$_selectedTab';
+    return 'idx:$index:$_selectedTab';
   }
 
   @override
@@ -278,23 +738,279 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
             ),
             Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 240),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: child,
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey('tab_${_selectedTab}_loading_$_isLoading'),
-                  child: _buildContent(currentList),
-                ),
-              ),
+              // Bỏ AnimatedSwitcher/FadeTransition bọc ngoài GlassContainer:
+              // tránh GPU saveLayer toàn màn và cho phép GlassBackdropGroup chia sẻ 1 backdrop read.
+              child: _buildContent(currentList),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  void _navigateToLogin() {
+    HapticFeedback.selectionClick();
+    try {
+      GoRouter.of(context).go('/auth/login');
+    } catch (_) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  void _showPublicNotificationDetail(
+    Map<String, dynamic> item, {
+    required int tabIndex,
+  }) {
+    final title = (item['_titleStr'] ?? item['title'] ?? '').toString();
+    final body = (item['_bodyStr'] ??
+            item['content'] ??
+            item['body'] ??
+            item['message'] ??
+            '')
+        .toString();
+    final timeStr = (item['_formattedTime'] as String?) ??
+        _formatNotifTime((item['time'] ?? '').toString());
+    final metadata = item['metadata'] is Map
+        ? Map<String, dynamic>.from(item['metadata'] as Map)
+        : const <String, dynamic>{};
+    final voucherCode = metadata['voucherCode']?.toString();
+    final isBalance = tabIndex == 0;
+    final isPromo = tabIndex == 1;
+    final amount = (item['amount'] as num?)?.toDouble() ?? 0.0;
+    final isPositive =
+        (item['_isPositive'] as bool?) ?? (amount > 0 || body.contains('PS: +'));
+    final formattedAmount = (item['_formattedAmount'] as String?) ??
+        (amount != 0
+            ? '${isPositive ? "+" : "-"}${CurrencyFormatter.formatVND(amount.abs())}'
+            : '');
+    final formattedEndingBalance = item['_formattedEndingBalance'] as String?;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: (isPromo ? AppColors.accentGold : AppColors.primary)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: (isPromo ? AppColors.accentGold : AppColors.primary)
+                                .withValues(alpha: 0.28),
+                            width: 0.6,
+                          ),
+                        ),
+                        child: Text(
+                          isBalance
+                              ? 'Biến động số dư'
+                              : (isPromo ? 'Khuyến mãi' : 'Thông báo hệ thống'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isPromo
+                                ? const Color(0xFFB45309)
+                                : AppColors.primaryText,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (timeStr.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          timeStr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMutedLight,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  style:
+                      AppTypography.titleMedium(color: AppColors.textPrimaryLight)
+                          .copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 17,
+                              height: 1.3),
+                ),
+                if (isBalance && formattedAmount.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    formattedAmount,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: isPositive
+                          ? AppColors.successTextLight
+                          : AppColors.errorText,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                if (isBalance &&
+                    formattedEndingBalance != null &&
+                    formattedEndingBalance.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    formattedEndingBalance,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryText,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.38,
+                  ),
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Text(
+                      body,
+                      style: AppTypography.bodyMedium(
+                              color: AppColors.textSecondaryLight)
+                          .copyWith(height: 1.5, fontSize: 14.5),
+                    ),
+                  ),
+                ),
+                if (voucherCode != null && voucherCode.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.2),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(CupertinoIcons.ticket_fill,
+                            size: 18, color: AppColors.primaryText),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Mã ưu đãi: $voucherCode',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                              color: AppColors.primaryText,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: voucherCode));
+                            HapticFeedback.selectionClick();
+                            AppAlerts.showSuccess(
+                              sheetCtx,
+                              'Đã sao chép mã $voucherCode.',
+                              title: 'Sao chép thành công',
+                            );
+                          },
+                          child: const Text('Sao chép'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('Đóng'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.of(sheetCtx).pop();
+                          if (AppSession.unlocked) {
+                            context.push(isBalance
+                                ? '/history'
+                                : (isPromo
+                                    ? '/promotions'
+                                    : '/settings/security'));
+                          } else {
+                            _navigateToLogin();
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(
+                          AppSession.unlocked
+                              ? (isBalance
+                                  ? 'Lịch sử GD'
+                                  : (isPromo ? 'Xem ưu đãi' : 'Bảo mật'))
+                              : 'Đăng nhập ngay',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -304,13 +1020,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         !BackendCapabilities.promoAndSystemNotifications) {
       final tabName = _selectedTab == 1 ? 'Khuyến mãi' : 'Hệ thống';
       return RefreshIndicator(
-        onRefresh: _loadNotifications,
+        onRefresh: () => _loadNotifications(targetTab: _selectedTab),
         color: AppColors.primary,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
           children: [
-            SizedBox(height: MediaQuery.of(context).size.height * 0.15),
+            SizedBox(height: MediaQuery.sizeOf(context).height * 0.15),
             Center(
               child: GlassContainer.card(
                 shape: const LiquidRoundedSuperellipse(borderRadius: 24),
@@ -363,13 +1079,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
     }
 
-    if (_isLoading) {
+    if (_loadingTabs.contains(_selectedTab)) {
       return const Center(
         child: CircularProgressIndicator(color: AppColors.primaryText),
       );
     }
 
-    if (!_isLoggedIn) {
+    // Bảo mật: Tab 0 (Biến động số dư cá nhân) luôn yêu cầu đăng nhập & mở khóa phiên
+    if (!_isLoggedIn && _selectedTab == 0) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -382,22 +1099,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(CupertinoIcons.lock,
-                    size: 48, color: AppColors.primaryText),
+                const Icon(CupertinoIcons.lock_shield_fill,
+                    size: 46, color: AppColors.primaryText),
                 const SizedBox(height: 16),
-                Text('Đăng nhập để xem thông báo',
+                Text('Đăng nhập để xem biến động số dư',
+                    textAlign: TextAlign.center,
                     style: AppTypography.titleMedium(
                         color: AppColors.textPrimaryLight)),
                 const SizedBox(height: 8),
                 Text(
-                  'Xem biến động số dư, ưu đãi và tin tức hệ thống từ ngân hàng',
+                  'Thông báo khuyến mãi & hệ thống có thể xem ngay ở 2 mục bên cạnh. Để xem biến động số dư cá nhân, vui lòng đăng nhập tài khoản (chưa đăng xuất vẫn xem lại được từ màn hình khóa).',
                   style: AppTypography.bodySmall(
                       color: AppColors.textSecondaryLight),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
-                  onPressed: () => context.push('/auth/login'),
+                  onPressed: _navigateToLogin,
                   child: const Text('Đăng nhập ngay'),
                 ),
               ],
@@ -409,38 +1127,47 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     if (currentList.isEmpty) {
       return RefreshIndicator(
-        onRefresh: _loadNotifications,
+        onRefresh: () => _loadNotifications(targetTab: _selectedTab),
         color: AppColors.primary,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+            SizedBox(height: MediaQuery.sizeOf(context).height * 0.22),
             Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _selectedTab == 0
-                        ? CupertinoIcons.arrow_up_arrow_down_circle
-                        : CupertinoIcons.bell_slash,
-                    size: 56,
-                    color: AppColors.textMutedLight.withOpacity(0.5),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    _selectedTab == 0
-                        ? 'Chưa có biến động số dư nào'
-                        : 'Chưa có thông báo nào trong mục này',
-                    style: AppTypography.bodyMedium(
-                        color: AppColors.textMutedLight),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Kéo xuống để cập nhật từ máy chủ',
-                    style: AppTypography.bodySmall(
-                        color: AppColors.textMutedLight.withOpacity(0.6)),
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _selectedTab == 0
+                          ? CupertinoIcons.arrow_up_arrow_down_circle
+                          : CupertinoIcons.bell_slash,
+                      size: 56,
+                      color: AppColors.textMutedLight.withOpacity(0.5),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      _selectedTab == 0
+                          ? 'Chưa có biến động số dư nào'
+                          : (_publicLoadError != null && !_isLoggedIn)
+                              ? 'Không thể tải thông báo công khai'
+                              : 'Chưa có thông báo nào trong mục này',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyMedium(
+                          color: AppColors.textMutedLight),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      (_publicLoadError != null && !_isLoggedIn)
+                          ? 'Vui lòng kiểm tra kết nối mạng và kéo xuống thử lại'
+                          : 'Kéo xuống để cập nhật từ máy chủ',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodySmall(
+                          color: AppColors.textMutedLight.withOpacity(0.65)),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -448,192 +1175,90 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: _loadNotifications,
-      color: AppColors.primary,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-        itemCount: currentList.length,
-        itemBuilder: (context, idx) {
-          final item = currentList[idx];
-          final isRead = (item['isRead'] ?? item['read'] ?? false) == true;
-          final isBalance = _selectedTab == 0;
-          final amount = (item['amount'] as num?)?.toDouble() ?? 0.0;
-          final bodyStr =
-              (item['content'] ?? item['body'] ?? item['message'] ?? '')
-                  .toString();
-          final titleStr = (item['title'] ?? '').toString();
-          final timeStr = (item['time'] ?? '').toString();
-          final txIdStr = (item['txId'] ?? '').toString();
-          final isPositive = amount > 0 || bodyStr.contains('PS: +');
-
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: GlassContainer.card(
-              shape: const LiquidRoundedSuperellipse(borderRadius: 20),
-              padding: const EdgeInsets.all(6),
-              clipBehavior: Clip.antiAlias,
-              settings: kGlassCardClearMaterial,
-              useOwnLayer: true,
-              quality: GlassQuality.premium,
-              child: Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    setState(() {
-                      item['isRead'] = true;
-                      item['read'] = true;
-                    });
-                    final id = item['id']?.toString();
-                    if (id != null &&
-                        id.isNotEmpty &&
-                        !id.startsWith('live-')) {
-                      NotificationRemoteDataSource().markRead(id);
-                    }
-                    if (isBalance) {
-                      final uri = Uri(
-                        path: '/history/detail',
-                        queryParameters: {
-                          'id': txIdStr,
-                          'title': titleStr,
-                          'amount': amount.toString(),
-                          'time': timeStr,
-                          'note': bodyStr,
-                        },
-                      );
-                      context.push(uri.toString());
-                    } else if (_selectedTab == 1) {
-                      context.push('/promotions');
-                    } else {
-                      context.push('/settings/security');
-                    }
-                  },
-                  leading: isBalance
-                      ? null
-                      : Stack(
-                          children: [
-                            CircleAvatar(
-                              backgroundColor:
-                                  AppColors.primary.withOpacity(0.18),
-                              child: Icon(
-                                _selectedTab == 1
-                                    ? CupertinoIcons.gift_fill
-                                    : CupertinoIcons.bell_fill,
-                                color: AppColors.primary,
-                                size: 20,
-                              ),
-                            ),
-                            if (!isRead)
-                              Positioned(
-                                top: 0,
-                                right: 0,
-                                child: Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.primary,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                  title: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return GlassBackdropGroup(
+      child: RefreshIndicator(
+        onRefresh: () => _loadNotifications(targetTab: _selectedTab),
+        color: AppColors.primary,
+        child: ListView.builder(
+          cacheExtent: 220,
+          addAutomaticKeepAlives: false,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+          itemCount: currentList.length + (!_isLoggedIn ? 1 : 0),
+          itemBuilder: (context, idx) {
+            if (!_isLoggedIn && idx == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.82),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.16),
+                      width: 0.6,
+                    ),
+                  ),
+                  child: Row(
                     children: [
+                      const Icon(CupertinoIcons.info_circle_fill,
+                          size: 18, color: AppColors.primaryText),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          titleStr,
-                          style: AppTypography.titleMedium(
-                            color: isRead
-                                ? AppColors.textSecondaryLight
-                                : AppColors.textPrimaryLight,
+                          'Đang xem thông báo công khai từ SenBank',
+                          style: AppTypography.bodySmall(
+                            color: AppColors.textPrimaryLight,
                           ).copyWith(
-                              fontWeight:
-                                  isRead ? FontWeight.w500 : FontWeight.bold,
-                              fontSize: 13),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                              fontWeight: FontWeight.w500, fontSize: 12.5),
                         ),
                       ),
-                      if (isBalance && amount != 0)
-                        Text(
-                          '${isPositive ? "+" : "-"}${CurrencyFormatter.formatVND(amount.abs())}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: isPositive
-                                ? AppColors.successTextLight
-                                : AppColors.errorText,
-                          ),
-                        ),
-                    ],
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 6),
-                      Text(
-                        bodyStr,
-                        style: AppTypography.bodySmall(
-                          color: isRead
-                              ? AppColors.textMutedLight
-                              : AppColors.textSecondaryLight,
-                        ).copyWith(height: 1.35),
-                      ),
-                      if (isBalance &&
-                          item['endingBalance'] != null &&
-                          item['endingBalance'].toString().isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Container(
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: _navigateToLogin,
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                              horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                                color: AppColors.primary.withOpacity(0.15)),
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(999),
                           ),
-                          child: Text(
-                            'Số dư sau GD: ${CurrencyFormatter.formatVND(double.tryParse(item['endingBalance'].toString()) ?? 0)}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primaryText,
-                              fontFeatures: [
-                                FontFeature.tabularFigures(),
-                              ],
+                          child: const Text(
+                            'Đăng nhập',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            _formatNotifTime(timeStr),
-                            style: const TextStyle(
-                                fontSize: 11, color: AppColors.textMutedLight),
-                          ),
-                          const Text('Xem chi tiết ›',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.primaryText,
-                                  fontWeight: FontWeight.w600)),
-                        ],
                       ),
                     ],
                   ),
                 ),
+              );
+            }
+            final itemIdx = !_isLoggedIn ? idx - 1 : idx;
+            final item = currentList[itemIdx];
+            return _NotificationListItem(
+              key: ValueKey<String>(_notificationItemKey(item, itemIdx)),
+              item: item,
+              selectedTab: _selectedTab,
+              isLoggedIn: _isLoggedIn,
+              remoteDataSource: widget.remoteDataSource,
+              onOpenPublicDetail: () => _showPublicNotificationDetail(
+                item,
+                tabIndex: _selectedTab,
               ),
-            ),
-          );
-        },
+              glassSettings: kGlassCardClearMaterial,
+              formatTimeFallback: _formatNotifTime,
+            );
+          },
+        ),
       ),
     );
   }
@@ -664,7 +1289,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         onSelected: (val) {
           if (_selectedTab != index) {
             HapticFeedback.selectionClick();
-            setState(() => _selectedTab = index);
+            setState(() {
+              _userSelectedTab = true;
+              _selectedTab = index;
+            });
+            _ensureTabLoaded(index);
           }
         },
         backgroundColor: Colors.white.withValues(alpha: 0.92),
@@ -677,6 +1306,306 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
         shadowColor: AppColors.primary.withValues(alpha: 0.25),
         elevation: isSelected ? 2 : 0,
+      ),
+    );
+  }
+}
+
+class _NotificationListItem extends StatefulWidget {
+  const _NotificationListItem({
+    super.key,
+    required this.item,
+    required this.selectedTab,
+    required this.isLoggedIn,
+    required this.glassSettings,
+    required this.formatTimeFallback,
+    required this.onOpenPublicDetail,
+    this.remoteDataSource,
+  });
+
+  final Map<String, dynamic> item;
+  final int selectedTab;
+  final bool isLoggedIn;
+  final LiquidGlassSettings glassSettings;
+  final String Function(String? raw) formatTimeFallback;
+  final VoidCallback onOpenPublicDetail;
+  final NotificationRemoteDataSource? remoteDataSource;
+
+  @override
+  State<_NotificationListItem> createState() => _NotificationListItemState();
+}
+
+class _NotificationListItemState extends State<_NotificationListItem> {
+  static const _kCardShape = LiquidRoundedSuperellipse(borderRadius: 20);
+  static const _kTapRadius = BorderRadius.all(Radius.circular(16));
+  static const _kUnreadDotDecoration = BoxDecoration(
+    color: AppColors.primary,
+    shape: BoxShape.circle,
+  );
+  static final _kAvatarBgColor = AppColors.primary.withOpacity(0.18);
+  static final _kEndingBalanceDecoration = BoxDecoration(
+    color: AppColors.primary.withOpacity(0.08),
+    borderRadius: const BorderRadius.all(Radius.circular(10)),
+    border: Border.all(color: AppColors.primary.withOpacity(0.15)),
+  );
+  static const _kEndingBalanceTextStyle = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    color: AppColors.primaryText,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+  static const _kTimeTextStyle = TextStyle(
+    fontSize: 11,
+    color: AppColors.textMutedLight,
+  );
+  static const _kSeeDetailTextStyle = TextStyle(
+    fontSize: 11,
+    color: AppColors.primaryText,
+    fontWeight: FontWeight.w600,
+  );
+
+  late final ValueNotifier<bool> _isReadNotifier;
+
+  bool _readFlag(Map<String, dynamic> item) =>
+      (item['isRead'] ?? item['read'] ?? false) == true;
+
+  @override
+  void initState() {
+    super.initState();
+    _isReadNotifier = ValueNotifier<bool>(_readFlag(widget.item));
+  }
+
+  @override
+  void didUpdateWidget(_NotificationListItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextRead = _readFlag(widget.item);
+    if (_isReadNotifier.value != nextRead) {
+      _isReadNotifier.value = nextRead;
+    }
+  }
+
+  @override
+  void dispose() {
+    _isReadNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final isBalance = widget.selectedTab == 0;
+    final amount = (item['amount'] as num?)?.toDouble() ?? 0.0;
+    final bodyStr = (item['_bodyStr'] ??
+            item['content'] ??
+            item['body'] ??
+            item['message'] ??
+            '')
+        .toString();
+    final titleStr = (item['_titleStr'] ?? item['title'] ?? '').toString();
+    final timeStr = (item['_timeStr'] ?? item['time'] ?? '').toString();
+    final txIdStr = (item['_txIdStr'] ?? item['txId'] ?? '').toString();
+    final isPositive =
+        (item['_isPositive'] as bool?) ?? (amount > 0 || bodyStr.contains('PS: +'));
+    final formattedTime = (item['_formattedTime'] as String?) ??
+        widget.formatTimeFallback(timeStr);
+    final formattedAmount = (item['_formattedAmount'] as String?) ??
+        (amount != 0
+            ? '${isPositive ? "+" : "-"}${CurrencyFormatter.formatVND(amount.abs())}'
+            : '');
+    String? formattedEndingBalance = item['_formattedEndingBalance'] as String?;
+    if (formattedEndingBalance == null &&
+        isBalance &&
+        item['endingBalance'] != null &&
+        item['endingBalance'].toString().isNotEmpty) {
+      formattedEndingBalance =
+          'Số dư sau GD: ${CurrencyFormatter.formatVND(double.tryParse(item['endingBalance'].toString()) ?? 0)}';
+    }
+
+    final staticFooter = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isBalance && formattedEndingBalance != null) ...[
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: _kEndingBalanceDecoration,
+            child: Text(
+              formattedEndingBalance,
+              style: _kEndingBalanceTextStyle,
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                formattedTime,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _kTimeTextStyle,
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              'Xem chi tiết ›',
+              style: _kSeeDetailTextStyle,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GlassContainer.card(
+        shape: _kCardShape,
+        padding: const EdgeInsets.all(6),
+        clipBehavior: Clip.none,
+        settings: widget.glassSettings,
+        useOwnLayer: true,
+        quality: GlassQuality.premium,
+        child: Material(
+          type: MaterialType.transparency,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _isReadNotifier,
+            child: staticFooter,
+            builder: (context, isRead, footerChild) {
+              return InkWell(
+                borderRadius: _kTapRadius,
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  if (!isRead) {
+                    item['isRead'] = true;
+                    item['read'] = true;
+                    _isReadNotifier.value = true;
+                    final id = item['id']?.toString();
+                    if (widget.isLoggedIn &&
+                        id != null &&
+                        id.isNotEmpty &&
+                        !id.startsWith('live-')) {
+                      (widget.remoteDataSource ?? NotificationRemoteDataSource())
+                          .markRead(id)
+                          .catchError((_) {});
+                    }
+                  }
+                  if (isBalance) {
+                    if (!AppSession.unlocked) {
+                      widget.onOpenPublicDetail();
+                      return;
+                    }
+                    final uri = Uri(
+                      path: '/history/detail',
+                      queryParameters: {
+                        'id': txIdStr,
+                        'title': titleStr,
+                        'amount': amount.toString(),
+                        'time': timeStr,
+                        'note': bodyStr,
+                      },
+                    );
+                    context.push(uri.toString());
+                  } else {
+                    widget.onOpenPublicDetail();
+                  }
+                },
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (!isBalance) ...[
+                        SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Stack(
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: _kAvatarBgColor,
+                                child: Icon(
+                                  widget.selectedTab == 1
+                                      ? CupertinoIcons.gift_fill
+                                      : CupertinoIcons.bell_fill,
+                                  color: AppColors.primary,
+                                  size: 20,
+                                ),
+                              ),
+                              if (!isRead)
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: _kUnreadDotDecoration,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    titleStr,
+                                    style: AppTypography.titleMedium(
+                                      color: isRead
+                                          ? AppColors.textSecondaryLight
+                                          : AppColors.textPrimaryLight,
+                                    ).copyWith(
+                                      fontWeight: isRead
+                                          ? FontWeight.w500
+                                          : FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (isBalance && formattedAmount.isNotEmpty)
+                                  Text(
+                                    formattedAmount,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: isPositive
+                                          ? AppColors.successTextLight
+                                          : AppColors.errorText,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              bodyStr,
+                              style: AppTypography.bodySmall(
+                                color: isRead
+                                    ? AppColors.textMutedLight
+                                    : AppColors.textSecondaryLight,
+                              ).copyWith(height: 1.35),
+                            ),
+                            if (footerChild != null) footerChild,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }

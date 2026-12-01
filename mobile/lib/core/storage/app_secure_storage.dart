@@ -127,6 +127,20 @@ class AppSecureStorage {
     } catch (_) {}
   }
 
+  /// Xóa đồng thời nhiều khóa khỏi L1 cache và SecureStorage.
+  static Future<void> safeDeleteMany(FlutterSecureStorage storage, List<String> keys) async {
+    if (keys.isEmpty) return;
+    for (final key in keys) {
+      _memoryCache.remove(key);
+      _knownReadKeys.add(key);
+    }
+    try {
+      await Future.wait(keys.map((k) => storage.delete(key: k)));
+    } on MissingPluginException {
+      rethrow;
+    } catch (_) {}
+  }
+
   /// Xóa toàn bộ dữ liệu an toàn
   static Future<void> safeDeleteAll(FlutterSecureStorage storage) async {
     _memoryCache.clear();

@@ -17,9 +17,17 @@ public final class KafkaTopicConstants {
     // ── Payment Service Topic ─────────────────────────────────────────────────
     public static final String TOPIC_PAYMENT_TRANSACTION_LIFECYCLE = "banking.payment.transaction-lifecycle.v1";
 
+    // ── Ledger Service Topic ──────────────────────────────────────────────────
+    public static final String TOPIC_LEDGER_JOURNAL_POSTED = "banking.ledger.journal-posted.v1";
+
+    // ── eKYC Service Topic ────────────────────────────────────────────────────
+    public static final String TOPIC_EKYC_VERIFICATION_COMPLETED = "banking.ekyc.verification-completed.v1";
+
     // ── Dead Letter Topics (.DLT) ─────────────────────────────────────────────
     public static final String DLT_WALLET_BALANCE_CHANGED = TOPIC_WALLET_BALANCE_CHANGED + ".DLT";
     public static final String DLT_PAYMENT_TRANSACTION_LIFECYCLE = TOPIC_PAYMENT_TRANSACTION_LIFECYCLE + ".DLT";
+    public static final String DLT_LEDGER_JOURNAL_POSTED = TOPIC_LEDGER_JOURNAL_POSTED + ".DLT";
+    public static final String DLT_EKYC_VERIFICATION_COMPLETED = TOPIC_EKYC_VERIFICATION_COMPLETED + ".DLT";
 
     // ── Cấu hình mặc định ─────────────────────────────────────────────────────
     public static final int DEFAULT_PARTITIONS = 6;

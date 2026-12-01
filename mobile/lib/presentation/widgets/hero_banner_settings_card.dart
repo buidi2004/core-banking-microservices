@@ -120,7 +120,7 @@ class _HeroBannerSettingsCardState extends State<HeroBannerSettingsCard> {
       builder: (context, heroState, _) {
         const presets = HeroBannerNotifier.presets;
         return GlassCard(
-          quality: GlassQuality.minimal,
+          quality: GlassQuality.standard,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(

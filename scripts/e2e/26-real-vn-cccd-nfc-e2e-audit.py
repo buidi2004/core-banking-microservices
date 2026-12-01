@@ -38,7 +38,23 @@ CERT_PATH = ROOT_DIR / "backend/services/ekyc-ai-service/certs/ekyc_public.pem"
 FACE_A_PATH = ROOT_DIR / "backend/services/ekyc-ai-service/models/face_a.jpg"
 FACE_B_PATH = ROOT_DIR / "backend/services/ekyc-ai-service/models/face_b.jpg"
 
-INTERNAL_KEY = "senhong-internal-ekyc-key-2026"
+
+def _load_internal_key() -> str:
+    val = os.getenv("EKYC_INTERNAL_API_KEY", "").strip()
+    if val:
+        return val
+    env_file = ROOT_DIR / ".env"
+    if env_file.exists():
+        for raw in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line.startswith("EKYC_INTERNAL_API_KEY="):
+                candidate = line.split("=", 1)[1].strip().strip('"').strip("'")
+                if candidate:
+                    return candidate
+    return "senhong-internal-ekyc-key-2026"
+
+
+INTERNAL_KEY = _load_internal_key()
 
 # Dữ liệu thẻ CCCD Việt Nam thật chuẩn C06 / ICAO 9303
 # 079: TP. Hồ Chí Minh | 0: Nam thế kỷ 20 | 95: Năm sinh 1995 | 012345: 6 số ngẫu nhiên
@@ -231,6 +247,8 @@ def main():
     """
     res = subprocess.run(["docker", "exec", "ewallet-postgres-identity", "psql", "-U", "identity_db_user", "-d", "ewallet_identity_db", "-c", sql_seed],
                          capture_output=True, text=True)
+    subprocess.run(["docker", "exec", "ewallet-redis", "redis-cli", "-n", "2", "del",
+                    f"ekyc:fail_count:{TEST_USER_ID}", f"ekyc:backoff:{TEST_USER_ID}"], capture_output=True)
     assert_ok(res.returncode == 0, "Đã khởi tạo user test trong ewallet_identity_db", f"Lỗi tạo user test: {res.stderr}")
 
     code_login, login_res = http_json(
@@ -384,9 +402,9 @@ def main():
               f"Phát hiện và chặn đứng kẻ mạo danh khuôn mặt thành công:\n"
               f"    ├─ Decision  : {res_fake.get('decision')}\n"
               f"    ├─ ErrorCode : {res_fake.get('errorCode')}\n"
-              f"    ├─ Similarity: {res_fake.get('faceMatch', {}).get('similarity'):.4f} (< 0.68 Ngưỡng Ngân Hàng)\n"
+              f"    ├─ Similarity: {(res_fake.get('faceMatch', {}).get('similarity') or 0.0):.4f} (< 0.68 Ngưỡng Ngân Hàng)\n"
               f"    └─ Message   : {res_fake.get('errorMessage')}",
-              "Lỗi: Không phát hiện được mặt mạo danh!")
+              f"Lỗi HTTP {code_fake}: {res_fake}")
 
     # Dọn dẹp dữ liệu test
     sql_cleanup = f"""

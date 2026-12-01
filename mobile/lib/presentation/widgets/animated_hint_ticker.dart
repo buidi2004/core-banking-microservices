@@ -26,17 +26,26 @@ class AnimatedHintTicker extends StatefulWidget {
 class AnimatedHintTickerState extends State<AnimatedHintTicker> {
   int _currentIndex = 0;
   Timer? _timer;
+  bool _tickerEnabled = true;
 
   int get currentIndex => _currentIndex;
 
   @override
-  void initState() {
-    super.initState();
-    _startTimer();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.of(context);
+    if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
+    _tickerEnabled = enabled;
+    if (enabled) {
+      _startTimer();
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 
   void _startTimer() {
-    if (widget.hints.length <= 1) return;
+    if (!_tickerEnabled || widget.hints.length <= 1) return;
     _timer?.cancel();
     _timer = Timer.periodic(widget.interval, (_) {
       if (!mounted) return;

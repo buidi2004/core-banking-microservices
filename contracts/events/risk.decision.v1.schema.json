@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/risk.decision.v1.schema.json",
+  "title": "RiskDecisionEventV1",
+  "description": "Topic: banking.risk.decision.v1 (partition key: transactionId)",
+  "allOf": [
+    { "$ref": "envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "topic": { "const": "banking.risk.decision.v1" },
+        "producerService": { "const": "risk-limit-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "decisionId",
+            "transactionId",
+            "userId",
+            "walletId",
+            "amountVnd",
+            "transactionType",
+            "decision",
+            "score",
+            "ruleVersion",
+            "reasonCodes",
+            "shadowMode",
+            "evaluatedAt"
+          ],
+          "properties": {
+            "decisionId": { "type": "string", "minLength": 1 },
+            "transactionId": { "type": "string", "minLength": 1 },
+            "userId": { "type": "string", "minLength": 1 },
+            "walletId": { "type": "string" },
+            "amountVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "transactionType": { "type": "string", "minLength": 1 },
+            "channel": { "type": "string" },
+            "decision": { "type": "string", "enum": ["APPROVE", "REVIEW", "BLOCK"] },
+            "score": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "ruleVersion": { "type": "string", "minLength": 1 },
+            "reasonCodes": { "type": "array", "items": { "type": "string" } },
+            "shadowMode": { "type": "boolean" },
+            "failOpenApplied": { "type": "boolean" },
+            "evaluatedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

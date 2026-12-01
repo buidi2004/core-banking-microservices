@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/risk.limit-changed.v1.schema.json",
+  "title": "RiskLimitChangedEventV1",
+  "description": "Topic: banking.risk.limit-changed.v1 (partition key: targetId)",
+  "allOf": [
+    { "$ref": "envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "topic": { "const": "banking.risk.limit-changed.v1" },
+        "producerService": { "const": "risk-limit-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "targetType",
+            "targetId",
+            "perTransactionLimitVnd",
+            "dailyLimitVnd",
+            "monthlyLimitVnd",
+            "changedBy",
+            "changedAt"
+          ],
+          "properties": {
+            "targetType": { "type": "string", "enum": ["USER", "KYC_TIER", "CHANNEL", "PRODUCT"] },
+            "targetId": { "type": "string", "minLength": 1 },
+            "perTransactionLimitVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "dailyLimitVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "monthlyLimitVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "changedBy": { "type": "string", "minLength": 1 },
+            "reason": { "type": ["string", "null"] },
+            "changedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

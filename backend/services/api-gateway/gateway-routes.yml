@@ -174,8 +174,31 @@ spring:
                 name: identityServiceCb
                 fallbackUri: forward:/fallback/identity
 
-        - id: identity-service-kyc
+        - id: identity-service-customers
           uri: ${IDENTITY_SERVICE_URI:http://identity-service:8081}
+          predicates:
+            - Path=/api/v1/customers/**, /api/v1/customers
+          filters:
+            - name: JwtAuthenticationFilter
+            - name: CircuitBreaker
+              args:
+                name: identityServiceCb
+                fallbackUri: forward:/fallback/identity
+
+        - id: ekyc-service-api
+          uri: ${EKYC_SERVICE_URI:http://ekyc-service:8091}
+          predicates:
+            - Path=/api/v1/ekyc/ai/**, /api/v1/ekyc/**
+          filters:
+            - name: JwtAuthenticationFilter
+            - AddRequestHeader=X-Ekyc-Gateway-Key, ${EKYC_INTERNAL_API_KEY:}
+            - name: CircuitBreaker
+              args:
+                name: ekycAiServiceCb
+                fallbackUri: forward:/fallback/default
+
+        - id: identity-service-kyc
+          uri: ${KYC_SERVICE_URI:http://ekyc-service:8091}
           predicates:
             - Path=/api/v1/kyc/**
           filters:

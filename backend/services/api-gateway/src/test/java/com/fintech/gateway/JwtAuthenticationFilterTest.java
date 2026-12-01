@@ -284,19 +284,52 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("10. Chặn 403 truy cập từ ngoài vào endpoint nội bộ /api/v1/kyc/internal/**")
+    @DisplayName("10. Chặn 403 truy cập từ ngoài vào endpoint nội bộ /api/v1/kyc/internal/** và /internal/v1/**")
     void shouldBlockExternalAccessToInternalKycEndpoints() {
         String token = createToken("attacker-001", "0901111222", "ROLE_USER", "UNVERIFIED", "ACCESS", 3600);
-        MockServerHttpRequest request = MockServerHttpRequest
-                .post("/api/v1/kyc/internal/auto-approve")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .build();
-        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+        for (String path : new String[]{
+                "/api/v1/kyc/internal/auto-approve",
+                "/api/v1/ekyc/internal/sync",
+                "/internal/v1/infer/liveness"
+        }) {
+            MockServerHttpRequest request = MockServerHttpRequest
+                    .post(path)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .build();
+            MockServerWebExchange exchange = MockServerWebExchange.from(request);
 
-        StepVerifier.create(filter.filter(exchange, filterChain))
-                .verifyComplete();
+            StepVerifier.create(filter.filter(exchange, filterChain))
+                    .verifyComplete();
 
-        assertEquals(HttpStatus.FORBIDDEN, exchange.getResponse().getStatusCode());
+            assertEquals(HttpStatus.FORBIDDEN, exchange.getResponse().getStatusCode());
+        }
         verify(filterChain, never()).filter(any());
+    }
+
+    @Test
+    @DisplayName("11. Cho phép truy cập công khai /api/v1/notifications/public không cần JWT, nhưng vẫn chặn /api/v1/notifications cá nhân")
+    void shouldAllowPublicNotificationsWithoutJwtButProtectPersonalNotifications() {
+        MockServerHttpRequest publicReq = MockServerHttpRequest
+                .get("/api/v1/notifications/public")
+                .build();
+        MockServerWebExchange publicEx = MockServerWebExchange.from(publicReq);
+        when(filterChain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
+
+        StepVerifier.create(filter.filter(publicEx, filterChain))
+                .verifyComplete();
+        verify(filterChain, times(1)).filter(any());
+
+        for (String protectedPath : new String[]{
+                "/api/v1/notifications",
+                "/api/v1/notifications/unread-count",
+                "/api/v1/notifications/settings"
+        }) {
+            MockServerHttpRequest req = MockServerHttpRequest.get(protectedPath).build();
+            MockServerWebExchange ex = MockServerWebExchange.from(req);
+            StepVerifier.create(filter.filter(ex, filterChain))
+                    .verifyComplete();
+            assertEquals(HttpStatus.UNAUTHORIZED, ex.getResponse().getStatusCode(),
+                    "Endpoint " + protectedPath + " bắt buộc JWT");
+        }
     }
 }

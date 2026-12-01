@@ -1,7 +1,12 @@
 import React from 'react';
 import { VaultSummary } from '../types';
 import { formatCurrency } from '../utils';
-import { Briefcase, ShieldCheck, AlertTriangle, ArrowDownLeft, Scale, Building2, CheckCircle2, Clock, Download, FileSpreadsheet } from 'lucide-react';
+import { Briefcase, ShieldCheck, AlertTriangle, ArrowDownLeft, Scale, Building2, CheckCircle2, Clock, Download } from 'lucide-react';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatCard, StatCardTone } from '@/components/shared/StatCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 
 interface VaultSummaryWidgetProps {
   summary: VaultSummary;
@@ -11,21 +16,18 @@ export function VaultSummaryWidget({ summary }: VaultSummaryWidgetProps) {
   const usagePct = ((summary.currentBalance / summary.maxLimit) * 100).toFixed(1);
   const pct = Math.min(100, parseFloat(usagePct));
 
-  let badgeClass = 'badge badge-emerald';
+  let badgeTone: 'success' | 'warning' | 'negative' = 'success';
   let badgeText = 'KÉT QUẦY AN TOÀN';
   let BadgeIcon = ShieldCheck;
-  let barBg = 'var(--tone-positive)';
 
   if (pct > 90) {
-    badgeClass = 'badge badge-rose';
+    badgeTone = 'negative';
     badgeText = 'VƯỢT HẠN MỨC';
     BadgeIcon = AlertTriangle;
-    barBg = 'var(--tone-negative)';
   } else if (pct > 70) {
-    badgeClass = 'badge badge-amber';
+    badgeTone = 'warning';
     badgeText = 'TỒN CAO';
     BadgeIcon = AlertTriangle;
-    barBg = 'var(--tone-warning)';
   }
 
   const handleExportVaultReport = () => {
@@ -58,108 +60,86 @@ export function VaultSummaryWidget({ summary }: VaultSummaryWidgetProps) {
   };
 
   return (
-    <div className="card">
-      <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
-          <Briefcase size={18} color="var(--primary-blue)" />
-          <span>TỔNG KẾT KÉT QUỸ TIỀN MẶT TRONG NGÀY</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            type="button"
-            onClick={handleExportVaultReport}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '4px 10px',
-              borderRadius: '6px',
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-subtle)',
-              fontSize: '11px',
-              fontWeight: 600,
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-            }}
-          >
-            <Download size={12} />
-            <span>Xuất Biên Bản Kiểm Kê (CSV)</span>
-          </button>
-          <span className={badgeClass}>
-            <BadgeIcon size={13} />
-            <span>{badgeText}</span>
-          </span>
-        </div>
+    <SectionCard
+      title="Tổng kết két quỹ tiền mặt trong ngày"
+      description="Chi nhánh Quận 1 (TP.HCM)"
+      icon={<Briefcase />}
+      actions={
+        <>
+          <Button variant="outline" size="sm" onClick={handleExportVaultReport}>
+            <Download />
+            Xuất biên bản kiểm kê
+          </Button>
+          <StatusBadge tone={badgeTone} icon={<BadgeIcon />} label={badgeText} />
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <StatCard
+          label="Tồn quỹ đầu ngày"
+          value={formatCurrency(summary.openingBalance)}
+          icon={<Building2 />}
+          className="ring-foreground/5"
+        />
+        <StatCardTone
+          label="Tổng thu hôm nay"
+          value={`+${formatCurrency(summary.totalCashIn)}`}
+          tone="positive"
+          icon={<ArrowDownLeft />}
+          className="ring-foreground/5"
+        />
+        <StatCard
+          label="Tồn quỹ thực tế"
+          value={formatCurrency(summary.currentBalance)}
+          icon={<Briefcase />}
+          className="ring-foreground/5"
+        />
+        <StatCardTone
+          label="Hạn mức an toàn"
+          value={formatCurrency(summary.maxLimit)}
+          tone="warning"
+          icon={<ShieldCheck />}
+          className="ring-foreground/5"
+        />
       </div>
 
-      <div className="vault-grid">
-        <div className="vault-metric">
-          <span className="vault-metric-label">
-            <Building2 size={13} />
-            <span>Tồn Quỹ Đầu Ngày</span>
-          </span>
-          <span className="vault-metric-value mono" style={{ color: 'var(--text-secondary)' }}>
-            {formatCurrency(summary.openingBalance)}
-          </span>
-        </div>
-        <div className="vault-metric">
-          <span className="vault-metric-label">
-            <ArrowDownLeft size={13} color="var(--success-green)" />
-            <span>Tổng Thu Hôm Nay</span>
-          </span>
-          <span className="vault-metric-value mono" style={{ color: 'var(--success-green)' }}>
-            +{formatCurrency(summary.totalCashIn)}
-          </span>
-        </div>
-        <div className="vault-metric">
-          <span className="vault-metric-label">
-            <Briefcase size={13} color="var(--primary-blue)" />
-            <span>Tồn Quỹ Thực Tế Quầy</span>
-          </span>
-          <span className="vault-metric-value mono" style={{ color: 'var(--text-secondary)' }}>
-            {formatCurrency(summary.currentBalance)}
-          </span>
-        </div>
-        <div className="vault-metric">
-          <span className="vault-metric-label">
-            <ShieldCheck size={13} color="var(--warning-amber)" />
-            <span>Hạn Mức An Toàn Quỹ</span>
-          </span>
-          <span className="vault-metric-value mono" style={{ color: 'var(--warning-amber)' }}>
-            {formatCurrency(summary.maxLimit)}
-          </span>
-        </div>
-      </div>
-
-      <div style={{ marginTop: '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
-          <span style={{ color: 'var(--text-secondary)' }}>Tỷ lệ sử dụng hạn mức két quầy:</span>
-          <span className="mono" style={{ fontWeight: 700, color: pct > 70 ? 'var(--warning-amber)' : 'var(--primary-blue)' }}>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">Tỷ lệ sử dụng hạn mức két quầy</span>
+          <span className={cn(
+            'font-mono font-semibold tabular-nums',
+            pct > 90 ? 'text-red-600 dark:text-red-400' : pct > 70 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'
+          )}>
             {usagePct}%
           </span>
         </div>
-        <div className="progress-bar-container">
-          <div className="progress-bar-fill" style={{ width: `${pct}%`, background: barBg }}></div>
+        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn(
+              'h-full rounded-full transition-all',
+              pct > 90 ? 'bg-red-500' : pct > 70 ? 'bg-amber-500' : 'bg-primary'
+            )}
+            style={{ width: `${pct}%` }}
+          />
         </div>
       </div>
 
-      <div className="vault-footer-info">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--success-green)', fontWeight: 700 }}>
-            <CheckCircle2 size={13} />
-            <span>{summary.successCount} Thành công</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
+        <div className="flex items-center gap-3">
+          <span className="flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-3.5" />
+            {summary.successCount} thành công
           </span>
-          <span style={{ color: 'var(--text-muted)' }}>|</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--warning-amber)', fontWeight: 700 }}>
-            <Clock size={13} />
-            <span>{summary.pendingCount} Chờ duyệt</span>
+          <span className="flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+            <Clock className="size-3.5" />
+            {summary.pendingCount} chờ duyệt
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--success-green)', fontWeight: 600 }}>
-          <Scale size={13} />
-          <span>Khớp 100% Sổ Cái TK 1011</span>
-        </div>
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <Scale className="size-3.5" />
+          Khớp 100% sổ cái TK 1011
+        </span>
       </div>
-    </div>
+    </SectionCard>
   );
 }

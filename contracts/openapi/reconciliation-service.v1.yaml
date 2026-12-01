@@ -1,0 +1,153 @@
+openapi: 3.0.3
+info:
+  title: Sen Hong Core Banking - Reconciliation Service API
+  version: 1.0.0
+  description: Ops/Admin REST API for statement ingestion, EOD matching runs, break management, and deterministic reports.
+servers:
+  - url: http://localhost:8080
+    description: API Gateway (Admin/Ops JWT required)
+  - url: http://localhost:8088
+    description: reconciliation-service direct
+
+paths:
+  /api/v1/reconciliation/statements/import:
+    post:
+      summary: Import partner settlement statement (mock NAPAS/VietQR CSV/JSON)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatementImportRequest' }
+      responses:
+        '200':
+          description: Imported statement batch summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/reconciliation/runs:
+    post:
+      summary: Trigger deterministic reconciliation run (supports dryRun=true)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TriggerReconciliationRunRequest' }
+      responses:
+        '200':
+          description: Reconciliation run result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+    get:
+      summary: List reconciliation runs
+      responses:
+        '200':
+          description: Runs list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/reconciliation/runs/{id}/report:
+    get:
+      summary: Export deterministic EOD reconciliation report (JSON/CSV)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, csv], default: json }
+      responses:
+        '200':
+          description: Deterministic report output
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/reconciliation/breaks:
+    get:
+      summary: List reconciliation breaks with optional filters
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, ASSIGNED, RESOLVED, WAIVED] }
+        - name: breakType
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Breaks list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/reconciliation/breaks/{id}/resolve:
+    post:
+      summary: Assign or resolve a reconciliation break with audit note
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveBreakRequest' }
+      responses:
+        '200':
+          description: Updated break
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+components:
+  schemas:
+    StatementRecord:
+      type: object
+      required: [externalRef, transactionId, amountVnd, currency, status, settledAt]
+      properties:
+        externalRef: { type: string }
+        transactionId: { type: string }
+        amountVnd: { type: integer, minimum: 0 }
+        currency: { type: string, default: VND }
+        status: { type: string }
+        settledAt: { type: string, format: date-time }
+
+    StatementImportRequest:
+      type: object
+      required: [partnerCode, businessDate, records]
+      properties:
+        partnerCode: { type: string, enum: [NAPAS_MOCK, VIETQR_MOCK, INTERNAL_BANK] }
+        businessDate: { type: string, format: date }
+        records:
+          type: array
+          items: { $ref: '#/components/schemas/StatementRecord' }
+
+    TriggerReconciliationRunRequest:
+      type: object
+      required: [partnerCode, businessDate]
+      properties:
+        partnerCode: { type: string }
+        businessDate: { type: string, format: date }
+        dryRun: { type: boolean, default: true }
+
+    ResolveBreakRequest:
+      type: object
+      required: [action, resolutionNote]
+      properties:
+        action: { type: string, enum: [ASSIGN, ADJUST_DRY_RUN, RESOLVE, WAIVE] }
+        owner: { type: string }
+        resolutionNote: { type: string }
+
+    GenericApiResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: {}
+        error: { type: string, nullable: true }
+        errorCode: { type: string, nullable: true }

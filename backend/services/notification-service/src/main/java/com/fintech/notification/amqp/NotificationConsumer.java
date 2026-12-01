@@ -33,6 +33,8 @@ public class NotificationConsumer {
 
     private static final DateTimeFormatter TIME_FORMATTER =
             DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+    private static final ThreadLocal<NumberFormat> VI_NUMBER_FORMAT =
+            ThreadLocal.withInitial(() -> NumberFormat.getInstance(new Locale("vi", "VN")));
 
     private final EventIdempotencyStore idempotencyStore;
     private final NotificationService notificationService;
@@ -227,21 +229,28 @@ public class NotificationConsumer {
 
         try {
             notificationService.save(Notification.create(resolvedUserId, "BALANCE", title, bodyText, "FCM", dataPayload));
-            if (auditEventPublisher != null) {
-                auditEventPublisher.publish(new AuditEvent(
-                        java.util.UUID.randomUUID(), java.time.Instant.now(), "notification-service",
-                        "NOTIFICATION_CREATED", "NOTIFICATION", resolvedUserId, null, null, null,
-                        event.getTransactionId(), null, null, null, null, null));
-            }
         } catch (Exception e) {
             log.error("Failed to persist notification for userId={} walletId={}", resolvedUserId, walletId, e);
         }
 
+        // Đẩy WebSocket STOMP cho app người dùng ngay sau khi lưu DB, trước Kafka audit và FCM
         webSocketNotifier.pushToWallet(walletId, payload);
         if (hasText(resolvedUserId)) {
             webSocketNotifier.pushToUser(resolvedUserId, payload);
         }
         webSocketNotifier.pushToAdmin(payload);
+
+        if (auditEventPublisher != null) {
+            try {
+                auditEventPublisher.publish(new AuditEvent(
+                        java.util.UUID.randomUUID(), java.time.Instant.now(), "notification-service",
+                        "NOTIFICATION_CREATED", "NOTIFICATION", resolvedUserId, null, null, null,
+                        event.getTransactionId(), null, null, null, null, null));
+            } catch (Exception e) {
+                log.warn("Failed to publish audit event for notification txId={}: {}",
+                        event.getTransactionId(), e.getMessage());
+            }
+        }
 
         fcmPushSender.sendPushNotification(resolvedUserId, title, bodyText, data);
     }
@@ -346,8 +355,7 @@ public class NotificationConsumer {
     }
 
     private String format(BigDecimal value) {
-        NumberFormat formatter = NumberFormat.getInstance(new Locale("vi", "VN"));
-        return formatter.format(value != null ? value : BigDecimal.ZERO);
+        return VI_NUMBER_FORMAT.get().format(value != null ? value : BigDecimal.ZERO);
     }
 
     private boolean hasText(String value) {

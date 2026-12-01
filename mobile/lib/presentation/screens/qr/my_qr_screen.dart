@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
@@ -45,10 +45,13 @@ class _MyQRScreenState extends State<MyQRScreen> {
   }
 
   Future<void> _loadUserInfo() async {
-    const storage = FlutterSecureStorage();
     try {
-      final cachedPhone = await storage.read(key: AppConstants.keyPhoneNumber);
-      final cachedName = await storage.read(key: AppConstants.keyFullName);
+      final cached = await AppSecureStorage.safeReadMany(
+        AppSecureStorage.instance,
+        [AppConstants.keyPhoneNumber, AppConstants.keyFullName],
+      );
+      final cachedPhone = cached[AppConstants.keyPhoneNumber];
+      final cachedName = cached[AppConstants.keyFullName];
       if (mounted) {
         setState(() {
           if (cachedPhone != null && cachedPhone.isNotEmpty) {
@@ -557,7 +560,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
                 const SizedBox(height: 10),
 
                 GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: Column(
                     children: List.generate(_accounts.length, (idx) {
                       final acc = _accounts[idx];
@@ -749,7 +752,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: GlassCard(
-                        quality: GlassQuality.minimal,
+                        quality: GlassQuality.standard,
                         child: Padding(
                           padding: const EdgeInsets.all(14),
                           child: Row(
@@ -811,7 +814,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
 
                 // QR & Transfer Router Hub Card
                 GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

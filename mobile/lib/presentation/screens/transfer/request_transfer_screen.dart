@@ -296,7 +296,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                         color: AppColors.textPrimaryLight)),
                 const SizedBox(height: 8),
                 GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -536,7 +536,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
 
               // Router Hub Card
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

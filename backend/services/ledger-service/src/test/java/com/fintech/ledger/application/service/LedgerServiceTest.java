@@ -151,6 +151,27 @@ class LedgerServiceTest {
     }
 
     @Test
+    void loanDisbursementAndRepaymentPostingsAreBalanced() {
+        JournalEntry disb = ledgerService.recordTransactionPosting(event(
+                "LOAN_DISBURSEMENT", "SUCCESS", null, "target-wallet",
+                "15000000.00", "loan-disb-evt-1", "tx-loan-disb-1"));
+        assertThat(disb).isNotNull();
+        assertThat(total(disb, PostingSide.DEBIT)).isEqualByComparingTo("15000000.00");
+        assertThat(total(disb, PostingSide.CREDIT)).isEqualByComparingTo("15000000.00");
+        assertThat(disb.getPostings()).filteredOn(p -> p.getSide() == PostingSide.CREDIT)
+                .extracting(LedgerPosting::getAccountId).containsExactly(walletTarget.getId());
+
+        JournalEntry repay = ledgerService.recordTransactionPosting(event(
+                "LOAN_REPAYMENT", "SUCCESS", "source-wallet", null,
+                "2680000.00", "loan-repay-evt-1", "tx-loan-repay-1"));
+        assertThat(repay).isNotNull();
+        assertThat(total(repay, PostingSide.DEBIT)).isEqualByComparingTo("2680000.00");
+        assertThat(total(repay, PostingSide.CREDIT)).isEqualByComparingTo("2680000.00");
+        assertThat(repay.getPostings()).filteredOn(p -> p.getSide() == PostingSide.DEBIT)
+                .extracting(LedgerPosting::getAccountId).containsExactly(walletSource.getId());
+    }
+
+    @Test
     void nonPositiveAmountIsRejected() {
         // Then: amount = 0 → chống ghi bút toán số 0 (hợp đồng sự kiện sai)
         assertThatThrownBy(() -> ledgerService.recordTransactionPosting(event(

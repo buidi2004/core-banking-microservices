@@ -379,7 +379,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
 
               // Terms Content Card
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -459,7 +459,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
 
               // Agreement Checkbox (toàn bộ thẻ đều chạm được >= 48dp)
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () {
@@ -549,7 +549,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                 ),
                 const SizedBox(height: 16),
                 GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 6),
@@ -626,7 +626,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
         child: Container(
           padding: EdgeInsets.fromLTRB(
-              20, 12, 20, MediaQuery.of(context).padding.bottom + 12),
+              20, 12, 20, MediaQuery.paddingOf(context).bottom + 12),
           decoration: BoxDecoration(
             color: Colors.white.withOpacity(0.88),
             border: Border(

@@ -120,6 +120,7 @@ LQIDAQAB
   static String sessionDetail(String sessionId) => '/sessions/$sessionId';
   static String sessionFcm(String deviceId) => '/sessions/$deviceId/fcm';
   static const String notifications = '/notifications';
+  static const String publicNotifications = '/notifications/public';
   static const String notificationSettings = '/notifications/settings';
   static const String notificationsSettings = '/notifications/settings';
   static String readNotification(String id) => '/notifications/$id/read';
@@ -143,6 +144,7 @@ LQIDAQAB
   static const String cardIssue = '/cards/issue';
   static String cardStatus(String id) => '/cards/$id/status';
   static String cardSettings(String id) => '/cards/$id/settings';
+  static String cardAuthorize(String id) => '/cards/$id/authorize';
 
   // Money Requests
   static const String moneyRequests = '/payments/money-requests';

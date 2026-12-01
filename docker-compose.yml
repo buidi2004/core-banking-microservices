@@ -502,41 +502,130 @@ services:
       - microservices-network
 
   # ----------------------------------------------------------------------------
-  # eKYC AI SERVICE — Anti-spoofing & Face Matching (ONNX Runtime GPU, GTX 1650)
-  # Yêu cầu host đã cài nvidia-container-toolkit
+  # eKYC SERVICE (:8091) — Nghiệp vụ eKYC, Workflow, Audit & Storage (MinIO + Postgres)
   # ----------------------------------------------------------------------------
-  ekyc-ai-service:
-    build: ./backend/services/ekyc-ai-service
-    container_name: ewallet-ekyc-ai-service
+  postgres-ekyc:
+    image: postgres:15-alpine
+    container_name: ewallet-postgres-ekyc
     restart: unless-stopped
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8900", "--workers", "1"]
-    mem_limit: 3g
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "max_connections=150"]
+    mem_limit: 150m
+    ports:
+      - "5440:5432"
     environment:
-      EKYC_REDIS_URL: redis://redis:6379/2
-      EKYC_SESSION_TTL: "900"
-      EKYC_FACE_MATCH_THRESHOLD: "0.42"
-      EKYC_REQUIRE_AUTH_HEADER: "true"
-      EKYC_ONNX_PROVIDERS: CUDAExecutionProvider,CPUExecutionProvider
-      EKYC_GPU_MEM_LIMIT_MB: "3072"
+      POSTGRES_DB: ewallet_ekyc_db
+      POSTGRES_USER: ekyc_db_user
+      POSTGRES_PASSWORD: EkycDb#Secure2026!
+    volumes:
+      - postgres-ekyc-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ekyc_db_user -d ewallet_ekyc_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - microservices-network
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: ewallet-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    mem_limit: 256m
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-MinioSecure#2026!}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-ekyc-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - microservices-network
+      - ekyc-internal-net
+
+  ekyc-service:
+    build: ./backend/services/ekyc-service
+    container_name: ewallet-ekyc-service
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "8091:8091"
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -Xss256k"
+      EKYC_SERVICE_PORT: "8091"
+      DB_HOST: postgres-ekyc
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MINIO_ENABLED: "true"
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_BUCKET: ekyc-documents
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-MinioSecure#2026!}
+      AI_INFERENCE_GRPC_HOST: ai-inference-service
+      AI_INFERENCE_GRPC_PORT: "50051"
+      AI_INTERNAL_SERVICE_TOKEN: ${AI_INTERNAL_SERVICE_TOKEN:-}
       IDENTITY_SERVICE_URL: http://identity-service:8081
       EKYC_INTERNAL_API_KEY: ${EKYC_INTERNAL_API_KEY:-}
       EKYC_PROOF_SIGNING_KEY: ${EKYC_PROOF_SIGNING_KEY:-}
+      EKYC_REQUIRE_AUTH_HEADER: "true"
+      EKYC_RSA_PRIVATE_KEY: /app/certs/ekyc_private.pem
+    volumes:
+      - ./backend/services/ekyc-ai-service/certs:/app/certs:ro
+    depends_on:
+      postgres-ekyc:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      ai-inference-service:
+        condition: service_healthy
+    networks:
+      - microservices-network
+      - ekyc-internal-net
+
+  # ----------------------------------------------------------------------------
+  # AI INFERENCE SERVICE — Stateless ONNX GPU (OCR, Face Match, Liveness)
+  # Không DB, không lưu đĩa (read_only), không mở port ra host; chỉ ekyc-service gọi nội bộ
+  # ----------------------------------------------------------------------------
+  ai-inference-service:
+    build:
+      context: .
+      dockerfile: backend/services/ai-inference-service/Dockerfile
+    container_name: ewallet-ai-inference-service
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 3g
+    environment:
+      HOME: /tmp
+      CUDA_CACHE_PATH: /tmp/cuda-cache
+      AI_GRPC_PORT: "50051"
+      AI_HTTP_PORT: "8900"
+      AI_ONNX_PROVIDERS: CUDAExecutionProvider,CPUExecutionProvider
+      AI_GPU_MEM_LIMIT_MB: "3072"
+      AI_FACE_MATCH_THRESHOLD: "0.42"
+      AI_ALLOWED_MEDIA_URL_PREFIXES: http://minio:9000/ekyc-documents/,https://minio:9000/ekyc-documents/
+      AI_INTERNAL_SERVICE_TOKEN: ${AI_INTERNAL_SERVICE_TOKEN:-}
       NVIDIA_VISIBLE_DEVICES: all
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
     volumes:
-      - ./backend/services/ekyc-ai-service/app:/app/app
-      - ./backend/services/ekyc-ai-service/certs:/app/certs:ro
-    ports:
-      - "8900:8900"
+      - ./backend/services/ekyc-ai-service/models:/app/models:ro
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8900/api/v1/ekyc/ai/health')"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8900/internal/v1/health')"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
-    depends_on:
-      redis:
-        condition: service_healthy
     deploy:
       resources:
         reservations:
@@ -545,7 +634,7 @@ services:
               count: 1
               capabilities: [gpu]
     networks:
-      - microservices-network
+      - ekyc-internal-net
 
 volumes:
   chatbot-cache:
@@ -555,6 +644,8 @@ volumes:
   postgres-ledger-data:
   postgres-notification-data:
   postgres-chatbot-data:
+  postgres-ekyc-data:
+  minio-ekyc-data:
   redis-microservices-data:
   rabbitmq-microservices-data:
   kafka-data:
@@ -563,3 +654,7 @@ networks:
   microservices-network:
     name: ewallet-microservices-net
     driver: bridge
+  ekyc-internal-net:
+    name: ewallet-ekyc-internal-net
+    driver: bridge
+    internal: true

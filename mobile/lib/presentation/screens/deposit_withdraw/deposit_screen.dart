@@ -372,7 +372,7 @@ class _DepositScreenState extends State<DepositScreen> {
 
   Widget _buildAmountInputCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -530,7 +530,7 @@ class _DepositScreenState extends State<DepositScreen> {
                   : null,
             ),
             child: GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Material(
                 type: MaterialType.transparency,
                 child: ListTile(
@@ -1002,7 +1002,7 @@ class _DepositScreenState extends State<DepositScreen> {
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
               child: GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(

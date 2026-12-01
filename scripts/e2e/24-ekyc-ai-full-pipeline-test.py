@@ -51,7 +51,24 @@ TEST_FACE_PATH = ROOT_DIR / "backend/services/ekyc-ai-service/models/face_a.jpg"
 TEST_USER_ID = "e0000000-0000-0000-0000-000000000099"
 TEST_PHONE = "0909998888"
 TEST_DOC_NUMBER = "079090999888"
-INTERNAL_KEY = "senhong-internal-ekyc-key-2026"
+
+
+def _load_internal_key() -> str:
+    val = os.getenv("EKYC_INTERNAL_API_KEY", "").strip()
+    if val:
+        return val
+    env_file = ROOT_DIR / ".env"
+    if env_file.exists():
+        for raw in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line.startswith("EKYC_INTERNAL_API_KEY="):
+                candidate = line.split("=", 1)[1].strip().strip('"').strip("'")
+                if candidate:
+                    return candidate
+    return "senhong-internal-ekyc-key-2026"
+
+
+INTERNAL_KEY = _load_internal_key()
 
 # ANSI Colors
 GREEN = "\033[92m"
@@ -173,6 +190,8 @@ def main():
     DELETE FROM users WHERE id = '{TEST_USER_ID}' OR phone_number = '{TEST_PHONE}';
     """
     run_psql(cleanup_sql)
+    subprocess.run(["docker", "exec", "ewallet-redis", "redis-cli", "-n", "2", "del",
+                    f"ekyc:fail_count:{TEST_USER_ID}", f"ekyc:backoff:{TEST_USER_ID}"], capture_output=True)
 
     seed_sql = f"""
     INSERT INTO users (id, username, phone_number, password_hash, full_name, email, role, status, kyc_tier, created_at, updated_at)
@@ -401,6 +420,8 @@ def main():
     # -------------------------------------------------------------------------
     run_step(8, total_steps, "Dọn dẹp dữ liệu kiểm thử (Clean-up Database)")
     run_psql(cleanup_sql)
+    subprocess.run(["docker", "exec", "ewallet-redis", "redis-cli", "-n", "2", "del",
+                    f"ekyc:fail_count:{TEST_USER_ID}", f"ekyc:backoff:{TEST_USER_ID}"], capture_output=True)
     user_check = run_psql(f"SELECT count(*) FROM users WHERE id = '{TEST_USER_ID}';")
     assert_true(
         user_check == "0",

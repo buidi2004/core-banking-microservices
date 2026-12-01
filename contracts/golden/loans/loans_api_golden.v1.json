@@ -1,0 +1,84 @@
+{
+  "version": "1.0.0",
+  "source": "com.fintech.payment.controller.LoanController",
+  "endpoints": [
+    {
+      "name": "getProducts",
+      "method": "GET",
+      "path": "/api/v1/loans/products",
+      "expectedStatus": 200,
+      "expectedEnvelope": {
+        "success": true,
+        "message": "Lấy danh sách gói vay thành công"
+      },
+      "expectedProducts": [
+        {
+          "productType": "VAY_TIEU_DUNG_NHANH",
+          "productName": "Vay Tiêu Dùng Sen Hồng",
+          "minAmount": 5000000,
+          "maxAmount": 50000000,
+          "annualRate": 14.4,
+          "availableTerms": [3, 6, 12, 24]
+        },
+        {
+          "productType": "VAY_THAU_CHI",
+          "productName": "Vay Thấu Chi Tiêu Dùng",
+          "minAmount": 5000000,
+          "maxAmount": 30000000,
+          "annualRate": 13.5,
+          "availableTerms": [3, 6, 12]
+        }
+      ]
+    },
+    {
+      "name": "applyLoan_15M_6M",
+      "method": "POST",
+      "path": "/api/v1/loans/apply",
+      "headers": {
+        "X-User-Id": "golden-user-1"
+      },
+      "requestBody": {
+        "walletId": "wallet-golden-1",
+        "productType": "VAY_TIEU_DUNG_NHANH",
+        "amount": 15000000,
+        "termMonths": 6,
+        "purpose": "Tieu dung",
+        "pinToken": "pin-ok"
+      },
+      "expectedStatus": 200,
+      "expectedEnvelope": {
+        "success": true,
+        "message": "Hồ sơ vay đã được tiếp nhận thành công và đang chờ cán bộ ngân hàng phê duyệt"
+      },
+      "expectedDataSubset": {
+        "userId": "golden-user-1",
+        "walletId": "wallet-golden-1",
+        "productType": "VAY_TIEU_DUNG_NHANH",
+        "principalAmount": 15000000,
+        "amount": 15000000,
+        "annualInterestRate": 14.4,
+        "termMonths": 6,
+        "totalInterest": 630000,
+        "totalRepayment": 15630000,
+        "monthlyPayment": 2680000,
+        "status": "PENDING_APPROVAL",
+        "cicGroup": 1,
+        "overdueDays": 0
+      }
+    },
+    {
+      "name": "approveLoan_unauthorizedRole_403",
+      "method": "POST",
+      "path": "/api/v1/loans/{id}/approve",
+      "headers": {
+        "X-User-Id": "customer-1",
+        "X-User-Roles": "ROLE_USER"
+      },
+      "expectedStatus": 403,
+      "expectedEnvelope": {
+        "success": false,
+        "errorCode": "FORBIDDEN"
+      }
+    }
+  ]
+}

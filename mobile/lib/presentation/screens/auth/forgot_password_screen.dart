@@ -75,8 +75,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: AdaptiveLiquidGlassLayer(
+            quality: GlassQuality.premium,
+            settings: kGlassGroupedFormMaterial,
+            blendAmount: 0.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Hero Icon Header
               Center(
@@ -115,7 +119,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
               // Steps Progression Bar
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -158,7 +161,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
               // Input Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -231,7 +233,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               const SizedBox(height: 10),
 
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Column(
                   children: [
                     Material(
@@ -364,7 +365,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
               // Auth Navigation Router Hub
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -437,6 +437,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               const SizedBox(height: 16),
             ],
           ),
+          ),
         ),
       ),
     );
@@ -486,7 +487,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Widget _buildFaqItem({required String q, required String a}) {
     return GlassCard(
-      quality: GlassQuality.minimal,
       child: ExpansionTile(
         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

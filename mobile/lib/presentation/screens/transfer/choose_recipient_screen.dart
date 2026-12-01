@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/utils/smart_transfer_parser.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Siêu Chuyển Tiền SenBank
@@ -58,8 +58,10 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   Future<void> _loadMyPhone() async {
     try {
-      const storage = FlutterSecureStorage();
-      final phone = await storage.read(key: AppConstants.keyPhoneNumber);
+      final phone = await AppSecureStorage.safeRead(
+        AppSecureStorage.instance,
+        key: AppConstants.keyPhoneNumber,
+      );
       if (phone != null && mounted) {
         setState(
             () => _myPhoneNumber = phone.replaceAll(RegExp(r'[\s\.\-]'), ''));
@@ -324,12 +326,16 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
       backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         backgroundColor: Colors.transparent,
-        flexibleSpace: const AppBarSeamFade(),
         leading: GlassBackButton(
           onTap: () {
             if (Navigator.of(context).canPop()) {
@@ -355,19 +361,19 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
           const SizedBox(width: 6),
         ],
       ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            await _loadBeneficiaries();
-            await _loadMyPhone();
-          },
-          color: AppColors.primary,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics()),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
-            child: Column(
+      body: RefreshIndicator(
+        edgeOffset: topInset,
+        onRefresh: () async {
+          await _loadBeneficiaries();
+          await _loadMyPhone();
+        },
+        color: AppColors.primary,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics()),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(16, topInset + 4, 16, 110),
+          child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 1. Tiêu đề lớn "Siêu chuyển tiền"
@@ -409,8 +415,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 
   // ===========================================================================
@@ -475,31 +480,33 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                     height: 56,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(18),
-                      color: Colors.white,
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.brandBlue
-                            : AppColors.brandBlue.withOpacity(0.12),
-                        width: isSelected ? 2 : 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: isSelected
-                              ? AppColors.brandBlue.withOpacity(0.20)
-                              : Colors.black.withOpacity(0.04),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: AppColors.brandBlue.withValues(alpha: 0.16),
+                                blurRadius: 12,
+                                offset: const Offset(0, 3),
+                              ),
+                            ]
+                          : null,
                     ),
-                    padding: const EdgeInsets.all(13),
-                    child: Center(
-                      child: Image.asset(
-                        m['asset'] as String,
-                        fit: BoxFit.contain,
-                        color: isSelected
-                            ? AppColors.brandBlue
-                            : AppColors.brandNavy,
+                    child: GlassContainer(
+                      shape: const LiquidRoundedSuperellipse(borderRadius: 17),
+                      padding: const EdgeInsets.all(12),
+                      settings: isSelected
+                          ? kGlassClearMaterial
+                          : kGlassCardClearMaterial,
+                      useOwnLayer: true,
+                      quality: GlassQuality.premium,
+                      child: Center(
+                        child: Image.asset(
+                          m['asset'] as String,
+                          fit: BoxFit.contain,
+                          cacheWidth: 96,
+                          color: isSelected
+                              ? AppColors.brandBlue
+                              : AppColors.brandNavy,
+                        ),
                       ),
                     ),
                   ),
@@ -531,10 +538,11 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Khung SenAI: Nhập thông tin chuyển tiền + Chụp ảnh / Tải ảnh / Dán
   Widget _buildAiSmartTransferCard() {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
+    return CustomPaint(
+      foregroundPainter: const _GradientBorderPainter(
+        radius: 18,
+        strokeWidth: 1.4,
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
@@ -544,20 +552,13 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
             Color(0xFF0066CC),
           ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.brandBlue.withOpacity(0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
-      padding: const EdgeInsets.all(1.3),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16.7),
-        ),
+      child: GlassContainer(
+        shape: const LiquidRoundedSuperellipse(borderRadius: 18),
+        padding: EdgeInsets.zero,
+        settings: kGlassCardClearMaterial,
+        useOwnLayer: true,
+        quality: GlassQuality.premium,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -598,7 +599,11 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                     height: 36,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(11),
-                      color: const Color(0xFFF1EFEA),
+                      color: Colors.white.withValues(alpha: 0.45),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        width: 0.8,
+                      ),
                     ),
                     child: IconButton(
                       tooltip: 'Quét mã VietQR',
@@ -651,7 +656,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
               ),
             ),
 
-            const Divider(height: 1, color: Color(0xFFEEF2F6)),
+            const Divider(height: 1, color: Color(0x55FFFFFF)),
 
             // 3 Nút tương tác AI: Chụp ảnh | Tải ảnh | Dán
             Padding(
@@ -784,32 +789,25 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Hai thẻ phân nhánh song song: Gần đây (+8 logo) & Ví điện tử đối tác (+3)
   Widget _buildSplitShortcutsRow() {
-    return Row(
-      children: [
-        // Thẻ trái: Gần đây >
-        Expanded(
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              context.push('/beneficiaries');
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.brandBlue.withOpacity(0.12),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.03),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
+    return AdaptiveLiquidGlassLayer(
+      settings: kGlassCardClearMaterial,
+      quality: GlassQuality.premium,
+      child: Row(
+        children: [
+          // Thẻ trái: Gần đây >
+          Expanded(
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                context.push('/beneficiaries');
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: GlassContainer(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+                padding: const EdgeInsets.all(12),
+                settings: kGlassCardClearMaterial,
+                useOwnLayer: false,
+                quality: GlassQuality.premium,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -838,9 +836,10 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                       Container(
                         width: 26,
                         height: 26,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFF1EFEA),
-                          borderRadius: BorderRadius.all(Radius.circular(8)),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(8)),
                         ),
                         child: const Center(
                           child: Text(
@@ -860,35 +859,25 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 12),
-        // Thẻ phải: Ví điện tử & đối tác >
-        Expanded(
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                    content: Text(
-                        'Chuyển tiền liên ví điện tử & đối tác sẵn sàng 24/7')),
-              );
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.brandBlue.withOpacity(0.12),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.03),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
+          const SizedBox(width: 12),
+          // Thẻ phải: Ví điện tử & đối tác >
+          Expanded(
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text(
+                          'Chuyển tiền liên ví điện tử & đối tác sẵn sàng 24/7')),
+                );
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: GlassContainer(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+                padding: const EdgeInsets.all(12),
+                settings: kGlassCardClearMaterial,
+                useOwnLayer: false,
+                quality: GlassQuality.premium,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -923,9 +912,10 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                       Container(
                         width: 26,
                         height: 26,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFF1EFEA),
-                          borderRadius: BorderRadius.all(Radius.circular(8)),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(8)),
                         ),
                         child: const Center(
                           child: Text(
@@ -936,16 +926,17 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                               color: AppColors.brandNavy,
                             ),
                           ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1027,99 +1018,100 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        if (contacts.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.76),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.brandBlue.withOpacity(0.08)),
-            ),
-            child: const Row(
-              children: [
-                Icon(CupertinoIcons.person_crop_circle,
-                    size: 22, color: AppColors.textMutedLight),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Chưa có người nhận gần đây',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondaryLight,
-                    ),
+        AdaptiveLiquidGlassLayer(
+          settings: kGlassCardClearMaterial,
+          quality: GlassQuality.premium,
+          child: Column(
+            children: [
+              if (contacts.isEmpty)
+                GlassContainer(
+                  shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                  settings: kGlassCardClearMaterial,
+                  useOwnLayer: false,
+                  quality: GlassQuality.premium,
+                  child: const Row(
+                    children: [
+                      Icon(CupertinoIcons.person_crop_circle,
+                          size: 22, color: AppColors.textMutedLight),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Chưa có người nhận gần đây',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondaryLight,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          )
-        else
-          ...contacts.take(8).map((contact) {
-            final name = contact['name'] ?? '';
-            final subtitle = contact['subtitle'] ?? '';
-            final bank = contact['bank'] ?? 'Sen Hồng';
-            final account = contact['account'] ?? '';
+                )
+              else
+                ...contacts.take(8).map((contact) {
+                  final name = contact['name'] ?? '';
+                  final subtitle = contact['subtitle'] ?? '';
+                  final bank = contact['bank'] ?? 'Sen Hồng';
+                  final account = contact['account'] ?? '';
 
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.9),
-                borderRadius: BorderRadius.circular(14),
-                border:
-                    Border.all(color: AppColors.brandBlue.withOpacity(0.08)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    _searchController.text = account;
-                    _lookupRecipient(account);
-                    _navigateToAmount(
-                      recipient: name,
-                      phone: account,
-                    );
-                  },
-                  leading: _buildContactAvatar(name, bank),
-                  title: Text(
-                    name,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.brandNavy,
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GlassContainer(
+                      shape: const LiquidRoundedSuperellipse(borderRadius: 14),
+                      padding: EdgeInsets.zero,
+                      settings: kGlassCardClearMaterial,
+                      useOwnLayer: false,
+                      quality: GlassQuality.premium,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 2),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _searchController.text = account;
+                            _lookupRecipient(account);
+                            _navigateToAmount(
+                              recipient: name,
+                              phone: account,
+                            );
+                          },
+                          leading: _buildContactAvatar(name, bank),
+                          title: Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.brandNavy,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            subtitle,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondaryLight,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: const Icon(
+                            CupertinoIcons.chevron_forward,
+                            size: 14,
+                            color: AppColors.textMutedLight,
+                          ),
+                        ),
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondaryLight,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(
-                    CupertinoIcons.chevron_forward,
-                    size: 14,
-                    color: AppColors.textMutedLight,
-                  ),
-                ),
-              ),
-            );
-          }),
+                  );
+                }),
+            ],
+          ),
+        ),
         const SizedBox(height: 120),
       ],
     );
@@ -1160,6 +1152,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
             width: 44,
             height: 44,
             fit: BoxFit.contain,
+            cacheWidth: 132,
+            cacheHeight: 132,
           ),
         ),
       );
@@ -1242,6 +1236,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
             width: 26,
             height: 26,
             fit: BoxFit.cover,
+            cacheWidth: 84,
+            cacheHeight: 84,
           ),
         ),
       );
@@ -1401,4 +1397,36 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
       ),
     );
   }
+}
+
+class _GradientBorderPainter extends CustomPainter {
+  const _GradientBorderPainter({
+    required this.radius,
+    required this.strokeWidth,
+    required this.gradient,
+  });
+
+  final double radius;
+  final double strokeWidth;
+  final Gradient gradient;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(
+      rect.deflate(strokeWidth / 2),
+      Radius.circular(radius),
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..shader = gradient.createShader(rect);
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GradientBorderPainter oldDelegate) =>
+      oldDelegate.radius != radius ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.gradient != gradient;
 }

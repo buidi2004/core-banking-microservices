@@ -11,11 +11,35 @@ class WalletRemoteDataSource {
   final Dio _dio;
   final FlutterSecureStorage _storage;
 
+  static Future<WalletEntity>? _myWalletInFlight;
+
   WalletRemoteDataSource({Dio? dio, FlutterSecureStorage? storage})
       : _dio = dio ?? DioClient().dio,
         _storage = storage ?? AppSecureStorage.instance;
 
   Future<WalletEntity> getMyWallet() async {
+    final useCoalescing = identical(_dio, DioClient.sharedDio) &&
+        identical(_storage, AppSecureStorage.instance);
+    if (useCoalescing && _myWalletInFlight != null) {
+      return await _myWalletInFlight!;
+    }
+
+    final future = _fetchMyWallet();
+    if (!useCoalescing) {
+      return await future;
+    }
+
+    _myWalletInFlight = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_myWalletInFlight, future)) {
+        _myWalletInFlight = null;
+      }
+    }
+  }
+
+  Future<WalletEntity> _fetchMyWallet() async {
     // 1. Luôn ưu tiên gọi GET /wallets/me để lấy thông tin ví và walletId chính thức từ BE
     try {
       final response = await _dio.get(ApiConstants.walletMe);

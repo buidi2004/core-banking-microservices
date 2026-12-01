@@ -2,7 +2,20 @@ import React, { useState } from 'react';
 import { LoggedInStaff } from '../types';
 import { STAFF_ACCOUNTS } from '../data';
 import { ApiService } from '../api';
-import { Landmark, Lock, User, KeyRound, ShieldCheck, ArrowRight, LogIn, AlertCircle, CheckCircle2, Loader2, Zap } from 'lucide-react';
+import { Landmark, User, KeyRound, ShieldCheck, ArrowRight, LogIn, AlertCircle, Zap, Loader2 } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 interface LoginFormProps {
   onLoginSuccess: (staff: LoggedInStaff) => void;
@@ -60,158 +73,115 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   };
 
   return (
-    <div style={{
-      minHeight: '80vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '20px'
-    }}>
-      <div className="card" style={{
-        width: '100%',
-        maxWidth: '480px',
-        padding: '36px',
-        borderTop: '4px solid var(--primary-blue)',
-        boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)'
-      }}>
-        {/* Header Logo */}
-        <div style={{ textAlign: 'center', marginBottom: '26px' }}>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: '54px',
-            height: '54px',
-            background: 'var(--primary-navy)',
-            color: '#ffffff',
-            marginBottom: '12px',
-            borderLeft: '4px solid var(--primary-blue)'
-          }}>
-            <Landmark size={28} />
-          </div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.3px' }}>
-            ĐĂNG NHẬP HỆ THỐNG GIAO DỊCH QUẦY
-          </h2>
-          <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Hệ thống Quản lý Nạp tiền &amp; Kiểm soát Phê duyệt Core Banking
-          </p>
+    <div className="flex w-full max-w-sm flex-col gap-6">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <div className="flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <Landmark className="size-5" />
         </div>
-
-        {/* Lỗi đăng nhập nếu có */}
-        {errorMsg && (
-          <div style={{
-            background: '#f1f5f9',
-            border: '1px solid #cbd5e1',
-            borderLeft: '4px solid var(--danger-red)',
-            color: 'var(--tone-negative)',
-            padding: '10px 14px',
-            fontSize: '12.5px',
-            marginBottom: '18px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
-            <AlertCircle size={16} />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* Form Đăng nhập */}
-        <form onSubmit={handleLogin}>
-          <div className="form-group">
-            <label className="form-label">Tên Đăng Nhập / Mã Cán Bộ:</label>
-            <div className="input-with-icon">
-              <span className="input-icon">
-                <User size={16} />
-              </span>
-              <input
-                type="text"
-                className="form-input mono"
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                placeholder="teller1, teller2, manager1..."
-                required
-              />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Mật Khẩu Xác Thực:</label>
-            <div className="input-with-icon">
-              <span className="input-icon">
-                <KeyRound size={16} />
-              </span>
-              <input
-                type="password"
-                className="form-input"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu..."
-                required
-              />
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Mật khẩu mặc định: <b className="mono">DemoPass#2026!</b> (Tra cứu tại <b className="mono">ACCOUNTS.md</b>)
-            </div>
-          </div>
-
-          <div style={{ marginTop: '22px' }}>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              style={{ width: '100%', padding: '12px', fontSize: '14.5px', gap: '8px' }}
-            >
-              <LogIn size={16} />
-              <span>ĐĂNG NHẬP VÀO PHIÊN LÀM VIỆC</span>
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </form>
-
-        {/* 1-Click Fast Login cho Cán Bộ Ngân Hàng */}
-        <div style={{ marginTop: '26px', borderTop: '1px dashed var(--border-color)', paddingTop: '18px' }}>
-          <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.5px' }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Zap size={13} /> 1-Click Đăng Nhập Nhanh Cán Bộ (Demo):</span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {STAFF_ACCOUNTS.map(staff => (
-              <button
-                key={staff.id}
-                type="button"
-                onClick={() => handleQuickSelect(staff)}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '9px 14px',
-                  background: 'var(--bg-card-subtle)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 'var(--radius-pill)',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                  color: 'var(--text-main)',
-                  transition: 'all 0.15s ease'
-                }}
-                className="amount-btn"
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {staff.role === 'TELLER' ? (
-                    <User size={13} color="var(--primary-blue)" />
-                  ) : (
-                    <ShieldCheck size={13} color="var(--warning-amber)" />
-                  )}
-                  <b>{staff.fullName}</b>
-                  <span className="mono" style={{ color: 'var(--text-muted)' }}>({staff.username})</span>
-                </div>
-                <span className={`badge ${staff.role === 'TELLER' ? 'badge-cyan' : 'badge-amber'}`} style={{ padding: '2px 8px', fontSize: '10.5px' }}>
-                  {staff.branchId}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">Sen Hồng Bank</h1>
+        <p className="text-muted-foreground text-sm">
+          Web Quản Trị Viên — Giao dịch quầy & Kiểm soát phê duyệt
+        </p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Đăng nhập</CardTitle>
+          <CardDescription>
+            Xác thực cán bộ — cấp quyền Giao dịch viên & Kiểm soát viên
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            id="login-form"
+            onSubmit={handleLogin}
+            className="flex flex-col gap-4"
+          >
+            {errorMsg && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{errorMsg}</AlertDescription>
+              </Alert>
+            )}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="login-username">Tên đăng nhập / Mã cán bộ</Label>
+              <div className="relative">
+                <User className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="login-username"
+                  className="pl-8 font-mono"
+                  value={username}
+                  onChange={e => setUsername(e.target.value)}
+                  placeholder="teller1, teller2, manager1..."
+                  autoComplete="username"
+                  required
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="login-password">Mật khẩu xác thực</Label>
+              <div className="relative">
+                <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="login-password"
+                  type="password"
+                  className="pl-8"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="Nhập mật khẩu..."
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+              <p className="text-muted-foreground text-xs">
+                Mật khẩu mặc định: <span className="font-mono font-medium">DemoPass#2026!</span>{' '}
+                (tra cứu tại <span className="font-mono font-medium">ACCOUNTS.md</span>)
+              </p>
+            </div>
+          </form>
+        </CardContent>
+        <CardFooter className="flex-col gap-4">
+          <Button type="submit" form="login-form" className="w-full" disabled={isLoading}>
+            {isLoading ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <LogIn />
+            )}
+            Đăng nhập
+            {!isLoading && <ArrowRight />}
+          </Button>
+        </CardFooter>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Zap />
+            Đăng nhập nhanh cán bộ (demo)
+          </CardTitle>
+          <CardDescription>Xác thực thật qua Gateway, phát hành JWT chính chủ.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {STAFF_ACCOUNTS.map(staff => (
+            <Button
+              key={staff.id}
+              type="button"
+              variant="outline"
+              className="w-full justify-between font-normal"
+              onClick={() => handleQuickSelect(staff)}
+            >
+              <span className="flex items-center gap-2">
+                {staff.role === 'TELLER' ? <User /> : <ShieldCheck />}
+                <span className="font-medium">{staff.fullName}</span>
+                <span className="font-mono text-muted-foreground text-xs">({staff.username})</span>
+              </span>
+              <Badge variant={staff.role === 'TELLER' ? 'secondary' : 'outline'} className="font-mono">
+                {staff.branchId}
+              </Badge>
+            </Button>
+          ))}
+        </CardContent>
+      </Card>
     </div>
   );
 }

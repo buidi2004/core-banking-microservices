@@ -461,7 +461,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
 
                   // Details Card (GlassCard)
                   GlassCard(
-                    quality: GlassQuality.minimal,
+                    quality: GlassQuality.standard,
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Column(
@@ -715,7 +715,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
 
                 // Router Hub Card
                 GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

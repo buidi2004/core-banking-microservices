@@ -25,6 +25,15 @@ public class NotificationController {
         this.notificationService = notificationService;
     }
 
+    @GetMapping("/public")
+    public ResponseEntity<ApiResponse<PageResponse<Notification>>> getPublicNotifications(
+            @RequestParam(required = false) String type,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        PageResponse<Notification> notifications = notificationService.getPublicNotifications(type, page, size);
+        return ResponseEntity.ok(ApiResponse.success("Public notifications retrieved", notifications));
+    }
+
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<Notification>>> getNotifications(
             @RequestHeader(name = "X-User-Id", required = false) String userId,

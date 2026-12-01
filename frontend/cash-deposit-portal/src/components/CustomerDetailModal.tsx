@@ -1,8 +1,35 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { LoggedInStaff, AdminAccount, CustomerDetail } from '../types';
+import { LoggedInStaff, AdminAccount, CustomerDetail, KycApplication } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
-import { Eye, EyeOff, RefreshCw, X, Mail, Phone, MapPin, CreditCard, Wallet, Clock, Banknote, ShieldCheck, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { realtimeNotificationManager, RealtimeNotification } from '../realtime';
+import {
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Mail,
+  Phone,
+  CreditCard,
+  Wallet,
+  ShieldCheck,
+  AlertCircle,
+  CheckCircle2,
+  Image as ImageIcon,
+  ScanFace,
+  Loader2,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Separator } from '@/components/ui/separator';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { ErrorAlert } from '@/components/shared/form';
 
 interface CustomerDetailModalProps {
   customer: AdminAccount;
@@ -13,6 +40,21 @@ interface CustomerDetailModalProps {
 
 export function CustomerDetailModal({ customer, staff, isOpen, onClose }: CustomerDetailModalProps) {
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
+  const [kycInfo, setKycInfo] = useState<KycApplication | null>(null);
+  const [kycImages, setKycImages] = useState<{
+    chip: string | null;
+    front: string | null;
+    back: string | null;
+    selfie: string | null;
+    loading: boolean;
+  }>({
+    chip: null,
+    front: null,
+    back: null,
+    selfie: null,
+    loading: false,
+  });
+  const [zoomImage, setZoomImage] = useState<{ src: string; title: string } | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [masked, setMasked] = useState<boolean>(true);
@@ -21,12 +63,19 @@ export function CustomerDetailModal({ customer, staff, isOpen, onClose }: Custom
     setLoading(true);
     setError(null);
     try {
-      const res = await ApiService.fetchCustomerDetail(staff, customer.userId);
+      const detailPromise = ApiService.fetchCustomerDetail(staff, customer.userId);
+      const ekycPromise =
+        typeof ApiService.fetchCustomerEkycStatus === 'function'
+          ? ApiService.fetchCustomerEkycStatus(staff, customer.userId)
+          : Promise.resolve(null);
+
+      const [res, ekycRes] = await Promise.all([detailPromise, ekycPromise]);
       if (res.success && res.data) {
         setDetail(res.data);
       } else {
         setError(res.message || 'Không lấy được chi tiết khách hàng');
       }
+      setKycInfo(ekycRes);
     } catch (e: any) {
       setError(e.message || 'Lỗi kết nối khi lấy chi tiết khách hàng');
     } finally {
@@ -34,266 +83,371 @@ export function CustomerDetailModal({ customer, staff, isOpen, onClose }: Custom
     }
   }, [staff, customer.userId]);
 
+  const fetchImages = useCallback(async () => {
+    if (typeof ApiService.fetchKycImage !== 'function') return;
+    setKycImages({ chip: null, front: null, back: null, selfie: null, loading: true });
+    const [chip, front, back, selfie] = await Promise.all([
+      ApiService.fetchKycImage(staff, customer.userId, 'chip'),
+      ApiService.fetchKycImage(staff, customer.userId, 'front'),
+      ApiService.fetchKycImage(staff, customer.userId, 'back'),
+      ApiService.fetchKycImage(staff, customer.userId, 'selfie'),
+    ]);
+    setKycImages({ chip, front, back, selfie, loading: false });
+  }, [staff, customer.userId]);
+
   useEffect(() => {
     if (isOpen) {
       fetchDetail();
+      fetchImages();
     }
-  }, [isOpen, fetchDetail]);
+  }, [isOpen, fetchDetail, fetchImages]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const unsubscribe = realtimeNotificationManager.subscribe((notif: RealtimeNotification) => {
+      if (
+        notif.type === 'EKYC_COMPLETED' &&
+        (notif.walletId === customer.userId || notif.accountNumber === customer.userId)
+      ) {
+        fetchDetail();
+        fetchImages();
+      }
+    });
+    return () => unsubscribe();
+  }, [isOpen, customer.userId, fetchDetail, fetchImages]);
+
+  useEffect(() => {
+    return () => {
+      [kycImages.chip, kycImages.front, kycImages.back, kycImages.selfie].forEach((u) => {
+        if (u && u.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') {
+          URL.revokeObjectURL(u);
+        }
+      });
+    };
+  }, [kycImages.chip, kycImages.front, kycImages.back, kycImages.selfie]);
 
   const isManager = staff.role === 'MANAGER';
   const d = detail;
+  const chipSrc =
+    kycImages.chip || (kycInfo?.chipPhotoBase64 ? `data:image/jpeg;base64,${kycInfo.chipPhotoBase64}` : null);
+  const ocr = kycInfo?.ocrExtractedData || {};
+
+  const renderImageCard = (src: string | null, label: string) => (
+    <div className="rounded-lg border bg-muted/40 p-2.5 text-center">
+      <div className="mb-2 text-[11px] font-semibold text-muted-foreground uppercase">{label}</div>
+      {kycImages.loading ? (
+        <div className="flex h-[120px] flex-col items-center justify-center gap-1.5 text-muted-foreground text-xs">
+          <Loader2 className="size-5 animate-spin" />
+          <span>Đang tải ảnh...</span>
+        </div>
+      ) : src ? (
+        <img
+          src={src}
+          alt={label}
+          onClick={() => setZoomImage({ src, title: label })}
+          className="h-[120px] w-full cursor-zoom-in rounded-md border object-cover transition-opacity hover:opacity-90"
+          title="Nhấn để phóng to"
+        />
+      ) : (
+        <div className="flex h-[120px] flex-col items-center justify-center gap-1.5 rounded-md border border-dashed text-muted-foreground text-xs">
+          <ImageIcon className="size-5" />
+          <span>Chưa có ảnh</span>
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9999,
-        padding: '20px',
-        backdropFilter: 'blur(4px)',
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        style={{
-          background: '#fff',
-          borderRadius: '16px',
-          maxWidth: '700px',
-          width: '100%',
-          maxHeight: '90vh',
-          overflow: 'auto',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-          border: '1px solid var(--border-color)',
-          animation: 'modalFadeIn 0.25s ease-out',
-        }}
-      >
-        {/* Modal Header */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '20px 24px',
-          borderBottom: '1px solid var(--border-color)',
-        }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--text-main)' }}>
-              <ShieldCheck size={20} style={{ marginRight: '8px', color: 'var(--text-secondary)' }} />
-              Chi Tiết Khách Hàng
-            </h2>
-            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              {d?.fullName || customer.customerName} • {isManager ? '• Quyền xem: Toàn bộ thông tin' : '• Quyền xem: Giới hạn theo vai trò Teller'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '24px', color: 'var(--text-muted)', lineHeight: 1 }}
-          >
-            <X size={22} />
-          </button>
-        </div>
+    <>
+      <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+        <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <div className="flex flex-wrap items-start justify-between gap-2 pr-6">
+              <div>
+                <DialogTitle className="flex items-center gap-2">
+                  <ShieldCheck className="size-5 text-muted-foreground" />
+                  Chi Tiết Khách Hàng
+                </DialogTitle>
+                <DialogDescription className="mt-1">
+                  {d?.fullName || customer.customerName}{' '}
+                  {isManager ? '• Quyền xem: Toàn bộ thông tin' : '• Quyền xem: Giới hạn theo vai trò Teller'}
+                </DialogDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  fetchDetail();
+                  fetchImages();
+                }}
+                title="Làm mới hồ sơ & ảnh eKYC"
+              >
+                <RefreshCw className={loading ? 'animate-spin' : ''} />
+                Làm mới
+              </Button>
+            </div>
+          </DialogHeader>
 
-        {/* Modal Body */}
-        <div style={{ padding: '24px' }}>
           {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '40px 0', color: 'var(--text-muted)' }}>
-              <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite' }} />
+            <div className="flex flex-col items-center gap-3 py-10 text-muted-foreground text-sm">
+              <RefreshCw className="size-6 animate-spin" />
               <span>Đang tải chi tiết khách hàng...</span>
             </div>
           ) : error ? (
-            <div style={{
-              padding: '20px',
-              borderRadius: '10px',
-              background: '#f1f5f9',
-              border: '1px solid #cbd5e1',
-              color: 'var(--tone-negative)',
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}>
-              <AlertCircle size={18} />
-              <span>{error}</span>
-            </div>
+            <ErrorAlert>{error}</ErrorAlert>
           ) : d ? (
-            <>
+            <div className="flex flex-col gap-5">
               {/* Thông tin cá nhân */}
-              <div style={{ marginBottom: '24px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-main)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <CreditCard size={16} /> Thông Tin Cá Nhân
+              <section className="flex flex-col gap-3">
+                <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  <CreditCard className="size-4" /> Thông Tin Cá Nhân
                 </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Họ và Tên</span>
-                    <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>{d.fullName}</span>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Họ và Tên</span>
+                    <span className="text-sm font-semibold">{d.fullName}</span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Số Điện Thoại</span>
-                    <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Phone size={14} strokeWidth={2} />
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Số Điện Thoại</span>
+                    <span className="flex items-center gap-1.5 font-mono text-sm font-semibold">
+                      <Phone className="size-3.5 text-muted-foreground" />
                       {d.phoneNumber}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Email</span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Mail size={14} strokeWidth={2} />
-                      {d.email ? (isManager ? d.email : '< không được phép xem >') : (isManager ? 'Chưa cập nhật' : '< không được phép xem >')}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Email</span>
+                    <span className="flex items-center gap-1.5 text-sm">
+                      <Mail className="size-3.5 text-muted-foreground" />
+                      {d.email
+                        ? isManager
+                          ? d.email
+                          : '< không được phép xem >'
+                        : isManager
+                          ? 'Chưa cập nhật'
+                          : '< không được phép xem >'}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Ngày Sinh</span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-main)' }}>{d.dateOfBirth || 'Chưa cập nhật'}</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Ngày Sinh</span>
+                    <span className="text-sm">
+                      {d.dateOfBirth || String(ocr.dateOfBirth || 'Chưa cập nhật')}
+                    </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Giới Tính</span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-main)' }}>{d.gender || 'Chưa cập nhật'}</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Giới Tính</span>
+                    <span className="text-sm">
+                      {d.gender || String(ocr.gender || 'Chưa cập nhật')}
+                    </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Quốc Tịch</span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-main)' }}>Việt Nam</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Quốc Tịch</span>
+                    <span className="text-sm">{String(ocr.nationality || 'Việt Nam')}</span>
                   </div>
-                  <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Địa Chỉ Thường Trú</span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-main)' }}>{d.address || 'Chưa cập nhật'}</span>
+                  <div className="flex flex-col gap-1 sm:col-span-2">
+                    <span className="text-muted-foreground text-xs">Địa Chỉ Thường Trú</span>
+                    <span className="text-sm">
+                      {d.address || String(ocr.placeOfResidence || 'Chưa cập nhật')}
+                    </span>
                   </div>
                 </div>
-              </div>
+              </section>
 
-              {/* Thông tin xác thực */}
-              <div style={{ marginBottom: '24px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-main)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <ShieldCheck size={16} style={{ marginRight: '8px', color: 'var(--text-secondary)' }} /> Xác Thực &amp; KYC
+              <Separator />
+
+              {/* Thông tin xác thực & eKYC */}
+              <section className="flex flex-col gap-3">
+                <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  <ShieldCheck className="size-4" /> Xác Thực &amp; Hồ Sơ eKYC
                 </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>CCCD / CMND</span>
-                    <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)', fontFamily: 'monospace' }}>
-                      {d.identityCardNumber || 'Chưa cập nhật'}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">CCCD / CMND</span>
+                    <span className="font-mono text-sm font-semibold">
+                      {d.identityCardNumber || kycInfo?.documentNumber || 'Chưa cập nhật'}
                     </span>
-                    {d.identityCardNumber && !masked && (
+                    {d.identityCardNumber && !masked ? (
                       <button
                         type="button"
                         onClick={() => setMasked(!masked)}
-                        style={{ marginTop: '6px', background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}
+                        className="mt-1 inline-flex w-fit items-center gap-1 text-muted-foreground text-xs hover:text-foreground"
                       >
-                        {masked ? <EyeOff size={12} /> : <Eye size={12} />}
+                        {masked ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
                         <span>{masked ? 'Hiện đầy đủ' : 'Ẩn'}</span>
                       </button>
-                    )}
+                    ) : null}
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Ngày Cấp</span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-main)' }}>{d.identityCardIssuedDate || 'Chưa cập nhật'}</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Nơi Cấp</span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-main)' }}>{d.identityCardIssuedPlace || 'Chưa cập nhật'}</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Cấp Độ KYC</span>
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: d.kycTier === 'VERIFIED_BIOMETRIC' ? 'var(--success-green)' : 'var(--text-muted)' }}>
-                      {d.kycTier || 'UNVERIFIED'}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Ngày Cấp / Hết Hạn</span>
+                    <span className="text-sm">
+                      {d.identityCardIssuedDate || '—'}{' '}
+                      {ocr.expiryDate ? `• HSD: ${ocr.expiryDate}` : ''}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Trạng Thái Tài Khoản</span>
-                    <span style={{
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      color: d.status === 'ACTIVE' ? 'var(--success-green)' : 'var(--danger-red)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}>
-                      {d.status === 'ACTIVE' ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                      {d.status}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Cấp Độ KYC</span>
+                    <div>
+                      <StatusBadge
+                        tone={d.kycTier === 'VERIFIED' || d.kycTier === 'VERIFIED_BIOMETRIC' ? 'success' : 'neutral'}
+                        label={d.kycTier || 'UNVERIFIED'}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Trạng Thái Hồ Sơ eKYC</span>
+                    <div>
+                      <StatusBadge
+                        status={kycInfo?.verificationStatus || 'NOT_SUBMITTED'}
+                        label={`${kycInfo?.verificationStatus || 'NOT_SUBMITTED'}${kycInfo?.decision ? ` (${kycInfo.decision})` : ''}`}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">
+                      Điểm Sinh Trắc AI (Liveness / Face Match)
+                    </span>
+                    <span className="font-mono text-xs">
+                      {kycInfo?.livenessScore !== undefined
+                        ? `Liveness ${(kycInfo.livenessScore * 100).toFixed(1)}%`
+                        : 'Liveness —'}
+                      {' • '}
+                      {kycInfo?.faceSimilarity !== undefined
+                        ? `Khớp ${(kycInfo.faceSimilarity * 100).toFixed(1)}%`
+                        : 'Khớp —'}
                     </span>
                   </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Trạng Thái Tài Khoản</span>
+                    <div>
+                      <StatusBadge
+                        status={d.status}
+                        icon={d.status === 'ACTIVE' ? <CheckCircle2 /> : <AlertCircle />}
+                      />
+                    </div>
+                  </div>
+                  {kycInfo?.rejectReason ? (
+                    <div className="rounded-lg border bg-muted/40 p-2.5 text-muted-foreground text-xs sm:col-span-2">
+                      <strong>Ghi chú / Kết luận pipeline:</strong> {kycInfo.rejectReason}
+                    </div>
+                  ) : null}
                 </div>
-              </div>
+
+                {Object.keys(ocr).length > 0 ? (
+                  <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+                    <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
+                      <ScanFace className="size-4 text-muted-foreground" />
+                      Dữ Liệu Trích Xuất Chip NFC / OCR
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 text-muted-foreground sm:grid-cols-2">
+                      {ocr.source ? (
+                        <div>
+                          <strong className="text-foreground">Nguồn:</strong> {String(ocr.source)}
+                        </div>
+                      ) : null}
+                      {ocr.chipAuthMethod ? (
+                        <div>
+                          <strong className="text-foreground">Giao thức Chip:</strong>{' '}
+                          {String(ocr.chipAuthMethod)}
+                        </div>
+                      ) : null}
+                      {Array.isArray(ocr.dataGroupsRead) ? (
+                        <div>
+                          <strong className="text-foreground">Nhóm dữ liệu đọc:</strong>{' '}
+                          {ocr.dataGroupsRead.join(', ')}
+                        </div>
+                      ) : null}
+                      {ocr.chipReadAt ? (
+                        <div>
+                          <strong className="text-foreground">Thời điểm quét:</strong>{' '}
+                          {String(ocr.chipReadAt)}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 4 Ảnh CCCD & Chân Dung */}
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {renderImageCard(chipSrc, 'Ảnh Chip (DG2)')}
+                  {renderImageCard(kycImages.front, 'Mặt Trước CCCD')}
+                  {renderImageCard(kycImages.back, 'Mặt Sau CCCD')}
+                  {renderImageCard(kycImages.selfie, 'Chân Dung Selfie')}
+                </div>
+              </section>
+
+              <Separator />
 
               {/* Thông tin tài khoản ví */}
-              <div style={{ marginBottom: '24px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-main)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Wallet size={16} style={{ marginRight: '8px', color: 'var(--text-secondary)' }} /> Tài Khoản Ví
+              <section className="flex flex-col gap-3">
+                <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  <Wallet className="size-4" /> Tài Khoản Ví
                 </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Mã Ví / Số TK</span>
-                    <span style={{ fontSize: '14px', fontFamily: 'monospace', color: 'var(--text-main)' }}>{d.walletId || customer.walletId}</span>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Mã Ví / Số TK</span>
+                    <span className="font-mono text-sm">{d.walletId || customer.walletId}</span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Số Tài Khoản</span>
-                    <span style={{ fontSize: '14px', fontFamily: 'monospace', color: 'var(--text-main)' }}>{d.accountNumber || customer.accountNumber}</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Số Tài Khoản</span>
+                    <span className="font-mono text-sm">{d.accountNumber || customer.accountNumber}</span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Số Dư Thực Tế</span>
-                    <span style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', fontFamily: 'monospace' }}>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Số Dư Thực Tế</span>
+                    <span className="font-mono text-lg font-bold tabular-nums">
                       {formatCurrency((d.balance ?? customer.balance) || 0)}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Hạn Mức Thấu Chi</span>
-                    <span style={{ fontSize: '14px', fontFamily: 'monospace', color: 'var(--success-green)' }}>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Hạn Mức Thấu Chi</span>
+                    <span className="font-mono text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
                       {formatCurrency((d.overdraftLimit ?? customer.overdraftLimit) || 0)}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Chi Nhánh</span>
-                    <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>{d.branchName || customer.branchName}</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Chi Nhánh</span>
+                    <span className="text-sm">{d.branchName || customer.branchName}</span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Ngày Mở Tài Khoản</span>
-                    <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>{d.createdAt ? new Date(d.createdAt).toLocaleDateString('vi-VN') : (customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('vi-VN') : 'N/A')}</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground text-xs">Ngày Mở Tài Khoản</span>
+                    <span className="text-sm">
+                      {d.createdAt
+                        ? new Date(d.createdAt).toLocaleDateString('vi-VN')
+                        : customer.createdAt
+                          ? new Date(customer.createdAt).toLocaleDateString('vi-VN')
+                          : 'N/A'}
+                    </span>
                   </div>
                 </div>
-              </div>
-
-              {/* Thao tác nhanh */}
-              <div style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '10px',
-                paddingTop: '16px',
-                borderTop: '1px solid var(--border-color)',
-              }}>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="btn btn-outline"
-                  style={{ padding: '8px 16px', fontSize: '13px' }}
-                >
-                  Đóng
-                </button>
-              </div>
-            </>
+              </section>
+            </div>
           ) : null}
-        </div>
-      </div>
 
-      {/* Style for modal animation */}
-      <style>{`
-        @keyframes modalFadeIn {
-          from { opacity: 0; transform: translateY(-20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-    </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Đóng
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Zoom Lightbox */}
+      <Dialog open={Boolean(zoomImage)} onOpenChange={(open) => { if (!open) setZoomImage(null); }}>
+        <DialogContent className="max-w-3xl bg-black/95 text-white border-white/10">
+          <DialogHeader>
+            <DialogTitle className="text-white">{zoomImage?.title}</DialogTitle>
+            <DialogDescription className="text-white/60">
+              Nhấn ra ngoài hoặc nhấn Đóng để thu nhỏ
+            </DialogDescription>
+          </DialogHeader>
+          {zoomImage ? (
+            <img
+              src={zoomImage.src}
+              alt={zoomImage.title}
+              className="max-h-[75vh] w-full rounded-lg object-contain"
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

@@ -4,6 +4,11 @@
 class NotificationParser {
   NotificationParser._();
 
+  static final RegExp _psRegex = RegExp(r'PS:\s*([+-]?[\d.,]+)');
+  static final RegExp _sdRegex = RegExp(r'\bSD:\s*([\d.,]+)');
+  static final RegExp _tkRegex = RegExp(r'\bTK\s+([^\s]+)');
+  static final RegExp _ndRegex = RegExp(r'\bND:\s*([^\n]+)');
+
   /// Parse amount với đúng dấu âm/dương dựa trên metadata, payload type và body.
   /// Ưu tiên:
   /// 1. metadata['transactionAmount'] hoặc metadata['amount']
@@ -46,7 +51,7 @@ class NotificationParser {
     // 2. Kiểm tra regex PS: trong body
     RegExpMatch? psMatch;
     if (body != null && body.isNotEmpty) {
-      psMatch = RegExp(r'PS:\s*([+-]?[\d.,]+)').firstMatch(body);
+      psMatch = _psRegex.firstMatch(body);
     }
 
     if (parsedAmount != null && parsedAmount != 0.0) {
@@ -85,7 +90,7 @@ class NotificationParser {
     String? body,
   }) {
     if (body != null && body.isNotEmpty) {
-      final sdMatch = RegExp(r'\bSD:\s*([\d.,]+)').firstMatch(body);
+      final sdMatch = _sdRegex.firstMatch(body);
       if (sdMatch != null) {
         return sdMatch.group(1)?.replaceAll('.', '').replaceAll(',', '');
       }
@@ -108,7 +113,7 @@ class NotificationParser {
     String? body,
   }) {
     if (body != null && body.isNotEmpty) {
-      final tkMatch = RegExp(r'\bTK\s+([^\s]+)').firstMatch(body);
+      final tkMatch = _tkRegex.firstMatch(body);
       if (tkMatch != null) return tkMatch.group(1)?.trim();
     }
     final raw = metadata?['accountNumber'] ?? metadata?['phoneNumber'] ?? metadata?['walletId'];
@@ -121,7 +126,7 @@ class NotificationParser {
     String? body,
   }) {
     if (body != null && body.isNotEmpty) {
-      final ndMatch = RegExp(r'\bND:\s*([^\n]+)').firstMatch(body);
+      final ndMatch = _ndRegex.firstMatch(body);
       if (ndMatch != null) return ndMatch.group(1)?.trim();
     }
     final raw = metadata?['note'] ?? metadata?['content'] ?? metadata?['desc'];

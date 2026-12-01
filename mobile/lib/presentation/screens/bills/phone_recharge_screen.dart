@@ -7,8 +7,8 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
@@ -106,10 +106,12 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
   }
 
   Future<void> _loadUserPhone() async {
-    const storage = FlutterSecureStorage();
     String myPhone = '';
     try {
-      final phone = await storage.read(key: AppConstants.keyPhoneNumber);
+      final phone = await AppSecureStorage.safeRead(
+        AppSecureStorage.instance,
+        key: AppConstants.keyPhoneNumber,
+      );
       if (phone != null && phone.isNotEmpty && mounted) {
         myPhone = phone;
         setState(() {
@@ -642,7 +644,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
 
               // Summary Box
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -786,7 +788,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
 
               if (_recentRecharges.isEmpty)
                 GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         vertical: 24, horizontal: 16),
@@ -804,7 +806,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: GlassCard(
-                      quality: GlassQuality.minimal,
+                      quality: GlassQuality.standard,
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Row(

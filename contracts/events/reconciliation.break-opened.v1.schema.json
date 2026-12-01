@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/reconciliation.break-opened.v1.schema.json",
+  "title": "ReconciliationBreakOpenedEventV1",
+  "description": "Topic: banking.reconciliation.break-opened.v1 (partition key: breakId)",
+  "allOf": [
+    { "$ref": "envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "topic": { "const": "banking.reconciliation.break-opened.v1" },
+        "producerService": { "const": "reconciliation-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "breakId",
+            "runId",
+            "businessDate",
+            "partnerCode",
+            "breakType",
+            "severity",
+            "slaDueAt"
+          ],
+          "properties": {
+            "breakId": { "type": "string", "minLength": 1 },
+            "runId": { "type": "string", "minLength": 1 },
+            "businessDate": { "type": "string", "format": "date" },
+            "partnerCode": { "type": "string", "minLength": 1 },
+            "transactionId": { "type": ["string", "null"] },
+            "externalRef": { "type": ["string", "null"] },
+            "breakType": {
+              "type": "string",
+              "enum": [
+                "MISSING_INTERNAL",
+                "MISSING_EXTERNAL",
+                "AMOUNT_MISMATCH",
+                "STATUS_MISMATCH",
+                "DUPLICATE_EXTERNAL",
+                "DUPLICATE_INTERNAL",
+                "MISSING_LEDGER_POSTING"
+              ]
+            },
+            "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+            "internalAmountVnd": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+            "externalAmountVnd": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+            "owner": { "type": ["string", "null"] },
+            "slaDueAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

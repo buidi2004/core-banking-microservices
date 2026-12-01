@@ -1,6 +1,7 @@
 package com.fintech.ledger.application.service;
 
 import com.fintech.ledger.application.dto.TransactionEventMessage;
+import com.fintech.ledger.application.port.JournalPostedPublisherPort;
 import com.fintech.ledger.application.port.LedgerPersistencePort;
 import com.fintech.ledger.domain.exception.LedgerUnbalancedException;
 import com.fintech.ledger.domain.model.AccountType;
@@ -14,6 +15,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.fintech.ledger.infrastructure.persistence.entity.AuditLogJpaEntity;
 import com.fintech.ledger.infrastructure.persistence.entity.EodBatchJpaEntity;
@@ -42,18 +45,27 @@ public class LedgerService {
     private final LedgerPersistencePort persistencePort;
     private final SpringEodBatchRepository eodBatchRepository;
     private final SpringAuditLogRepository auditLogRepository;
+    private final JournalPostedPublisherPort journalPostedPublisher;
 
     @Autowired
     public LedgerService(LedgerPersistencePort persistencePort,
                          @Autowired(required = false) SpringEodBatchRepository eodBatchRepository,
-                         @Autowired(required = false) SpringAuditLogRepository auditLogRepository) {
+                         @Autowired(required = false) SpringAuditLogRepository auditLogRepository,
+                         @Autowired(required = false) JournalPostedPublisherPort journalPostedPublisher) {
         this.persistencePort = persistencePort;
         this.eodBatchRepository = eodBatchRepository;
         this.auditLogRepository = auditLogRepository;
+        this.journalPostedPublisher = journalPostedPublisher;
+    }
+
+    public LedgerService(LedgerPersistencePort persistencePort,
+                         SpringEodBatchRepository eodBatchRepository,
+                         SpringAuditLogRepository auditLogRepository) {
+        this(persistencePort, eodBatchRepository, auditLogRepository, null);
     }
 
     public LedgerService(LedgerPersistencePort persistencePort) {
-        this(persistencePort, null, null);
+        this(persistencePort, null, null, null);
     }
 
     /**
@@ -81,7 +93,26 @@ public class LedgerService {
         } else {
             saved = recordOriginalEntry(event);
         }
+        if (saved != null) {
+            publishJournalPostedAfterCommit(saved, event.getEventId());
+        }
         return saved;
+    }
+
+    private void publishJournalPostedAfterCommit(JournalEntry entry, String traceId) {
+        if (journalPostedPublisher == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    journalPostedPublisher.publishJournalPosted(entry, traceId);
+                }
+            });
+        } else {
+            journalPostedPublisher.publishJournalPosted(entry, traceId);
+        }
     }
 
     private JournalEntry recordOriginalEntry(TransactionEventMessage event) {
@@ -237,8 +268,8 @@ public class LedgerService {
         String type = event.getType() == null ? "" : event.getType().toUpperCase();
 
         switch (type) {
-            case "DEPOSIT", "PAYIN", "FUND" -> {
-                requireWallet(event.getTargetWalletId(), "DEPOSIT event must carry targetWalletId");
+            case "DEPOSIT", "PAYIN", "FUND", "LOAN_DISBURSEMENT" -> {
+                requireWallet(event.getTargetWalletId(), type + " event must carry targetWalletId");
                 LedgerAccount bank = resolveBankSettlementAccount(event.getCurrency());
                 LedgerAccount target = resolveWalletAccount(event.getTargetWalletId(), event.getCurrency());
                 return List.of(
@@ -279,7 +310,7 @@ public class LedgerService {
                         posting(source.getId(), PostingSide.DEBIT, event),
                         posting(target.getId(), PostingSide.CREDIT, event));
             }
-            case "BILL_PAYMENT", "TOPUP", "PAYMENT" -> {
+            case "BILL_PAYMENT", "TOPUP", "PAYMENT", "LOAN_REPAYMENT", "LOAN_EARLY_SETTLEMENT" -> {
                 requireWallet(event.getSourceWalletId(), type + " event must carry sourceWalletId");
                 LedgerAccount bank = resolveBankSettlementAccount(event.getCurrency());
                 LedgerAccount source = resolveWalletAccount(event.getSourceWalletId(), event.getCurrency());

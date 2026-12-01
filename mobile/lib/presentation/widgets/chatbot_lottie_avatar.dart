@@ -34,12 +34,17 @@ class ChatbotLottieAvatar extends StatelessWidget {
           fit: fit,
           repeat: repeat,
           animate: animate,
+          frameRate: const FrameRate(30),
+          renderCache: RenderCache.raster,
           errorBuilder: (context, error, stackTrace) {
+            final cachedPx = (size * 3).round().clamp(48, 512);
             return Image.asset(
               fallbackAsset,
               width: size,
               height: size,
               fit: fit,
+              cacheWidth: cachedPx,
+              cacheHeight: cachedPx,
             );
           },
         ),

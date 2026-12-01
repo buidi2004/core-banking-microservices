@@ -20,10 +20,19 @@ import { SupportDeskManagement } from './components/SupportDeskManagement';
 import { AdminOperations } from './components/AdminOperations';
 import { AmlCaseManagement } from './components/AmlCaseManagement';
 import { LedgerAuditLogManagement } from './components/LedgerAuditLogManagement';
-import { Landmark, Sun, Moon, ShieldCheck, UserCheck, LogOut, Wallet, FileText, RefreshCw, CheckCircle2, Scale, Users, PiggyBank, Headphones, ShieldAlert, ScrollText, Clock, Layers, X, AlertCircle, Loader2 } from 'lucide-react';
+import { CardManagement } from './components/CardManagement';
+import { ReconciliationManagement } from './components/ReconciliationManagement';
+import { RiskLimitManagement } from './components/RiskLimitManagement';
+import { Wallet, FileText, Scale, Users, PiggyBank, Headphones, ShieldAlert, ShieldCheck, UserCheck, ScrollText, Layers, X, AlertCircle, CreditCard, FileSpreadsheet } from 'lucide-react';
 import { realtimeNotificationManager, RealtimeNotification } from './realtime';
 import { formatCurrency } from './utils';
-import './styles.css';
+import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
+import { Badge } from '@/components/ui/badge';
+import { AppSidebar } from './components/shell/AppSidebar';
+import { AppHeader } from './components/shell/AppHeader';
+import { TabId, NavTab } from './components/shell/nav';
+import { ConfirmDialog } from './components/shared/ConfirmDialog';
+import { cn } from './lib/utils';
 
 type ToastTone = 'success' | 'error' | 'info';
 
@@ -67,18 +76,16 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'DEPOSIT' | 'LOANS' | 'LEDGER' | 'ACCOUNTS' | 'KYC' | 'SAVINGS' | 'SUPPORT' | 'OPERATIONS' | 'AML' | 'AUDIT'>('DEPOSIT');
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<TabId>('DEPOSIT');
   const [accounts, setAccounts] = useState<CustomerAccount[]>(CUSTOMER_ACCOUNTS);
   const [deposits, setDeposits] = useState<CashDeposit[]>(INITIAL_DEPOSITS);
   const [loans, setLoans] = useState<LoanApplication[]>([]);
   const [receiptDeposit, setReceiptDeposit] = useState<CashDeposit | null>(null);
+  const [rejectDepositId, setRejectDepositId] = useState<string | null>(null);
   const [isOnlineBackend, setIsOnlineBackend] = useState<boolean>(false);
   const [backendVaultSummary, setBackendVaultSummary] = useState<VaultSummary | null>(null);
   const [liveToast, setLiveToast] = useState<AppToast | null>(null);
 
-  type CategoryId = 'ALL' | 'OPERATIONS' | 'LENDING' | 'CUSTOMERS' | 'LEDGER_GOVERNANCE';
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId>('ALL');
   const [currentTime, setCurrentTime] = useState<string>(() => new Date().toLocaleTimeString('vi-VN'));
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
@@ -162,9 +169,13 @@ export default function App() {
 
     // 1. Lắng nghe sự kiện Realtime STOMP WebSocket (cập nhật tức thì 0s, không cần F5)
     const unsubscribe = realtimeNotificationManager.subscribe((notif: RealtimeNotification) => {
-      console.log('⚡ [Realtime STOMP Web] Giao dịch mới phát sinh, làm mới giao diện ngay lập tức:', notif);
+      console.log('⚡ [Realtime STOMP Web] Sự kiện mới phát sinh, làm mới giao diện ngay lập tức:', notif);
       loadBackendData();
-      const title = notif.title || 'Biến động số dư mới';
+      const title = notif.title || (notif.type === 'EKYC_COMPLETED'
+        ? 'Cập nhật eKYC tự động'
+        : notif.type === 'CUSTOMER_CREATED'
+          ? 'Khách hàng mới'
+          : 'Biến động số dư mới');
       const body = notif.body || `${notif.type || 'Giao dịch'}: ${notif.amount ? (notif.amount.toLocaleString('vi-VN') + ' đ') : ''}`;
       pushToast(title, body);
     });
@@ -229,7 +240,7 @@ export default function App() {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
-  const navTabs = useMemo(() => [
+  const navTabs = useMemo<NavTab[]>(() => [
     {
       id: 'DEPOSIT' as const,
       category: 'OPERATIONS' as const,
@@ -262,6 +273,12 @@ export default function App() {
       icon: Users,
     },
     {
+      id: 'CARDS' as const,
+      category: 'CUSTOMERS' as const,
+      label: 'Quản Lý Thẻ',
+      icon: CreditCard,
+    },
+    {
       id: 'KYC' as const,
       category: 'CUSTOMERS' as const,
       label: 'Duyệt Hồ Sơ eKYC',
@@ -280,6 +297,18 @@ export default function App() {
       icon: ShieldAlert,
     },
     {
+      id: 'RISK_LIMIT' as const,
+      category: 'LEDGER_GOVERNANCE' as const,
+      label: 'Rủi Ro & Hạn Mức',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'RECONCILIATION' as const,
+      category: 'LEDGER_GOVERNANCE' as const,
+      label: 'Đối Soát EOD',
+      icon: FileSpreadsheet,
+    },
+    {
       id: 'AUDIT' as const,
       category: 'LEDGER_GOVERNANCE' as const,
       label: 'Kiểm Toán Sổ Cái',
@@ -294,17 +323,22 @@ export default function App() {
   ], [loans]);
 
   const categories = useMemo(() => [
-    { id: 'ALL' as const, label: 'Tất cả nghiệp vụ (10)' },
+    { id: 'ALL' as const, label: 'Tất cả nghiệp vụ (13)' },
     { id: 'OPERATIONS' as const, label: 'Giao dịch quầy' },
     { id: 'LENDING' as const, label: 'Tín dụng & Tiết kiệm' },
     { id: 'CUSTOMERS' as const, label: 'Khách hàng' },
     { id: 'LEDGER_GOVERNANCE' as const, label: 'Sổ cái & Kiểm soát' },
   ], []);
 
-  const visibleTabs = useMemo(() => {
-    if (selectedCategory === 'ALL') return navTabs;
-    return navTabs.filter(t => t.category === selectedCategory);
-  }, [navTabs, selectedCategory]);
+  const visibleTabs = navTabs;
+
+  // Điều hướng tab qua sidebar; vào tab Phê Duyệt Vay thì tải lại hồ sơ mới nhất
+  const handleTabSelect = useCallback((tab: TabId) => {
+    setActiveTab(tab);
+    if (tab === 'LOANS') {
+      loadBackendData();
+    }
+  }, [loadBackendData]);
 
   // Lập lệnh nạp tiền tại quầy (Maker)
   const handleCreateDeposit = async (data: {
@@ -424,9 +458,13 @@ export default function App() {
   };
 
   // Từ chối nạp tiền quầy (Checker)
-  const handleReject = async (id: string) => {
-    const reason = prompt('Nhập lý do từ chối (Tuân thủ phòng chống rửa tiền AML):', 'Nguồn tiền mặt không chứng minh được');
-    if (!reason || !currentStaff) return;
+  const handleReject = (id: string) => {
+    setRejectDepositId(id);
+  };
+
+  const confirmRejectDeposit = async (reason?: string) => {
+    if (!reason || !currentStaff || !rejectDepositId) return;
+    const id = rejectDepositId;
 
     try {
       const apiResult = await ApiService.rejectDeposit(currentStaff, id, reason);
@@ -472,228 +510,71 @@ export default function App() {
   // Màn hình Đăng nhập nếu chưa xác thực cán bộ
   if (!currentStaff) {
     return (
-      <div className={`app ${isDarkMode ? 'theme-dark' : ''}`}>
-        <div className="demo-banner">
-          <span className="badge-pill">BẢO MẬT CORE BANKING</span>
-          <span>HỆ THỐNG XÁC THỰC CÁN BỘ — CẤP QUYỀN GIAO DỊCH VIÊN & KIỂM SOÁT VIÊN</span>
-        </div>
+      <div className="flex min-h-svh items-center justify-center bg-muted/40 p-6">
         <LoginForm onLoginSuccess={handleSetStaff} />
       </div>
     );
   }
 
   return (
-    <div className={`app ${isDarkMode ? 'theme-dark' : ''}`}>
+    <SidebarProvider>
+      <AppSidebar
+        tabs={visibleTabs}
+        activeTab={activeTab}
+        onSelect={handleTabSelect}
+        staff={currentStaff}
+        gatewayOnline={isOnlineBackend}
+      />
+      <SidebarInset className="p-4 md:p-6">
+      <AppHeader
+        tab={navTabs.find(t => t.id === activeTab)}
+        currentTime={currentTime}
+        gatewayOnline={isOnlineBackend}
+        isRefreshing={isRefreshing}
+        onRefresh={handleManualRefresh}
+        onNavigateHome={handleTabSelect}
+        staff={currentStaff}
+        onLogout={() => handleSetStaff(null)}
+      />
+      <div className="flex flex-1 flex-col gap-4">
       {/* Toast thông báo hệ thống (Realtime + kết quả thao tác) - đơn sắc, không cần F5 */}
       {liveToast && (
         <div
           role="status"
           aria-live="polite"
-          style={{
-            position: 'fixed',
-            top: '20px',
-            right: '20px',
-            zIndex: 99999,
-            background: 'rgba(15, 23, 42, 0.96)',
-            color: '#ffffff',
-            padding: '10px 12px',
-            borderRadius: '4px',
-            boxShadow: '0 8px 20px rgba(15, 23, 42, 0.25)',
-            border: '1px solid rgba(148, 163, 184, 0.3)',
-            borderLeft: `3px solid ${liveToast.tone === 'error' ? '#ffffff' : liveToast.tone === 'info' ? '#94a3b8' : '#e2e8f0'}`,
-            backdropFilter: 'blur(10px)',
-            maxWidth: '340px',
-            minWidth: '260px',
-            transition: 'all 0.2s ease'
-          }}
+          className={cn(
+            'fixed top-4 right-4 z-9999 flex w-[340px] max-w-[calc(100vw-2rem)] items-start gap-3 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg',
+            liveToast.tone === 'error' && 'border-destructive/40',
+            liveToast.tone === 'info' && 'border-border'
+          )}
         >
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
-                {liveToast.tone === 'error' ? (
-                  <AlertCircle size={13} color="#ffffff" style={{ flexShrink: 0 }} />
-                ) : (
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: liveToast.tone === 'info' ? '#94a3b8' : '#e2e8f0', flexShrink: 0 }} />
-                )}
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#f1f5f9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {liveToast.title}
-                </span>
-                <span style={{ fontSize: '10.5px', color: '#94a3b8', marginLeft: 'auto', flexShrink: 0 }}>{liveToast.time}</span>
-              </div>
-              <div style={{ fontSize: '11.5px', color: '#e2e8f0', lineHeight: 1.35 }}>{liveToast.body}</div>
+          {liveToast.tone === 'error' ? (
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+          ) : (
+            <span className="mt-1.5 size-2 shrink-0 rounded-full bg-emerald-500" />
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold">{liveToast.title}</span>
+              <span className="ml-auto shrink-0 font-mono text-muted-foreground text-xs">{liveToast.time}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setLiveToast(null)}
-              aria-label="Đóng thông báo"
-              title="Đóng thông báo"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '22px',
-                height: '22px',
-                borderRadius: '9999px',
-                border: '1px solid rgba(148, 163, 184, 0.25)',
-                background: 'rgba(255, 255, 255, 0.08)',
-                color: '#cbd5e1',
-                cursor: 'pointer',
-                flexShrink: 0,
-                padding: 0
-              }}
-            >
-              <X size={13} />
-            </button>
+            <div className="mt-0.5 text-muted-foreground text-xs leading-relaxed">{liveToast.body}</div>
           </div>
+          <button
+            type="button"
+            onClick={() => setLiveToast(null)}
+            aria-label="Đóng thông báo"
+            title="Đóng thông báo"
+            className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
         </div>
       )}
 
-      {/* Top Banner */}
-      <div className="demo-banner" style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 24px', flexWrap: 'wrap', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span className="badge-pill">CORE BANKING 2026</span>
-          <span style={{ fontSize: '12px' }}>HỆ THỐNG GIAO DỊCH QUẦY — QUY CHUẨN MAKER-CHECKER &amp; SỔ CÁI BẢO TOÀN (Δ = 0.00 VND)</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '11px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#cbd5e1' }}>
-            <Clock size={12} />
-            <span className="mono">{currentTime} (Hà Nội UTC+7)</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span className={`status-pulse-dot ${isOnlineBackend ? 'online' : 'offline'}`} />
-            <span>{isOnlineBackend ? 'Gateway :8080 Sẵn Sàng' : 'Chế độ Cục bộ / API Offline'}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Navbar Header Ngân Hàng */}
-      <nav className="navbar">
-        <div className="brand">
-          <div className="brand-icon-box">
-            <Landmark size={22} />
-          </div>
-          <div>
-            <div className="brand-title">CỔNG QUẢN LÝ NẠP TIỀN QUẦY | CORE BANKING TELLER PORTAL</div>
-            <div className="brand-sub">
-              Chi nhánh: <b>{currentStaff.branchName}</b> | Mã: <b className="mono">{currentStaff.branchId}</b>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          {/* Thông tin Cán bộ đang đăng nhập */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            background: 'var(--bg-card-subtle)',
-            padding: '5px 12px',
-            border: '1px solid var(--border-color)',
-            borderRadius: 'var(--radius-pill)',
-            fontSize: '12px'
-          }}>
-            {role === 'TELLER' ? (
-              <UserCheck size={14} color="var(--primary-blue)" />
-            ) : (
-              <ShieldCheck size={14} color="var(--warning-amber)" />
-            )}
-            <b style={{ color: 'var(--text-main)' }}>{currentStaff.fullName}</b>
-            <span className={`badge ${role === 'TELLER' ? 'badge-cyan' : 'badge-amber'}`} style={{ padding: '2px 8px', fontSize: '10px' }}>
-              {role === 'TELLER' ? 'TELLER' : 'MANAGER'}
-            </span>
-          </div>
-
-          {/* Nút Làm Mới Dữ Liệu */}
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={handleManualRefresh}
-            style={{ padding: '6px 14px', fontSize: '12px', gap: '6px' }}
-            title="Đồng bộ lại dữ liệu tức thời từ Backend Gateway"
-          >
-            <RefreshCw size={13} className={isRefreshing ? 'spin-anim' : ''} />
-            <span>Làm Mới</span>
-          </button>
-
-          {/* Nút Đăng Xuất */}
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => handleSetStaff(null)}
-            style={{ padding: '6px 14px', fontSize: '12px', gap: '5px' }}
-            title="Đăng xuất phiên làm việc"
-          >
-            <LogOut size={13} />
-            <span>Đăng Xuất</span>
-          </button>
-
-          {/* Nút chuyển đổi Giao diện Sáng / Tối */}
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => setIsDarkMode(prev => !prev)}
-            style={{ padding: '6px 12px', fontSize: '12px' }}
-            title="Chuyển chế độ Giao diện"
-          >
-            {isDarkMode ? <Sun size={13} /> : <Moon size={13} />}
-          </button>
-        </div>
-      </nav>
-
-      {/* Navigation Sub-Tabs Enterprise */}
-      <div className="nav-subtabs-wrapper">
-        <div className="nav-subtabs-container">
-          {/* Category Filter Pills */}
-          <div className="nav-categories-bar">
-            {categories.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`nav-category-btn ${selectedCategory === cat.id ? 'active' : ''}`}
-                onClick={() => setSelectedCategory(cat.id)}
-              >
-                <span>{cat.label}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Tab Rail Buttons */}
-          <div className="nav-tabs-scroll-rail">
-            {visibleTabs.map(tab => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`nav-tab-button ${isActive ? 'active' : ''}`}
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    if (tab.id === 'LOANS') {
-                      loadBackendData();
-                    }
-                  }}
-                  title={tab.label}
-                >
-                  <span className="tab-icon">
-                    <Icon size={15} />
-                  </span>
-                  <span>{tab.label}</span>
-                  {tab.badge && tab.badge > 0 ? (
-                    <span className="nav-tab-badge">{tab.badge}</span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Container */}
-      <div className="container" style={{ marginTop: '0' }}>
         {activeTab === 'DEPOSIT' && (
-          <div className="grid-layout">
-            <div>
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="flex flex-col gap-4">
               {role === 'TELLER' ? (
                 <>
                   <TellerForm onSubmit={handleCreateDeposit} accounts={accounts} currentStaff={currentStaff} />
@@ -708,7 +589,7 @@ export default function App() {
                 />
               )}
             </div>
-            <div>
+            <div className="flex flex-col gap-4">
               <VaultSummaryWidget summary={vaultSummary} />
               <TransactionHistory deposits={deposits} onReceipt={setReceiptDeposit} staff={currentStaff} />
               <DoubleEntryLedger ledger={ledgerBalance} />
@@ -736,6 +617,10 @@ export default function App() {
           <AccountManagement staff={currentStaff} />
         )}
 
+        {activeTab === 'CARDS' && (
+          <CardManagement currentStaff={currentStaff} />
+        )}
+
         {activeTab === 'KYC' && (
           <KycManagement currentStaff={currentStaff} onRefresh={loadBackendData} />
         )}
@@ -756,11 +641,17 @@ export default function App() {
           <AmlCaseManagement currentStaff={currentStaff} onRefresh={loadBackendData} />
         )}
 
+        {activeTab === 'RISK_LIMIT' && (
+          <RiskLimitManagement currentStaff={currentStaff} />
+        )}
+
+        {activeTab === 'RECONCILIATION' && (
+          <ReconciliationManagement currentStaff={currentStaff} />
+        )}
+
         {activeTab === 'AUDIT' && (
           <LedgerAuditLogManagement currentStaff={currentStaff} />
         )}
-      </div>
-
       {/* Modal In Biên Lai */}
       {receiptDeposit && (
         <ReceiptModal
@@ -770,6 +661,22 @@ export default function App() {
           onPrint={() => window.print()}
         />
       )}
-    </div>
+      <ConfirmDialog
+        open={Boolean(rejectDepositId)}
+        onOpenChange={(open) => { if (!open) setRejectDepositId(null); }}
+        onConfirm={confirmRejectDeposit}
+        title="Từ chối lệnh nộp tiền tại quầy"
+        description="Vui lòng nhập lý do từ chối theo quy chuẩn phòng, chống rửa tiền (AML)."
+        confirmLabel="Từ chối lệnh"
+        destructive
+        prompt={{
+          label: 'Lý do từ chối',
+          defaultValue: 'Nguồn tiền mặt không chứng minh được',
+          placeholder: 'Nhập lý do từ chối...',
+        }}
+      />
+      </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

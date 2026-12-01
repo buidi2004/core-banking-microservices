@@ -85,7 +85,35 @@ class _BeamPainter extends CustomPainter {
     required this.glowOpacity,
     required this.colors,
     required this.baseBorderColor,
-  }) : super(repaint: animation);
+  }) : super(repaint: animation) {
+    _basePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = baseBorderColor;
+    _glowPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth * 2.5
+      ..color = Colors.white.withValues(alpha: glowOpacity)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, glowSigma);
+    _beamPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    final n = colors.length;
+    _gradientColors = <Color>[
+      Colors.transparent,
+      ...colors,
+      Colors.transparent,
+      Colors.transparent,
+    ];
+    _stops = <double>[
+      0.0,
+      for (var i = 0; i < n; i++) beamLength * (i + 1) / (n + 1),
+      beamLength,
+      1.0,
+    ];
+  }
 
   final Animation<double> animation;
   final double radius;
@@ -96,64 +124,46 @@ class _BeamPainter extends CustomPainter {
   final List<Color> colors;
   final Color baseBorderColor;
 
+  late final Paint _basePaint;
+  late final Paint _glowPaint;
+  late final Paint _beamPaint;
+  late final List<Color> _gradientColors;
+  late final List<double> _stops;
+
+  Size? _lastSize;
+  Rect? _cachedRect;
+  RRect? _cachedRRect;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(
-      rect.deflate(strokeWidth / 2),
-      Radius.circular(radius),
-    );
+    if (_lastSize != size) {
+      _lastSize = size;
+      _cachedRect = Offset.zero & size;
+      _cachedRRect = RRect.fromRectAndRadius(
+        _cachedRect!.deflate(strokeWidth / 2),
+        Radius.circular(radius),
+      );
+    }
+    final rect = _cachedRect!;
+    final rrect = _cachedRRect!;
 
     // Viền nền mờ
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..color = baseBorderColor,
-    );
+    canvas.drawRRect(rrect, _basePaint);
 
     // Gradient quét: trong suốt -> các màu -> trong suốt
-    final n = colors.length;
-    final gradientColors = <Color>[
-      Colors.transparent,
-      ...colors,
-      Colors.transparent,
-      Colors.transparent,
-    ];
-    final stops = <double>[
-      0.0,
-      for (var i = 0; i < n; i++) beamLength * (i + 1) / (n + 1),
-      beamLength,
-      1.0,
-    ];
-
     final shader = SweepGradient(
-      colors: gradientColors,
-      stops: stops,
+      colors: _gradientColors,
+      stops: _stops,
       transform: GradientRotation(animation.value * 2 * math.pi),
     ).createShader(rect);
 
     // Glow (mờ, phía sau)
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth * 2.5
-        ..shader = shader
-        ..color = Colors.white.withValues(alpha: glowOpacity)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, glowSigma),
-    );
+    _glowPaint.shader = shader;
+    canvas.drawRRect(rrect, _glowPaint);
 
     // Tia sáng chính
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round
-        ..shader = shader,
-    );
+    _beamPaint.shader = shader;
+    canvas.drawRRect(rrect, _beamPaint);
   }
 
   @override

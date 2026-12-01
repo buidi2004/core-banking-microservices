@@ -369,12 +369,15 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: AdaptiveLiquidGlassLayer(
+            quality: GlassQuality.premium,
+            settings: kGlassGroupedFormMaterial,
+            blendAmount: 0.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Bill Summary Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -446,7 +449,6 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
 
               // Voucher Selection Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: ListTile(
                   onTap: _showVoucherPicker,
                   leading: const Icon(CupertinoIcons.tickets_fill,
@@ -492,7 +494,6 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
               const SizedBox(height: 10),
 
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Column(
                   children: List.generate(_sources.length, (idx) {
                     final s = _sources[idx];
@@ -544,7 +545,6 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
 
               // Auto-Debit Switch
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: SwitchListTile.adaptive(
                   value: _autoPayNextMonth,
                   activeTrackColor: AppColors.primary,
@@ -564,7 +564,6 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
 
               // VAT E-Invoice Toggle Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Column(
                   children: [
                     SwitchListTile.adaptive(
@@ -695,6 +694,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
               ),
               const SizedBox(height: 30),
             ],
+          ),
           ),
         ),
       ),

@@ -72,6 +72,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             "/api/v1/loans/products",
             "/api/v1/config/limits",
             "/api/v1/lottery/results",
+            "/api/v1/notifications/public",
             "/api/v1/ekyc/ai/health",
             "/actuator/health",
             "/fallback/",
@@ -82,8 +83,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     /** Các endpoint nội bộ service-to-service: tuyệt đối chặn gọi từ ngoài qua API Gateway. */
     private static final List<String> INTERNAL_ONLY_PATH_PREFIXES = List.of(
             "/api/v1/kyc/internal/",
+            "/api/v1/ekyc/internal/",
+            "/internal/v1/",
             "/api/v1/security/internal/",
-            "/api/v1/internal/users/"
+            "/api/v1/internal/users/",
+            "/api/v1/internal/payments/"
     );
 
     private final SecretKey secretKey;

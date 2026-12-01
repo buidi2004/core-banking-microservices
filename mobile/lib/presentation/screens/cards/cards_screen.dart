@@ -23,6 +23,7 @@ class _CardsScreenState extends State<CardsScreen> {
   bool _isExpanded = false;
 
   bool _showDetails = false;
+  bool _cardsLoadedFromBackend = false;
   String _cardHolderName = 'BUI VAN DI';
 
   Map<String, dynamic> get _activeCard =>
@@ -102,8 +103,11 @@ class _CardsScreenState extends State<CardsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadProfile();
-    _loadCards();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _loadProfile();
+      _loadCards();
+    });
   }
 
   @override
@@ -117,11 +121,30 @@ class _CardsScreenState extends State<CardsScreen> {
       final backendCards = await CardRemoteDataSource().getCards();
       if (backendCards.isNotEmpty && mounted) {
         setState(() {
+          _cardsLoadedFromBackend = true;
           for (int i = 0; i < backendCards.length; i++) {
             final c = backendCards[i];
             if (i < _cards.length) {
               _cards[i]['id'] = c['id'] ?? _cards[i]['id'];
               _cards[i]['number'] = c['number'] ?? _cards[i]['number'];
+              if (c['maskedNumber'] != null) {
+                _cards[i]['maskedNumber'] = c['maskedNumber'];
+                final scheme = c['scheme']?.toString() ?? _cards[i]['tier']?.toString() ?? 'CARD';
+                final rawNum = c['number']?.toString() ?? '';
+                final last4 = rawNum.length >= 4 ? rawNum.substring(rawNum.length - 4) : '';
+                if (last4.isNotEmpty) {
+                  _cards[i]['maskedNumberSubtitle'] = '$scheme | **** $last4';
+                }
+              }
+              if (c['holder'] != null && c['holder'].toString().isNotEmpty) {
+                _cards[i]['holder'] = c['holder'];
+              }
+              if (c['expiry'] != null) {
+                _cards[i]['expiry'] = c['expiry'];
+              }
+              if (c['cvv'] != null) {
+                _cards[i]['cvv'] = c['cvv'];
+              }
               if (c['limit'] != null) {
                 _cards[i]['limit'] = (c['limit'] as num).toDouble();
               }
@@ -130,6 +153,18 @@ class _CardsScreenState extends State<CardsScreen> {
               }
               if (c['status'] != null) {
                 _cards[i]['status'] = c['status'];
+              }
+              if (c['onlinePayment'] is bool) {
+                _cards[i]['onlinePayment'] = c['onlinePayment'];
+              }
+              if (c['intlPayment'] is bool) {
+                _cards[i]['intlPayment'] = c['intlPayment'];
+              }
+              if (c['atmWithdraw'] is bool) {
+                _cards[i]['atmWithdraw'] = c['atmWithdraw'];
+              }
+              if (c['contactless'] is bool) {
+                _cards[i]['contactless'] = c['contactless'];
               }
             }
           }
@@ -152,12 +187,10 @@ class _CardsScreenState extends State<CardsScreen> {
       }
 
       final wallet = await WalletRemoteDataSource().getMyWallet();
-      if (mounted) {
+      if (mounted && !_cardsLoadedFromBackend) {
         setState(() {
-          if (_cards.isNotEmpty) {
-            if (wallet.balance > 0) {
-              _cards[0]['available'] = wallet.balance;
-            }
+          if (_cards.isNotEmpty && wallet.balance > 0) {
+            _cards[0]['available'] = wallet.balance;
           }
         });
       }
@@ -895,6 +928,8 @@ class _CardsScreenState extends State<CardsScreen> {
                     'assets/icons/action_card_gpay.png',
                     width: 38,
                     height: 38,
+                    cacheWidth: 120,
+                    cacheHeight: 120,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1042,8 +1077,13 @@ class _CardsScreenState extends State<CardsScreen> {
             const SizedBox(height: 16),
             Row(
               children: [
-                Image.asset('assets/icons/card_reward_3d.png',
-                    width: 44, height: 38),
+                Image.asset(
+                  'assets/icons/card_reward_3d.png',
+                  width: 44,
+                  height: 38,
+                  cacheWidth: 132,
+                  cacheHeight: 114,
+                ),
                 const SizedBox(width: 12),
                 const Expanded(
                   child: Text(
@@ -1171,59 +1211,34 @@ class _CardsScreenState extends State<CardsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFFAF8F5),
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. TOP HEADER (SENBANK LOGO / MASCOT / AI / BELL / MENU)
-              _buildTopHeader(),
-
-              // 2. TITLE ROW: Thẻ (2) (i) + Danh sách thẻ
-              _buildTitleRow(),
-
-              const SizedBox(height: 8),
-
-              // 3. CARD CAROUSEL (PAGEVIEW SLIDER)
-              _buildCardCarousel(),
-
-              // 4. 4 ACTION ICONS ROW (Trả góp 0%, Thông tin thẻ, Thanh toán thẻ, Google Pay)
-              _buildFourActionIcons(),
-
-              const SizedBox(height: 6),
-
-              // 5. CENTERED CHEVRON DOWN BUTTON
-              _buildCenteredChevronButton(),
-
-              // 6. EXPANDABLE CARD MANAGEMENT SECTION
-              if (_isExpanded) _buildExpandedManagementSection(),
-
-              const SizedBox(height: 12),
-
-              // 7. BOTTOM REWARD BANNER (Chi tiêu nhận thưởng)
-              _buildBottomRewardBanner(),
-
-              const SizedBox(height: 18),
-
-              // 8. BỘ SƯU TẬP THẺ & STELLAR (BANNER TÍM LỚN - TỪ ẢNH 2)
-              _buildStellarCollectionBanner(),
-
-              const SizedBox(height: 22),
-
-              // 9. ƯU ĐÃI THẺ (DU LỊCH THÁI LAN HOÀN 1.000 THB - TỪ ẢNH 2)
-              _buildCardPromotionsSection(),
-
-              const SizedBox(height: 22),
-
-              // 10. THẺ NỔI BẬT (JCB ULTIMATE & VISA SIGNATURE - TỪ ẢNH 2)
-              _buildFeaturedCardsSection(),
-
-              // 11. BOTTOM SPACING FOR LIQUID GLASS TAB BAR
-              const SizedBox(height: 120),
-            ],
-          ),
+          itemCount: 17,
+          itemBuilder: (context, index) {
+            return switch (index) {
+              0 => _buildTopHeader(),
+              1 => _buildTitleRow(),
+              2 => const SizedBox(height: 8),
+              3 => _buildCardCarousel(),
+              4 => _buildFourActionIcons(),
+              5 => const SizedBox(height: 6),
+              6 => _buildCenteredChevronButton(),
+              7 => _isExpanded
+                  ? _buildExpandedManagementSection()
+                  : const SizedBox.shrink(),
+              8 => const SizedBox(height: 12),
+              9 => _buildBottomRewardBanner(),
+              10 => const SizedBox(height: 18),
+              11 => _buildStellarCollectionBanner(),
+              12 => const SizedBox(height: 22),
+              13 => _buildCardPromotionsSection(),
+              14 => const SizedBox(height: 22),
+              15 => _buildFeaturedCardsSection(),
+              _ => const SizedBox(height: 120),
+            };
+          },
         ),
       ),
     );
@@ -1243,6 +1258,8 @@ class _CardsScreenState extends State<CardsScreen> {
                 'assets/icons/senbank_lotus_isolated.png',
                 width: 32,
                 height: 32,
+                cacheWidth: 96,
+                cacheHeight: 96,
               ),
               const SizedBox(width: 8),
               const Text(
@@ -1290,6 +1307,8 @@ class _CardsScreenState extends State<CardsScreen> {
                         width: 34,
                         height: 34,
                         fit: BoxFit.cover,
+                        cacheWidth: 102,
+                        cacheHeight: 102,
                         semanticLabel: 'Linh vật SenBank',
                       ),
                     ),
@@ -1478,6 +1497,7 @@ class _CardsScreenState extends State<CardsScreen> {
                           width: 102,
                           height: 66,
                           fit: BoxFit.cover,
+                          cacheWidth: 320,
                         ),
                       ),
                     ),
@@ -1614,6 +1634,8 @@ class _CardsScreenState extends State<CardsScreen> {
                       width: 34,
                       height: 34,
                       fit: BoxFit.contain,
+                      cacheWidth: 108,
+                      cacheHeight: 108,
                     ),
                   ),
                 ),
@@ -1951,6 +1973,7 @@ class _CardsScreenState extends State<CardsScreen> {
                 width: 58,
                 height: 48,
                 fit: BoxFit.contain,
+                cacheWidth: 180,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -2329,6 +2352,7 @@ class _CardsScreenState extends State<CardsScreen> {
                     child: Image.asset(
                       'assets/images/banners/clean_thailand_banner.png',
                       fit: BoxFit.cover,
+                      cacheWidth: 960,
                     ),
                   ),
                 ),
@@ -2354,6 +2378,7 @@ class _CardsScreenState extends State<CardsScreen> {
                     child: Image.asset(
                       'assets/images/banners/vietnam_halong_bay.jpg',
                       fit: BoxFit.cover,
+                      cacheWidth: 720,
                     ),
                   ),
                 ),
@@ -2460,6 +2485,7 @@ class _CardsScreenState extends State<CardsScreen> {
                 child: Image.asset(
                   imagePath,
                   fit: BoxFit.cover,
+                  cacheWidth: 660,
                 ),
               ),
             ),

@@ -17,10 +17,12 @@ import com.fintech.wallet.domain.event.UserRegisteredEvent;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -44,6 +46,9 @@ public class AuthService {
     private final JwtTokenProvider tokenProvider;
     private final IdentityEventPublisher eventPublisher;
     private final StringRedisTemplate redisTemplate;
+
+    @Autowired(required = false)
+    private TransactionTemplate transactionTemplate;
 
     private static final String LOCK_PREFIX = "identity:locked:";
     private static final String ATTEMPTS_PREFIX = "identity:attempts:";
@@ -146,7 +151,6 @@ public class AuthService {
                 .build();
     }
 
-    @Transactional
     public AuthResponse login(LoginRequest request, String ipAddress, String userAgent) {
         String rawIdentifier = request.getIdentifier();
         if (rawIdentifier == null || rawIdentifier.isBlank()) {
@@ -158,10 +162,16 @@ public class AuthService {
         String lockKey = LOCK_PREFIX + identifier;
         String normLockKey = LOCK_PREFIX + normalizedPhone;
 
-        // Kiểm tra xem tài khoản có đang bị khóa đăng nhập tạm thời trong Redis không (bảo vệ resilient)
+        // Kiểm tra khóa đăng nhập tạm thời trong Redis bằng 1 round-trip thay vì 2
         try {
-            if (Boolean.TRUE.equals(redisTemplate.hasKey(lockKey)) ||
-                    (!normLockKey.equals(lockKey) && Boolean.TRUE.equals(redisTemplate.hasKey(normLockKey)))) {
+            boolean locked;
+            if (normLockKey.equals(lockKey)) {
+                locked = Boolean.TRUE.equals(redisTemplate.hasKey(lockKey));
+            } else {
+                Long existing = redisTemplate.countExistingKeys(List.of(lockKey, normLockKey));
+                locked = existing != null && existing > 0;
+            }
+            if (locked) {
                 throw new IllegalStateException("Tài khoản đang bị tạm khóa 30 phút do nhập sai mật khẩu quá 5 lần.");
             }
         } catch (IllegalStateException e) {
@@ -170,11 +180,9 @@ public class AuthService {
             log.warn("Không thể kiểm tra Redis lock cho {}: {}", identifier, e.getMessage());
         }
 
-        // Tìm User: đa hình thức định danh (SĐT chuẩn, username/email/alias với functional indexes)
-        UserEntity user = userRepository.findByIdentifier(identifier).orElse(null);
-        if (user == null && !normalizedPhone.equals(identifier)) {
-            user = userRepository.findByIdentifier(normalizedPhone).orElse(null);
-        }
+        // Tìm User ngoài write transaction để không giữ DB connection suốt lúc verify BCrypt/Redis.
+        // Ưu tiên định danh SĐT đã chuẩn hoá (+84 -> 0) trước để tránh query 2 lần cho user nhập +84.
+        final UserEntity user = resolveUserForLogin(identifier, normalizedPhone);
 
         boolean passwordValid = false;
         if (user != null && request.getPassword() != null && user.getPasswordHash() != null) {
@@ -221,9 +229,9 @@ public class AuthService {
             throw new IllegalStateException("Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động.");
         }
 
-        // Đăng nhập thành công -> Xóa bộ đếm sai & khóa tạm thời (đồng bộ mọi định danh)
+        // Đăng nhập thành công -> Xóa bộ đếm sai & khóa tạm thời (loại bỏ key trùng trước khi DEL)
         try {
-            java.util.List<String> keysToDelete = new java.util.ArrayList<>();
+            java.util.Set<String> keysToDelete = new java.util.LinkedHashSet<>();
             keysToDelete.add(ATTEMPTS_PREFIX + identifier);
             keysToDelete.add(LOCK_PREFIX + identifier);
             if (user.getPhoneNumber() != null) {
@@ -252,10 +260,16 @@ public class AuthService {
         );
         String refreshToken = tokenProvider.generateRefreshToken(user.getId());
 
-        // Quản lý phiên làm việc thiết bị (User Session)
+        // Quản lý phiên làm việc thiết bị (User Session) trong transaction ngắn riêng
         if (request.getDeviceId() != null && !request.getDeviceId().isBlank()) {
-            saveUserSession(user.getId(), request.getDeviceId(), request.getDeviceName(), request.getDeviceOs(),
-                    ipAddress, userAgent, refreshToken);
+            if (transactionTemplate != null) {
+                transactionTemplate.executeWithoutResult(status -> saveUserSession(
+                        user.getId(), request.getDeviceId(), request.getDeviceName(),
+                        request.getDeviceOs(), ipAddress, userAgent, refreshToken));
+            } else {
+                saveUserSession(user.getId(), request.getDeviceId(), request.getDeviceName(),
+                        request.getDeviceOs(), ipAddress, userAgent, refreshToken);
+            }
         }
 
         return AuthResponse.builder()
@@ -451,6 +465,16 @@ public class AuthService {
                 "reason", (reason != null && !reason.isBlank()) ? reason : "Yêu cầu khóa khẩn cấp phòng chống gian lận",
                 "message", "Đã kích hoạt chế độ khóa khẩn cấp toàn diện. Tài khoản và mọi phiên đăng nhập đã bị phong tỏa."
         );
+    }
+
+    private UserEntity resolveUserForLogin(String identifier, String normalizedPhone) {
+        if (!normalizedPhone.equals(identifier)) {
+            UserEntity byNormalized = userRepository.findByIdentifier(normalizedPhone).orElse(null);
+            if (byNormalized != null) {
+                return byNormalized;
+            }
+        }
+        return userRepository.findByIdentifier(identifier).orElse(null);
     }
 
     private void saveUserSession(String userId, String deviceId, String deviceName, String deviceOs,

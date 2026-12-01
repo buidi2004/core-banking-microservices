@@ -8,6 +8,9 @@ vi.mock('../../api', () => ({
   ApiService: {
     fetchAdminAccounts: vi.fn(),
     fetchCustomerDetail: vi.fn(),
+    fetchCustomerEkycStatus: vi.fn(),
+    fetchKycImage: vi.fn(),
+    createCustomerAccount: vi.fn(),
     updateWalletStatus: vi.fn(),
     setOverdraftLimit: vi.fn(),
     deleteCustomerAccount: vi.fn(),
@@ -262,6 +265,72 @@ describe('AccountManagement — Tính năng Xem chi tiết khách hàng', () => 
 
     await waitFor(() => {
       expect(screen.queryByText(/Chi Tiết Khách Hàng/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('hiển thị thông tin eKYC và 4 ảnh CCCD trong modal khi có hồ sơ', async () => {
+    (ApiService.fetchAdminAccounts as any).mockResolvedValue(mockAccounts);
+    (ApiService.fetchCustomerDetail as any).mockResolvedValue({
+      success: true,
+      data: mockCustomerDetail,
+    });
+    (ApiService.fetchCustomerEkycStatus as any).mockResolvedValue({
+      id: 'ekyc-1',
+      userId: 'user-001',
+      documentType: 'CHIP_ID_CARD',
+      documentNumber: '079099000123',
+      verificationStatus: 'APPROVED',
+      decision: 'APPROVED',
+      livenessScore: 0.99,
+      faceSimilarity: 0.72,
+      ocrExtractedData: { source: 'NFC_CHIP', chipAuthMethod: 'BAC (MRZ)' },
+      createdAt: '2026-11-28T10:00:00Z',
+    });
+    (ApiService.fetchKycImage as any).mockResolvedValue('blob:mock-image-url');
+
+    render(<AccountManagement staff={mockStaffManager} />);
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /Xem chi tiết/i }).length).toBeGreaterThanOrEqual(1);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: /Xem chi tiết/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Liveness 99.0% • Khớp 72.0%/i)).toBeInTheDocument();
+      expect(screen.getByAltText('Mặt Trước CCCD')).toBeInTheDocument();
+      expect(screen.getByAltText('Mặt Sau CCCD')).toBeInTheDocument();
+      expect(screen.getByAltText('Chân Dung Selfie')).toBeInTheDocument();
+      expect(screen.getByAltText('Ảnh Chip (DG2)')).toBeInTheDocument();
+    });
+  });
+
+  it('mở modal tạo tài khoản khách hàng và gọi createCustomerAccount', async () => {
+    (ApiService.fetchAdminAccounts as any).mockResolvedValue(mockAccounts);
+    (ApiService.createCustomerAccount as any).mockResolvedValue({
+      success: true,
+      data: {
+        userId: 'new-user-1',
+        fullName: 'Le Thi Moi',
+        phoneNumber: '0909998887',
+      },
+    });
+
+    render(<AccountManagement staff={mockStaffTeller} />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Tạo tài khoản/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Tạo tài khoản/i }));
+
+    expect(screen.getByText(/Tạo Tài Khoản Khách Hàng Mới/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText(/VD: Nguyễn Văn An/i), { target: { value: 'Le Thi Moi' } });
+    fireEvent.change(screen.getByPlaceholderText(/VD: 0901234568/i), { target: { value: '0909998887' } });
+    fireEvent.change(screen.getByPlaceholderText(/khachhang@gmail.com/i), { target: { value: 'lethimoi@gmail.com' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tạo Tài Khoản & Ví/i }));
+
+    await waitFor(() => {
+      expect(ApiService.createCustomerAccount).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Tạo tài khoản & ví khách hàng thành công/i)).toBeInTheDocument();
     });
   });
 });

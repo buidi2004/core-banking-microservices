@@ -2,6 +2,8 @@ import React from 'react';
 import { LedgerBalance } from '../types';
 import { formatCurrency } from '../utils';
 import { Scale, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 
 interface DoubleEntryLedgerProps {
   ledger: LedgerBalance;
@@ -11,38 +13,34 @@ export function DoubleEntryLedger({ ledger }: DoubleEntryLedgerProps) {
   const isBalanced = ledger.delta === 0;
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <div className="card-title-text" style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
-          <Scale size={18} color="var(--primary-blue)" />
-          <span>HẠCH TOÁN SỔ CÁI KÉP (DOUBLE-ENTRY BALANCE)</span>
+    <SectionCard
+      title="Hạch toán sổ cái kép"
+      description="Double-entry balance — định lý bảo toàn tiền tệ"
+      icon={<Scale />}
+      actions={
+        <StatusBadge
+          tone={isBalanced ? 'success' : 'negative'}
+          icon={isBalanced ? <CheckCircle2 /> : <AlertTriangle />}
+          label={`Delta = ${formatCurrency(ledger.delta)}`}
+        />
+      }
+    >
+      <dl className="text-sm">
+        <div className="flex items-center justify-between border-b py-2.5">
+          <dt className="font-medium text-emerald-600 dark:text-emerald-400">Nợ (Debit) TK 1011 — Quỹ tiền mặt quầy BR_Q1</dt>
+          <dd className="font-mono font-semibold tabular-nums">+{formatCurrency(ledger.debit1011)}</dd>
         </div>
-        <span className={isBalanced ? 'badge badge-emerald' : 'badge badge-rose'}>
-          {isBalanced ? <CheckCircle2 size={12} /> : <AlertTriangle size={12} />}
-          <span>Delta = {formatCurrency(ledger.delta)}</span>
-        </span>
-      </div>
-
-      <div style={{ fontSize: '13px', lineHeight: '1.8' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', padding: '8px 0' }}>
-          <span style={{ color: 'var(--success-green)', fontWeight: 600 }}>● NỢ (Debit) TK 1011 - Quỹ tiền mặt quầy BR_Q1:</span>
-          <span className="mono" style={{ fontWeight: 700, color: 'var(--success-green)' }}>
-            +{formatCurrency(ledger.debit1011)}
-          </span>
+        <div className="flex items-center justify-between border-b py-2.5">
+          <dt className="font-medium">Có (Credit) TK 4211 — Tiền gửi ví khách hàng</dt>
+          <dd className="font-mono font-semibold tabular-nums">+{formatCurrency(ledger.credit4211)}</dd>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', padding: '8px 0' }}>
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>● CÓ (Credit) TK 4211 - Tiền gửi ví khách hàng:</span>
-          <span className="mono" style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
-            +{formatCurrency(ledger.credit4211)}
-          </span>
+        <div className="flex items-center justify-between pt-3 font-semibold">
+          <dt>Δ Balance</dt>
+          <dd className={isBalanced ? 'font-mono text-emerald-600 tabular-nums dark:text-emerald-400' : 'font-mono text-red-600 tabular-nums dark:text-red-400'}>
+            {formatCurrency(ledger.delta)} {isBalanced ? '(cân bằng 100%)' : '(mất cân bằng!)'}
+          </dd>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', fontWeight: 800, fontSize: '13.5px' }}>
-          <span>Định lý bảo toàn tiền tệ (Δ Balance):</span>
-          <span className="mono" style={{ color: isBalanced ? 'var(--success-green)' : 'var(--danger-red)' }}>
-            {formatCurrency(ledger.delta)} {isBalanced ? '(CÂN BẰNG 100%)' : '(MẤT CÂN BẰNG!)'}
-          </span>
-        </div>
-      </div>
-    </div>
+      </dl>
+    </SectionCard>
   );
 }

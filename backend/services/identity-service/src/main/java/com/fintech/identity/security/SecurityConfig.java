@@ -36,6 +36,7 @@ public class SecurityConfig {
                         // Cho phép các endpoint downstream vì Gateway đã kiểm tra JWT và inject X-User-Id
                         .requestMatchers(
                                 "/api/v1/users/**",
+                                "/api/v1/customers/**",
                                 "/api/v1/kyc/**",
                                 "/api/v1/sessions/**",
                                 "/api/v1/staff/**",

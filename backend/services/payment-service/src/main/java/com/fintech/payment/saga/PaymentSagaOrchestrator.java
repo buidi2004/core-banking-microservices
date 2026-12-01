@@ -2,6 +2,7 @@ package com.fintech.payment.saga;
 
 import com.fintech.payment.domain.entity.OutboxEvent;
 import com.fintech.payment.domain.entity.Transaction;
+import com.fintech.payment.grpc.RiskCheckPort;
 import com.fintech.payment.grpc.WalletGrpcClient;
 import com.fintech.payment.grpc.dto.WalletBalanceResult;
 import com.fintech.payment.repository.OutboxEventRepository;
@@ -9,6 +10,7 @@ import com.fintech.payment.repository.TransactionRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
@@ -45,13 +47,27 @@ public class PaymentSagaOrchestrator {
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redisTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final RiskCheckPort riskCheckPort;
+    private final String riskMode;
+    private final boolean blockOnReview;
 
     public PaymentSagaOrchestrator(WalletGrpcClient walletGrpcClient,
                                    TransactionRepository transactionRepository,
                                    OutboxEventRepository outboxEventRepository,
                                    ObjectMapper objectMapper,
                                    StringRedisTemplate redisTemplate) {
-        this(walletGrpcClient, transactionRepository, outboxEventRepository, objectMapper, redisTemplate, null);
+        this(walletGrpcClient, transactionRepository, outboxEventRepository, objectMapper, redisTemplate,
+                null, null, "off", false);
+    }
+
+    public PaymentSagaOrchestrator(WalletGrpcClient walletGrpcClient,
+                                   TransactionRepository transactionRepository,
+                                   OutboxEventRepository outboxEventRepository,
+                                   ObjectMapper objectMapper,
+                                   StringRedisTemplate redisTemplate,
+                                   @Nullable TransactionTemplate transactionTemplate) {
+        this(walletGrpcClient, transactionRepository, outboxEventRepository, objectMapper, redisTemplate,
+                transactionTemplate, null, "off", false);
     }
 
     @Autowired
@@ -60,13 +76,19 @@ public class PaymentSagaOrchestrator {
                                    OutboxEventRepository outboxEventRepository,
                                    ObjectMapper objectMapper,
                                    StringRedisTemplate redisTemplate,
-                                   @Nullable TransactionTemplate transactionTemplate) {
+                                   @Nullable TransactionTemplate transactionTemplate,
+                                   @Autowired(required = false) @Nullable RiskCheckPort riskCheckPort,
+                                   @Value("${risk.mode:off}") String riskMode,
+                                   @Value("${risk.block-on-review:false}") boolean blockOnReview) {
         this.walletGrpcClient = walletGrpcClient;
         this.transactionRepository = transactionRepository;
         this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
         this.redisTemplate = redisTemplate;
         this.transactionTemplate = transactionTemplate;
+        this.riskCheckPort = riskCheckPort;
+        this.riskMode = riskMode != null ? riskMode : "off";
+        this.blockOnReview = blockOnReview;
     }
 
     private <T> T executeInTx(Supplier<T> action) {
@@ -122,6 +144,12 @@ public class PaymentSagaOrchestrator {
         try {
             // Bước 0: Tra cứu ví nguồn & đích từ Wallet Service (gRPC ngoài DB TX)
             resolveWallets(ctx);
+
+            // Bước 0.5: CHECK_RISK trước khi khóa/trừ tiền (off | shadow | enforce)
+            ctx.setCurrentStep("CHECK_RISK");
+            enforceOrShadowRiskCheck(
+                    idempotencyKey, sourceUserId, ctx.getSourceWalletId(),
+                    amount, ctx.getCurrency(), "TRANSFER");
 
             // Bước 1: Tạo transaction + outbox Initiated (cục bộ 1 DB transaction)
             transaction = executeInTx(() -> createTransactionAndOutbox(ctx, "INITIATED", "TransactionInitiatedEvent"));
@@ -237,6 +265,9 @@ public class PaymentSagaOrchestrator {
         ctx.setTransactionId(tx.getId());
         ctx.setTransactionCode(transactionCode);
 
+        // CHECK_RISK trước khi cộng tiền ví
+        enforceOrShadowRiskCheck(tx.getId(), userId, resolvedWalletId, amount, ctx.getCurrency(), "TOPUP");
+
         // Credit ví (gRPC ngoài DB transaction)
         WalletBalanceResult credit = walletGrpcClient.credit(
                 resolvedWalletId, amount, tx.getId(), actualIdemKey + ":credit");
@@ -335,6 +366,9 @@ public class PaymentSagaOrchestrator {
         ctx.setTransactionId(tx.getId());
         ctx.setTransactionCode(transactionCode);
 
+        // CHECK_RISK trước khi trừ tiền ví
+        enforceOrShadowRiskCheck(tx.getId(), userId, resolvedWalletId, amount, ctx.getCurrency(), "WITHDRAWAL");
+
         // Debit ví (gRPC ngoài DB transaction)
         WalletBalanceResult debit = walletGrpcClient.debit(
                 resolvedWalletId, amount, tx.getId(), actualIdemKey + ":debit");
@@ -367,7 +401,258 @@ public class PaymentSagaOrchestrator {
         return ctx;
     }
 
+    /**
+     * Giải ngân khoản vay từ lending-service qua Wallet gRPC + Transactional Outbox (RabbitMQ + Kafka).
+     */
+    public SagaContext disburseLoan(String contractNumber, String userId, String walletId,
+                                    Long amount, String currency, String idempotencyKey, String note) {
+        if (amount == null || amount <= 0) {
+            throw new IllegalArgumentException("Số tiền giải ngân phải lớn hơn 0");
+        }
+        String resolvedWalletId = resolveWalletIdOrThrow(userId, walletId);
+        String actualIdemKey = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey
+                : "idem:loan:disb:" + contractNumber;
+
+        String lockKey = "saga:loan:disb:" + actualIdemKey;
+        Boolean acquired = redisTemplate.opsForValue()
+                .setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
+        if (Boolean.FALSE.equals(acquired)) {
+            return transactionRepository.findByIdempotencyKey(actualIdemKey)
+                    .map(this::toContext)
+                    .orElseThrow(() -> new IllegalStateException("Yêu cầu giải ngân đang được xử lý"));
+        }
+
+        java.util.Optional<Transaction> existingTx = transactionRepository.findByIdempotencyKey(actualIdemKey);
+        if (existingTx.isPresent() && "SUCCESS".equals(existingTx.get().getStatus())) {
+            return toContext(existingTx.get());
+        }
+
+        SagaContext ctx = new SagaContext();
+        ctx.setIdempotencyKey(actualIdemKey);
+        ctx.setTargetUserId(userId);
+        ctx.setTargetWalletId(resolvedWalletId);
+        ctx.setAmount(amount);
+        ctx.setFee(0L);
+        ctx.setCurrency(currency != null && !currency.isBlank() ? currency : "VND");
+        ctx.setNote(note != null ? note : "Giải ngân khoản vay " + contractNumber);
+
+        String txCode = "LND_" + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
+        Transaction tx;
+        try {
+            tx = executeInTx(() -> transactionRepository.save(Transaction.builder()
+                    .transactionCode(txCode)
+                    .targetWalletId(resolvedWalletId)
+                    .receiverId(userId)
+                    .amount(amount)
+                    .fee(0L)
+                    .currency(ctx.getCurrency())
+                    .type("LOAN_DISBURSEMENT")
+                    .status("INITIATED")
+                    .idempotencyKey(actualIdemKey)
+                    .note(ctx.getNote())
+                    .build()));
+        } catch (Exception e) {
+            redisTemplate.delete(lockKey);
+            if (e instanceof RuntimeException re) throw re;
+            throw new IllegalStateException("Khởi tạo giao dịch giải ngân thất bại: " + e.getMessage(), e);
+        }
+        ctx.setTransactionId(tx.getId());
+        ctx.setTransactionCode(txCode);
+
+        WalletBalanceResult credit = walletGrpcClient.credit(
+                resolvedWalletId, amount, tx.getId(), actualIdemKey + ":credit");
+        if (!credit.isSuccess()) {
+            executeInTx(() -> {
+                tx.setStatus("FAILED");
+                tx.setFailureReason(credit.getErrorMessage());
+                transactionRepository.save(tx);
+            });
+            redisTemplate.delete(lockKey);
+            throw new IllegalStateException("Giải ngân vào ví thất bại: " + credit.getErrorMessage());
+        }
+
+        executeInTx(() -> {
+            tx.setStatus("SUCCESS");
+            tx.setTargetBalanceAfter(credit.getBalanceAfter());
+            transactionRepository.save(tx);
+
+            com.fintech.wallet.domain.event.TransactionEvent completedEvent = event(ctx, "SUCCESS");
+            completedEvent.setTransactionId(tx.getId());
+            completedEvent.setType("LOAN_DISBURSEMENT");
+            outboxEventRepository.save(OutboxEvent.pending(
+                    "Transaction", tx.getId(), "TransactionCompletedEvent", serialize(completedEvent)));
+        });
+
+        ctx.setTargetBalanceAfter(String.valueOf(credit.getBalanceAfter()));
+        ctx.succeeded();
+        return ctx;
+    }
+
+    /**
+     * Thu nợ / tất toán khoản vay từ lending-service qua Wallet gRPC + Transactional Outbox.
+     */
+    public SagaContext repayLoan(String contractNumber, String userId, String walletId,
+                                 Long amount, Long fee, String repaymentType,
+                                 String currency, String idempotencyKey, String note) {
+        if (amount == null || amount <= 0) {
+            throw new IllegalArgumentException("Số tiền thu nợ phải lớn hơn 0");
+        }
+        String resolvedWalletId = resolveWalletIdOrThrow(userId, walletId);
+        String txType = (repaymentType != null && !repaymentType.isBlank()) ? repaymentType : "LOAN_REPAYMENT";
+        String actualIdemKey = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey
+                : "idem:loan:repay:" + contractNumber + ":" + UUID.randomUUID();
+
+        String lockKey = "saga:loan:repay:" + actualIdemKey;
+        Boolean acquired = redisTemplate.opsForValue()
+                .setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
+        if (Boolean.FALSE.equals(acquired)) {
+            return transactionRepository.findByIdempotencyKey(actualIdemKey)
+                    .map(this::toContext)
+                    .orElseThrow(() -> new IllegalStateException("Yêu cầu thu nợ đang được xử lý"));
+        }
+
+        java.util.Optional<Transaction> existingTx = transactionRepository.findByIdempotencyKey(actualIdemKey);
+        if (existingTx.isPresent() && "SUCCESS".equals(existingTx.get().getStatus())) {
+            return toContext(existingTx.get());
+        }
+
+        SagaContext ctx = new SagaContext();
+        ctx.setIdempotencyKey(actualIdemKey);
+        ctx.setSourceUserId(userId);
+        ctx.setSourceWalletId(resolvedWalletId);
+        ctx.setAmount(amount);
+        ctx.setFee(fee != null ? fee : 0L);
+        ctx.setCurrency(currency != null && !currency.isBlank() ? currency : "VND");
+        ctx.setNote(note != null ? note : "Thu nợ khoản vay " + contractNumber);
+
+        String txCode = "LNR_" + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
+        Transaction tx;
+        try {
+            tx = executeInTx(() -> transactionRepository.save(Transaction.builder()
+                    .transactionCode(txCode)
+                    .sourceWalletId(resolvedWalletId)
+                    .senderId(userId)
+                    .amount(amount)
+                    .fee(ctx.getFee())
+                    .currency(ctx.getCurrency())
+                    .type(txType)
+                    .status("INITIATED")
+                    .idempotencyKey(actualIdemKey)
+                    .note(ctx.getNote())
+                    .build()));
+        } catch (Exception e) {
+            redisTemplate.delete(lockKey);
+            if (e instanceof RuntimeException re) throw re;
+            throw new IllegalStateException("Khởi tạo giao dịch thu nợ thất bại: " + e.getMessage(), e);
+        }
+        ctx.setTransactionId(tx.getId());
+        ctx.setTransactionCode(txCode);
+
+        WalletBalanceResult debit = walletGrpcClient.debit(
+                resolvedWalletId, amount, tx.getId(), actualIdemKey + ":debit");
+        if (!debit.isSuccess()) {
+            executeInTx(() -> {
+                tx.setStatus("FAILED");
+                tx.setFailureReason(debit.getErrorMessage());
+                transactionRepository.save(tx);
+            });
+            redisTemplate.delete(lockKey);
+            throw new IllegalArgumentException(debit.getErrorMessage() != null ? debit.getErrorMessage() : "Số dư ví không đủ để trả nợ");
+        }
+
+        executeInTx(() -> {
+            tx.setStatus("SUCCESS");
+            tx.setSourceBalanceAfter(debit.getBalanceAfter());
+            transactionRepository.save(tx);
+
+            com.fintech.wallet.domain.event.TransactionEvent completedEvent = event(ctx, "SUCCESS");
+            completedEvent.setTransactionId(tx.getId());
+            completedEvent.setType(txType);
+            if (ctx.getFee() != null && ctx.getFee() > 0) {
+                completedEvent.setFeeAmount(java.math.BigDecimal.valueOf(ctx.getFee()));
+            }
+            outboxEventRepository.save(OutboxEvent.pending(
+                    "Transaction", tx.getId(), "TransactionCompletedEvent", serialize(completedEvent)));
+        });
+
+        ctx.setSourceBalanceAfter(String.valueOf(debit.getBalanceAfter()));
+        ctx.succeeded();
+        return ctx;
+    }
+
+    private String resolveWalletIdOrThrow(String userId, String walletId) {
+        if (walletId != null && !walletId.isBlank()) {
+            return walletId.trim();
+        }
+        var wallet = walletGrpcClient.getWalletByUserId(userId);
+        if (wallet == null || !wallet.isFound()) {
+            throw new IllegalArgumentException("Không tìm thấy ví của người dùng: " + userId);
+        }
+        return wallet.getWalletId();
+    }
+
     /* ---------- Private steps ---------- */
+
+    private void enforceOrShadowRiskCheck(
+            String txRef, String userId, String walletId, Long amount, String currency, String txType) {
+        if (riskCheckPort == null || "off".equalsIgnoreCase(riskMode)) {
+            return;
+        }
+        boolean enforce = "enforce".equalsIgnoreCase(riskMode);
+        boolean shadow = !enforce;
+
+        RiskCheckPort.RiskCheckResult result;
+        try {
+            result = riskCheckPort.checkRisk(new RiskCheckPort.RiskCheckCommand(
+                    txRef,
+                    txRef,
+                    userId,
+                    walletId,
+                    amount != null ? amount : 0L,
+                    currency != null ? currency : "VND",
+                    txType,
+                    "APP",
+                    "TIER_2",
+                    shadow
+            ));
+        } catch (RuntimeException ex) {
+            if (enforce) {
+                throw new IllegalStateException("Kiểm tra rủi ro/hạn mức thất bại (fail-closed): " + ex.getMessage(), ex);
+            }
+            log.warn("RISK_SHADOW exception ignored txRef={} err={}", txRef, ex.getMessage());
+            return;
+        }
+
+        if (result == null) {
+            if (enforce) {
+                throw new IllegalStateException("Không nhận được phản hồi kiểm tra rủi ro (fail-closed)");
+            }
+            return;
+        }
+
+        if (shadow) {
+            log.info("RISK_SHADOW txRef={} userId={} type={} amount={} decision={} score={} reasons={} rpcError={}",
+                    txRef, userId, txType, amount, result.decision(), result.score(), result.reasonCodes(), result.rpcError());
+            return;
+        }
+
+        if (result.rpcError()) {
+            throw new IllegalStateException("Dịch vụ kiểm tra hạn mức rủi ro không khả dụng (fail-closed): " + result.message());
+        }
+        if ("BLOCK".equalsIgnoreCase(result.decision())) {
+            throw new IllegalArgumentException("Giao dịch bị chặn bởi kiểm soát rủi ro/hạn mức: "
+                    + String.join(", ", result.reasonCodes()));
+        }
+        if ("REVIEW".equalsIgnoreCase(result.decision()) && blockOnReview) {
+            throw new IllegalStateException("Giao dịch cần kiểm tra thủ công (REVIEW): "
+                    + String.join(", ", result.reasonCodes()));
+        }
+        if ("REVIEW".equalsIgnoreCase(result.decision())) {
+            log.warn("RISK_ENFORCE_REVIEW txRef={} userId={} reasons={}", txRef, userId, result.reasonCodes());
+        }
+    }
 
     private void resolveWallets(SagaContext ctx) {
         var source = walletGrpcClient.getWalletByUserId(ctx.getSourceUserId());

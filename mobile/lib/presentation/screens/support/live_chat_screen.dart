@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -385,11 +386,14 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
   @override
   Widget build(BuildContext context) {
     return GlassPage(
+      transitionCornerRadius:
+          defaultTargetPlatform == TargetPlatform.iOS ? null : 0.0,
       background: Image.asset(
         'assets/images/glass_background_pattern.png',
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
+        cacheWidth: 720,
       ),
       statusBarStyle: GlassStatusBarStyle.dark,
       child: Scaffold(
@@ -650,7 +654,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                           child: Container(
                             constraints: BoxConstraints(
                                 maxWidth:
-                                    MediaQuery.of(context).size.width * 0.85),
+                                    MediaQuery.sizeOf(context).width * 0.85),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 12),
                             decoration: BoxDecoration(

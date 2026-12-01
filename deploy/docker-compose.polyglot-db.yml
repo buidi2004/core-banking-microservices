@@ -1,0 +1,184 @@
+# Opt-in shared PostgreSQL instance (port 5439) + polyglot services (P1: risk-limit-service)
+# Usage (from repository root):
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.polyglot-db.yml up -d --build postgres-polyglot risk-limit-service
+
+services:
+  postgres-polyglot:
+    image: postgres:16-alpine
+    container_name: ewallet-postgres-polyglot
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "work_mem=4MB", "-c", "max_connections=200"]
+    mem_limit: 256m
+    ports:
+      - "5439:5432"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POLYGLOT_PG_ADMIN_PASS:-PolyglotAdmin#2026!}
+    volumes:
+      - postgres-polyglot-data:/var/lib/postgresql/data
+      - ./scripts/init-4-new-databases.sql:/docker-entrypoint-initdb.d/01-init-4-dbs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - microservices-network
+
+  risk-limit-service:
+    build: ./backend/services/risk-limit-service
+    container_name: ewallet-risk-limit-service
+    restart: unless-stopped
+    mem_limit: 192m
+    ports:
+      - "8086:8086"
+      - "9191:9191"
+    environment:
+      HTTP_PORT: "8086"
+      GRPC_PORT: "9191"
+      DATABASE_URL: "postgres://risk_db_user:RiskDb#Secure2026!@postgres-polyglot:5432/ewallet_risk_db?sslmode=disable"
+      REDIS_ADDR: "redis:6379"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      RISK_FAIL_OPEN_LOW_RISK: "${RISK_FAIL_OPEN_LOW_RISK:-false}"
+    depends_on:
+      postgres-polyglot:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8086/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+  card-auth-switch:
+    build: ./backend/services/card-auth-switch
+    container_name: ewallet-card-auth-switch
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "8093:8093"
+      - "9393:9393"
+    environment:
+      HTTP_PORT: "8093"
+      GRPC_PORT: "9393"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8093/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+  card-service:
+    build: ./backend/services/card-service
+    container_name: ewallet-card-service
+    restart: unless-stopped
+    mem_limit: 192m
+    ports:
+      - "8087:8087"
+      - "9292:9292"
+    environment:
+      HTTP_PORT: "8087"
+      GRPC_PORT: "9292"
+      DATABASE_URL: "postgres://card_db_user:CardDb#Secure2026!@postgres-polyglot:5432/ewallet_card_db?sslmode=disable"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_ENABLED: "true"
+      CARD_SWITCH_GRPC_ADDR: "card-auth-switch:9393"
+      CARD_SWITCH_TIMEOUT_MS: "500"
+      CARD_SWITCH_FAIL_OPEN: "${CARD_SWITCH_FAIL_OPEN:-true}"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+    depends_on:
+      postgres-polyglot:
+        condition: service_healthy
+      card-auth-switch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8087/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+  reconciliation-service:
+    build: ./backend/services/reconciliation-service
+    container_name: ewallet-reconciliation-service
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "8088:8088"
+    environment:
+      HTTP_PORT: "8088"
+      DATABASE_URL: "postgres://reconciliation_db_user:ReconDb#Secure2026!@postgres-polyglot:5432/ewallet_reconciliation_db"
+      REDIS_ADDR: "redis:6379"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_ENABLED: "true"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      RECON_EOD_CRON_ENABLED: "${RECON_EOD_CRON_ENABLED:-false}"
+    depends_on:
+      postgres-polyglot:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - microservices-network
+
+  lending-service:
+    build: ./backend/services/lending-service
+    container_name: ewallet-lending-service
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "8089:8089"
+    environment:
+      HTTP_PORT: "8089"
+      DATABASE_URL: "postgres://lending_db_user:LendingDb#Secure2026!@postgres-polyglot:5432/ewallet_lending_db"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_ENABLED: "true"
+      PAYMENT_SERVICE_URL: "http://payment-service:8083"
+      RISK_GRPC_ADDR: "http://risk-limit-service:9191"
+      RISK_MODE: "${LENDING_RISK_MODE:-shadow}"
+      RISK_GRPC_TIMEOUT_MS: "${RISK_GRPC_TIMEOUT_MS:-150}"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      LENDING_DAILY_CRON_ENABLED: "${LENDING_DAILY_CRON_ENABLED:-false}"
+      LENDING_DUAL_RUN_ENABLED: "${LENDING_DUAL_RUN_ENABLED:-true}"
+      LENDING_DUAL_RUN_TIMEOUT_MS: "${LENDING_DUAL_RUN_TIMEOUT_MS:-500}"
+    depends_on:
+      postgres-polyglot:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8089/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - microservices-network
+
+  payment-service:
+    environment:
+      RISK_GRPC_HOST: "risk-limit-service"
+      RISK_GRPC_PORT: "9191"
+      RISK_MODE: "${PAYMENT_RISK_MODE:-shadow}"
+      RISK_GRPC_TIMEOUT_MS: "${RISK_GRPC_TIMEOUT_MS:-150}"
+    depends_on:
+      risk-limit-service:
+        condition: service_healthy
+
+volumes:
+  postgres-polyglot-data:

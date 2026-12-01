@@ -49,7 +49,23 @@ TEST_USER_B = "e0000000-0000-0000-0000-000000000089"
 TEST_PHONE_B = "0908887778"
 TEST_DOC_B = "079090888778"
 
-INTERNAL_KEY = "senhong-internal-ekyc-key-2026"
+
+def _load_internal_key() -> str:
+    val = os.getenv("EKYC_INTERNAL_API_KEY", "").strip()
+    if val:
+        return val
+    env_file = ROOT_DIR / ".env"
+    if env_file.exists():
+        for raw in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line.startswith("EKYC_INTERNAL_API_KEY="):
+                candidate = line.split("=", 1)[1].strip().strip('"').strip("'")
+                if candidate:
+                    return candidate
+    return "senhong-internal-ekyc-key-2026"
+
+
+INTERNAL_KEY = _load_internal_key()
 
 # ANSI Colors
 GREEN = "\033[92m"
@@ -166,6 +182,9 @@ def main():
     DELETE FROM users WHERE id IN ('{TEST_USER_A}', '{TEST_USER_B}') OR phone_number IN ('{TEST_PHONE_A}', '{TEST_PHONE_B}');
     """
     run_psql(cleanup_sql)
+    subprocess.run(["docker", "exec", "ewallet-redis", "redis-cli", "-n", "2", "del",
+                    f"ekyc:fail_count:{TEST_USER_A}", f"ekyc:backoff:{TEST_USER_A}",
+                    f"ekyc:fail_count:{TEST_USER_B}", f"ekyc:backoff:{TEST_USER_B}"], capture_output=True)
 
     # Khởi tạo User A (UNVERIFIED)
     seed_sql = f"""
@@ -523,6 +542,9 @@ def main():
     # Dọn dẹp dữ liệu cuối cùng
     # -------------------------------------------------------------------------
     run_psql(cleanup_sql)
+    subprocess.run(["docker", "exec", "ewallet-redis", "redis-cli", "-n", "2", "del",
+                    f"ekyc:fail_count:{TEST_USER_A}", f"ekyc:backoff:{TEST_USER_A}",
+                    f"ekyc:fail_count:{TEST_USER_B}", f"ekyc:backoff:{TEST_USER_B}"], capture_output=True)
     print_header("TẤT CẢ 12/12 KỊCH BẢN KIỂM THỬ THỰC TẾ & NGOẠI LỆ ĐÃ ĐẠT CHUẨN XUẤT SẮC!")
 
 

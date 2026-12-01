@@ -29,8 +29,10 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   @override
   Future<void> saveTokens({required String accessToken, required String refreshToken}) async {
-    await AppSecureStorage.safeWrite(_secureStorage, key: AppConstants.keyAccessToken, value: accessToken);
-    await AppSecureStorage.safeWrite(_secureStorage, key: AppConstants.keyRefreshToken, value: refreshToken);
+    await AppSecureStorage.safeWriteBatch(_secureStorage, {
+      AppConstants.keyAccessToken: accessToken,
+      AppConstants.keyRefreshToken: refreshToken,
+    });
   }
 
   @override
@@ -46,16 +48,20 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   @override
   Future<void> clearTokens() async {
-    await AppSecureStorage.safeDelete(_secureStorage, key: AppConstants.keyAccessToken);
-    await AppSecureStorage.safeDelete(_secureStorage, key: AppConstants.keyRefreshToken);
-    await AppSecureStorage.safeDelete(_secureStorage, key: AppConstants.keyPinToken);
-    await AppSecureStorage.safeDelete(_secureStorage, key: AppConstants.keyWalletId);
+    await AppSecureStorage.safeDeleteMany(_secureStorage, const [
+      AppConstants.keyAccessToken,
+      AppConstants.keyRefreshToken,
+      AppConstants.keyPinToken,
+      AppConstants.keyWalletId,
+    ]);
   }
 
   @override
   Future<void> saveIdentity({required String userId, required String phoneNumber}) async {
-    await AppSecureStorage.safeWrite(_secureStorage, key: AppConstants.keyUserId, value: userId);
-    await AppSecureStorage.safeWrite(_secureStorage, key: AppConstants.keyPhoneNumber, value: phoneNumber);
+    await AppSecureStorage.safeWriteBatch(_secureStorage, {
+      AppConstants.keyUserId: userId,
+      AppConstants.keyPhoneNumber: phoneNumber,
+    });
   }
 
   @override

@@ -1,0 +1,21 @@
+{
+  "stryker-config": {
+    "solution": "ReconciliationService.sln",
+    "project": "ReconciliationService.Domain.csproj",
+    "test-projects": [
+      "tests/ReconciliationService.UnitTests/ReconciliationService.UnitTests.csproj"
+    ],
+    "concurrency": 12,
+    "mutation-level": "Standard",
+    "thresholds": {
+      "high": 85,
+      "low": 70,
+      "break": 70
+    },
+    "reporters": [
+      "progress",
+      "cleartext",
+      "json"
+    ]
+  }
+}

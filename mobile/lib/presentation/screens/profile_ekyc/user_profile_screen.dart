@@ -650,8 +650,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
-                    child: Column(
-                      children: [
+                    child: AdaptiveLiquidGlassLayer(
+                      quality: GlassQuality.premium,
+                      settings: kGlassGroupedFormMaterial,
+                      blendAmount: 0.0,
+                      child: Column(
+                        children: [
                         // Apple ID Hero Profile Header
                         _buildAppleIdHeader(context),
                         const SizedBox(height: 16),
@@ -701,6 +705,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           const SizedBox(height: 20),
                         ],
                       ],
+                    ),
                     ),
                   ),
       ),
@@ -829,7 +834,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _buildMetadataCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Column(
@@ -899,7 +903,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _buildContactInfoCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -952,7 +955,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _buildVatInvoicingCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -1110,7 +1112,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     ];
 
     return GlassCard(
-      quality: GlassQuality.minimal,
       child: Column(
         children: navItems.asMap().entries.map((entry) {
           final idx = entry.key;
@@ -1176,7 +1177,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _buildPrivacyCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
       child: Material(
         type: MaterialType.transparency,
         child: ListTile(

@@ -249,4 +249,40 @@ class AuthServiceTest {
         assertEquals("ROLE_MANAGER", response.getRole());
         assertEquals("BR_Q1", response.getBranchId());
     }
+
+    @Test
+    @DisplayName("Đăng nhập bằng +84 chỉ query findByIdentifier 1 lần với SĐT chuẩn hóa và kiểm tra Redis lock trong 1 lượt")
+    void shouldNormalizePlus84InSingleDbLookupAndSingleRedisLockCheck() {
+        com.fintech.identity.dto.LoginRequest loginRequest = com.fintech.identity.dto.LoginRequest.builder()
+                .phoneNumber("+84911000003")
+                .password("DemoPass#2026!")
+                .build();
+
+        UserEntity mockUser = UserEntity.builder()
+                .id("u-003")
+                .username("user003")
+                .phoneNumber("0911000003")
+                .fullName("Nguyen Van C")
+                .passwordHash("$2a$10$encodedHash")
+                .role("ROLE_USER")
+                .branchId("BR_MAIN")
+                .status("ACTIVE")
+                .kycTier("VERIFIED")
+                .build();
+
+        when(redisTemplate.countExistingKeys(any())).thenReturn(0L);
+        when(userRepository.findByIdentifier("0911000003")).thenReturn(java.util.Optional.of(mockUser));
+        when(passwordEncoder.matches("DemoPass#2026!", "$2a$10$encodedHash")).thenReturn(true);
+        when(tokenProvider.generateAccessToken(anyString(), eq("0911000003"), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("mock-access-token");
+        when(tokenProvider.generateRefreshToken("u-003")).thenReturn("mock-refresh-token");
+
+        AuthResponse response = authService.login(loginRequest, "127.0.0.1", "Flutter");
+
+        assertNotNull(response);
+        assertEquals("0911000003", response.getPhoneNumber());
+        verify(userRepository, times(1)).findByIdentifier("0911000003");
+        verify(userRepository, never()).findByIdentifier("+84911000003");
+        verify(redisTemplate, times(1)).countExistingKeys(any());
+    }
 }

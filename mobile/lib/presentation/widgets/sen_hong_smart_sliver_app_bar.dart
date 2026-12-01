@@ -63,7 +63,8 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
   @override
   Widget build(BuildContext context) {
     // Đảm bảo khoảng cách an toàn dưới Status Bar (đồng hồ, pin, thông báo hệ thống)
-    final topPadding = widget.includeTopPadding ? MediaQuery.of(context).padding.top : 0.0;
+    final topPadding =
+        widget.includeTopPadding ? MediaQuery.paddingOf(context).top : 0.0;
     final adjustedTop = widget.includeTopPadding
         ? (topPadding > 0 ? topPadding + 6.0 : 8.0)
         : 0.0;

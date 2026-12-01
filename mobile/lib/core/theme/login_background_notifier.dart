@@ -1,0 +1,454 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../constants/app_constants.dart';
+
+/// Mô tả một mẫu hình nền cài sẵn cho màn hình Đăng nhập.
+class LoginBackgroundPreset {
+  final String id;
+  final String title;
+  final String subtitle;
+  final String assetPath;
+
+  const LoginBackgroundPreset({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.assetPath,
+  });
+}
+
+/// Trạng thái hình nền hiện tại của màn hình Đăng nhập.
+class LoginBackgroundState {
+  /// Có thể là asset path (`assets/...`), `data:image/...;base64,...`,
+  /// hoặc đường dẫn file cục bộ trên thiết bị.
+  final String source;
+
+  /// Ảnh tùy chỉnh gần nhất người dùng đã tải lên từ thiết bị (nếu có).
+  final String? customSource;
+
+  /// Bộ đệm byte đã giải mã cho ảnh data URI để chuyển màn Đăng nhập mượt.
+  final Uint8List? decodedBytes;
+
+  /// Bộ đệm byte đã giải mã cho ảnh tùy chỉnh đã lưu.
+  final Uint8List? customDecodedBytes;
+
+  const LoginBackgroundState({
+    required this.source,
+    this.customSource,
+    this.decodedBytes,
+    this.customDecodedBytes,
+  });
+
+  bool get isAsset => source.startsWith('assets/');
+  bool get isCustom => !isAsset;
+  bool get isDefault => source == LoginBackgroundNotifier.defaultAssetPath;
+  bool get hasCustomSaved => customSource != null && customSource!.isNotEmpty;
+
+  LoginBackgroundPreset? get activePreset {
+    for (final preset in LoginBackgroundNotifier.presets) {
+      if (preset.assetPath == source) return preset;
+    }
+    return null;
+  }
+
+  String get displayLabel {
+    final preset = activePreset;
+    if (preset != null) return preset.title;
+    return 'Ảnh tùy chỉnh từ thiết bị';
+  }
+}
+
+/// Bộ quản lý & đồng bộ hình nền Màn hình Đăng nhập giữa SettingsScreen và LoginScreen.
+class LoginBackgroundNotifier {
+  LoginBackgroundNotifier._();
+
+  /// Nền kính Liquid Glass gốc của toàn app — cũng là nền mặc định của Đăng nhập.
+  static const String defaultAssetPath =
+      'assets/images/glass_background_pattern.png';
+
+  /// 6 mẫu hình nền chính thức cho màn Đăng nhập của Sen Hồng Bank.
+  static const List<LoginBackgroundPreset> presets = [
+    LoginBackgroundPreset(
+      id: 'glass_liquid',
+      title: 'Kính Liquid Glass',
+      subtitle: 'Nền kính mặc định của SenBank',
+      assetPath: 'assets/images/glass_background_pattern.png',
+    ),
+    LoginBackgroundPreset(
+      id: 'senbank_festival',
+      title: 'Lễ hội SenBank',
+      subtitle: 'Tòa nhà Sen Hồng & sen vàng',
+      assetPath: 'assets/images/senbank_hero_banner.jpg',
+    ),
+    LoginBackgroundPreset(
+      id: 'vietnam_spirit',
+      title: 'Hào khí Việt Nam',
+      subtitle: 'Kỳ đài, Cầu Rồng, Landmark 81',
+      assetPath: 'assets/images/vietnam_hero_banner.jpg',
+    ),
+    LoginBackgroundPreset(
+      id: 'halong_bay',
+      title: 'Vịnh Hạ Long',
+      subtitle: 'Di sản thiên nhiên thế giới · Quảng Ninh',
+      assetPath: 'assets/images/banners/halong_bay.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'trang_an',
+      title: 'Non nước Tràng An',
+      subtitle: 'Danh thắng di sản · Ninh Bình',
+      assetPath: 'assets/images/banners/trang_an.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'golden_bridge',
+      title: 'Cầu Vàng Bà Nà',
+      subtitle: 'Kỳ quan trên mây · Đà Nẵng',
+      assetPath: 'assets/images/banners/da_nang_golden_bridge.webp',
+    ),
+  ];
+
+  static final ValueNotifier<LoginBackgroundState> backgroundNotifier =
+      ValueNotifier<LoginBackgroundState>(
+    const LoginBackgroundState(source: defaultAssetPath),
+  );
+
+  /// Khởi tạo hình nền Đăng nhập đã lưu trong SharedPreferences khi mở ứng dụng.
+  static Future<void> init() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedSource = prefs.getString(AppConstants.keyLoginBackground);
+      final savedCustom =
+          prefs.getString(AppConstants.keyCustomLoginBackground);
+
+      final customBytes = _tryDecodeDataUri(savedCustom);
+      final validCustom =
+          _isSourceValid(savedCustom, customBytes) ? savedCustom : null;
+
+      if (savedSource != null && savedSource.isNotEmpty) {
+        final activeBytes = savedSource == validCustom
+            ? customBytes
+            : _tryDecodeDataUri(savedSource);
+        if (_isSourceValid(savedSource, activeBytes)) {
+          backgroundNotifier.value = LoginBackgroundState(
+            source: savedSource,
+            customSource: validCustom,
+            decodedBytes: activeBytes,
+            customDecodedBytes: customBytes,
+          );
+          return;
+        }
+      }
+
+      backgroundNotifier.value = LoginBackgroundState(
+        source: defaultAssetPath,
+        customSource: validCustom,
+        customDecodedBytes: customBytes,
+      );
+    } catch (_) {}
+  }
+
+  /// Chọn một trong 6 mẫu hình nền có sẵn.
+  static Future<void> selectPreset(LoginBackgroundPreset preset) async {
+    final current = backgroundNotifier.value;
+    backgroundNotifier.value = LoginBackgroundState(
+      source: preset.assetPath,
+      customSource: current.customSource,
+      customDecodedBytes: current.customDecodedBytes,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keyLoginBackground, preset.assetPath);
+    } catch (_) {}
+  }
+
+  /// Lưu và áp dụng hình nền người dùng tải lên từ thiết bị.
+  static Future<void> setCustomImageBytes(Uint8List bytes) async {
+    final mime = _detectImageMime(bytes);
+    final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+    backgroundNotifier.value = LoginBackgroundState(
+      source: dataUri,
+      customSource: dataUri,
+      decodedBytes: bytes,
+      customDecodedBytes: bytes,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keyLoginBackground, dataUri);
+      await prefs.setString(AppConstants.keyCustomLoginBackground, dataUri);
+    } catch (_) {}
+  }
+
+  /// Áp dụng lại ảnh tùy chỉnh đã tải lên trước đó.
+  static Future<void> selectSavedCustom() async {
+    final current = backgroundNotifier.value;
+    if (!current.hasCustomSaved) return;
+    final customSource = current.customSource!;
+    final bytes = current.customDecodedBytes ?? _tryDecodeDataUri(customSource);
+    backgroundNotifier.value = LoginBackgroundState(
+      source: customSource,
+      customSource: customSource,
+      decodedBytes: bytes,
+      customDecodedBytes: bytes,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keyLoginBackground, customSource);
+    } catch (_) {}
+  }
+
+  /// Xóa ảnh tùy chỉnh đã tải lên và quay về mặc định nếu đang dùng ảnh đó.
+  static Future<void> clearCustomImage() async {
+    final current = backgroundNotifier.value;
+    final nextSource = current.isCustom ? defaultAssetPath : current.source;
+    backgroundNotifier.value = LoginBackgroundState(
+      source: nextSource,
+      customSource: null,
+      decodedBytes: current.isCustom ? null : current.decodedBytes,
+      customDecodedBytes: null,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(AppConstants.keyCustomLoginBackground);
+      if (current.isCustom) {
+        await prefs.setString(
+            AppConstants.keyLoginBackground, defaultAssetPath);
+      }
+    } catch (_) {}
+  }
+
+  /// Khôi phục nền kính Liquid Glass mặc định của Sen Hồng Bank.
+  static Future<void> resetToDefault() async {
+    await selectPreset(presets.first);
+  }
+
+  /// Render thống nhất cho asset, data URI base64 và file cục bộ kèm fallback
+  /// về nền kính mặc định — dùng cho cả Màn hình Đăng nhập và thẻ cài đặt.
+  static Widget buildBackgroundImage(
+    String source, {
+    Uint8List? predecodedBytes,
+    BoxFit fit = BoxFit.cover,
+    Alignment alignment = Alignment.center,
+    double? width,
+    double? height,
+    int? cacheWidth,
+  }) {
+    if (source.startsWith('assets/')) {
+      return Image.asset(
+        source,
+        key: ValueKey(source),
+        fit: fit,
+        alignment: alignment,
+        width: width,
+        height: height,
+        cacheWidth: cacheWidth,
+        errorBuilder: (_, __, ___) => _fallbackAsset(
+          fit: fit,
+          alignment: alignment,
+          width: width,
+          height: height,
+          cacheWidth: cacheWidth,
+        ),
+      );
+    }
+
+    if (source.startsWith('data:image')) {
+      final bytes = predecodedBytes ?? _tryDecodeDataUri(source);
+      if (bytes != null && bytes.isNotEmpty) {
+        return Image.memory(
+          bytes,
+          key: ValueKey('mem_${source.hashCode}'),
+          fit: fit,
+          alignment: alignment,
+          width: width,
+          height: height,
+          cacheWidth: cacheWidth,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => _fallbackAsset(
+            fit: fit,
+            alignment: alignment,
+            width: width,
+            height: height,
+            cacheWidth: cacheWidth,
+          ),
+        );
+      }
+    }
+
+    if (!kIsWeb && source.isNotEmpty) {
+      final file = File(source);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          key: ValueKey('file_$source'),
+          fit: fit,
+          alignment: alignment,
+          width: width,
+          height: height,
+          cacheWidth: cacheWidth,
+          errorBuilder: (_, __, ___) => _fallbackAsset(
+            fit: fit,
+            alignment: alignment,
+            width: width,
+            height: height,
+            cacheWidth: cacheWidth,
+          ),
+        );
+      }
+    }
+
+    return _fallbackAsset(
+      fit: fit,
+      alignment: alignment,
+      width: width,
+      height: height,
+      cacheWidth: cacheWidth,
+    );
+  }
+
+  /// Nền mặc định vẽ bằng code: navy Sen Hồng + hoa sen, không phụ thuộc ảnh.
+  static const List<Color> brandNavyGradient = [
+    Color(0xFF0A2A5E),
+    Color(0xFF071D45),
+    Color(0xFF04122B),
+  ];
+
+  /// Lớp phủ navy đè lên nền Màn hình Đăng nhập. Màn hình dùng chữ trắng trên
+  /// thẻ kính trong, nên cần lớp phủ để đọc được trên mọi ảnh — kể cả ảnh sáng
+  /// hoặc nhiều chi tiết do người dùng tải lên. Đậm dần xuống đáy: 50% ở vùng
+  /// logo, ≥ 66% phía sau thẻ đăng nhập (ảnh trắng hoàn toàn vẫn đạt tương
+  /// phản > 5:1 với chữ trắng).
+  static const LinearGradient scrimGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color(0x8004122B),
+      Color(0xA804122B),
+      Color(0xD904122B),
+    ],
+    stops: [0.0, 0.26, 0.62],
+  );
+
+  /// Key của lớp phủ navy, dùng để kiểm thử và định vị.
+  static const Key scrimKey = ValueKey('login_background_scrim');
+
+  /// Hình nền hoàn chỉnh của Màn hình Đăng nhập (nền + lớp phủ navy). Dùng chung
+  /// cho Màn hình Đăng nhập và ô xem trước trong Cài đặt để hai nơi giống hệt nhau.
+  static Widget buildBackdrop(
+    String source, {
+    Uint8List? predecodedBytes,
+    int? cacheWidth,
+  }) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Tách lớp nền riêng để cuộn nội dung đăng nhập không vẽ lại nền
+        RepaintBoundary(
+          child: _buildBase(source, predecodedBytes, cacheWidth),
+        ),
+        const DecoratedBox(
+          key: scrimKey,
+          decoration: BoxDecoration(gradient: scrimGradient),
+        ),
+      ],
+    );
+  }
+
+  /// Lớp nền phía dưới lớp phủ: navy + hoa sen (mặc định) hoặc ảnh đã chọn.
+  static Widget _buildBase(String source, Uint8List? bytes, int? cacheWidth) {
+    if (source == defaultAssetPath) {
+      return const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: brandNavyGradient,
+          ),
+        ),
+        child: Align(
+          alignment: Alignment(0, -0.72),
+          child: Opacity(
+            opacity: 0.42,
+            child: Image(
+              image: AssetImage('assets/icons/senbank_lotus_isolated.png'),
+              width: 340,
+              fit: BoxFit.contain,
+            ),
+          ),
+        ),
+      );
+    }
+    return buildBackgroundImage(
+      source,
+      predecodedBytes: bytes,
+      cacheWidth: cacheWidth,
+    );
+  }
+
+  static Widget _fallbackAsset({
+    required BoxFit fit,
+    required Alignment alignment,
+    double? width,
+    double? height,
+    int? cacheWidth,
+  }) {
+    return Image.asset(
+      defaultAssetPath,
+      key: const ValueKey(defaultAssetPath),
+      fit: fit,
+      alignment: alignment,
+      width: width,
+      height: height,
+      cacheWidth: cacheWidth,
+    );
+  }
+
+  static bool _isSourceValid(String? source, Uint8List? decoded) {
+    if (source == null || source.isEmpty) return false;
+    if (source.startsWith('assets/')) {
+      return presets.any((p) => p.assetPath == source);
+    }
+    if (source.startsWith('data:image')) {
+      return decoded != null && decoded.isNotEmpty;
+    }
+    if (!kIsWeb) {
+      return File(source).existsSync();
+    }
+    return false;
+  }
+
+  static Uint8List? _tryDecodeDataUri(String? source) {
+    if (source == null || !source.startsWith('data:image')) return null;
+    try {
+      final b64 = source.contains(',') ? source.split(',').last : source;
+      return base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _detectImageMime(Uint8List bytes) {
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
+  }
+}

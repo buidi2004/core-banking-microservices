@@ -656,7 +656,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   Widget _buildEndpointsInputCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -759,7 +759,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   Widget _buildProtocolsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

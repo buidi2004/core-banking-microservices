@@ -1,0 +1,137 @@
+{
+  "version": "1.0.0",
+  "defaults": {
+    "kycTierLimitsVnd": {
+      "TIER_1": { "perTx": 5000000, "daily": 10000000, "monthly": 50000000 },
+      "TIER_2": { "perTx": 50000000, "daily": 50000000, "monthly": 300000000 },
+      "TIER_3": { "perTx": 100000000, "daily": 200000000, "monthly": 1000000000 }
+    },
+    "velocityRules": {
+      "maxTxPer5Min": 5,
+      "reviewScoreThreshold": 50,
+      "blockScoreThreshold": 80
+    }
+  },
+  "cases": [
+    {
+      "id": "RISK-01-NORMAL-APPROVE",
+      "description": "Normal P2P transfer well within TIER_2 limits and velocity",
+      "input": {
+        "kycTier": "TIER_2",
+        "transactionType": "TRANSFER",
+        "channel": "APP",
+        "amountVnd": 1500000,
+        "dailyUsedVnd": 2000000,
+        "monthlyUsedVnd": 10000000,
+        "txCountLast5Min": 1,
+        "deviceTrusted": true,
+        "shadowMode": false
+      },
+      "expected": {
+        "decision": "APPROVE",
+        "reasonCodes": [],
+        "dailyRemainingAfterVnd": 46500000
+      }
+    },
+    {
+      "id": "RISK-02-EXACT-DAILY-BOUNDARY-APPROVE",
+      "description": "Amount hits exact remaining daily limit (50M - 30M = 20M)",
+      "input": {
+        "kycTier": "TIER_2",
+        "transactionType": "TRANSFER",
+        "channel": "APP",
+        "amountVnd": 20000000,
+        "dailyUsedVnd": 30000000,
+        "monthlyUsedVnd": 30000000,
+        "txCountLast5Min": 0,
+        "deviceTrusted": true,
+        "shadowMode": false
+      },
+      "expected": {
+        "decision": "APPROVE",
+        "reasonCodes": [],
+        "dailyRemainingAfterVnd": 0
+      }
+    },
+    {
+      "id": "RISK-03-DAILY-LIMIT-EXCEEDED-BLOCK",
+      "description": "1 VND over daily limit must fail-closed with BLOCK",
+      "input": {
+        "kycTier": "TIER_2",
+        "transactionType": "TRANSFER",
+        "channel": "APP",
+        "amountVnd": 20000001,
+        "dailyUsedVnd": 30000000,
+        "monthlyUsedVnd": 30000000,
+        "txCountLast5Min": 0,
+        "deviceTrusted": true,
+        "shadowMode": false
+      },
+      "expected": {
+        "decision": "BLOCK",
+        "reasonCodes": ["DAILY_LIMIT_EXCEEDED"],
+        "failClosed": true
+      }
+    },
+    {
+      "id": "RISK-04-PER-TX-LIMIT-TIER1-BLOCK",
+      "description": "TIER_1 per-transaction limit exceeded (6M > 5M)",
+      "input": {
+        "kycTier": "TIER_1",
+        "transactionType": "TRANSFER",
+        "channel": "APP",
+        "amountVnd": 6000000,
+        "dailyUsedVnd": 0,
+        "monthlyUsedVnd": 0,
+        "txCountLast5Min": 0,
+        "deviceTrusted": true,
+        "shadowMode": false
+      },
+      "expected": {
+        "decision": "BLOCK",
+        "reasonCodes": ["PER_TX_LIMIT_EXCEEDED"],
+        "failClosed": true
+      }
+    },
+    {
+      "id": "RISK-05-VELOCITY-SPIKE-REVIEW",
+      "description": "Within monetary limits but >= 5 tx in 5 minutes triggers REVIEW",
+      "input": {
+        "kycTier": "TIER_3",
+        "transactionType": "TRANSFER",
+        "channel": "APP",
+        "amountVnd": 500000,
+        "dailyUsedVnd": 1000000,
+        "monthlyUsedVnd": 5000000,
+        "txCountLast5Min": 6,
+        "deviceTrusted": true,
+        "shadowMode": false
+      },
+      "expected": {
+        "decision": "REVIEW",
+        "reasonCodes": ["VELOCITY_5M_EXCEEDED"],
+        "failClosed": false
+      }
+    },
+    {
+      "id": "RISK-06-NEW-DEVICE-HIGH-VALUE-REVIEW",
+      "description": "Untrusted device with amount >= 50% of TIER_2 per-tx limit triggers REVIEW",
+      "input": {
+        "kycTier": "TIER_2",
+        "transactionType": "WITHDRAWAL",
+        "channel": "APP",
+        "amountVnd": 30000000,
+        "dailyUsedVnd": 0,
+        "monthlyUsedVnd": 0,
+        "txCountLast5Min": 0,
+        "deviceTrusted": false,
+        "shadowMode": false
+      },
+      "expected": {
+        "decision": "REVIEW",
+        "reasonCodes": ["UNTRUSTED_DEVICE_HIGH_VALUE"],
+        "failClosed": false
+      }
+    }
+  ]
+}

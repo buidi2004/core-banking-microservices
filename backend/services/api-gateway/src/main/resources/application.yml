@@ -115,12 +115,12 @@ spring:
                 fallbackUri: forward:/fallback/notification
 
         # ----------------------------------------------------------------------------
-        # eKYC AI SERVICE (:8900) — Anti-spoofing & Face Matching ONNX/GPU (GTX 1650)
+        # eKYC SERVICE (:8091) — Orchestrator nghiệp vụ eKYC (gọi gRPC sang ai-inference-service)
         # ----------------------------------------------------------------------------
         - id: ekyc-ai-service
-          uri: http://ekyc-ai-service:8900
+          uri: ${EKYC_SERVICE_URI:http://ekyc-service:8091}
           predicates:
-            - Path=/api/v1/ekyc/ai/**
+            - Path=/api/v1/ekyc/ai/**, /api/v1/ekyc/**
           filters:
             - name: JwtAuthenticationFilter
             - AddRequestHeader=X-Ekyc-Gateway-Key, ${EKYC_INTERNAL_API_KEY:}
@@ -211,8 +211,19 @@ spring:
                 name: identityServiceCb
                 fallbackUri: forward:/fallback/identity
 
-        - id: identity-service-kyc
+        - id: identity-service-customers
           uri: ${IDENTITY_SERVICE_URI:http://identity-service:8081}
+          predicates:
+            - Path=/api/v1/customers/**, /api/v1/customers
+          filters:
+            - name: JwtAuthenticationFilter
+            - name: CircuitBreaker
+              args:
+                name: identityServiceCb
+                fallbackUri: forward:/fallback/identity
+
+        - id: identity-service-kyc
+          uri: ${KYC_SERVICE_URI:http://ekyc-service:8091}
           predicates:
             - Path=/api/v1/kyc/**
           filters:
@@ -357,20 +368,43 @@ spring:
             - name: JwtAuthenticationFilter
 
         # ----------------------------------------------------------------------------
-        # LOANS SERVICE: VAY TIÊU DÙNG NHANH CORE BANKING -> payment-service:8083
+        # LOANS SERVICE: LEGACY FALLBACK (X-Legacy-Loans: true) -> payment-service:8083
+        # Rollback tức thời bằng header X-Legacy-Loans: true hoặc LENDING_SERVICE_URI
         # ----------------------------------------------------------------------------
-        - id: payment-service-loans
+        - id: payment-service-loans-legacy
           uri: ${PAYMENT_SERVICE_URI:http://payment-service:8083}
+          predicates:
+            - Path=/api/v1/loans/**, /api/v1/loans
+            - Header=X-Legacy-Loans, true
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # LOANS SERVICE: CUTOVER MẶC ĐỊNH -> lending-service:8089 (C# .NET 9)
+        # ----------------------------------------------------------------------------
+        - id: lending-service-api
+          uri: ${LENDING_SERVICE_URI:http://lending-service:8089}
           predicates:
             - Path=/api/v1/loans/**, /api/v1/loans
           filters:
             - name: JwtAuthenticationFilter
 
         # ----------------------------------------------------------------------------
-        # CARDS CMS: QUẢN LÝ THẺ VẬT LÝ & THẺ ẢO -> payment-service:8083
+        # CARDS CMS: LEGACY FALLBACK (X-Legacy-Cards: true) -> payment-service:8083
         # ----------------------------------------------------------------------------
-        - id: payment-service-cards
+        - id: payment-service-cards-legacy
           uri: ${PAYMENT_SERVICE_URI:http://payment-service:8083}
+          predicates:
+            - Path=/api/v1/cards/**, /api/v1/cards
+            - Header=X-Legacy-Cards, true
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # CARDS SERVICE: CUTOVER MẶC ĐỊNH -> card-service:8087 (Go)
+        # ----------------------------------------------------------------------------
+        - id: card-service-api
+          uri: ${CARD_SERVICE_URI:http://card-service:8087}
           predicates:
             - Path=/api/v1/cards/**, /api/v1/cards
           filters:
@@ -447,6 +481,26 @@ spring:
             - name: JwtAuthenticationFilter
 
         # ----------------------------------------------------------------------------
+        # RISK & LIMIT SERVICE (Go :8086) — Admin rules, limits, decision audit
+        # ----------------------------------------------------------------------------
+        - id: risk-limit-service-api
+          uri: ${RISK_SERVICE_URI:http://risk-limit-service:8086}
+          predicates:
+            - Path=/api/v1/risk/**, /api/v1/risk
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # RECONCILIATION SERVICE (C# :8088) — Admin/Ops statement import, runs & breaks
+        # ----------------------------------------------------------------------------
+        - id: reconciliation-service-api
+          uri: ${RECONCILIATION_SERVICE_URI:http://reconciliation-service:8088}
+          predicates:
+            - Path=/api/v1/reconciliation/**, /api/v1/reconciliation
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
         # AI CHATBOT SERVICE: TRỢ LÝ TÀI CHÍNH RAG 24/7 -> chatbot-service:8000
         # ----------------------------------------------------------------------------
         - id: chatbot-service-chat
@@ -494,4 +548,4 @@ resilience4j:
       identityServiceCb:
         timeoutDuration: 15s
       ekycAiServiceCb:
-        timeoutDuration: 10s
+        timeoutDuration: 15s

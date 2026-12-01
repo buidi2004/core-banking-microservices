@@ -6,6 +6,11 @@ import 'api_response.dart';
 class PromotionRemoteDataSource {
   final Dio _dio;
 
+  static Future<List<Map<String, dynamic>>>? _campaignsInFlight;
+  static List<Map<String, dynamic>>? _campaignsCache;
+  static DateTime? _campaignsCacheAt;
+  static const Duration _campaignsCacheTtl = Duration(seconds: 60);
+
   PromotionRemoteDataSource({Dio? dio}) : _dio = dio ?? DioClient().dio;
 
   Future<List<Map<String, dynamic>>> getPromotions() async {
@@ -16,7 +21,42 @@ class PromotionRemoteDataSource {
   }
 
   /// Danh mục chiến dịch khuyến mãi đang chạy (notification-service /campaigns).
-  Future<List<Map<String, dynamic>>> getCampaigns() async {
+  /// Gộp request trùng lặp khi nhiều banner trên HomeScreen khởi tạo đồng thời.
+  Future<List<Map<String, dynamic>>> getCampaigns({bool forceRefresh = false}) async {
+    final useSharedCache = identical(_dio, DioClient.sharedDio);
+    if (useSharedCache && !forceRefresh) {
+      final cached = _campaignsCache;
+      final cachedAt = _campaignsCacheAt;
+      if (cached != null &&
+          cachedAt != null &&
+          DateTime.now().difference(cachedAt) < _campaignsCacheTtl) {
+        return cached;
+      }
+      final inFlight = _campaignsInFlight;
+      if (inFlight != null) {
+        return await inFlight;
+      }
+    }
+
+    final future = _fetchCampaigns();
+    if (!useSharedCache) {
+      return await future;
+    }
+
+    _campaignsInFlight = future;
+    try {
+      final result = await future;
+      _campaignsCache = result;
+      _campaignsCacheAt = DateTime.now();
+      return result;
+    } finally {
+      if (identical(_campaignsInFlight, future)) {
+        _campaignsInFlight = null;
+      }
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchCampaigns() async {
     final response = await _dio.get(ApiConstants.promotionCampaigns);
     final json = Map<String, dynamic>.from(response.data as Map);
     if (json['success'] != true || json['data'] is! List) throw apiException(json);

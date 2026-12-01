@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/network/realtime_notification_service.dart';
+import '../../core/storage/app_secure_storage.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../data/datasources/remote/profile_remote_datasource.dart';
@@ -99,7 +99,8 @@ class _GlobalFloatingNotificationOverlayState
   StreamSubscription? _managerSub;
   StreamSubscription? _realtimeSub;
 
-  FloatingNotificationData? _currentNotification;
+  final ValueNotifier<FloatingNotificationData?> _currentNotificationNotifier =
+      ValueNotifier<FloatingNotificationData?>(null);
   Timer? _dismissTimer;
 
   String? _cachedUserName;
@@ -191,10 +192,16 @@ class _GlobalFloatingNotificationOverlayState
 
   Future<void> _ensureRealtimeConnected() async {
     try {
-      const storage = FlutterSecureStorage();
-      final token = await storage.read(key: AppConstants.keyAccessToken);
+      const storage = AppSecureStorage.instance;
+      final token = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyAccessToken,
+      );
       if (token == null || token.isEmpty) return;
-      var userId = await storage.read(key: AppConstants.keyUserId);
+      var userId = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyUserId,
+      );
       if (userId == null || userId.isEmpty) {
         final parts = token.split('.');
         if (parts.length == 3) {
@@ -203,11 +210,18 @@ class _GlobalFloatingNotificationOverlayState
           final payload = jsonDecode(payloadStr) as Map<String, dynamic>;
           userId = (payload['sub'] ?? payload['userId'])?.toString();
           if (userId != null && userId.isNotEmpty) {
-            await storage.write(key: AppConstants.keyUserId, value: userId);
+            await AppSecureStorage.safeWrite(
+              storage,
+              key: AppConstants.keyUserId,
+              value: userId,
+            );
           }
         }
       }
-      var walletId = await storage.read(key: AppConstants.keyWalletId);
+      var walletId = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyWalletId,
+      );
       if (walletId == null || walletId.isEmpty) {
         try {
           final wallet = await WalletRemoteDataSource().getMyWallet();
@@ -224,11 +238,26 @@ class _GlobalFloatingNotificationOverlayState
 
   Future<void> _prewarmUserData() async {
     try {
-      const storage = FlutterSecureStorage();
-      _cachedAccountNumber =
-          await storage.read(key: AppConstants.keyPhoneNumber);
-      final profile = await ProfileRemoteDataSource().getMe();
-      _cachedUserName = (profile['fullName'] ?? profile['name'])?.toString();
+      const storage = AppSecureStorage.instance;
+      final token = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyAccessToken,
+      );
+      _cachedAccountNumber = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyPhoneNumber,
+      );
+      _cachedUserName = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyFullName,
+      );
+      // Chưa đăng nhập (Splash/Login): không gọi API /users/me hoặc /wallets/me gây 401 dư thừa
+      if (token == null || token.isEmpty) return;
+
+      if (_cachedUserName == null || _cachedUserName!.isEmpty) {
+        final profile = await ProfileRemoteDataSource().getMe();
+        _cachedUserName = (profile['fullName'] ?? profile['name'])?.toString();
+      }
       final wallet = await WalletRemoteDataSource().getMyWallet();
       _cachedBalance = CurrencyFormatter.formatVND(wallet.balance);
     } catch (_) {}
@@ -262,8 +291,10 @@ class _GlobalFloatingNotificationOverlayState
     account ??= _cachedAccountNumber;
     if (account == null || account.isEmpty) {
       try {
-        const storage = FlutterSecureStorage();
-        account = await storage.read(key: AppConstants.keyPhoneNumber);
+        account = await AppSecureStorage.safeRead(
+          AppSecureStorage.instance,
+          key: AppConstants.keyPhoneNumber,
+        );
         _cachedAccountNumber = account;
       } catch (_) {}
     }
@@ -312,14 +343,14 @@ class _GlobalFloatingNotificationOverlayState
 
     _dismissTimer?.cancel();
     if (!mounted) return;
-    setState(() => _currentNotification = enriched);
+    _currentNotificationNotifier.value = enriched;
     _animController.forward(from: 0.0);
 
     // Thời gian hiển thị 6.5s để người dùng kịp đọc đầy đủ các thông tin
     _dismissTimer = Timer(const Duration(milliseconds: 6500), () {
       if (mounted) {
         _animController.reverse().then((_) {
-          if (mounted) setState(() => _currentNotification = null);
+          if (mounted) _currentNotificationNotifier.value = null;
         });
       }
     });
@@ -329,14 +360,14 @@ class _GlobalFloatingNotificationOverlayState
     _dismissTimer?.cancel();
     if (mounted) {
       _animController.reverse().then((_) {
-        if (mounted) setState(() => _currentNotification = null);
+        if (mounted) _currentNotificationNotifier.value = null;
       });
     }
   }
 
   void _handleNotificationTap(FloatingNotificationData notif) {
     _dismissTimer?.cancel();
-    if (mounted) setState(() => _currentNotification = null);
+    if (mounted) _currentNotificationNotifier.value = null;
 
     try {
       if (notif.txId != null && notif.txId!.isNotEmpty) {
@@ -368,15 +399,28 @@ class _GlobalFloatingNotificationOverlayState
     _managerSub?.cancel();
     _realtimeSub?.cancel();
     _animController.dispose();
+    _currentNotificationNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final notif = _currentNotification;
+    return Stack(
+      children: [
+        widget.child,
+        ValueListenableBuilder<FloatingNotificationData?>(
+          valueListenable: _currentNotificationNotifier,
+          builder: (context, notif, _) {
+            if (notif == null) return const SizedBox.shrink();
+            return _buildNotificationBanner(notif);
+          },
+        ),
+      ],
+    );
+  }
 
-    final bool isDeduction = notif != null &&
-        (notif.body.contains('PS: -') ||
+  Widget _buildNotificationBanner(FloatingNotificationData notif) {
+    final bool isDeduction = (notif.body.contains('PS: -') ||
             notif.body.contains('PS:-') ||
             notif.amount < 0 ||
             (notif.title.toLowerCase().contains('chuyển tiền') &&
@@ -384,8 +428,7 @@ class _GlobalFloatingNotificationOverlayState
             notif.title.toLowerCase().contains('rút tiền') ||
             notif.title.toLowerCase().contains('thanh toán'));
 
-    final bool isAddition = notif != null &&
-        !isDeduction &&
+    final bool isAddition = !isDeduction &&
         (notif.body.contains('PS: +') ||
             notif.body.contains('PS:+') ||
             notif.amount > 0 ||
@@ -393,7 +436,7 @@ class _GlobalFloatingNotificationOverlayState
             notif.title.toLowerCase().contains('nhận tiền'));
 
     final bool hasAmount =
-        notif != null && (notif.amount != 0 || notif.body.contains('PS:'));
+        (notif.amount != 0 || notif.body.contains('PS:'));
 
     final Color accentColor = isAddition
         ? AppColors.emeraldGreen
@@ -419,36 +462,33 @@ class _GlobalFloatingNotificationOverlayState
             ? AppColors.errorText
             : AppColors.infoText;
 
-    return Stack(
-      children: [
-        widget.child,
-        if (notif != null)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: SlideTransition(
-                  position: _offsetAnimation,
-                  child: FadeTransition(
-                    opacity: _fadeAnimation,
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: DefaultTextStyle(
-                        style: AppTheme.font(
-                          decoration: TextDecoration.none,
-                          color: AppColors.textPrimaryLight,
-                        ),
-                        child: Dismissible(
-                          key: ValueKey(notif.id),
-                          direction: DismissDirection.up,
-                          onDismissed: (_) {
-                            _dismissTimer?.cancel();
-                            setState(() => _currentNotification = null);
-                          },
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: RepaintBoundary(
+        child: SafeArea(
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: SlideTransition(
+              position: _offsetAnimation,
+              child: FadeTransition(
+                opacity: _fadeAnimation,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: DefaultTextStyle(
+                    style: AppTheme.font(
+                      decoration: TextDecoration.none,
+                      color: AppColors.textPrimaryLight,
+                    ),
+                    child: Dismissible(
+                      key: ValueKey(notif.id),
+                      direction: DismissDirection.up,
+                      onDismissed: (_) {
+                        _dismissTimer?.cancel();
+                        _currentNotificationNotifier.value = null;
+                      },
                           child: GestureDetector(
                             onTap: () => _handleNotificationTap(notif),
                             child: ClipRRect(
@@ -883,7 +923,6 @@ class _GlobalFloatingNotificationOverlayState
               ),
             ),
           ),
-      ],
     );
   }
 }

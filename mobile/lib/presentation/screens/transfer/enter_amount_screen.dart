@@ -243,7 +243,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
 
   Widget _buildRecipientCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -333,7 +333,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
 
   Widget _buildAmountInputCard(double amountVal) {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
         child: Center(
@@ -682,7 +682,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         progress >= 0.9 ? AppColors.warning : AppColors.primaryDark;
 
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -812,7 +812,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
 
         // Save Beneficiary Switch
         GlassCard(
-          quality: GlassQuality.minimal,
+          quality: GlassQuality.standard,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Column(

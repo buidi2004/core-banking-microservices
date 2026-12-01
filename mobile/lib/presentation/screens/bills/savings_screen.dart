@@ -7,8 +7,8 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
@@ -47,14 +47,13 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   Future<void> _loadUserInfo() async {
-    const storage = FlutterSecureStorage();
     try {
-      final cachedProfile = await Future.wait([
-        storage.read(key: AppConstants.keyFullName),
-        storage.read(key: AppConstants.keyPhoneNumber),
-      ]);
-      final name = cachedProfile[0];
-      final phone = cachedProfile[1];
+      final cachedProfile = await AppSecureStorage.safeReadMany(
+        AppSecureStorage.instance,
+        [AppConstants.keyFullName, AppConstants.keyPhoneNumber],
+      );
+      final name = cachedProfile[AppConstants.keyFullName];
+      final phone = cachedProfile[AppConstants.keyPhoneNumber];
       if (mounted) {
         setState(() {
           if (name != null) _userName = name;
@@ -937,7 +936,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   depositAmt * (_currentRate / 100.0) / 12.0;
 
               return GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -1145,16 +1144,16 @@ class _SavingsScreenState extends State<SavingsScreen> {
               child: ClipRRect(
                 borderRadius:
                     const BorderRadius.horizontal(right: Radius.circular(20)),
-                child: Opacity(
-                  opacity: 0.85,
-                  child: Image.asset(
-                    'assets/images/banking_savings.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Icon(
-                      CupertinoIcons.archivebox_fill,
-                      size: 90,
-                      color: AppColors.primary.withValues(alpha: 0.14),
-                    ),
+                child: Image.asset(
+                  'assets/images/banking_savings.png',
+                  fit: BoxFit.cover,
+                  cacheWidth: 540,
+                  color: const Color(0xD9FFFFFF),
+                  colorBlendMode: BlendMode.modulate,
+                  errorBuilder: (context, error, stackTrace) => Icon(
+                    CupertinoIcons.archivebox_fill,
+                    size: 90,
+                    color: AppColors.primary.withValues(alpha: 0.14),
                   ),
                 ),
               ),
@@ -1370,7 +1369,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: GlassCard(
-            quality: GlassQuality.minimal,
+            quality: GlassQuality.standard,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(

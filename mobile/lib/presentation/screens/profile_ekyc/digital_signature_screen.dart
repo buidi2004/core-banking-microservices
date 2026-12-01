@@ -5,8 +5,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
@@ -36,10 +36,13 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
   }
 
   Future<void> _loadSignerInfo() async {
-    const storage = FlutterSecureStorage();
     try {
-      final name = await storage.read(key: AppConstants.keyFullName);
-      final phone = await storage.read(key: AppConstants.keyPhoneNumber);
+      final cached = await AppSecureStorage.safeReadMany(
+        AppSecureStorage.instance,
+        [AppConstants.keyFullName, AppConstants.keyPhoneNumber],
+      );
+      final name = cached[AppConstants.keyFullName];
+      final phone = cached[AppConstants.keyPhoneNumber];
       if (mounted) {
         setState(() {
           if (name != null) _signerName = name;
@@ -328,7 +331,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
           children: [
             // Smart OTP Token Card
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(
@@ -482,7 +485,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
             const SizedBox(height: 10),
 
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -580,7 +583,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
             const SizedBox(height: 12),
 
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -620,7 +623,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
             const SizedBox(height: 10),
 
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding: const EdgeInsets.all(18),
                 child: Column(
@@ -654,7 +657,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
 
             if (_signingLogs.isEmpty)
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -672,7 +675,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: GlassCard(
-                    quality: GlassQuality.minimal,
+                    quality: GlassQuality.standard,
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -745,7 +748,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
 
             // Router Hub Navigation Card
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

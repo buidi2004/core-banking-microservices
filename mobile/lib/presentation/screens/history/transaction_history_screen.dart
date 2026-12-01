@@ -40,6 +40,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   int _currentPage = 0;
   String? _walletId;
   StreamSubscription? _notifSub;
+  final Map<String, String> _formattedDateCache = <String, String>{};
 
   @override
   void initState() {
@@ -82,14 +83,22 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
   String _formatTxDate(String? raw) {
     if (raw == null || raw.isEmpty) return '';
+    final cached = _formattedDateCache[raw];
+    if (cached != null) return cached;
+    var formatted = raw;
     try {
       final dt = DateTime.tryParse(raw);
       if (dt != null) {
         final local = dt.toLocal();
-        return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')} - ${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+        formatted =
+            '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')} - ${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
       }
     } catch (_) {}
-    return raw;
+    if (_formattedDateCache.length > 500) {
+      _formattedDateCache.clear();
+    }
+    _formattedDateCache[raw] = formatted;
+    return formatted;
   }
 
   Future<void> _loadTransactions({bool refresh = false}) async {
@@ -556,7 +565,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                 children: [
                                   SizedBox(
                                       height:
-                                          MediaQuery.of(context).size.height *
+                                          MediaQuery.sizeOf(context).height *
                                               0.2),
                                   Center(
                                     child: Column(
@@ -588,6 +597,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                               color: AppColors.primary,
                               child: ListView.builder(
                                 controller: _scrollController,
+                                cacheExtent: 420,
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding:
                                     const EdgeInsets.fromLTRB(20, 8, 20, 120),
@@ -639,12 +649,13 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                   final statusStr =
                                       (tx['status'] ?? 'SUCCESS').toString();
 
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: GlassCard(
-                                      quality: GlassQuality
-                                          .minimal, // Minimal: tối ưu 0 chi phí shader khi cuộn mượt mà
-                                      child: Material(
+                                  return RepaintBoundary(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 12),
+                                      child: GlassCard(
+                                        // Lightweight shader (ClipRRect + filter cache) nhanh hơn BackdropFilter/ClipPath của minimal khi cuộn.
+                                        quality: GlassQuality.standard,
+                                        child: Material(
                                           type: MaterialType.transparency,
                                           child: ListTile(
                                             onTap: () {
@@ -824,6 +835,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                             ),
                                           )),
                                     ),
+                                  ),
                                   );
                                 },
                               ),

@@ -135,6 +135,50 @@ class SecurityBiometricControllerTest {
     }
 
     @Test
+    @DisplayName("POST /api/v1/security/biometric/verify: Chặn 401 nếu jti bị replay hoặc sai X-Device-Id")
+    void verifyBiometric_JtiReplayAndDeviceMismatch_Unauthorized() throws Exception {
+        String sessionId = "sess-jti-check";
+        String payloadJson = objectMapper.writeValueAsString(Map.of(
+                "userId", userId,
+                "sessionId", sessionId,
+                "jti", "jti-once-1",
+                "deviceId", "dev-trusted",
+                "sim", 0.91,
+                "liveness", 0.96,
+                "exp", Instant.now().plusSeconds(120).getEpochSecond()
+        ));
+        String payloadB64 = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(payloadJson.getBytes(StandardCharsets.UTF_8));
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(TEST_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String sigB64 = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(mac.doFinal(payloadB64.getBytes(StandardCharsets.US_ASCII)));
+        String proof = payloadB64 + "." + sigB64;
+
+        mockMvc.perform(post("/api/v1/security/biometric/verify")
+                        .header("X-User-Id", userId)
+                        .header("X-Device-Id", "dev-attacker")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("biometricProof", proof))))
+                .andExpect(status().isUnauthorized());
+
+        @SuppressWarnings("unchecked")
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        when(valueOps.setIfAbsent(eq("biometric:proof:used:" + sessionId), eq("1"), any(Duration.class)))
+                .thenReturn(Boolean.TRUE);
+        when(valueOps.setIfAbsent(eq("biometric:proof:jti:jti-once-1"), eq("1"), any(Duration.class)))
+                .thenReturn(Boolean.FALSE);
+
+        mockMvc.perform(post("/api/v1/security/biometric/verify")
+                        .header("X-User-Id", userId)
+                        .header("X-Device-Id", "dev-trusted")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("biometricProof", proof))))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("POST /api/v1/security/emergency-lock: Khóa khẩn cấp tài khoản an toàn")
     void emergencyLock_Success() throws Exception {
         when(authService.emergencyLock(any(), eq(userId), any())).thenReturn(Map.of("status", "BLOCKED"));

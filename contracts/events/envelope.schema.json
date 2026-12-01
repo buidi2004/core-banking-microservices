@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/envelope.schema.json",
+  "title": "KafkaEventEnvelope",
+  "description": "Standard event envelope matching com.fintech.wallet.kafka.KafkaEventEnvelope",
+  "type": "object",
+  "required": [
+    "eventId",
+    "traceId",
+    "timestamp",
+    "producerService",
+    "topic",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "traceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producerService": {
+      "type": "string",
+      "minLength": 1
+    },
+    "topic": {
+      "type": "string",
+      "pattern": "^banking\\.[a-z-]+\\.[a-z0-9-]+\\.v[0-9]+$"
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}

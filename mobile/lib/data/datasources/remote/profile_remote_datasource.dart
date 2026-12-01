@@ -12,11 +12,35 @@ class ProfileRemoteDataSource {
   final Dio _dio;
   final FlutterSecureStorage _storage;
 
+  static Future<Map<String, dynamic>>? _getMeInFlight;
+
   ProfileRemoteDataSource({Dio? dio, FlutterSecureStorage? storage})
       : _dio = dio ?? DioClient().dio,
         _storage = storage ?? AppSecureStorage.instance;
 
   Future<Map<String, dynamic>> getMe() async {
+    final useCoalescing = identical(_dio, DioClient.sharedDio) &&
+        identical(_storage, AppSecureStorage.instance);
+    if (useCoalescing && _getMeInFlight != null) {
+      return await _getMeInFlight!;
+    }
+
+    final future = _fetchMe();
+    if (!useCoalescing) {
+      return await future;
+    }
+
+    _getMeInFlight = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_getMeInFlight, future)) {
+        _getMeInFlight = null;
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _fetchMe() async {
     final response = await _dio.get(ApiConstants.userMe);
     final map = _map(response.data);
 

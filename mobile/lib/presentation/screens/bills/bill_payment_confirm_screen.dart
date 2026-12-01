@@ -318,7 +318,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
 
               // Bill Detail GlassCard
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
@@ -382,7 +382,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
 
               // Source Wallet Card
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(

@@ -68,14 +68,15 @@ class _VietnamDestinationCarouselState
 
   final _pageController = PageController(viewportFraction: 0.91);
   Timer? _timer;
-  int _page = 0;
+  final ValueNotifier<int> _pageNotifier = ValueNotifier<int>(0);
+  bool _tickerEnabled = true;
 
-  @override
-  void initState() {
-    super.initState();
+  void _startTimer() {
+    if (!_tickerEnabled) return;
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!_pageController.hasClients) return;
-      final next = (_page + 1) % _destinations.length;
+      final next = (_pageNotifier.value + 1) % _destinations.length;
       _pageController.animateToPage(
         next,
         duration: const Duration(milliseconds: 550),
@@ -85,9 +86,24 @@ class _VietnamDestinationCarouselState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.of(context);
+    if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
+    _tickerEnabled = enabled;
+    if (enabled) {
+      _startTimer();
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
     _pageController.dispose();
+    _pageNotifier.dispose();
     super.dispose();
   }
 
@@ -129,7 +145,7 @@ class _VietnamDestinationCarouselState
             child: PageView.builder(
               controller: _pageController,
               itemCount: _destinations.length,
-              onPageChanged: (page) => setState(() => _page = page),
+              onPageChanged: (page) => _pageNotifier.value = page,
               itemBuilder: (context, index) {
                 final destination = _destinations[index];
                 return Padding(
@@ -310,20 +326,23 @@ class _VietnamDestinationCarouselState
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(
-              _destinations.length,
-              (index) => AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: index == _page ? 18 : 5,
-                height: 5,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: index == _page
-                      ? AppColors.primary
-                      : const Color(0xFFBAE6FD),
-                  borderRadius: BorderRadius.circular(4),
+          ValueListenableBuilder<int>(
+            valueListenable: _pageNotifier,
+            builder: (context, currentPage, _) => Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(
+                _destinations.length,
+                (index) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: index == currentPage ? 18 : 5,
+                  height: 5,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    color: index == currentPage
+                        ? AppColors.primary
+                        : const Color(0xFFBAE6FD),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
               ),
             ),

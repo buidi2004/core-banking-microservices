@@ -1,15 +1,59 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts';
 import { LedgerReconciliation, LedgerJournalEntry, LoggedInStaff } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
-import { 
-  Scale, CheckCircle2, AlertTriangle, RefreshCw, FileSpreadsheet, Coins, Lock, 
-  Search, ArrowDownRight, ArrowUpRight, ShieldCheck, Database, Download
+import {
+  Scale,
+  RefreshCw,
+  FileSpreadsheet,
+  Coins,
+  Lock,
+  ArrowDownRight,
+  ArrowUpRight,
+  ShieldCheck,
+  Download,
+  BarChart3,
+  CheckCircle2,
 } from 'lucide-react';
+import { cn } from 'cn';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/chart';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatCard, StatCardTone } from '@/components/shared/StatCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { EmptyState, ErrorAlert, SearchInput, Spinner } from '@/components/shared/form';
 
 interface LedgerManagementProps {
   staff: LoggedInStaff;
 }
+
+const journalChartConfig = {
+  count: {
+    label: 'Số chứng từ',
+    theme: {
+      light: 'oklch(0.32 0 0)',
+      dark: 'oklch(0.82 0 0)',
+    },
+  },
+} satisfies ChartConfig;
 
 export function LedgerManagement({ staff }: LedgerManagementProps) {
   const [reconciliation, setReconciliation] = useState<LedgerReconciliation | null>(null);
@@ -19,7 +63,9 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
   const [selectedEntry, setSelectedEntry] = useState<LedgerJournalEntry | null>(null);
   const [eodResult, setEodResult] = useState<any>(null);
   const [eodLoading, setEodLoading] = useState<boolean>(false);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [eodConfirmOpen, setEodConfirmOpen] = useState(false);
+  const [casaConfirmOpen, setCasaConfirmOpen] = useState(false);
 
   const fetchLedgerData = useCallback(async () => {
     setLoading(true);
@@ -43,50 +89,66 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
 
   const isBalanced = reconciliation ? reconciliation.delta === 0 && reconciliation.balanced : true;
 
-  const handleCloseEndOfDay = async () => {
-    if (!window.confirm('Xác nhận KHÓA SỔ KẾ TOÁN CUỐI NGÀY (EOD Batch)?\n\nHệ thống sẽ đối soát toàn diện phát sinh Nợ - Có, khóa ngày giá trị T và chuyển sang T+1.')) return;
+  const confirmCloseEndOfDay = async () => {
     setEodLoading(true);
     setActionNotice(null);
     try {
       const res = await ApiService.closeEndOfDay(staff);
       if (res.success && res.data) {
         setEodResult(res.data);
-        setActionNotice(`${res.message}`);
+        setActionNotice({ type: 'success', text: `${res.message || 'Đã khóa sổ cuối ngày thành công'}` });
         fetchLedgerData();
       } else {
-        setActionNotice(`Khóa sổ thất bại: ${res.message}`);
+        setActionNotice({ type: 'error', text: `Khóa sổ thất bại: ${res.message}` });
       }
     } catch (e: any) {
-      alert(`Lỗi: ${e.message}`);
+      setActionNotice({ type: 'error', text: `Lỗi: ${e.message}` });
     } finally {
       setEodLoading(false);
     }
   };
 
-  const handleAccrueCasa = async () => {
-    if (!window.confirm('Xác nhận tính và trả lãi tiền gửi không kỳ hạn CASA hàng tháng (0.2%/năm) cho các tài khoản ví?')) return;
+  const confirmAccrueCasa = async () => {
     setLoading(true);
+    setActionNotice(null);
     try {
       const res = await ApiService.accrueCasaInterest(staff, 0.2, 30);
       if (res.success) {
-        setActionNotice(`${res.message} — Số ví được trả lãi: ${res.data?.walletsAccrued}, tổng tiền lãi: ${formatCurrency(res.data?.totalInterestPaid || 0)}`);
+        setActionNotice({
+          type: 'success',
+          text: `${res.message} — Số ví được trả lãi: ${res.data?.walletsAccrued}, tổng tiền lãi: ${formatCurrency(res.data?.totalInterestPaid || 0)}`,
+        });
         fetchLedgerData();
       } else {
-        setActionNotice(`Lỗi: ${res.message}`);
+        setActionNotice({ type: 'error', text: `Lỗi: ${res.message}` });
       }
     } catch (e: any) {
-      alert(`Lỗi: ${e.message}`);
+      setActionNotice({ type: 'error', text: `Lỗi: ${e.message}` });
     } finally {
       setLoading(false);
     }
   };
 
+  const filteredEntries = entries.filter((e) => {
+    if (!searchTerm) return true;
+    const term = searchTerm.toLowerCase();
+    return (
+      e.id.toLowerCase().includes(term) ||
+      e.transactionId.toLowerCase().includes(term) ||
+      (e.description && e.description.toLowerCase().includes(term))
+    );
+  });
+
   const handleExportLedgerCsv = () => {
     const now = new Date().toISOString().split('T')[0];
-    const headers = '\ufeffMã Chứng Từ,Mã Giao Dịch,Loại Nghiệp Vụ,Diễn Giải,Trạng Thái,Tổng Nợ (VND),Tổng Có (VND),Thời Gian Ghi Sổ\n';
-    const rows = filteredEntries.map(e =>
-      `"${e.id}","${e.transactionId}","${e.transactionType}","${(e.description || '').replace(/"/g, '""')}","${e.status}",${e.totalDebit || 0},${e.totalCredit || 0},"${e.createdAt}"`
-    ).join('\n');
+    const headers =
+      '\ufeffMã Chứng Từ,Mã Giao Dịch,Loại Nghiệp Vụ,Diễn Giải,Trạng Thái,Tổng Nợ (VND),Tổng Có (VND),Thời Gian Ghi Sổ\n';
+    const rows = filteredEntries
+      .map(
+        (e) =>
+          `"${e.id}","${e.transactionId}","${e.transactionType}","${(e.description || '').replace(/"/g, '""')}","${e.status}",${e.totalDebit || 0},${e.totalCredit || 0},"${e.createdAt}"`
+      )
+      .join('\n');
 
     const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
@@ -99,357 +161,316 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
     document.body.removeChild(a);
   };
 
-  const filteredEntries = entries.filter(e => {
-    if (!searchTerm) return true;
-    const term = searchTerm.toLowerCase();
-    return (
-      e.id.toLowerCase().includes(term) ||
-      e.transactionId.toLowerCase().includes(term) ||
-      (e.description && e.description.toLowerCase().includes(term))
-    );
-  });
+  const chartData = useMemo(() => {
+    const grouped = new Map<string, { type: string; count: number; volume: number }>();
+    for (const entry of entries) {
+      const key = entry.transactionType || 'POSTED_ENTRY';
+      const existing = grouped.get(key) || { type: key, count: 0, volume: 0 };
+      const entryDebit =
+        typeof entry.totalDebit === 'number'
+          ? entry.totalDebit
+          : (entry.postings || [])
+              .filter((p) => (p.type || '').toUpperCase() === 'DEBIT')
+              .reduce((sum, p) => sum + (p.amount || 0), 0);
+      existing.count += 1;
+      existing.volume += entryDebit;
+      grouped.set(key, existing);
+    }
+    return Array.from(grouped.values()).sort((a, b) => b.count - a.count).slice(0, 8);
+  }, [entries]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Header */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        background: 'var(--bg-card)',
-        padding: '18px 24px',
-        borderRadius: 'var(--radius-card)',
-        border: '1px solid var(--border-color)',
-        boxShadow: 'var(--shadow-card)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{
-            background: isBalanced ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-            padding: '12px',
-            borderRadius: '12px',
-            color: isBalanced ? 'var(--success-green)' : 'var(--danger-red)'
-          }}>
-            <Scale size={28} />
-          </div>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--text-main)' }}>
-              SỔ CÁI KÉP TOÀN DIỆN &amp; ĐỐI SOÁT BÚT TOÁN (DOUBLE-ENTRY RECONCILIATION)
-            </h2>
-            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              Bảo toàn bất biến kế toán: Tổng phát sinh Nợ = Tổng phát sinh Có (Δ = 0.00 VND) trên toàn hệ thống 6 microservices
-            </p>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={handleAccrueCasa}
-            disabled={loading}
-            className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '12.5px', color: 'var(--text-secondary)' }}
-            title="Trả lãi tiền gửi không kỳ hạn CASA 0.2%/năm"
-          >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Coins size={14} /> Trả Lãi CASA</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCloseEndOfDay}
-            disabled={eodLoading}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '8px 16px',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              borderRadius: '6px',
-              background: 'var(--tone-negative)',
-              color: '#ffffff',
-              border: 'none',
-              cursor: 'pointer'
-            }}
-            title="Khóa sổ kế toán cuối ngày T -> T+1"
-          >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Lock size={14} /> Khóa Sổ Cuối Ngày (EOD)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={fetchLedgerData}
-            disabled={loading}
-            className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px' }}
-          >
-            <RefreshCw size={14} className={loading ? 'spin' : ''} />
-            <span>Đối soát</span>
-          </button>
-        </div>
-      </div>
-
-      {/* EOD Certificate Banner */}
-      {eodResult && (
-        <div style={{
-          background: 'var(--primary-navy)',
-          color: '#ffffff',
-          padding: '18px 24px',
-          borderRadius: 'var(--radius-card)',
-          boxShadow: '0 4px 14px rgba(30, 58, 138, 0.25)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 800 }}>
-              <ShieldCheck size={20} color="#475569" />
-              <span>BIÊN BẢN CHỐT SỔ KẾ TOÁN CUỐI NGÀY: {eodResult.eodBatchId}</span>
-            </div>
-            <p style={{ margin: '6px 0 0 0', fontSize: '12.5px', color: '#cbd5e1' }}>
-              Ngày giá trị: <b>{eodResult.valueDate}</b> &rarr; Chuyển sang ngày mới: <b>{eodResult.nextValueDate}</b> | Bút toán: <b>{eodResult.totalEntries} chứng từ</b> ({eodResult.totalPostings} dòng Nợ/Có)
-            </p>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <span style={{ background: 'var(--tone-positive)', color: '#ffffff', padding: '4px 12px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 800 }}>
-              ĐÃ CHỐT SỔ THÀNH CÔNG (Δ = 0.00 VND)
-            </span>
-            <div style={{ fontSize: '11px', color: '#cbd5e1', marginTop: '4px' }}>
-              Thời gian: {eodResult.closedAt ? new Date(eodResult.closedAt).toLocaleTimeString('vi-VN') : ''}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Đối soát Bất biến Kế toán (Reconciliation Banner) */}
-      <div style={{
-        background: isBalanced ? 'linear-gradient(135deg, var(--tone-positive) 0%, var(--tone-positive) 100%)' : 'var(--tone-negative)',
-        color: '#ffffff',
-        padding: '24px',
-        borderRadius: 'var(--radius-card)',
-        boxShadow: '0 4px 14px rgba(0,0,0,0.1)'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <ShieldCheck size={22} />
-            <span style={{ fontSize: '16px', fontWeight: 800, letterSpacing: '0.5px' }}>
-              CHỨNG NHẬN ĐỐI SOÁT SỔ CÁI (AUTOMATIC RECONCILIATION)
-            </span>
-          </div>
-          <span style={{
-            background: isBalanced ? 'rgba(255,255,255,0.2)' : 'rgba(255,0,0,0.3)',
-            padding: '4px 14px',
-            borderRadius: '20px',
-            fontSize: '12px',
-            fontWeight: 700
-          }}>
-            {isBalanced ? 'TRẠNG THÁI: CÂN BẰNG HOÀN TOÀN (100%)' : 'CẢNH BÁO: MẤT CÂN BẰNG SỔ CÁI'}
-          </span>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', paddingTop: '10px' }}>
-          <div style={{ background: 'rgba(0,0,0,0.15)', padding: '16px', borderRadius: '10px' }}>
-            <div style={{ fontSize: '12px', opacity: 0.9 }}>TỔNG PHÁT SINH NỢ (Σ DEBIT)</div>
-            <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px' }}>
-              {formatCurrency(reconciliation?.totalDebit || 0)}
-            </div>
-            <div style={{ fontSize: '11px', opacity: 0.8, marginTop: '4px' }}>Bao gồm TK 1011 (Tiền mặt), TK 1113, TK 4211</div>
-          </div>
-
-          <div style={{ background: 'rgba(0,0,0,0.15)', padding: '16px', borderRadius: '10px' }}>
-            <div style={{ fontSize: '12px', opacity: 0.9 }}>TỔNG PHÁT SINH CÓ (Σ CREDIT)</div>
-            <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px' }}>
-              {formatCurrency(reconciliation?.totalCredit || 0)}
-            </div>
-            <div style={{ fontSize: '11px', opacity: 0.8, marginTop: '4px' }}>Bao gồm TK 4211 (Ví khách hàng), TK 3941</div>
-          </div>
-
-          <div style={{ background: 'rgba(0,0,0,0.15)', padding: '16px', borderRadius: '10px' }}>
-            <div style={{ fontSize: '12px', opacity: 0.9 }}>ĐỘ LỆCH SỔ CÁI (DELTA = |ΣD - ΣC|)</div>
-            <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: isBalanced ? '#cbd5e1' : '#cbd5e1' }}>
-              {formatCurrency(reconciliation?.delta || 0)}
-            </div>
-            <div style={{ fontSize: '11px', opacity: 0.8, marginTop: '4px' }}>
-              {isBalanced ? 'Đạt chuẩn Kiểm toán Quốc tế (0.00 VND)' : 'Cần kiểm tra giao dịch dở dang!'}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Tra cứu Chứng Từ Ghi Sổ (Journal Entries Table) */}
-      <div className="card" style={{ padding: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
-            <FileSpreadsheet size={18} color="var(--primary-blue)" />
-            <span>NHẬT KÝ CHỨNG TỪ GHI SỔ GỐC (JOURNAL ENTRIES - {entries.length} CHỨNG TỪ)</span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button
+    <div className="flex flex-col gap-4">
+      <SectionCard
+        title="Sổ cái kép toàn diện & đối soát bút toán (Double-Entry Reconciliation)"
+        description="Bảo toàn bất biến kế toán: Tổng phát sinh Nợ = Tổng phát sinh Có (Δ = 0.00 VND) trên toàn hệ thống"
+        icon={<Scale />}
+        actions={
+          <>
+            <StatusBadge
+              tone={isBalanced ? 'success' : 'negative'}
+              icon={<ShieldCheck />}
+              label={isBalanced ? 'Cân bằng 100% (Δ=0)' : 'Mất cân bằng!'}
+            />
+            <Button
               type="button"
-              onClick={handleExportLedgerCsv}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '7px 12px',
-                borderRadius: '6px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-subtle)',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-              }}
+              variant="outline"
+              size="sm"
+              onClick={() => setCasaConfirmOpen(true)}
+              disabled={loading}
+              title="Trả lãi tiền gửi không kỳ hạn CASA 0.2%/năm"
             >
-              <Download size={13} />
-              <span>Xuất Sổ Cái (CSV)</span>
-            </button>
+              <Coins />
+              Trả Lãi CASA
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => setEodConfirmOpen(true)}
+              disabled={eodLoading}
+              title="Khóa sổ kế toán cuối ngày T -> T+1"
+            >
+              {eodLoading ? <Spinner /> : <Lock />}
+              Khóa Sổ Cuối Ngày (EOD)
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={fetchLedgerData} disabled={loading}>
+              <RefreshCw className={loading ? 'animate-spin' : ''} />
+              Đối soát
+            </Button>
+          </>
+        }
+      >
+        {actionNotice ? (
+          actionNotice.type === 'error' ? (
+            <ErrorAlert>{actionNotice.text}</ErrorAlert>
+          ) : (
+            <Alert>
+              <CheckCircle2 className="text-emerald-600 dark:text-emerald-400" />
+              <AlertDescription>{actionNotice.text}</AlertDescription>
+            </Alert>
+          )
+        ) : null}
 
-            <div style={{ position: 'relative', width: '280px' }}>
-              <input
-                type="text"
-                placeholder="Tìm theo mã giao dịch, mã chứng từ..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px 8px 32px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-color)',
-                  fontSize: '12.5px',
-                  background: 'var(--bg-main)'
-                }}
-              />
-              <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-muted)' }} />
-            </div>
-          </div>
+        {eodResult ? (
+          <Alert className="border-emerald-500/30 bg-emerald-500/5">
+            <ShieldCheck className="text-emerald-600 dark:text-emerald-400" />
+            <AlertTitle className="flex flex-wrap items-center justify-between gap-2">
+              <span>BIÊN BẢN CHỐT SỔ KẾ TOÁN CUỐI NGÀY: {eodResult.eodBatchId}</span>
+              <StatusBadge tone="success" label="ĐÃ CHỐT SỔ THÀNH CÔNG (Δ = 0.00 VND)" />
+            </AlertTitle>
+            <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>
+                Ngày giá trị: <b>{eodResult.valueDate}</b> &rarr; Chuyển sang ngày mới:{' '}
+                <b>{eodResult.nextValueDate}</b> | Bút toán: <b>{eodResult.totalEntries} chứng từ</b> (
+                {eodResult.totalPostings} dòng Nợ/Có)
+              </span>
+              {eodResult.closedAt ? (
+                <span className="font-mono text-muted-foreground">
+                  {new Date(eodResult.closedAt).toLocaleTimeString('vi-VN')}
+                </span>
+              ) : null}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <StatCardTone
+            label="Tổng phát sinh Nợ (Σ Debit)"
+            value={formatCurrency(reconciliation?.totalDebit || 0)}
+            tone="positive"
+            hint="Bao gồm TK 1011 (Tiền mặt), TK 1113, TK 4211"
+            icon={<ArrowDownRight />}
+          />
+          <StatCard
+            label="Tổng phát sinh Có (Σ Credit)"
+            value={formatCurrency(reconciliation?.totalCredit || 0)}
+            hint="Bao gồm TK 4211 (Ví khách hàng), TK 3941"
+            icon={<ArrowUpRight />}
+          />
+          <StatCardTone
+            label="Độ lệch sổ cái (Delta = |ΣD - ΣC|)"
+            value={formatCurrency(reconciliation?.delta || 0)}
+            tone={isBalanced ? 'positive' : 'negative'}
+            hint={isBalanced ? 'Đạt chuẩn Kiểm toán Quốc tế (0.00 VND)' : 'Cần kiểm tra giao dịch dở dang!'}
+            icon={<Scale />}
+          />
         </div>
+      </SectionCard>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
-            <thead>
-              <tr style={{ background: 'var(--bg-card-subtle)', textAlign: 'left', borderBottom: '1px solid var(--border-color)' }}>
-                <th style={{ padding: '10px 14px', fontWeight: 700 }}>MÃ CHỨNG TỪ</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700 }}>MÃ GIAO DỊCH GỐC</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700 }}>LOẠI NGHIỆP VỤ</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700 }}>DIỄN GIẢI KẾ TOÁN</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center' }}>BÚT TOÁN</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center' }}>TRẠNG THÁI</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'right' }}>THỜI GIAN</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEntries.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
-                    Không có chứng từ ghi sổ nào.
-                  </td>
-                </tr>
-              ) : (
-                filteredEntries.map(entry => (
+      {chartData.length > 0 ? (
+        <SectionCard
+          title="Phân bổ chứng từ theo loại nghiệp vụ"
+          description="Tổng hợp số lượng bút toán đã ghi sổ từ ledger-service"
+          icon={<BarChart3 />}
+        >
+          <ChartContainer className="aspect-auto h-60 w-full" config={journalChartConfig}>
+            <BarChart accessibilityLayer data={chartData} margin={{ left: 4, right: 12, top: 24, bottom: 0 }}>
+              <CartesianGrid vertical={false} strokeDasharray="3 3" />
+              <XAxis dataKey="type" axisLine={false} tickLine={false} tickMargin={8} />
+              <YAxis axisLine={false} tickLine={false} allowDecimals={false} width={34} />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar dataKey="count" fill="var(--color-count)" radius={6} maxBarSize={56} isAnimationActive={false}>
+                <LabelList
+                  dataKey="count"
+                  position="top"
+                  offset={8}
+                  fill="var(--foreground)"
+                  stroke="none"
+                  className="fill-foreground text-xs font-semibold"
+                  style={{ fill: 'var(--foreground)' }}
+                />
+              </Bar>
+            </BarChart>
+          </ChartContainer>
+        </SectionCard>
+      ) : null}
+
+      <SectionCard
+        title={`Nhật ký chứng từ ghi sổ gốc (Journal Entries — ${entries.length} chứng từ)`}
+        description="Nhấn vào từng dòng để xem chi tiết định khoản Nợ / Có"
+        icon={<FileSpreadsheet />}
+        actions={
+          <Button type="button" variant="outline" size="sm" onClick={handleExportLedgerCsv}>
+            <Download />
+            Xuất Sổ Cái (CSV)
+          </Button>
+        }
+      >
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder="Tìm theo mã giao dịch, mã chứng từ, diễn giải..."
+          className="sm:max-w-sm"
+        />
+
+        <Table className="text-xs">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Mã chứng từ</TableHead>
+              <TableHead>Mã giao dịch gốc</TableHead>
+              <TableHead>Loại nghiệp vụ</TableHead>
+              <TableHead>Diễn giải kế toán</TableHead>
+              <TableHead className="text-center">Bút toán</TableHead>
+              <TableHead className="text-center">Trạng thái</TableHead>
+              <TableHead className="text-right">Thời gian</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading && entries.length === 0 ? (
+              Array.from({ length: 4 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={7}>
+                    <Skeleton className="h-9 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : filteredEntries.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <EmptyState icon={<FileSpreadsheet />} message="Không có chứng từ ghi sổ nào." />
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredEntries.map((entry) => {
+                const isExpanded = selectedEntry?.id === entry.id;
+                return (
                   <React.Fragment key={entry.id}>
-                    <tr
-                      onClick={() => setSelectedEntry(selectedEntry?.id === entry.id ? null : entry)}
-                      style={{
-                        cursor: 'pointer',
-                        borderBottom: '1px solid var(--border-color)',
-                        background: selectedEntry?.id === entry.id ? 'var(--bg-card-subtle)' : 'transparent'
-                      }}
+                    <TableRow
+                      onClick={() => setSelectedEntry(isExpanded ? null : entry)}
+                      data-state={isExpanded ? 'selected' : undefined}
+                      className="cursor-pointer"
                     >
-                      <td style={{ padding: '10px 14px' }}>
-                        <span className="mono" style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
-                          {entry.id.substring(0, 8)}...
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 14px' }}>
-                        <span className="mono" style={{ fontWeight: 600 }}>{entry.transactionId}</span>
-                      </td>
-                      <td style={{ padding: '10px 14px' }}>
-                        <span className="badge badge-cyan" style={{ fontSize: '10.5px' }}>
+                      <TableCell className="whitespace-nowrap font-mono font-semibold text-muted-foreground" title={entry.id}>
+                        {entry.id.substring(0, 8)}...
+                      </TableCell>
+                      <TableCell>
+                        <div className="max-w-[140px] truncate font-mono font-medium" title={entry.transactionId}>
+                          {entry.transactionId}
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge variant="outline" className="font-mono text-[11px]">
                           {entry.transactionType || 'POSTED_ENTRY'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 14px', color: 'var(--text-main)', maxWidth: '300px' }}>
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="min-w-[180px] max-w-[260px]" title={entry.description}>
                         {entry.description}
-                      </td>
-                      <td style={{ padding: '10px 14px', textAlign: 'center' }}>
-                        <span className="badge badge-emerald" style={{ fontSize: '11px' }}>
-                          {(entry.postings?.length || 2)} bút toán
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 14px', textAlign: 'center' }}>
-                        <span className="badge badge-emerald" style={{ fontSize: '10.5px' }}>
-                          {entry.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--text-muted)', fontSize: '11px' }}>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-center">
+                        <StatusBadge tone="success" label={`${entry.postings?.length || 2} bút toán`} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-center">
+                        <StatusBadge status={entry.status} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right text-muted-foreground">
                         {new Date(entry.createdAt).toLocaleString('vi-VN')}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
 
-                    {/* Chi Tiết Các Bút Toán Con (Postings) Khi Click */}
-                    {selectedEntry?.id === entry.id && entry.postings && entry.postings.length > 0 && (
-                      <tr style={{ background: 'var(--bg-card-subtle)' }}>
-                        <td colSpan={7} style={{ padding: '12px 24px' }}>
-                          <div style={{
-                            background: 'var(--bg-card)',
-                            padding: '12px 16px',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border-color)'
-                          }}>
-                            <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '8px', color: 'var(--text-main)' }}>
-                              CHI TIẾT ĐỊNH KHOẢN HẠCH TOÁN (POSTINGS):
+                    {isExpanded && entry.postings && entry.postings.length > 0 ? (
+                      <TableRow className="bg-muted/30 hover:bg-muted/30">
+                        <TableCell colSpan={7} className="p-4">
+                          <div className="rounded-lg border bg-card p-3.5">
+                            <div className="mb-2.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                              Chi tiết định khoản hạch toán (Postings):
                             </div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <div className="flex flex-col gap-1.5">
                               {entry.postings.map((p, idx) => {
                                 const isDebit = (p.type || '').toUpperCase() === 'DEBIT';
                                 return (
                                   <div
                                     key={p.id || idx}
-                                    style={{
-                                      display: 'flex',
-                                      justifyContent: 'space-between',
-                                      alignItems: 'center',
-                                      padding: '6px 12px',
-                                      borderRadius: '6px',
-                                      background: isDebit ? 'rgba(16, 185, 129, 0.06)' : 'rgba(59, 130, 246, 0.06)',
-                                      fontSize: '12px'
-                                    }}
+                                    className={cn(
+                                      'flex items-center justify-between rounded-md px-3 py-2 text-xs',
+                                      isDebit ? 'bg-emerald-500/8' : 'bg-sky-500/8'
+                                    )}
                                   >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <div className="flex items-center gap-2">
                                       {isDebit ? (
-                                        <ArrowDownRight size={14} color="var(--success-green)" />
+                                        <ArrowDownRight className="size-3.5 text-emerald-600 dark:text-emerald-400" />
                                       ) : (
-                                        <ArrowUpRight size={14} color="var(--primary-blue)" />
+                                        <ArrowUpRight className="size-3.5 text-sky-600 dark:text-sky-400" />
                                       )}
-                                      <span style={{ fontWeight: 700, color: isDebit ? 'var(--success-green)' : 'var(--primary-blue)' }}>
+                                      <span
+                                        className={cn(
+                                          'font-semibold',
+                                          isDebit
+                                            ? 'text-emerald-600 dark:text-emerald-400'
+                                            : 'text-sky-600 dark:text-sky-400'
+                                        )}
+                                      >
                                         {isDebit ? 'NỢ (Debit)' : 'CÓ (Credit)'}
                                       </span>
-                                      <span className="mono" style={{ color: 'var(--text-muted)' }}>
+                                      <span className="font-mono text-muted-foreground">
                                         TK: {p.accountNumber || p.accountId}
                                       </span>
                                     </div>
-                                    <span className="mono" style={{ fontWeight: 800, color: isDebit ? 'var(--success-green)' : 'var(--primary-blue)' }}>
-                                      {isDebit ? '+' : '-'}{formatCurrency(p.amount)} {p.currency}
+                                    <span
+                                      className={cn(
+                                        'font-mono font-semibold tabular-nums',
+                                        isDebit
+                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                          : 'text-sky-600 dark:text-sky-400'
+                                      )}
+                                    >
+                                      {isDebit ? '+' : '-'}
+                                      {formatCurrency(p.amount)} {p.currency}
                                     </span>
                                   </div>
                                 );
                               })}
                             </div>
                           </div>
-                        </td>
-                      </tr>
-                    )}
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
                   </React.Fragment>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </SectionCard>
+
+      <ConfirmDialog
+        open={eodConfirmOpen}
+        onOpenChange={setEodConfirmOpen}
+        onConfirm={confirmCloseEndOfDay}
+        title="Khóa sổ kế toán cuối ngày (EOD Batch)"
+        description="Hệ thống sẽ đối soát toàn diện phát sinh Nợ - Có, khóa ngày giá trị T và chuyển sang T+1."
+        confirmLabel="Xác nhận khóa sổ"
+        destructive
+      />
+
+      <ConfirmDialog
+        open={casaConfirmOpen}
+        onOpenChange={setCasaConfirmOpen}
+        onConfirm={confirmAccrueCasa}
+        title="Trả lãi tiền gửi không kỳ hạn CASA"
+        description="Xác nhận tính và trả lãi tiền gửi không kỳ hạn CASA hàng tháng (0.2%/năm) cho các tài khoản ví?"
+        confirmLabel="Tính & Trả lãi"
+      />
     </div>
   );
 }
-

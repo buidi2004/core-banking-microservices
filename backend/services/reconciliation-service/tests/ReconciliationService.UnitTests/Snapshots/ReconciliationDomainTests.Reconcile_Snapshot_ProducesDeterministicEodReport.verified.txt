@@ -1,0 +1,9 @@
+﻿{
+  ReportSha256: 6e06bd779cf7db795de0ef390750cd6feff3a56c4c65c121fbea725f0a336d9d,
+  ReportJson: {"businessDate":"2026-11-30","partnerCode":"NAPAS_MOCK","totalInternalCount":2,"totalExternalCount":2,"matchedCount":1,"breakCount":1,"totalMatchedAmountVnd":250000,"matchedTransactionIds":["TXN-1001"],"breaks":[{"transactionId":"TXN-1002","externalRef":"EXT-A2","breakType":"AMOUNT_MISMATCH","severity":"HIGH","internalAmountVnd":500000,"externalAmountVnd":490000,"details":"Amount mismatch: internal=500000 VND, external=490000 VND"}]},
+  ReportCsv:
+recordType,businessDate,partnerCode,transactionId,externalRef,breakType,severity,internalAmountVnd,externalAmountVnd,details
+MATCHED,2026-11-30,NAPAS_MOCK,TXN-1001,,,,0,0,Matched
+BREAK,2026-11-30,NAPAS_MOCK,TXN-1002,EXT-A2,AMOUNT_MISMATCH,HIGH,500000,490000,"Amount mismatch: internal=500000 VND, external=490000 VND"
+
+}

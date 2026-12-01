@@ -206,7 +206,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
   Widget _buildLimitUtilizationCard(
       double usagePercent, double remainingToday) {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -282,7 +282,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
 
   Widget _buildCustomLimitSliderCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -382,7 +382,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
 
   Widget _buildLimitBreakdownCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -457,7 +457,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
     VoidCallback? onUpgrade,
   }) {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(

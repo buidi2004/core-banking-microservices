@@ -1,0 +1,152 @@
+openapi: 3.0.3
+info:
+  title: Sen Hong Core Banking - Risk & Limit Service API
+  version: 1.0.0
+  description: Admin and operational REST API for dynamic risk rules, limits, and decision audit trail.
+servers:
+  - url: http://localhost:8080
+    description: API Gateway (Admin/Ops JWT required)
+  - url: http://localhost:8086
+    description: risk-limit-service direct
+
+paths:
+  /api/v1/risk/rules:
+    get:
+      summary: List configured risk rules
+      responses:
+        '200':
+          description: Rules list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+    post:
+      summary: Create or update a draft risk rule version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiskRuleUpsertRequest' }
+      responses:
+        '200':
+          description: Saved draft rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/risk/rules/{id}/publish:
+    post:
+      summary: Publish rule version and trigger Redis hot-reload
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Published rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/risk/limits:
+    get:
+      summary: List KYC tier / user / channel transaction limits
+      responses:
+        '200':
+          description: Limits list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+    put:
+      summary: Upsert transaction limit policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LimitPolicyRequest' }
+      responses:
+        '200':
+          description: Saved limit policy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/risk/evaluate:
+    post:
+      summary: Dry-run risk evaluation (HTTP mirror of gRPC CheckRisk for diagnostics/tests)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiskEvaluateRequest' }
+      responses:
+        '200':
+          description: Evaluation decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+  /api/v1/risk/decisions:
+    get:
+      summary: Query audited risk decisions
+      parameters:
+        - name: userId
+          in: query
+          schema: { type: string }
+        - name: transactionId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Audit log entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericApiResponse' }
+
+components:
+  schemas:
+    RiskRuleUpsertRequest:
+      type: object
+      required: [code, name, priority, action, condition]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        priority: { type: integer }
+        action: { type: string, enum: [APPROVE, REVIEW, BLOCK] }
+        scoreDelta: { type: integer }
+        enabled: { type: boolean }
+        condition: { type: object }
+
+    LimitPolicyRequest:
+      type: object
+      required: [targetType, targetId, perTransactionLimitVnd, dailyLimitVnd, monthlyLimitVnd]
+      properties:
+        targetType: { type: string, enum: [USER, KYC_TIER, CHANNEL, PRODUCT] }
+        targetId: { type: string }
+        perTransactionLimitVnd: { type: integer, minimum: 0 }
+        dailyLimitVnd: { type: integer, minimum: 0 }
+        monthlyLimitVnd: { type: integer, minimum: 0 }
+
+    RiskEvaluateRequest:
+      type: object
+      required: [transactionId, userId, amountVnd, transactionType, channel, kycTier]
+      properties:
+        transactionId: { type: string }
+        userId: { type: string }
+        walletId: { type: string }
+        amountVnd: { type: integer, minimum: 1 }
+        transactionType: { type: string }
+        channel: { type: string }
+        kycTier: { type: string }
+        deviceId: { type: string }
+        shadowMode: { type: boolean }
+
+    GenericApiResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: {}
+        error: { type: string, nullable: true }
+        errorCode: { type: string, nullable: true }

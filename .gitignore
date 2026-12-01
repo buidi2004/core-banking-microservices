@@ -86,3 +86,10 @@ gui-test-screenshots/
 
 __pycache__/
 *.pyc
+
+### .NET / C# ###
+bin/
+obj/
+TestResults/
+StrykerOutput/
+*.received.*

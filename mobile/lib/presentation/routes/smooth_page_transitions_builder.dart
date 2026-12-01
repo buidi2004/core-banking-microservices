@@ -65,6 +65,7 @@ class _TransitionGlassBacking extends StatelessWidget {
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
+        cacheWidth: 720,
         errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFE0E2E1)),
       ),
     );
@@ -99,8 +100,10 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
   Animation<double>? _scrimOpacity;
   Animation<double>? _shadowOpacity;
 
-  bool _isPrimaryAnimating = false;
-  bool _isSecondaryAnimating = false;
+  final ValueNotifier<bool> _primaryAnimatingNotifier =
+      ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _secondaryAnimatingNotifier =
+      ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -114,23 +117,24 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
 
   void _onPrimaryStatusChanged(AnimationStatus status) {
     final active = _statusIsActive(status);
-    if (active != _isPrimaryAnimating && mounted) {
-      setState(() => _isPrimaryAnimating = active);
+    if (active != _primaryAnimatingNotifier.value && mounted) {
+      _primaryAnimatingNotifier.value = active;
     }
   }
 
   void _onSecondaryStatusChanged(AnimationStatus status) {
     final active = _statusIsActive(status);
-    if (active != _isSecondaryAnimating && mounted) {
-      setState(() => _isSecondaryAnimating = active);
+    if (active != _secondaryAnimatingNotifier.value && mounted) {
+      _secondaryAnimatingNotifier.value = active;
     }
   }
 
   void _attachStatusListeners() {
     widget.animation.addStatusListener(_onPrimaryStatusChanged);
     widget.secondaryAnimation.addStatusListener(_onSecondaryStatusChanged);
-    _isPrimaryAnimating = _statusIsActive(widget.animation.status);
-    _isSecondaryAnimating = _statusIsActive(widget.secondaryAnimation.status);
+    _primaryAnimatingNotifier.value = _statusIsActive(widget.animation.status);
+    _secondaryAnimatingNotifier.value =
+        _statusIsActive(widget.secondaryAnimation.status);
   }
 
   void _detachStatusListeners([_SmoothFintechTransition? target]) {
@@ -167,12 +171,10 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
       end: Offset.zero,
     ).animate(_primaryCurve!);
 
-    // Dịch ngang thuần túy giống CupertinoPageTransition — tránh ScaleTransition
-    // khiến Impeller phải resample toàn bộ shader Liquid Glass mỗi frame.
-    _parallaxSlideOut = Tween<Offset>(
-      begin: Offset.zero,
-      end: const Offset(-0.18, 0.0),
-    ).animate(_secondaryCurve!);
+    // Giữ nguyên route nền (MainTabsScreen + GlassTabBar) đứng yên tại Offset.zero
+    // bằng AlwaysStoppedAnimation để không kích hoạt ticker/FractionalTranslation
+    // mỗi frame trên route nền khi push/pop.
+    _parallaxSlideOut = const AlwaysStoppedAnimation<Offset>(Offset.zero);
 
     _scrimOpacity = Tween<double>(
       begin: 0.0,
@@ -210,17 +212,17 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
   void dispose() {
     _detachStatusListeners();
     _disposeCurves();
+    _primaryAnimatingNotifier.dispose();
+    _secondaryAnimatingNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       return widget.child;
     }
     _ensureAnimations();
-
-    final showSlideBacking = widget.opaqueRoute && _isPrimaryAnimating;
 
     return SlideTransition(
       position: _parallaxSlideOut!,
@@ -230,22 +232,33 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
         child: Stack(
           fit: StackFit.passthrough,
           children: [
-            // Luôn giữ cố định vị trí các slot trong Stack (tránh unmount/rebuild
-            // toàn bộ cây trang khi animation bắt đầu hoặc kết thúc).
+            // Luôn giữ cố định vị trí các slot trong Stack và chỉ cập nhật
+            // từng slot overlay qua ValueListenableBuilder để bấm nút Back/Push
+            // không gây setState rebuild toàn bộ màn hình con.
             Positioned.fill(
-              child: showSlideBacking
-                  ? const IgnorePointer(child: _TransitionGlassBacking())
+              child: widget.opaqueRoute
+                  ? ValueListenableBuilder<bool>(
+                      valueListenable: _primaryAnimatingNotifier,
+                      builder: (context, isAnimating, child) =>
+                          isAnimating ? child! : const SizedBox.shrink(),
+                      child: const IgnorePointer(
+                        child: _TransitionGlassBacking(),
+                      ),
+                    )
                   : const SizedBox.shrink(),
             ),
             RepaintBoundary(child: widget.child),
             Positioned.fill(
               child: IgnorePointer(
-                child: _isSecondaryAnimating
-                    ? FadeTransition(
-                        opacity: _scrimOpacity!,
-                        child: const ColoredBox(color: Colors.black),
-                      )
-                    : const SizedBox.shrink(),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _secondaryAnimatingNotifier,
+                  builder: (context, isAnimating, child) =>
+                      isAnimating ? child! : const SizedBox.shrink(),
+                  child: FadeTransition(
+                    opacity: _scrimOpacity!,
+                    child: const ColoredBox(color: Colors.black),
+                  ),
+                ),
               ),
             ),
             Positioned(
@@ -254,12 +267,15 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
               bottom: 0,
               width: 18,
               child: IgnorePointer(
-                child: _isPrimaryAnimating
-                    ? FadeTransition(
-                        opacity: _shadowOpacity!,
-                        child: const _EdgeShadowStrip(),
-                      )
-                    : const SizedBox.shrink(),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _primaryAnimatingNotifier,
+                  builder: (context, isAnimating, child) =>
+                      isAnimating ? child! : const SizedBox.shrink(),
+                  child: FadeTransition(
+                    opacity: _shadowOpacity!,
+                    child: const _EdgeShadowStrip(),
+                  ),
+                ),
               ),
             ),
           ],
@@ -358,7 +374,7 @@ class _CachedModalTransitionState extends State<_CachedModalTransition> {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       return widget.child;
     }
     _ensureAnimations();

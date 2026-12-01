@@ -1,6 +1,7 @@
 import React from 'react';
 import { Role } from '../types';
 import { UserCheck, ShieldCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface RoleSwitcherProps {
   role: Role;
@@ -9,23 +10,25 @@ interface RoleSwitcherProps {
 
 export function RoleSwitcher({ role, onSwitch }: RoleSwitcherProps) {
   return (
-    <div className="role-switcher-box">
-      <button
+    <div className="inline-flex items-center gap-1 rounded-lg bg-muted p-1">
+      <Button
         type="button"
-        className={`role-btn ${role === 'TELLER' ? 'active' : ''}`}
+        size="sm"
+        variant={role === 'TELLER' ? 'default' : 'ghost'}
         onClick={() => onSwitch('TELLER')}
       >
-        <UserCheck size={14} />
-        <span>Giao dịch viên (Teller)</span>
-      </button>
-      <button
+        <UserCheck />
+        Giao dịch viên (Teller)
+      </Button>
+      <Button
         type="button"
-        className={`role-btn ${role === 'MANAGER' ? 'active' : ''}`}
+        size="sm"
+        variant={role === 'MANAGER' ? 'default' : 'ghost'}
         onClick={() => onSwitch('MANAGER')}
       >
-        <ShieldCheck size={14} />
-        <span>Kiểm soát viên (Manager)</span>
-      </button>
+        <ShieldCheck />
+        Kiểm soát viên (Manager)
+      </Button>
     </div>
   );
 }

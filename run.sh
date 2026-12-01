@@ -4,9 +4,10 @@
 # ==============================================================================
 # Hỗ trợ:
 #   1. Khởi động / Dừng Frontend React (Vite Port 5173)
-#   2. Khởi động / Dừng Backend Microservices (8 services: Gateway, Identity,
-#      Wallet, Payment, Ledger, Notification, Chatbot, eKYC-AI)
-#   3. Quản lý Cụm Hạ Tầng (Kafka, 6 Postgres DBs, Redis, RabbitMQ)
+#   2. Khởi động / Dừng toàn bộ Backend Microservices & AI Services (14 services:
+#      Gateway, Identity, Wallet, Payment, Ledger, Notification, eKYC, AI-Inference,
+#      Chatbot, Risk-Limit, Card-Auth-Switch, Card, Reconciliation, Lending)
+#   3. Quản lý Cụm Hạ Tầng (8 Postgres DBs, MinIO, Kafka, Redis, RabbitMQ)
 #   4. Quản trị Mobile App (Flutter Run, Test, Build APK, Clean)
 #   5. Quản trị Ngrok Public Tunnel (Mobile Real Device / External Gateway)
 #   6. Chạy Kiểm thử Toàn diện E2E (8 Kịch bản, eKYC AI Pipeline, Chatbot RAG, Master Suite)
@@ -60,8 +61,28 @@ else
     exit 1
 fi
 
+COMPOSE_FILES=(-f "$ROOT_DIR/docker-compose.yml")
+if [ -f "$ROOT_DIR/deploy/docker-compose.polyglot-db.yml" ]; then
+    COMPOSE_FILES+=(-f "$ROOT_DIR/deploy/docker-compose.polyglot-db.yml")
+fi
+
 dc() {
-    "$DOCKER_BIN" compose "$@"
+    "$DOCKER_BIN" compose "${COMPOSE_FILES[@]}" "$@"
+}
+
+# Danh sách đồng bộ toàn bộ dịch vụ Backend & Hạ tầng (Java + Python + Go + Rust + C#)
+JAVA_BE_SERVICES="api-gateway identity-service wallet-service payment-service ledger-service notification-service ekyc-service"
+NON_JAVA_BE_SERVICES="ai-inference-service chatbot-service risk-limit-service card-auth-switch card-service reconciliation-service lending-service"
+ALL_BE_SERVICES="$JAVA_BE_SERVICES $NON_JAVA_BE_SERVICES"
+INFRA_SERVICES="postgres-identity postgres-wallet postgres-payment postgres-ledger postgres-notification postgres-chatbot postgres-ekyc postgres-polyglot redis rabbitmq kafka minio kafka-ui"
+
+run_mvn() {
+    if command -v mvn >/dev/null 2>&1; then
+        mvn -f "$ROOT_DIR/pom.xml" "$@"
+    else
+        echo -e "  ${YELLOW}ℹ️ Không tìm thấy mvn cục bộ, dùng Maven container...${NC}"
+        "$DOCKER_BIN" run --rm -v "$HOME/.m2:/root/.m2" -v "$ROOT_DIR:/app" -w /app maven:3.9.11-eclipse-temurin-25 mvn -f /app/pom.xml "$@"
+    fi
 }
 
 # In Banner thương hiệu
@@ -76,15 +97,15 @@ print_banner() {
     echo "  ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝   ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝ ╚═════╝ "
     echo -e "${NC}"
     echo -e " ${BOLD}BỘ ĐIỀU KHIỂN VẬN HÀNH TOÀN TRÌNH (CORE BANKING MANAGEMENT CLI)${NC}"
-    echo -e " Kiến trúc: ${BLUE}Database-per-Service (6 DBs) + Event-Driven (Kafka/RabbitMQ) + eKYC AI + Portal${NC}"
+    echo -e " Kiến trúc: ${BLUE}Polyglot Microservices (8 DBs) + Event-Driven (Kafka/RabbitMQ) + eKYC AI + Portal${NC}"
     echo -e " ----------------------------------------------------------------------------------------"
 }
 
 # 1. Khởi động Hạ tầng Docker
 start_infra() {
-    echo -e "\n${BLUE}🐳 [1/4] KHỞI ĐỘNG CỤM HẠ TẦNG DOCKER (6 DATABASES, BROKERS & CACHES)...${NC}"
-    dc up -d postgres-identity postgres-wallet postgres-payment postgres-ledger postgres-notification postgres-chatbot redis rabbitmq kafka kafka-ui
-    echo -e "  ${GREEN}✓ Đang chờ 6 cơ sở dữ liệu Postgres, Redis, RabbitMQ và Kafka sẵn sàng...${NC}"
+    echo -e "\n${BLUE}🐳 [1/4] KHỞI ĐỘNG CỤM HẠ TẦNG DOCKER (8 DATABASES, MINIO, BROKERS & REDIS)...${NC}"
+    dc up -d $INFRA_SERVICES
+    echo -e "  ${GREEN}✓ Đang chờ 8 cơ sở dữ liệu Postgres, MinIO, Redis, RabbitMQ và Kafka sẵn sàng...${NC}"
 
     local max_wait=30
     local count=0
@@ -96,52 +117,73 @@ start_infra() {
     echo ""
 
     # Kiểm tra nhanh các DB còn lại
-    local dbs=("wallet:wallet_db_user:ewallet_wallet_db" "payment:payment_db_user:ewallet_payment_db" "ledger:ledger_app_user:ewallet_ledger_db" "notification:notification_db_user:ewallet_notification_db" "chatbot:chatbot_db_user:ewallet_chatbot_db")
+    local dbs=(
+        "wallet:wallet_db_user:ewallet_wallet_db"
+        "payment:payment_db_user:ewallet_payment_db"
+        "ledger:ledger_app_user:ewallet_ledger_db"
+        "notification:notification_db_user:ewallet_notification_db"
+        "chatbot:chatbot_db_user:ewallet_chatbot_db"
+        "ekyc:ekyc_db_user:ewallet_ekyc_db"
+        "polyglot:postgres:postgres"
+    )
     for db_info in "${dbs[@]}"; do
         IFS=":" read -r svc user db <<< "$db_info"
         if "$DOCKER_BIN" exec "ewallet-postgres-$svc" pg_isready -U "$user" -d "$db" >/dev/null 2>&1; then
-            echo -e "  ${GREEN}✓ PostgreSQL $svc (ewallet_${svc}_db): Sẵn sàng!${NC}"
+            echo -e "  ${GREEN}✓ PostgreSQL $svc ($db): Sẵn sàng!${NC}"
         else
             echo -e "  ${YELLOW}⚠️  PostgreSQL $svc đang khởi động...${NC}"
         fi
     done
 
-    echo -e "  ${GREEN}✓ Cụm 6 Cơ sở dữ liệu Postgres, Kafka (29092), Redis (6379), RabbitMQ (5672) ĐÃ SẴN SÀNG!${NC}"
+    echo -e "  ${GREEN}✓ Cụm 8 Postgres DBs, MinIO (9000/9001), Kafka (29092), Redis (6379), RabbitMQ (5672) ĐÃ SẴN SÀNG!${NC}"
 }
 
 # 2. Khởi động Backend Microservices & AI Services
 start_be() {
     start_infra
-    echo -e "\n${BLUE}⚙️ [2/4] KHỞI ĐỘNG CỤM BACKEND MICROSERVICES & AI SERVICES (8 DỊCH VỤ)...${NC}"
+    echo -e "\n${BLUE}⚙️ [2/4] KHỞI ĐỘNG CỤM BACKEND MICROSERVICES & AI SERVICES (14 DỊCH VỤ)...${NC}"
 
-    # Kiểm tra file JAR Spring Boot
-    if ! ls "$ROOT_DIR"/backend/services/api-gateway/target/*.jar >/dev/null 2>&1; then
-        echo -e "  ${YELLOW}⚠️ Chưa tìm thấy file .jar đã đóng gói. Đang tự động build Maven (common-library + 6 services)...${NC}"
-        mvn -f "$ROOT_DIR/pom.xml" clean install -DskipTests
+    # Kiểm tra file JAR của toàn bộ 7 Java Spring Boot services
+    local -a missing_java_modules=()
+    local svc
+    for svc in $JAVA_BE_SERVICES; do
+        if ! ls "$ROOT_DIR/backend/services/$svc"/target/*.jar >/dev/null 2>&1; then
+            missing_java_modules+=("backend/services/$svc")
+        fi
+    done
+    if [ ${#missing_java_modules[@]} -gt 0 ]; then
+        local module_list
+        module_list=$(IFS=,; echo "${missing_java_modules[*]}")
+        echo -e "  ${YELLOW}⚠️ Thiếu file .jar cho: ${missing_java_modules[*]}. Đang tự động build Maven...${NC}"
+        run_mvn -DskipTests -pl "$module_list" -am package
     fi
 
-    echo -e "  • Khởi chạy toàn bộ 8 Microservices Containers:"
-    dc up -d api-gateway identity-service wallet-service payment-service ledger-service notification-service chatbot-service ekyc-ai-service
+    echo -e "  • Khởi chạy toàn bộ 14 Microservices Containers:"
+    dc up -d $ALL_BE_SERVICES
 
     if [ -n "${CODESPACE_NAME:-}" ] && command -v gh &>/dev/null; then
-        gh codespace ports visibility 8080:public 5173:public 8900:public -c "$CODESPACE_NAME" 2>/dev/null || true
+        gh codespace ports visibility 8080:public 5173:public 8091:public -c "$CODESPACE_NAME" 2>/dev/null || true
     fi
 
-    echo -e "  • Đang thẩm tra tính sẵn sàng của API Gateway (8080) và eKYC AI (8900)..."
+    echo -e "  • Đang thẩm tra tính sẵn sàng của API Gateway (8080)..."
     local be_wait=0
-    until curl -s http://localhost:8080/actuator/health >/dev/null 2>&1 || [ $be_wait -ge 20 ]; do
+    until curl -s http://localhost:8080/actuator/health >/dev/null 2>&1 || [ $be_wait -ge 30 ]; do
         sleep 1
         be_wait=$((be_wait + 1))
-        echo -ne "  • Chờ API Gateway phản hồi... ($be_wait/20s)\r"
+        echo -ne "  • Chờ API Gateway phản hồi... ($be_wait/30s)\r"
     done
     echo ""
 
-    echo -e "  ${GREEN}✓ Toàn bộ 8 Backend Microservices & AI Services đã được kích hoạt!${NC}"
-    echo -e "    - API Gateway Routing:    ${CYAN}http://localhost:8080${NC}"
-    echo -e "    - eKYC AI Service (ONNX): ${CYAN}http://localhost:8900${NC} (Liveness, Face Match, Hybrid Crypto)"
-    echo -e "    - Chatbot GenAI Service:  ${CYAN}http://localhost:8000${NC} (RAG Financial Advisor)"
-    echo -e "    - Kafka UI:               ${CYAN}http://localhost:8090${NC}"
-    echo -e "    - RabbitMQ UI:            ${CYAN}http://localhost:15672${NC} (wallet / wallet123)"
+    echo -e "  ${GREEN}✓ Toàn bộ 14 Backend Microservices & AI Services đã được kích hoạt!${NC}"
+    echo -e "    - API Gateway Routing:     ${CYAN}http://localhost:8080${NC}"
+    echo -e "    - Identity / Wallet / Pay: ${CYAN}:8081 / :8082 (gRPC :9090) / :8083${NC}"
+    echo -e "    - Ledger / Notification:   ${CYAN}:8084 / :8085${NC}"
+    echo -e "    - Risk / Card / Switch:    ${CYAN}:8086 / :8087 / :8093${NC}"
+    echo -e "    - Recon / Lending (.NET):  ${CYAN}:8088 / :8089${NC}"
+    echo -e "    - eKYC Orchestrator:       ${CYAN}http://localhost:8091${NC} (+ ai-inference nội bộ gRPC :50051)"
+    echo -e "    - Chatbot GenAI Service:   ${CYAN}http://localhost:8000${NC} (RAG Financial Advisor)"
+    echo -e "    - MinIO Console / Kafka UI:${CYAN}http://localhost:9001 / http://localhost:8090${NC}"
+    echo -e "    - RabbitMQ UI:             ${CYAN}http://localhost:15672${NC} (wallet / wallet123)"
 }
 
 # 3. Khởi động Frontend React Portal
@@ -275,14 +317,14 @@ sync_codespace_endpoint() {
     local api_url="${gateway_url}/api/v1"
     local ws_url="wss://${CODESPACE_NAME}-8080.${domain}/ws-native"
     local portal_url="https://${CODESPACE_NAME}-5173.${domain}"
-    local ekyc_url="https://${CODESPACE_NAME}-8900.${domain}"
+    local ekyc_url="https://${CODESPACE_NAME}-8091.${domain}"
     local now_utc
     now_utc=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
     echo -e "\n${PURPLE}${BOLD}☁️  ĐỒNG BỘ TỰ ĐỘNG LINK CODESPACES CHO MOBILE APK & CLIENTS...${NC}"
 
     if command -v gh &>/dev/null; then
-        gh codespace ports visibility 8080:public 5173:public 8900:public -c "$CODESPACE_NAME" 2>/dev/null || true
+        gh codespace ports visibility 8080:public 5173:public 8091:public -c "$CODESPACE_NAME" 2>/dev/null || true
     fi
 
     cat > "$ROOT_DIR/cloud-endpoint.json" <<EOF
@@ -394,11 +436,11 @@ status_ngrok() {
 
         echo -ne "  • Kiểm tra Gateway qua Ngrok: "
         local res
-        res=$(curl -s -o /dev/null -w "%{http_code} %{time_total}" -m 6 -H "ngrok-skip-browser-warning: true" "https://$NGROK_DOMAIN/actuator/health" 2>/dev/null || echo "000 0.0")
+        res=$(curl -s -o /dev/null -w "%{http_code} %{time_total}" -m 6 -H "ngrok-skip-browser-warning: true" "https://$NGROK_DOMAIN/actuator/health" 2>/dev/null) || res="000 0.0"
         local code
         local lat
-        code=$(echo "$res" | awk '{print $1}')
-        lat=$(echo "$res" | awk '{printf "%.1f ms", $2 * 1000}')
+        code=$(echo "$res" | LC_ALL=C awk '{print $1}')
+        lat=$(echo "$res" | LC_ALL=C awk '{printf "%.1f ms", $2 * 1000}')
         if [[ "$code" =~ ^(200|204|302|401)$ ]]; then
             echo -e "${GREEN}🟢 SẴN SÀNG (${lat}, HTTP ${code})${NC}"
         else
@@ -466,15 +508,17 @@ start_all() {
         local domain="${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
         echo -e "   • Web Teller Portal (Public): ${BOLD}${CYAN}https://${CODESPACE_NAME}-5173.${domain}${NC}"
         echo -e "   • Mobile Cloud Gateway:       ${BOLD}${CYAN}https://${CODESPACE_NAME}-8080.${domain}${NC}"
-        echo -e "   • eKYC AI Engine (Public):    ${BOLD}${CYAN}https://${CODESPACE_NAME}-8900.${domain}${NC}"
+        echo -e "   • eKYC Orchestrator (Public): ${BOLD}${CYAN}https://${CODESPACE_NAME}-8091.${domain}${NC}"
     else
         echo -e "   • Frontend React Portal:      ${BOLD}${CYAN}http://localhost:5173${NC}"
         echo -e "   • API Gateway Routing:        ${BOLD}${CYAN}http://localhost:8080${NC}"
         echo -e "   • Mobile Public Tunnel (ngrok):${BOLD}${CYAN}https://${NGROK_DOMAIN}${NC}"
         echo -e "   • Mobile WebSocket (STOMP):   ${BOLD}${CYAN}wss://${NGROK_DOMAIN}/ws-native${NC}"
-        echo -e "   • eKYC AI Server (ONNX/GPU):  ${BOLD}${CYAN}http://localhost:8900${NC}"
+        echo -e "   • eKYC Service (Java :8091):  ${BOLD}${CYAN}http://localhost:8091${NC}"
+        echo -e "   • Lending / Recon (.NET 9):   ${BOLD}${CYAN}http://localhost:8089 / :8088${NC}"
+        echo -e "   • Risk / Card / Switch:       ${BOLD}${CYAN}http://localhost:8086 / :8087 / :8093${NC}"
         echo -e "   • Chatbot AI Assistant:       ${BOLD}${CYAN}http://localhost:8000${NC}"
-        echo -e "   • Kafka Management UI:        ${BOLD}${CYAN}http://localhost:8090${NC}"
+        echo -e "   • MinIO / Kafka UI:           ${BOLD}${CYAN}http://localhost:9001 / :8090${NC}"
         echo -e "   • RabbitMQ Admin UI:          ${BOLD}${CYAN}http://localhost:15672${NC}"
         echo -e "   • Ngrok Web Inspector:        ${BOLD}${CYAN}http://127.0.0.1:4040${NC}"
     fi
@@ -527,11 +571,11 @@ check_status() {
         local url="$2"
         local port_desc="$3"
         local res
-        res=$(curl -s -o /dev/null -w "%{http_code} %{time_total}" -m 5 "$url" 2>/dev/null || echo "000 0.0")
+        res=$(curl -s -o /dev/null -w "%{http_code} %{time_total}" -m 5 "$url" 2>/dev/null) || res="000 0.0"
         local code
         local latency
-        code=$(echo "$res" | awk '{print $1}')
-        latency=$(echo "$res" | awk '{printf "%.1f ms", $2 * 1000}')
+        code=$(echo "$res" | LC_ALL=C awk '{print $1}')
+        latency=$(echo "$res" | LC_ALL=C awk '{printf "%.1f ms", $2 * 1000}')
 
         if [[ "$code" =~ ^(200|204|302|401)$ ]]; then
             printf "%-32s %-16s ${GREEN}%-12s${NC} %s\n" "$name" "$port_desc" "🟢 ONLINE" "$latency"
@@ -540,7 +584,7 @@ check_status() {
         fi
     }
 
-    # Microservices HTTP
+    # Microservices HTTP (14 Backend & AI Services + Portal + Hạ tầng Web)
     check_http "Frontend React Portal" "http://localhost:5173" "HTTP :5173"
     check_http "API Gateway (Route & Auth)" "http://localhost:8080/actuator/health" "HTTP :8080"
     check_http "Identity Service (KYC/Auth)" "http://localhost:8081/actuator/health" "HTTP :8081"
@@ -548,8 +592,23 @@ check_status() {
     check_http "Payment Service (Saga P2P)" "http://localhost:8083/actuator/health" "HTTP :8083"
     check_http "Ledger Service (Double-Entry)" "http://localhost:8084/actuator/health" "HTTP :8084"
     check_http "Notification (STOMP/Push)" "http://localhost:8085/actuator/health" "HTTP :8085"
-    check_http "eKYC AI Server (ONNX/GPU)" "http://localhost:8900/api/v1/ekyc/ai/health" "HTTP :8900"
+    check_http "Risk & Limit Service (Go)" "http://localhost:8086/healthz" "HTTP :8086/9191"
+    check_http "Card Service (Go/gRPC)" "http://localhost:8087/healthz" "HTTP :8087/9292"
+    check_http "Reconciliation Service (C#)" "http://localhost:8088/healthz" "HTTP :8088"
+    check_http "Lending Service (C#)" "http://localhost:8089/healthz" "HTTP :8089"
+    check_http "eKYC Service (Java Orch)" "http://localhost:8091/actuator/health" "HTTP :8091"
+    check_http "Card Auth Switch (Rust)" "http://localhost:8093/healthz" "HTTP :8093/9393"
     check_http "Chatbot AI Service (RAG)" "http://localhost:8000/health" "HTTP :8000"
+    local ai_state
+    ai_state=$("$DOCKER_BIN" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' ewallet-ai-inference-service 2>/dev/null) || ai_state="offline"
+    ai_state="${ai_state//$'\n'/}"
+    [ -z "$ai_state" ] && ai_state="offline"
+    if [ "$ai_state" = "healthy" ] || [ "$ai_state" = "running" ]; then
+        printf "%-32s %-16s ${GREEN}%-12s${NC} %s\n" "AI Inference (ONNX Internal)" "gRPC :50051" "🟢 ONLINE" "$ai_state"
+    else
+        printf "%-32s %-16s ${RED}%-12s${NC} %s\n" "AI Inference (ONNX Internal)" "gRPC :50051" "🔴 OFFLINE" "$ai_state"
+    fi
+    check_http "MinIO Object Storage" "http://localhost:9000/minio/health/live" "HTTP :9000/9001"
     check_http "Kafka UI Management" "http://localhost:8090" "HTTP :8090"
     check_http "RabbitMQ Management UI" "http://localhost:15672" "HTTP :15672"
 
@@ -557,11 +616,11 @@ check_status() {
     check_http "Ngrok Local Inspector UI" "http://127.0.0.1:4040/api/tunnels" "HTTP :4040"
     if [ -n "$NGROK_DOMAIN" ]; then
         local ngrok_res
-        ngrok_res=$(curl -s -o /dev/null -w "%{http_code} %{time_total}" -m 6 -H "ngrok-skip-browser-warning: true" "https://$NGROK_DOMAIN/actuator/health" 2>/dev/null || echo "000 0.0")
+        ngrok_res=$(curl -s -o /dev/null -w "%{http_code} %{time_total}" -m 6 -H "ngrok-skip-browser-warning: true" "https://$NGROK_DOMAIN/actuator/health" 2>/dev/null) || ngrok_res="000 0.0"
         local ngrok_code
         local ngrok_latency
-        ngrok_code=$(echo "$ngrok_res" | awk '{print $1}')
-        ngrok_latency=$(echo "$ngrok_res" | awk '{printf "%.1f ms", $2 * 1000}')
+        ngrok_code=$(echo "$ngrok_res" | LC_ALL=C awk '{print $1}')
+        ngrok_latency=$(echo "$ngrok_res" | LC_ALL=C awk '{printf "%.1f ms", $2 * 1000}')
         if [[ "$ngrok_code" =~ ^(200|204|302|401)$ ]]; then
             printf "%-32s %-16s ${GREEN}%-12s${NC} %s\n" "Ngrok Public Gateway (Mobile)" "HTTPS :443" "🟢 ONLINE" "$ngrok_latency"
         else
@@ -569,7 +628,7 @@ check_status() {
         fi
     fi
 
-    # Kiểm tra CSDL Postgres (6 databases)
+    # Kiểm tra CSDL Postgres (8 databases)
     echo "--------------------------------------------------------------------------------"
     local dbs=(
         "Postgres Identity DB:ewallet-postgres-identity:identity_db_user:ewallet_identity_db:5433"
@@ -578,6 +637,8 @@ check_status() {
         "Postgres Ledger DB:ewallet-postgres-ledger:ledger_app_user:ewallet_ledger_db:5436"
         "Postgres Notification DB:ewallet-postgres-notification:notification_db_user:ewallet_notification_db:5437"
         "Postgres Chatbot Vector DB:ewallet-postgres-chatbot:chatbot_db_user:ewallet_chatbot_db:5438"
+        "Postgres Polyglot DB (4 DBs):ewallet-postgres-polyglot:postgres:postgres:5439"
+        "Postgres eKYC DB:ewallet-postgres-ekyc:ekyc_db_user:ewallet_ekyc_db:5440"
     )
     for db_entry in "${dbs[@]}"; do
         IFS=":" read -r name container user db port <<< "$db_entry"
@@ -631,6 +692,29 @@ run_test() {
             echo -e "\n${PURPLE}🧪 [NGHIỆP VỤ] BỘ KIỂM THỬ NGHIỆP VỤ TOÀN DIỆN...${NC}"
             "$ROOT_DIR/scripts/e2e/14-comprehensive-business-suite.sh"
             ;;
+        risk)
+            echo -e "\n${PURPLE}🧪 [RISK & LIMIT] KIỂM THỬ RISK ENGINE (GO)...${NC}"
+            "$ROOT_DIR/scripts/e2e/27-risk-limit.sh"
+            ;;
+        card)
+            echo -e "\n${PURPLE}🧪 [CARD SERVICE] KIỂM THỬ PHÁT HÀNH & SWITCH THẺ (GO + RUST)...${NC}"
+            "$ROOT_DIR/scripts/e2e/28-card-service.sh"
+            ;;
+        recon)
+            echo -e "\n${PURPLE}🧪 [RECONCILIATION] KIỂM THỬ ĐỐI SOÁT EOD (.NET)...${NC}"
+            "$ROOT_DIR/scripts/e2e/29-reconciliation-eod.sh"
+            ;;
+        lending|loan)
+            echo -e "\n${PURPLE}🧪 [LENDING SERVICE] KIỂM THỬ VÒNG ĐỜI KHOẢN VAY (.NET)...${NC}"
+            "$ROOT_DIR/scripts/e2e/30-lending-lifecycle.sh"
+            ;;
+        polyglot)
+            echo -e "\n${PURPLE}🧪 [POLYGLOT E2E] CHẠY 4 BỘ KIỂM THỬ RISK / CARD / RECON / LENDING...${NC}"
+            "$ROOT_DIR/scripts/e2e/27-risk-limit.sh"
+            "$ROOT_DIR/scripts/e2e/28-card-service.sh"
+            "$ROOT_DIR/scripts/e2e/29-reconciliation-eod.sh"
+            "$ROOT_DIR/scripts/e2e/30-lending-lifecycle.sh"
+            ;;
         menu|*)
             echo -e "\n${PURPLE}${BOLD}🧪 CHỌN KỊCH BẢN KIỂM THỬ TỰ ĐỘNG (E2E TEST SUITES):${NC}"
             echo -e "  ${GREEN}1.${NC} 🎯 8 Kịch Bản Giao Dịch Dữ Liệu Thật Lõi (scripts/e2e/08-...)"
@@ -639,8 +723,9 @@ run_test() {
             echo -e "  ${GREEN}4.${NC} 🤖 Chatbot GenAI RAG Cố Vấn Tài Chính (scripts/e2e/23-...)"
             echo -e "  ${GREEN}5.${NC} 👑 Master Ecosystem Full Test Suite (scripts/e2e/19-...)"
             echo -e "  ${GREEN}6.${NC} 💼 Bộ Nghiệp Vụ Toàn Diện (scripts/e2e/14-...)"
+            echo -e "  ${GREEN}7.${NC} 🧩 Polyglot E2E: Risk / Card / Reconciliation / Lending (27..30)"
             echo -e "  ${YELLOW}0.${NC} ↩️  Quay lại menu chính"
-            read -rp "👉 Chọn kịch bản kiểm thử [0-6]: " t_choice
+            read -rp "👉 Chọn kịch bản kiểm thử [0-7]: " t_choice
             case "$t_choice" in
                 1) "$ROOT_DIR/scripts/e2e/08-multi-scenario-real-test.sh" ;;
                 2) python3 "$ROOT_DIR/scripts/e2e/24-ekyc-ai-full-pipeline-test.py" ;;
@@ -648,6 +733,12 @@ run_test() {
                 4) python3 "$ROOT_DIR/scripts/e2e/23-chatbot-deep-e2e-audit.py" ;;
                 5) "$ROOT_DIR/scripts/e2e/19-master-full-ecosystem-test.sh" ;;
                 6) "$ROOT_DIR/scripts/e2e/14-comprehensive-business-suite.sh" ;;
+                7)
+                    "$ROOT_DIR/scripts/e2e/27-risk-limit.sh"
+                    "$ROOT_DIR/scripts/e2e/28-card-service.sh"
+                    "$ROOT_DIR/scripts/e2e/29-reconciliation-eod.sh"
+                    "$ROOT_DIR/scripts/e2e/30-lending-lifecycle.sh"
+                    ;;
                 0) return 0 ;;
                 *) echo -e "${RED}Lựa chọn không hợp lệ!${NC}" ;;
             esac
@@ -696,7 +787,15 @@ EOF
 generate_tokens() {
     echo -e "\n${BLUE}🔑 CẤP MỚI VÀ LÀM MỚI JWT BEARER TOKENS CHO CÁN BỘ NGÂN HÀNG...${NC}"
     if [ -f "$ROOT_DIR/scripts/e2e/generate-staff-tokens.sh" ]; then
-        "$ROOT_DIR/scripts/e2e/generate-staff-tokens.sh"
+        local jwt_secret="${JWT_SECRET:-}"
+        if [ -z "$jwt_secret" ] && [ -f "$ROOT_DIR/.env" ]; then
+            jwt_secret="$(grep -E '^JWT_SECRET=' "$ROOT_DIR/.env" | head -n1 | cut -d'=' -f2- || true)"
+        fi
+        if [ -n "$jwt_secret" ]; then
+            JWT_SECRET="$jwt_secret" "$ROOT_DIR/scripts/e2e/generate-staff-tokens.sh"
+        else
+            "$ROOT_DIR/scripts/e2e/generate-staff-tokens.sh"
+        fi
     else
         echo -e "  ${RED}Không tìm thấy script generate-staff-tokens.sh${NC}"
     fi
@@ -708,9 +807,9 @@ build_all() {
     echo -e "\n${BLUE}📦 [BIÊN DỊCH & ĐÓNG GÓI] TARGET: $target...${NC}"
     case "$target" in
         be|backend|maven)
-            echo -e "  • Đang chạy Maven Clean Install (toàn bộ microservices)..."
-            mvn -f "$ROOT_DIR/pom.xml" clean install -DskipTests
-            echo -e "  ${GREEN}✓ Đã biên dịch xong toàn bộ Backend!${NC}"
+            echo -e "  • Đang chạy Maven Clean Install (toàn bộ microservices Java)..."
+            run_mvn clean install -DskipTests
+            echo -e "  ${GREEN}✓ Đã biên dịch xong toàn bộ Backend Java!${NC}"
             ;;
         docker)
             echo -e "  • Đang build lại Docker images..."
@@ -719,7 +818,7 @@ build_all() {
             ;;
         all|*)
             echo -e "  • Bước 1: Build Maven..."
-            mvn -f "$ROOT_DIR/pom.xml" clean install -DskipTests
+            run_mvn clean install -DskipTests
             echo -e "  • Bước 2: Build Docker images..."
             dc build
             echo -e "  ${GREEN}✓ Toàn bộ hệ thống Backend & Docker đã được đóng gói sẵn sàng!${NC}"
@@ -733,16 +832,20 @@ build_all() {
 declare -A REBUILD_PORT=(
     [api-gateway]=8080 [identity-service]=8081 [wallet-service]=8082
     [payment-service]=8083 [ledger-service]=8084 [notification-service]=8085
-    [chatbot-service]=8000 [ekyc-ai-service]=8900
+    [risk-limit-service]=8086 [card-service]=8087 [reconciliation-service]=8088
+    [lending-service]=8089 [ekyc-service]=8091 [card-auth-switch]=8093
+    [chatbot-service]=8000 [ai-inference-service]=internal
 )
 declare -A REBUILD_HEALTH=(
     [api-gateway]=/actuator/health [identity-service]=/actuator/health
     [wallet-service]=/actuator/health [payment-service]=/actuator/health
     [ledger-service]=/actuator/health [notification-service]=/actuator/health
-    [chatbot-service]=/health [ekyc-ai-service]=/api/v1/ekyc/ai/health
+    [ekyc-service]=/actuator/health
+    [risk-limit-service]=/healthz [card-service]=/healthz
+    [reconciliation-service]=/healthz [lending-service]=/healthz
+    [card-auth-switch]=/healthz
+    [chatbot-service]=/health [ai-inference-service]=internal
 )
-ALL_BE_SERVICES="api-gateway identity-service wallet-service payment-service ledger-service notification-service chatbot-service ekyc-ai-service"
-JAVA_BE_SERVICES="api-gateway identity-service wallet-service payment-service ledger-service notification-service"
 
 is_java_service() {
     [[ " $JAVA_BE_SERVICES " == *" $1 "* ]]
@@ -795,20 +898,26 @@ rebuild_containers() {
         print_banner
         echo -e "\n${BOLD}${CYAN}🔄 REBUILD & REDEPLOY CONTAINER VỚI CODE MỚI NHẤT (MAVEN PACKAGE + DOCKER UP --BUILD)${NC}"
         echo -e "  ${GRAY}Dùng khi vừa sửa code backend và cần container chạy bản mới.${NC}\n"
+        local -a all_svcs=($ALL_BE_SERVICES)
         local i=1
-        for svc in $ALL_BE_SERVICES; do
+        for svc in "${all_svcs[@]}"; do
             echo -e "  ${GREEN}${i}.${NC} $svc ${GRAY}(:${REBUILD_PORT[$svc]})${NC}"
             i=$((i + 1))
         done
-        echo -e "  ${GREEN}9.${NC} 📦 TẤT CẢ 8 Backend Services"
+        local all_idx=$i
+        echo -e "  ${GREEN}${all_idx}.${NC} 📦 TẤT CẢ ${#all_svcs[@]} Backend & AI Services"
         echo -e "  ${GRAY}0.${NC} ↩️  Quay lại menu chính"
-        read -rp "👉 Chọn service cần rebuild [0-9]: " r_choice
-        case "$r_choice" in
-            [1-8]) target=$(echo $ALL_BE_SERVICES | cut -d' ' -f"$r_choice") ;;
-            9) target="all" ;;
-            0) return 0 ;;
-            *) echo -e "${RED}Lựa chọn không hợp lệ!${NC}"; return 1 ;;
-        esac
+        read -rp "👉 Chọn service cần rebuild [0-${all_idx}]: " r_choice
+        if [ "$r_choice" == "0" ]; then
+            return 0
+        elif [ "$r_choice" == "$all_idx" ]; then
+            target="all"
+        elif [[ "$r_choice" =~ ^[0-9]+$ ]] && [ "$r_choice" -ge 1 ] && [ "$r_choice" -le "${#all_svcs[@]}" ]; then
+            target="${all_svcs[$((r_choice - 1))]}"
+            requested=("$target")
+        else
+            echo -e "${RED}Lựa chọn không hợp lệ!${NC}"; return 1
+        fi
     fi
 
     if [ "$target" == "all" ]; then
@@ -838,10 +947,6 @@ rebuild_containers() {
             jar_label="jar có sẵn trong target/"
             echo -e "\n${YELLOW}⚙️  [1/3] --skip-maven: bỏ qua biên dịch, dùng ${jar_label}${NC}"
         else
-            if ! command -v mvn >/dev/null 2>&1; then
-                echo -e "\n${RED}❌ Không tìm thấy mvn. Cài Maven hoặc dùng './run.sh rebuild <svc> --skip-maven'.${NC}"
-                return 1
-            fi
             local -a modules=()
             for svc in "${java_targets[@]}"; do
                 modules+=("backend/services/$svc")
@@ -850,7 +955,7 @@ rebuild_containers() {
             module_list=$(IFS=,; echo "${modules[*]}")
             echo -e "\n${BLUE}⚙️  [1/3] MAVEN PACKAGE: ${java_targets[*]} (-am kéo theo common-library)${NC}"
             echo -e "  ${GRAY}(Maven chạy im lặng, chỉ in khi có lỗi — có thể mất vài phút)${NC}"
-            if ! mvn -f "$ROOT_DIR/pom.xml" -q -DskipTests -pl "$module_list" -am package; then
+            if ! run_mvn -q -DskipTests -pl "$module_list" -am package; then
                 echo -e "  ${RED}❌ Biên dịch Java thất bại! Sửa lỗi build rồi chạy lại.${NC}"
                 return 1
             fi
@@ -873,20 +978,43 @@ rebuild_containers() {
     for svc in "${requested[@]}"; do
         local port="${REBUILD_PORT[$svc]}"
         local path="${REBUILD_HEALTH[$svc]}"
+        local svc_ok=0
         local wait_s=0
-        until curl -s -m 3 "http://localhost:$port$path" >/dev/null 2>&1 || [ $wait_s -ge $max_wait ]; do
-            sleep 1
-            wait_s=$((wait_s + 1))
-            echo -ne "  • Chờ $svc sẵn sàng (:${port}${path})... ($wait_s/${max_wait}s)\r"
-        done
-        echo ""
-        if curl -s -m 3 "http://localhost:$port$path" >/dev/null 2>&1; then
-            echo -e "  ${GREEN}✓ $svc ONLINE tại http://localhost:$port${NC}"
+        if [ "$port" = "internal" ]; then
+            local c_status="starting"
+            until [ "$c_status" = "healthy" ] || [ $wait_s -ge $max_wait ]; do
+                c_status=$("$DOCKER_BIN" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "ewallet-$svc" 2>/dev/null) || c_status="starting"
+                c_status="${c_status//$'\n'/}"
+                [ -z "$c_status" ] && c_status="starting"
+                [ "$c_status" = "healthy" ] && break
+                sleep 1
+                wait_s=$((wait_s + 1))
+                echo -ne "  • Chờ $svc healthy (nội bộ)... ($wait_s/${max_wait}s)\r"
+            done
+            echo ""
+            if [ "$c_status" = "healthy" ] || [ "$c_status" = "running" ]; then
+                echo -e "  ${GREEN}✓ $svc ONLINE ($c_status)${NC}"
+                svc_ok=1
+            else
+                echo -e "  ${RED}❌ $svc chưa sẵn sàng sau ${max_wait}s ($c_status) — kiểm tra: ./run.sh logs $svc${NC}"
+                failed=1
+            fi
         else
-            echo -e "  ${RED}❌ $svc chưa phản hồi sau ${max_wait}s — kiểm tra: ./run.sh logs $svc${NC}"
-            failed=1
+            until curl -s -m 3 "http://localhost:$port$path" >/dev/null 2>&1 || [ $wait_s -ge $max_wait ]; do
+                sleep 1
+                wait_s=$((wait_s + 1))
+                echo -ne "  • Chờ $svc sẵn sàng (:${port}${path})... ($wait_s/${max_wait}s)\r"
+            done
+            echo ""
+            if curl -s -m 3 "http://localhost:$port$path" >/dev/null 2>&1; then
+                echo -e "  ${GREEN}✓ $svc ONLINE tại http://localhost:$port${NC}"
+                svc_ok=1
+            else
+                echo -e "  ${RED}❌ $svc chưa phản hồi sau ${max_wait}s — kiểm tra: ./run.sh logs $svc${NC}"
+                failed=1
+            fi
         fi
-        if is_java_service "$svc" && [ $failed -eq 0 ]; then
+        if is_java_service "$svc" && [ $svc_ok -eq 1 ]; then
             verify_deployed_jar "$svc" "$jar_label" || failed=1
         fi
     done
@@ -926,9 +1054,9 @@ interactive_menu() {
         print_banner
         echo -e "  ${BOLD}VUI LÒNG CHỌN MỘT THAO TÁC:${NC}"
         echo -e "  ${GREEN}1.${NC} 🚀 ${BOLD}Khởi Động Toàn Bộ Hệ Thống${NC} (Infra + BE + AI + FE + Ngrok)"
-        echo -e "  ${GREEN}2.${NC} ⚙️  ${BOLD}Khởi Động Backend Microservices & AI${NC} (8 Dịch vụ + Gateway)"
+        echo -e "  ${GREEN}2.${NC} ⚙️  ${BOLD}Khởi Động Backend Microservices & AI${NC} (14 Dịch vụ + Gateway)"
         echo -e "  ${GREEN}3.${NC} 🌐 ${BOLD}Khởi Động Frontend React Portal${NC} (Vite: http://localhost:5173)"
-        echo -e "  ${GREEN}4.${NC} 🐳 ${BOLD}Khởi Động Cụm Hạ Tầng Docker${NC} (6 DBs, Kafka, Redis, RabbitMQ)"
+        echo -e "  ${GREEN}4.${NC} 🐳 ${BOLD}Khởi Động Cụm Hạ Tầng Docker${NC} (8 DBs, MinIO, Kafka, Redis, RabbitMQ)"
         echo -e "  ${GREEN}5.${NC} 📱 ${BOLD}Quản Trị Mobile App E-Wallet${NC} (Flutter: Run / Test / APK)"
         echo -e "  ${GREEN}6.${NC} 🌐 ${BOLD}Quản Trị Ngrok Public Tunnel${NC} (Mobile Real Device / Gateway)"
         echo -e "  ${GREEN}7.${NC} 🔍 ${BOLD}Kiểm Tra Sức Khỏe & Độ Trễ Toàn Diện${NC} (Ports & Health Audit)"
@@ -959,16 +1087,21 @@ interactive_menu() {
             11) generate_tokens; read -rp "Ấn Enter để tiếp tục..." ;;
             12) build_all; read -rp "Ấn Enter để tiếp tục..." ;;
             13)
-                echo -e "Chọn logs: 1) Frontend  2) Gateway  3) eKYC-AI  4) Chatbot  5) Payment  6) Wallet  7) Ngrok"
-                read -rp "Nhập [1-7] hoặc tên container: " log_choice
+                echo -e "Chọn logs: 1) Frontend  2) Gateway  3) eKYC-Service  4) AI-Inference  5) Chatbot  6) Payment  7) Wallet  8) Lending  9) Card  10) Risk  11) Recon  12) Ngrok"
+                read -rp "Nhập [1-12] hoặc tên container: " log_choice
                 case "$log_choice" in
                     1) view_logs fe ;;
                     2) view_logs api-gateway ;;
-                    3) view_logs ekyc-ai-service ;;
-                    4) view_logs chatbot-service ;;
-                    5) view_logs payment-service ;;
-                    6) view_logs wallet-service ;;
-                    7) view_logs ngrok ;;
+                    3) view_logs ekyc-service ;;
+                    4) view_logs ai-inference-service ;;
+                    5) view_logs chatbot-service ;;
+                    6) view_logs payment-service ;;
+                    7) view_logs wallet-service ;;
+                    8) view_logs lending-service ;;
+                    9) view_logs card-service ;;
+                    10) view_logs risk-limit-service ;;
+                    11) view_logs reconciliation-service ;;
+                    12) view_logs ngrok ;;
                     *) view_logs "$log_choice" ;;
                 esac
                 ;;
@@ -1062,19 +1195,19 @@ case "$COMMAND" in
         echo "  ./run.sh                  Mở Menu tương tác đồ họa CLI"
         echo "  ./run.sh all              Khởi động toàn bộ (Infra + BE + AI + FE + Ngrok)"
         echo "  ./run.sh fe               Khởi động Frontend React Portal (Port 5173)"
-        echo "  ./run.sh be               Khởi động 8 Backend Microservices & AI"
+        echo "  ./run.sh be               Khởi động 14 Backend Microservices & AI"
         echo "  ./run.sh mobile [cmd]     Quản trị Mobile Flutter (run, test, build-apk, clean)"
         echo "  ./run.sh ngrok [cmd]      Quản trị Ngrok Tunnel (start, stop, status, restart)"
-        echo "  ./run.sh infra            Khởi động cụm Docker (6 DBs, Kafka, Redis, RabbitMQ)"
-        echo "  ./run.sh test [scenario]  Chạy kiểm thử E2E (08, ekyc, ekyc-deep, chatbot, master)"
+        echo "  ./run.sh infra            Khởi động cụm Docker (8 DBs, MinIO, Kafka, Redis, RabbitMQ)"
+        echo "  ./run.sh test [scenario]  Chạy kiểm thử E2E (08, ekyc, chatbot, risk, card, recon, lending, polyglot, master)"
         echo "  ./run.sh status           Kiểm tra sức khỏe, độ trễ và trạng thái ports"
         echo "  ./run.sh build [target]   Biên dịch và đóng gói (maven, docker, all)"
         echo "  ./run.sh rebuild [svc...]  Compile Java + build image + tái tạo container với code mới"
-        echo "                            (svc: api-gateway, wallet-service, ... 'all'; --skip-maven để bỏ qua Maven)"
+        echo "                            (svc: api-gateway, lending-service, ekyc-service, ... 'all'; --skip-maven để bỏ qua Maven)"
         echo "  ./run.sh ledger           Xem bảng đối soát Sổ cái kép trực tiếp (Delta=0)"
         echo "  ./run.sh vault            Xem số dư tồn két quầy chi nhánh"
         echo "  ./run.sh tokens           Cấp mới JWT tokens cho Teller & Manager"
-        echo "  ./run.sh logs [svc]       Xem logs (fe, ngrok, api-gateway, ekyc-ai-service, v.v.)"
+        echo "  ./run.sh logs [svc]       Xem logs (fe, ngrok, api-gateway, ekyc-service, lending-service, v.v.)"
         echo "  ./run.sh clean            Dọn dẹp pid, port và file log tạm thời"
         echo "  ./run.sh restart          Khởi động lại toàn bộ hệ thống"
         echo "  ./run.sh stop             Dừng toàn bộ hệ thống an toàn"

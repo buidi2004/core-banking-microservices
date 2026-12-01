@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'core/storage/app_secure_storage.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/hero_banner_notifier.dart';
+import 'core/theme/login_background_notifier.dart';
 import 'presentation/routes/app_router.dart';
 import 'presentation/widgets/floating_notification_hud.dart';
 import 'presentation/widgets/user_avatar_widget.dart';
@@ -18,13 +20,12 @@ import 'presentation/widgets/user_avatar_widget.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Khôi phục địa chỉ Gateway (Local / GitHub Codespaces) đã lưu nếu có
-  await DioClient.initSavedGateway();
-
-  // Nạp avatar, hero banner và access token vào L1 RAM cache song song
+  // Khôi phục cấu hình Gateway cục bộ + nạp avatar, hero banner, nền đăng nhập và access token vào L1 RAM cache song song
   await Future.wait([
+    DioClient.initSavedGateway(),
     UserAvatarNotifier.init(),
     HeroBannerNotifier.init(),
+    LoginBackgroundNotifier.init(),
     AppSecureStorage.safeRead(
       AppSecureStorage.instance,
       key: AppConstants.keyAccessToken,
@@ -32,7 +33,8 @@ void main() async {
   ]);
 
   // Pre-warm fragment shader để tránh hiện tượng nháy trắng (warmup jank) lần đầu
-  await LiquidGlassWidgets.initialize();
+  // Bỏ frame timings monitor debug để tránh callback overhead khi test/chạy mượt.
+  await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
 
   // Khởi chạy ứng dụng ngay lập tức để render Splash Screen hoa sen nở không độ trễ
   runApp(
@@ -52,6 +54,8 @@ void main() async {
 
 void _initBackgroundServices() {
   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    // Kiểm tra/đồng bộ endpoint ngầm sau khi Splash frame đầu tiên đã hiển thị
+    unawaited(DioClient.syncGatewayInBackground());
     // Không xin quyền hệ thống tại đây để tránh làm phiền người dùng lúc mở app
     // Quyền hệ thống sẽ được xin sau khi người dùng hoàn tất đăng nhập hoặc đăng ký
     try {
@@ -81,7 +85,11 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
       if (!mounted) return;
       // Giải mã sẵn ảnh nền kính, logo sen 3D và banner trang chủ để chuyển màn không bị khựng khung hình
       precacheImage(
-        const AssetImage('assets/images/glass_background_pattern.png'),
+        ResizeImage.resizeIfNeeded(
+          720,
+          null,
+          const AssetImage('assets/images/glass_background_pattern.png'),
+        ),
         context,
       );
       precacheImage(
@@ -90,7 +98,17 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
       );
       final heroSource = HeroBannerNotifier.bannerNotifier.value.source;
       if (heroSource.startsWith('assets/')) {
-        precacheImage(AssetImage(heroSource), context);
+        precacheImage(
+          ResizeImage.resizeIfNeeded(1080, null, AssetImage(heroSource)),
+          context,
+        );
+      }
+      // Nền đăng nhập khác nền kính mặc định: nạp sẵn asset để mở Màn Đăng nhập không khựng
+      final loginBgSource =
+          LoginBackgroundNotifier.backgroundNotifier.value.source;
+      if (loginBgSource.startsWith('assets/') &&
+          loginBgSource != LoginBackgroundNotifier.defaultAssetPath) {
+        precacheImage(AssetImage(loginBgSource), context);
       }
     });
   }
@@ -234,6 +252,7 @@ class _AppBackground extends StatelessWidget {
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
+      cacheWidth: 720,
     );
   }
 }

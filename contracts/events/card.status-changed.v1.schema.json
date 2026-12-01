@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/card.status-changed.v1.schema.json",
+  "title": "CardStatusChangedEventV1",
+  "description": "Topic: banking.card.status-changed.v1 (partition key: cardId)",
+  "allOf": [
+    { "$ref": "envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "topic": { "const": "banking.card.status-changed.v1" },
+        "producerService": { "const": "card-service" },
+        "payload": {
+          "type": "object",
+          "required": ["cardId", "userId", "previousStatus", "newStatus", "changedBy", "changedAt"],
+          "properties": {
+            "cardId": { "type": "string", "minLength": 1 },
+            "userId": { "type": "string", "minLength": 1 },
+            "previousStatus": { "type": "string", "enum": ["ACTIVE", "LOCKED", "BLOCKED", "CLOSED"] },
+            "newStatus": { "type": "string", "enum": ["ACTIVE", "LOCKED", "BLOCKED", "CLOSED"] },
+            "changedBy": { "type": "string", "minLength": 1 },
+            "reason": { "type": ["string", "null"] },
+            "changedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

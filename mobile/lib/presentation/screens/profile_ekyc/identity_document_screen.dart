@@ -497,7 +497,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
 
                         // Detailed Document Fields Card
                         GlassCard(
-                          quality: GlassQuality.minimal,
+                          quality: GlassQuality.standard,
                           child: Padding(
                             padding: const EdgeInsets.all(20),
                             child: Column(

@@ -1,0 +1,3 @@
+T:System.Single;Do not use float in financial/core banking code; use decimal or long.
+T:System.Double;Do not use double in financial/core banking code; use decimal or long.
+T:System.Half;Do not use Half in financial/core banking code; use decimal or long.

@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
@@ -76,8 +75,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       }
     } catch (_) {
       try {
-        const storage = FlutterSecureStorage();
-        final phone = await storage.read(key: AppConstants.keyPhoneNumber);
+        final phone = await AppSecureStorage.safeRead(
+          AppSecureStorage.instance,
+          key: AppConstants.keyPhoneNumber,
+        );
         if (phone != null && mounted) setState(() => _sourceAccount = phone);
       } catch (_) {}
     }
@@ -352,7 +353,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             children: [
               // Electronic Receipt Container
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(
@@ -378,8 +379,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(8),
                                     child: Image.asset(
-                                        'assets/icons/senbank_lotus_isolated.png',
-                                        fit: BoxFit.contain),
+                                      'assets/icons/senbank_lotus_isolated.png',
+                                      fit: BoxFit.contain,
+                                      cacheWidth: 96,
+                                      cacheHeight: 96,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8),

@@ -520,7 +520,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
               // Auth Navigation Router Hub
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

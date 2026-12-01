@@ -821,8 +821,8 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final screenHeight = MediaQuery.of(context).size.height;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final screenHeight = MediaQuery.sizeOf(context).height;
 
     // Chiều cao được kiểm soát theo yêu cầu:
     // - Mới vào: 60% màn hình
@@ -1124,6 +1124,8 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
             child: Image.asset(
               logoAsset,
               fit: BoxFit.contain,
+              cacheWidth: 120,
+              cacheHeight: 120,
               errorBuilder: (_, __, ___) =>
                   _buildFallbackInitialAvatar(name, size),
             ),

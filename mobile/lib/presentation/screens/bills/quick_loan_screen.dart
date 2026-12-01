@@ -28,8 +28,12 @@ class QuickLoanScreen extends StatefulWidget {
 class _QuickLoanScreenState extends State<QuickLoanScreen> {
   double _loanAmount = 15000000;
   int _loanMonths = 6;
-  final double _monthlyInterestRate =
-      0.012; // 1.2%/tháng (tính theo dư nợ giảm dần)
+  double _minAmount = 5000000;
+  double _maxAmount = 50000000;
+  List<int> _availableTerms = [3, 6, 12, 24];
+  String _selectedProductType = 'VAY_TIEU_DUNG_NHANH';
+  double _monthlyInterestRate =
+      0.012; // 1.2%/tháng (14.4%/năm theo dư nợ giảm dần)
 
   double get _monthlyPrincipal => _loanAmount / _loanMonths;
   double get _monthlyInterest => _loanAmount * _monthlyInterestRate;
@@ -42,7 +46,72 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
   @override
   void initState() {
     super.initState();
+    _loadProducts();
     _checkActiveLoan();
+  }
+
+  Future<void> _loadProducts() async {
+    try {
+      final products = await LoanRemoteDataSource().getProducts();
+      if (products.isEmpty || !mounted) return;
+      final mapped = products.map((p) {
+        final pType = p['productType']?.toString() ?? 'VAY_TIEU_DUNG_NHANH';
+        final maxAmt = (p['maxAmount'] as num?)?.toDouble() ?? 50000000;
+        final minAmt = (p['minAmount'] as num?)?.toDouble() ?? 5000000;
+        final annualRate = (p['annualRate'] as num?)?.toDouble() ?? 14.4;
+        final monthlyRatePct =
+            (annualRate / 12).toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
+        final termsRaw = p['availableTerms'];
+        final terms = termsRaw is List
+            ? termsRaw.map((e) => (e as num).toInt()).where((e) => e > 0).toList()
+            : <int>[3, 6, 12];
+        return <String, dynamic>{
+          'productType': pType,
+          'title': p['productName']?.toString() ?? 'Gói vay Sen Hồng',
+          'limit': CurrencyFormatter.formatVND(maxAmt),
+          'rate': '$monthlyRatePct% / tháng ($annualRate%/năm)',
+          'tag': pType == 'VAY_THAU_CHI' ? 'Linh hoạt' : 'Phổ biến nhất',
+          'icon': pType == 'VAY_THAU_CHI'
+              ? CupertinoIcons.creditcard_fill
+              : CupertinoIcons.rocket_fill,
+          'minAmount': minAmt,
+          'maxAmount': maxAmt,
+          'annualRate': annualRate,
+          'availableTerms': terms.isNotEmpty ? terms : [3, 6, 12],
+        };
+      }).toList();
+      setState(() {
+        _loanPackages = mapped;
+        final current = _loanPackages.firstWhere(
+          (pkg) => pkg['productType'] == _selectedProductType,
+          orElse: () => _loanPackages.first,
+        );
+        _applyPackageSelection(current);
+      });
+    } catch (_) {
+      // Giữ danh sách fallback tĩnh khi offline hoặc chưa kết nối backend
+    }
+  }
+
+  void _applyPackageSelection(Map<String, dynamic> pkg) {
+    final minAmt = (pkg['minAmount'] as num?)?.toDouble() ?? 5000000;
+    final maxAmt = (pkg['maxAmount'] as num?)?.toDouble() ?? 50000000;
+    final annualRate = (pkg['annualRate'] as num?)?.toDouble() ?? 14.4;
+    final terms = (pkg['availableTerms'] as List?)?.cast<int>() ?? [3, 6, 12, 24];
+    _selectedProductType =
+        pkg['productType']?.toString() ?? 'VAY_TIEU_DUNG_NHANH';
+    _minAmount = minAmt;
+    _maxAmount = maxAmt > minAmt ? maxAmt : minAmt + 5000000;
+    _monthlyInterestRate = annualRate / 1200;
+    _availableTerms = terms.isNotEmpty ? terms : [3, 6, 12];
+    if (_loanAmount < _minAmount) {
+      _loanAmount = _minAmount;
+    } else if (_loanAmount > _maxAmount) {
+      _loanAmount = _maxAmount;
+    }
+    if (!_availableTerms.contains(_loanMonths)) {
+      _loanMonths = _availableTerms.first;
+    }
   }
 
   Future<void> _checkActiveLoan() async {
@@ -62,27 +131,30 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
     } catch (_) {}
   }
 
-  final List<Map<String, dynamic>> _loanPackages = const [
+  List<Map<String, dynamic>> _loanPackages = [
     {
-      'title': 'Vay Tiêu Dùng Nhanh',
+      'productType': 'VAY_TIEU_DUNG_NHANH',
+      'title': 'Vay Tiêu Dùng Sen Hồng',
       'limit': '50.000.000 đ',
-      'rate': '1.2% / tháng',
+      'rate': '1.2% / tháng (14.4%/năm)',
       'tag': 'Phổ biến nhất',
       'icon': CupertinoIcons.rocket_fill,
+      'minAmount': 5000000.0,
+      'maxAmount': 50000000.0,
+      'annualRate': 14.4,
+      'availableTerms': [3, 6, 12, 24],
     },
     {
-      'title': 'Vay Mua Sắm Trả Góp',
+      'productType': 'VAY_THAU_CHI',
+      'title': 'Vay Thấu Chi Tiêu Dùng',
       'limit': '30.000.000 đ',
-      'rate': '0% lãi kỳ đầu',
-      'tag': 'Ưu đãi 0%',
-      'icon': CupertinoIcons.bag_fill,
-    },
-    {
-      'title': 'Thấu Chi Lương Linh Hoạt',
-      'limit': '100.000.000 đ',
-      'rate': '1.0% / tháng',
-      'tag': 'Hạn mức cao',
+      'rate': '1.13% / tháng (13.5%/năm)',
+      'tag': 'Linh hoạt',
       'icon': CupertinoIcons.creditcard_fill,
+      'minAmount': 5000000.0,
+      'maxAmount': 30000000.0,
+      'annualRate': 13.5,
+      'availableTerms': [3, 6, 12],
     },
   ];
 
@@ -131,7 +203,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
       final wallet = await WalletRemoteDataSource().getMyWallet();
       final res = await LoanRemoteDataSource().applyLoan(
         walletId: wallet.walletId,
-        productType: 'VAY_TIEU_DUNG_NHANH',
+        productType: _selectedProductType,
         amount: _loanAmount,
         termMonths: _loanMonths,
         purpose: 'Vay tiêu dùng cá nhân',
@@ -139,6 +211,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
         otpToken: otpToken,
       );
       if (mounted) {
+        await _checkActiveLoan();
+        if (!mounted) return;
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -178,11 +252,11 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(extractErrorMessage(e)),
-            backgroundColor: AppColors.error,
-          ),
+        final msg = extractErrorMessage(e);
+        AppAlerts.showError(
+          context,
+          msg,
+          title: 'Không thể nộp hồ sơ vay',
         );
       }
     } finally {
@@ -205,8 +279,12 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: AdaptiveLiquidGlassLayer(
+            quality: GlassQuality.premium,
+            settings: kGlassGroupedFormMaterial,
+            blendAmount: 0.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildActiveLoanBanner(),
               // Loan Limit Banner
@@ -275,17 +353,31 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: _loanPackages.map((pkg) {
+                    final isSelected =
+                        pkg['productType'] == _selectedProductType;
                     return Padding(
                       padding: const EdgeInsets.only(right: 12),
-                      child: Container(
-                        width: 220,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.9),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.borderLight),
-                        ),
-                        child: Column(
+                      child: GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _applyPackageSelection(pkg));
+                        },
+                        child: Container(
+                          width: 220,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? Colors.white
+                                : Colors.white.withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.borderLight,
+                              width: isSelected ? 1.5 : 1.0,
+                            ),
+                          ),
+                          child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
@@ -334,18 +426,18 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                                 style: AppTypography.bodySmall(
                                         color: AppColors.textSecondaryLight)
                                     .copyWith(fontSize: 11)),
-                          ],
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    );
-                  }).toList(),
-                ),
+                      );
+                    }).toList(),
+                  ),
               ),
               const SizedBox(height: 24),
 
               // Loan Amount Slider Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -372,10 +464,12 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                         ),
                       ),
                       Slider(
-                        value: _loanAmount,
-                        min: 5000000,
-                        max: 50000000,
-                        divisions: 9,
+                        value: _loanAmount.clamp(_minAmount, _maxAmount),
+                        min: _minAmount,
+                        max: _maxAmount,
+                        divisions: ((_maxAmount - _minAmount) / 5000000)
+                            .round()
+                            .clamp(1, 20),
                         activeColor: AppColors.primary,
                         inactiveColor: AppColors.borderSubtle,
                         onChanged: (val) {
@@ -389,7 +483,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text('Tối thiểu: 5.000.000 đ',
+                            child: Text(
+                                'Tối thiểu: ${CurrencyFormatter.formatVND(_minAmount)}',
                                 style: AppTypography.bodySmall(
                                         color: AppColors.textSecondaryLight)
                                     .copyWith(fontSize: 11),
@@ -398,7 +493,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text('Tối đa: 50.000.000 đ',
+                            child: Text(
+                                'Tối đa: ${CurrencyFormatter.formatVND(_maxAmount)}',
                                 textAlign: TextAlign.right,
                                 style: AppTypography.bodySmall(
                                         color: AppColors.textSecondaryLight)
@@ -417,7 +513,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
                         child: Row(
-                          children: [3, 6, 9, 12, 18].map((m) {
+                          children: _availableTerms.map((m) {
                             final isSelected = _loanMonths == m;
                             return Padding(
                               padding: const EdgeInsets.only(right: 8),
@@ -465,7 +561,6 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
 
               // Monthly Repayment Details Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -503,7 +598,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                       _buildRow('Tiền gốc hàng tháng',
                           CurrencyFormatter.formatVND(_monthlyPrincipal)),
                       const SizedBox(height: 8),
-                      _buildRow('Tiền lãi hàng tháng (1.2%)',
+                      _buildRow(
+                          'Tiền lãi hàng tháng (${(_monthlyInterestRate * 100).toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '')}%)',
                           CurrencyFormatter.formatVND(_monthlyInterest)),
                       const SizedBox(height: 8),
                       _buildRow(
@@ -553,7 +649,6 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
               const SizedBox(height: 12),
 
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -585,7 +680,6 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
               const SizedBox(height: 10),
 
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -654,6 +748,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
               ),
               const SizedBox(height: 20),
             ],
+          ),
           ),
         ),
       ),
@@ -848,7 +943,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
 
   Widget _buildFaqItem({required String q, required String a}) {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: ExpansionTile(
         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -990,7 +1085,7 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return Container(
       padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + bottomInset),
       decoration: const BoxDecoration(
@@ -1175,36 +1270,12 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
             const SizedBox(height: 10),
           ],
 
-          // TAB 0: PIN
+          // TAB 0: PIN (CustomPinNumpad đã hiển thị sẵn 6 chấm trạng thái PIN)
           if (_selectedTab == 0) ...[
             const Text(
               'Nhập mã PIN 6 số để ký số phê duyệt hợp đồng',
               style:
                   TextStyle(color: AppColors.textSecondaryLight, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-
-            // PIN Indicator Dots
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(6, (index) {
-                final isFilled = index < _pin.length;
-                return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isFilled ? AppColors.primary : Colors.transparent,
-                    border: Border.all(
-                      color: isFilled
-                          ? AppColors.primary
-                          : AppColors.cardBorderLight,
-                      width: 2,
-                    ),
-                  ),
-                );
-              }),
             ),
             const SizedBox(height: 16),
 

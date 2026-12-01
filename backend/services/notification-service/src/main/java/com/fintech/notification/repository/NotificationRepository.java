@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.UUID;
 
 @Repository
@@ -19,6 +20,8 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     Page<Notification> findByUserId(String userId, Pageable pageable);
 
     Page<Notification> findByUserIdAndType(String userId, String type, Pageable pageable);
+
+    Page<Notification> findByUserIdAndTypeIn(String userId, Collection<String> types, Pageable pageable);
 
     long countByUserIdAndReadFalse(String userId);
 

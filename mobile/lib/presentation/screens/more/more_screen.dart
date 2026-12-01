@@ -518,18 +518,17 @@ class _MoreScreenState extends State<MoreScreen> {
             onPressed: () async {
               HapticFeedback.mediumImpact();
               Navigator.pop(ctx);
+              AppSession.unlocked = false;
               try {
                 final prefs = await SharedPreferences.getInstance();
                 final localAuth = AuthLocalDataSourceImpl(prefs: prefs);
                 final authRemote = AuthRemoteDataSource(local: localAuth);
-                await authRemote.logout();
+                await authRemote.logoutImmediate();
               } catch (e) {
                 debugPrint('[MoreScreen] Logout error: $e');
-              } finally {
-                AppSession.unlocked = false;
-                if (mounted) {
-                  context.go('/auth/login');
-                }
+              }
+              if (mounted) {
+                context.go('/auth/login');
               }
             },
             child: const Text('Đăng Xuất',
@@ -594,45 +593,54 @@ class _MoreScreenState extends State<MoreScreen> {
                 _buildSearchResults(filtered),
               ] else ...[
                 // Quick Actions Grid (8 Apple Squircles)
-                _buildQuickActionsGrid(context),
+                RepaintBoundary(child: _buildQuickActionsGrid(context)),
                 const SizedBox(height: 20),
 
                   // Group 1: Tài chính, Thẻ & Tiết kiệm
-                  _buildGroupedSection(
-                    sectionTitle: 'Tài chính & Nguồn tiền',
-                    items: catalog
-                        .where((i) => i['category'] == 'Tài chính & Nguồn tiền')
-                        .toList(),
+                  RepaintBoundary(
+                    child: _buildGroupedSection(
+                      sectionTitle: 'Tài chính & Nguồn tiền',
+                      items: catalog
+                          .where(
+                              (i) => i['category'] == 'Tài chính & Nguồn tiền')
+                          .toList(),
+                    ),
                   ),
                   const SizedBox(height: 16),
 
                   // Group 2: Dịch vụ & Đời sống
-                  _buildGroupedSection(
-                    sectionTitle: 'Tiện ích đời sống',
-                    items: catalog
-                        .where((i) =>
-                            i['category'] == 'Dịch vụ & Tiện ích đời sống')
-                        .toList(),
+                  RepaintBoundary(
+                    child: _buildGroupedSection(
+                      sectionTitle: 'Tiện ích đời sống',
+                      items: catalog
+                          .where((i) =>
+                              i['category'] == 'Dịch vụ & Tiện ích đời sống')
+                          .toList(),
+                    ),
                   ),
                   const SizedBox(height: 16),
 
                   // Group 3: Bảo mật & Cài đặt
-                  _buildGroupedSection(
-                    sectionTitle: 'Cài đặt chung',
-                    items: catalog
-                        .where((i) =>
-                            i['category'] == 'Bảo mật & Cấu hình ứng dụng')
-                        .toList(),
+                  RepaintBoundary(
+                    child: _buildGroupedSection(
+                      sectionTitle: 'Cài đặt chung',
+                      items: catalog
+                          .where((i) =>
+                              i['category'] == 'Bảo mật & Cấu hình ứng dụng')
+                          .toList(),
+                    ),
                   ),
                   const SizedBox(height: 16),
 
                   // Group 4: Chăm sóc khách hàng & Pháp lý
-                  _buildGroupedSection(
-                    sectionTitle: 'Hỗ trợ & Hợp tác',
-                    items: catalog
-                        .where((i) =>
-                            i['category'] == 'Trợ giúp & Pháp lý ngân hàng')
-                        .toList(),
+                  RepaintBoundary(
+                    child: _buildGroupedSection(
+                      sectionTitle: 'Hỗ trợ & Hợp tác',
+                      items: catalog
+                          .where((i) =>
+                              i['category'] == 'Trợ giúp & Pháp lý ngân hàng')
+                          .toList(),
+                    ),
                   ),
                   const SizedBox(height: 24),
 

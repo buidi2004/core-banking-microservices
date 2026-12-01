@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/reconciliation.run-completed.v1.schema.json",
+  "title": "ReconciliationRunCompletedEventV1",
+  "description": "Topic: banking.reconciliation.run-completed.v1 (partition key: runId)",
+  "allOf": [
+    { "$ref": "envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "topic": { "const": "banking.reconciliation.run-completed.v1" },
+        "producerService": { "const": "reconciliation-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "runId",
+            "businessDate",
+            "partnerCode",
+            "dryRun",
+            "totalInternalCount",
+            "totalExternalCount",
+            "matchedCount",
+            "breakCount",
+            "reportSha256",
+            "completedAt"
+          ],
+          "properties": {
+            "runId": { "type": "string", "minLength": 1 },
+            "businessDate": { "type": "string", "format": "date" },
+            "partnerCode": { "type": "string", "minLength": 1 },
+            "dryRun": { "type": "boolean" },
+            "totalInternalCount": { "type": "integer", "minimum": 0 },
+            "totalExternalCount": { "type": "integer", "minimum": 0 },
+            "matchedCount": { "type": "integer", "minimum": 0 },
+            "breakCount": { "type": "integer", "minimum": 0 },
+            "totalMatchedAmountVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "reportSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "completedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

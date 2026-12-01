@@ -6,11 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ekyc_sdk/ekyc_sdk.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:sen_hong_bank/core/constants/api_constants.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/network/dio_client.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/data/datasources/remote/ekyc_ai_remote_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/user_avatar_widget.dart';
 import '../../widgets/glass_back_button.dart';
@@ -430,6 +433,7 @@ class _EKycScreenState extends State<EKycScreen> {
             value: 'true',
           );
         }
+        await _syncSessionAfterAutoApprove();
       } else if (res.decision == EkycDecision.manualReview) {
         HapticFeedback.mediumImpact();
         setState(() => _step = 4);
@@ -495,6 +499,36 @@ class _EKycScreenState extends State<EKycScreen> {
         duration: Duration(seconds: 4),
       ),
     );
+  }
+
+  /// Làm mới JWT & hồ sơ sau khi backend auto-approve eKYC để kycTier=VERIFIED
+  /// có hiệu lực ngay lập tức trong phiên hiện tại.
+  Future<void> _syncSessionAfterAutoApprove() async {
+    if (_isTestEnv) return;
+    try {
+      const storage = AppSecureStorage.instance;
+      final refreshToken = await AppSecureStorage.safeRead(storage, key: AppConstants.keyRefreshToken);
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        final resp = await DioClient().dio.post(
+          ApiConstants.refresh,
+          data: {'refreshToken': refreshToken},
+        );
+        final json = resp.data is Map ? Map<String, dynamic>.from(resp.data as Map) : null;
+        final data = json?['data'] is Map ? Map<String, dynamic>.from(json!['data'] as Map) : null;
+        final newAccess = (data?['accessToken'] ?? data?['token']) as String?;
+        final newRefresh = data?['refreshToken'] as String?;
+        if (newAccess != null && newAccess.isNotEmpty) {
+          await AppSecureStorage.safeWriteBatch(storage, {
+            AppConstants.keyAccessToken: newAccess,
+            if (newRefresh != null && newRefresh.isNotEmpty)
+              AppConstants.keyRefreshToken: newRefresh,
+          });
+        }
+      }
+    } catch (_) {}
+    try {
+      await ProfileRemoteDataSource().getMe();
+    } catch (_) {}
   }
 
   /// Chuyển lỗi HTTP/transport từ server xác thực thành thông điệp khách hiểu
@@ -1423,7 +1457,7 @@ class _EKycScreenState extends State<EKycScreen> {
 
           // Router Hub Card
           GlassCard(
-            quality: GlassQuality.minimal,
+            quality: GlassQuality.standard,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Column(

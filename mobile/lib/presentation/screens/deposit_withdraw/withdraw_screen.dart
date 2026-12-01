@@ -134,8 +134,12 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: AdaptiveLiquidGlassLayer(
+            quality: GlassQuality.premium,
+            settings: kGlassGroupedFormMaterial,
+            blendAmount: 0.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Balance Badge
               Container(
@@ -302,7 +306,6 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
 
               // Amount Input Card
               GlassCard(
-                quality: GlassQuality.minimal,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -421,7 +424,6 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
 
               if (_linkedBanks.isEmpty)
                 GlassCard(
-                  quality: GlassQuality.minimal,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         vertical: 24, horizontal: 16),
@@ -471,7 +473,6 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                             : null,
                       ),
                       child: GlassCard(
-                        quality: GlassQuality.minimal,
                         child: Material(
                           type: MaterialType.transparency,
                           child: ListTile(
@@ -595,7 +596,6 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                 )
               else if (_recentWithdrawals.isEmpty)
                 GlassCard(
-                  quality: GlassQuality.minimal,
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Center(
@@ -619,7 +619,6 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: GlassCard(
-                      quality: GlassQuality.minimal,
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Row(
@@ -690,6 +689,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
 
               const SizedBox(height: 20),
             ],
+          ),
           ),
         ),
       ),

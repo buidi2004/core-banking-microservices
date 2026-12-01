@@ -505,7 +505,7 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 12),
                                   child: GlassCard(
-                                    quality: GlassQuality.minimal,
+                                    quality: GlassQuality.standard,
                                     child: Material(
                                       type: MaterialType.transparency,
                                       child: ListTile(

@@ -857,7 +857,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   Widget _buildBiometricsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: [
           SwitchListTile.adaptive(
@@ -931,7 +931,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   Widget _buildThresholdSelectorCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: List.generate(_thresholdLabels.length, (idx) {
           final isSelected = _selectedBioThresholdIdx == idx;
@@ -976,7 +976,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   Widget _buildGeoFencingCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -1024,7 +1024,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   Widget _buildAccessControlCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: [
           SwitchListTile.adaptive(
@@ -1101,7 +1101,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   Widget _buildCredentialsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: [
           Material(

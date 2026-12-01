@@ -33,12 +33,16 @@ class WalletTransactionRemoteDataSource {
     final json = Map<String, dynamic>.from(response.data as Map);
     if (json['success'] != true) throw apiException(json);
     final data = json['data'];
-    if (data is String) return data;
-    if (data is Map) {
-      final token = data['pinToken'] as String? ?? data['token'] as String? ?? '';
-      return token;
+    String token = '';
+    if (data is String) {
+      token = data;
+    } else if (data is Map) {
+      token = data['pinToken'] as String? ?? data['token'] as String? ?? '';
     }
-    return '';
+    if (token.isEmpty) {
+      throw Exception('Không nhận được mã xác thực PIN từ máy chủ.');
+    }
+    return token;
   }
 
   Future<Map<String, dynamic>> withdraw({

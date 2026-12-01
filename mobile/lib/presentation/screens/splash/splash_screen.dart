@@ -576,21 +576,20 @@ class _SplashScreenState extends State<SplashScreen>
                                                               optics.tiltX *
                                                                   18.0,
                                                         ),
-                                                        child: Opacity(
-                                                          opacity: 0.14,
-                                                          child: ColorFiltered(
-                                                            colorFilter:
-                                                                const ColorFilter
-                                                                    .mode(
-                                                              AppColors
-                                                                  .primaryText,
-                                                              BlendMode.srcIn,
+                                                        child: ColorFiltered(
+                                                          colorFilter:
+                                                              ColorFilter.mode(
+                                                            AppColors
+                                                                .primaryText
+                                                                .withValues(
+                                                              alpha: 0.14,
                                                             ),
-                                                            child: SizedBox(
-                                                              width: 126,
-                                                              height: 126,
-                                                              child: lotusAsset,
-                                                            ),
+                                                            BlendMode.srcIn,
+                                                          ),
+                                                          child: SizedBox(
+                                                            width: 126,
+                                                            height: 126,
+                                                            child: lotusAsset,
                                                           ),
                                                         ),
                                                       ),
@@ -612,6 +611,8 @@ class _SplashScreenState extends State<SplashScreen>
                                               width: 126,
                                               height: 126,
                                               fit: BoxFit.contain,
+                                              cacheWidth: 384,
+                                              cacheHeight: 384,
                                               filterQuality: FilterQuality.high,
                                             ),
                                           ),

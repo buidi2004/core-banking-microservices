@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
@@ -169,33 +170,55 @@ class UserAvatarWidget extends StatelessWidget {
     );
   }
 
+  static final Map<String, Uint8List> _decodedBase64Cache = {};
+  static final RegExp _whitespaceRegex = RegExp(r'\s+');
+
+  static Uint8List? _decodeCachedBase64(String url) {
+    final cached = _decodedBase64Cache[url];
+    if (cached != null) return cached;
+    try {
+      final base64Data = url.contains(',') ? url.split(',').last : url;
+      final cleanB64 = base64Data.replaceAll(_whitespaceRegex, '');
+      final bytes = base64Decode(cleanB64);
+      if (_decodedBase64Cache.length >= 8) {
+        _decodedBase64Cache.remove(_decodedBase64Cache.keys.first);
+      }
+      _decodedBase64Cache[url] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Widget _buildAvatarImage(String? url) {
+    final cachedPx = (radius * 2 * 3).round().clamp(48, 512);
     if (localFile != null) {
       return Image.file(
         localFile!,
         fit: BoxFit.cover,
         width: radius * 2,
         height: radius * 2,
+        cacheWidth: cachedPx,
+        gaplessPlayback: true,
         errorBuilder: (_, __, ___) => _buildFallback(),
       );
     }
 
     if (url != null && url.isNotEmpty) {
       if (url.startsWith('data:image')) {
-        try {
-          final base64Data = url.contains(',') ? url.split(',').last : url;
-          final cleanB64 = base64Data.replaceAll(RegExp(r'\s+'), '');
-          final bytes = base64Decode(cleanB64);
+        final bytes = _decodeCachedBase64(url);
+        if (bytes != null) {
           return Image.memory(
             bytes,
             fit: BoxFit.cover,
             width: radius * 2,
             height: radius * 2,
+            cacheWidth: cachedPx,
+            gaplessPlayback: true,
             errorBuilder: (_, __, ___) => _buildFallback(),
           );
-        } catch (_) {
-          return _buildFallback();
         }
+        return _buildFallback();
       }
 
       if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -204,6 +227,8 @@ class UserAvatarWidget extends StatelessWidget {
           fit: BoxFit.cover,
           width: radius * 2,
           height: radius * 2,
+          cacheWidth: cachedPx,
+          gaplessPlayback: true,
           loadingBuilder: (ctx, child, progress) {
             if (progress == null) return child;
             return Container(
@@ -224,6 +249,8 @@ class UserAvatarWidget extends StatelessWidget {
           fit: BoxFit.cover,
           width: radius * 2,
           height: radius * 2,
+          cacheWidth: cachedPx,
+          gaplessPlayback: true,
           errorBuilder: (_, __, ___) => _buildFallback(),
         );
       }

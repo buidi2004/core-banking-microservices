@@ -150,6 +150,8 @@ class BalanceCard extends StatelessWidget {
                               'assets/icons/senbank_lotus_isolated.png',
                               width: 14,
                               height: 14,
+                              cacheWidth: 48,
+                              cacheHeight: 48,
                             ),
                             const SizedBox(width: 5),
                             Text(

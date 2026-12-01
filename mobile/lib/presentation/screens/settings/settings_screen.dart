@@ -11,12 +11,18 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
 import 'package:sen_hong_bank/presentation/widgets/hero_banner_settings_card.dart';
+import 'package:sen_hong_bank/presentation/widgets/login_background_settings_card.dart';
 import '../../widgets/glass_back_button.dart';
 
 class SettingsScreen extends StatefulWidget {
   final Future<Uint8List?> Function(ImageSource source)? heroImagePicker;
+  final Future<Uint8List?> Function(ImageSource source)? loginBgImagePicker;
 
-  const SettingsScreen({super.key, this.heroImagePicker});
+  const SettingsScreen({
+    super.key,
+    this.heroImagePicker,
+    this.loginBgImagePicker,
+  });
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -105,8 +111,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Text(
               'Ý kiến đóng góp của quý khách giúp chúng tôi không ngừng hoàn thiện dịch vụ.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 12, color: AppColors.textSecondaryLight),
+              style:
+                  TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
             ),
             const SizedBox(height: 16),
             Row(
@@ -155,8 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 const Row(
                   children: [
-                    Icon(CupertinoIcons.at,
-                        color: AppColors.primary, size: 22),
+                    Icon(CupertinoIcons.at, color: AppColors.primary, size: 22),
                     SizedBox(width: 8),
                     Text(
                       'Tài Khoản Biệt Danh (Alias)',
@@ -281,19 +286,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 22),
 
-            // 6. Security & Device Fast-Links
+            // 6. Login Background Customizer (6 mẫu + tải từ thiết bị)
+            _buildSectionHeader('HÌNH NỀN MÀN ĐĂNG NHẬP'),
+            const SizedBox(height: 10),
+            LoginBackgroundSettingsCard(
+              imagePickerOverride: widget.loginBgImagePicker,
+            ),
+            const SizedBox(height: 22),
+
+            // 7. Security & Device Fast-Links
             _buildSectionHeader('BẢO MẬT & THIẾT BỊ'),
             const SizedBox(height: 10),
             _buildSecurityLinksCard(),
             const SizedBox(height: 22),
 
-            // 7. Cache & Rating
+            // 8. Cache & Rating
             _buildSectionHeader('BỘ NHỚ & PHẢN HỒI'),
             const SizedBox(height: 10),
             _buildCacheAndRatingCard(),
             const SizedBox(height: 22),
 
-            // 8. Developer & Legal Footer
+            // 9. Developer & Legal Footer
             _buildSectionHeader('THÔNG TIN PHÁP LÝ & HỆ THỐNG'),
             const SizedBox(height: 10),
             _buildLegalAndDevCard(),
@@ -365,8 +378,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   border: Border.all(color: AppColors.primary, width: 1.5),
                 ),
                 child: ClipOval(
-                  child: Image.asset('assets/icons/senbank_logo.png',
-                      fit: BoxFit.contain),
+                  child: Image.asset(
+                    'assets/icons/senbank_logo.png',
+                    fit: BoxFit.contain,
+                    cacheWidth: 150,
+                    cacheHeight: 150,
+                  ),
                 ),
               ),
               const SizedBox(width: 14),
@@ -418,7 +435,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildTransactionLimitsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -641,7 +658,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildPrivacySettingsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: [
           _buildSwitchRow(
@@ -697,7 +714,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildThemeSettingsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: [
           _buildSwitchRow(
@@ -749,7 +766,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildSecurityLinksCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: [
           _buildNavTile(
@@ -790,7 +807,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildCacheAndRatingCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Column(
         children: [
           Material(
@@ -855,7 +872,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       children: [
         GlassCard(
-          quality: GlassQuality.minimal,
+          quality: GlassQuality.standard,
           child: Material(
             type: MaterialType.transparency,
             child: ListTile(

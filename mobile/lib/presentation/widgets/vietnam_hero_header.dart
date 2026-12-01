@@ -106,7 +106,8 @@ class VietnamHeroHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+    final topPadding = MediaQuery.paddingOf(context).top;
+    final cleanedName = DisplayNameSanitizer.clean(displayName);
     final totalAvailable = balance + overdraftLimit;
     final displayAmount = isHidden
         ? '••••••••'
@@ -226,6 +227,7 @@ class VietnamHeroHeader extends StatelessWidget {
                             predecodedBytes: predecodedBytes,
                             fit: BoxFit.cover,
                             alignment: Alignment.topCenter,
+                            cacheWidth: 1080,
                           ),
                         ),
                       ),
@@ -355,9 +357,9 @@ class VietnamHeroHeader extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    DisplayNameSanitizer.clean(displayName).isEmpty
+                                    cleanedName.isEmpty
                                         ? 'Chưa có thông tin'
-                                        : DisplayNameSanitizer.clean(displayName),
+                                        : cleanedName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTheme.font(
@@ -450,6 +452,8 @@ class VietnamHeroHeader extends StatelessWidget {
                             'assets/icons/senbank_lotus_isolated.png',
                             width: 14,
                             height: 14,
+                            cacheWidth: 48,
+                            cacheHeight: 48,
                           ),
                           const SizedBox(width: 5),
                           Text(

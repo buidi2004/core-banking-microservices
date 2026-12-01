@@ -9,6 +9,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * @deprecated Đã chuyển sang {@code lending-service} (:8089) từ Giai đoạn 4.3 (giữ lại làm rollback fallback tạm thời).
+ */
+@Deprecated(since = "2.0", forRemoval = false)
 @RestController
 @RequestMapping("/api/v1/loans")
 public class LoanController {

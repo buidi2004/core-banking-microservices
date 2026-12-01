@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:ekyc_test_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+  task:
+    scheduling:
+      enabled: false
+
+ekyc:
+  scheduling:
+    enabled: false
+  require-auth-header: false
+  allow-inmemory-session-fallback: true
+  storage:
+    enabled: false
+  internal-api-key: 0123456789abcdef0123456789abcdef
+  proof-signing-key: fedcba9876543210fedcba9876543210

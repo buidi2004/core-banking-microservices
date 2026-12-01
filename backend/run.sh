@@ -1,22 +1,38 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # ⚙️ BACKEND MICROSERVICES CONTROL CLI (backend/run.sh)
-# Hệ thống Ví điện tử Core Banking - 6 Microservices + Common Library
+# Hệ thống Ví điện tử Core Banking - 14 Microservices & AI + Common Library
 # ==============================================================================
 # Danh sách Dịch vụ:
-#   1. api-gateway          (:8080) - Spring Cloud Gateway & Edge Security
-#   2. identity-service     (:8081) - Auth, JWT Blacklist, eKYC, Users
-#   3. wallet-service       (:8082, gRPC :9090) - Balance Custody & Khóa hàng
-#   4. payment-service      (:8083) - Saga Orchestrator & Giao dịch nạp/chuyển
-#   5. ledger-service       (:8084) - Double-Entry Ledger (Append-Only)
-#   6. notification-service (:8085) - Push Notifications & WebSocket STOMP
-#   7. common-library       - Shared Kernel (Protobuf, Events, DTOs)
+#   1. api-gateway            (:8080) - Spring Cloud Gateway & Edge Security
+#   2. identity-service       (:8081) - Auth, JWT Blacklist, Users
+#   3. wallet-service         (:8082, gRPC :9090) - Balance Custody & Khóa hàng
+#   4. payment-service        (:8083) - Saga Orchestrator & Giao dịch nạp/chuyển
+#   5. ledger-service         (:8084) - Double-Entry Ledger (Append-Only)
+#   6. notification-service   (:8085) - Push Notifications & WebSocket STOMP
+#   7. risk-limit-service     (:8086, gRPC :9191) - Risk Engine & Velocity (Go)
+#   8. card-service           (:8087, gRPC :9292) - Card Management (Go)
+#   9. reconciliation-service (:8088) - EOD Reconciliation (C# .NET 9)
+#  10. lending-service        (:8089) - Core Lending & CIC (C# .NET 9)
+#  11. ekyc-service           (:8091) - eKYC Workflow & Audit (Java)
+#  12. card-auth-switch       (:8093, gRPC :9393) - ISO8583 Card Switch (Rust)
+#  13. chatbot-service        (:8000) - GenAI RAG Advisor (Python)
+#  14. ai-inference-service   (internal gRPC :50051) - ONNX Face/OCR/Liveness
 # ==============================================================================
 
 set -e
 
 BACKEND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$BACKEND_DIR/.." && pwd)"
+
+COMPOSE_FILES=(-f "$ROOT_DIR/docker-compose.yml")
+if [ -f "$ROOT_DIR/deploy/docker-compose.polyglot-db.yml" ]; then
+    COMPOSE_FILES+=(-f "$ROOT_DIR/deploy/docker-compose.polyglot-db.yml")
+fi
+
+dc() {
+    docker compose "${COMPOSE_FILES[@]}" "$@"
+}
 
 # Bảng mã màu ANSI
 BOLD='\033[1m'
@@ -90,10 +106,10 @@ cmd_start() {
     cd "$ROOT_DIR"
     if [ -n "$svc" ]; then
         echo -e "${BLUE}🚀 Đang khởi động service: $svc...${NC}"
-        docker compose up -d "$svc"
+        dc up -d "$svc"
     else
         echo -e "${BLUE}🚀 Đang khởi động toàn bộ cụm Backend Microservices & Databases...${NC}"
-        docker compose up -d
+        dc up -d
     fi
     cd "$BACKEND_DIR"
     cmd_status
@@ -106,10 +122,10 @@ cmd_stop() {
     cd "$ROOT_DIR"
     if [ -n "$svc" ]; then
         echo -e "${YELLOW}🛑 Đang dừng service: $svc...${NC}"
-        docker compose stop "$svc"
+        dc stop "$svc"
     else
         echo -e "${YELLOW}🛑 Đang dừng toàn bộ Backend & Hạ tầng Docker...${NC}"
-        docker compose stop
+        dc stop
     fi
     cd "$BACKEND_DIR"
     echo -e "${GREEN}✓ Đã dừng hoàn tất!${NC}"
@@ -124,7 +140,7 @@ cmd_restart() {
 
 # 7. Kiểm tra sức khỏe & Cổng toàn diện
 cmd_status() {
-    echo -e "\n${BOLD}${BLUE}🔍 KIỂM TRA TRẠNG THÁI 6 MICROSERVICES & HẠ TẦNG:${NC}"
+    echo -e "\n${BOLD}${BLUE}🔍 KIỂM TRA TRẠNG THÁI 14 MICROSERVICES & HẠ TẦNG:${NC}"
     echo -e " ----------------------------------------------------------------------------------------"
     
     local services=(
@@ -135,11 +151,25 @@ cmd_status() {
         "ewallet-payment-service:8083:Payment Service (Saga & Cash Desk)"
         "ewallet-ledger-service:8084:Ledger Service (Double-Entry Sổ cái)"
         "ewallet-notification-service:8085:Notification Service (FCM & STOMP)"
+        "ewallet-risk-limit-service:8086:Risk & Limit Service (Go HTTP)"
+        "ewallet-risk-limit-service:9191:Risk & Limit Service (gRPC)"
+        "ewallet-card-service:8087:Card Service (Go HTTP)"
+        "ewallet-card-service:9292:Card Service (gRPC)"
+        "ewallet-reconciliation-service:8088:Reconciliation Service (C# .NET 9)"
+        "ewallet-lending-service:8089:Lending Service (C# .NET 9)"
+        "ewallet-ekyc-service:8091:eKYC Orchestrator Service (Java)"
+        "ewallet-card-auth-switch:8093:Card Auth Switch (Rust ISO8583)"
+        "ewallet-card-auth-switch:9393:Card Auth Switch (gRPC)"
+        "ewallet-chatbot-service:8000:Chatbot AI Service (RAG)"
+        "ewallet-minio:9000:MinIO Object Storage (eKYC)"
         "ewallet-postgres-identity:5433:Postgres Identity DB"
         "ewallet-postgres-wallet:5434:Postgres Wallet DB"
         "ewallet-postgres-payment:5435:Postgres Payment DB"
         "ewallet-postgres-ledger:5436:Postgres Ledger DB"
         "ewallet-postgres-notification:5437:Postgres Notification DB"
+        "ewallet-postgres-chatbot:5438:Postgres Chatbot DB"
+        "ewallet-postgres-polyglot:5439:Postgres Polyglot DB (4 DBs)"
+        "ewallet-postgres-ekyc:5440:Postgres eKYC DB"
         "ewallet-kafka:9092:Kafka Broker"
         "ewallet-redis:6379:Redis Cluster"
         "ewallet-rabbitmq:5672:RabbitMQ Broker"
@@ -155,9 +185,20 @@ cmd_status() {
         fi
     done
 
+    local ai_state
+    ai_state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' ewallet-ai-inference-service 2>/dev/null) || ai_state="offline"
+    ai_state="${ai_state//$'\n'/}"
+    [ -z "$ai_state" ] && ai_state="offline"
+    printf "  %-42s [Internal   ] : " "AI Inference Service (ONNX/gRPC)"
+    if [ "$ai_state" = "healthy" ] || [ "$ai_state" = "running" ]; then
+        echo -e "${GREEN}● ONLINE ($ai_state)${NC}"
+    else
+        echo -e "${RED}○ OFFLINE ($ai_state)${NC}"
+    fi
+
     echo -e "\n${BOLD}🐳 TRẠNG THÁI DOCKER CONTAINERS:${NC}"
     cd "$ROOT_DIR"
-    docker compose ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}" 2>/dev/null || true
+    dc ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}" 2>/dev/null || true
     cd "$BACKEND_DIR"
 }
 
@@ -166,7 +207,7 @@ cmd_logs() {
     local svc="${1:-api-gateway}"
     echo -e "\n${CYAN}📄 Đang mở logs service: $svc... (Bấm Ctrl+C để thoát)${NC}"
     cd "$ROOT_DIR"
-    docker compose logs -f "$svc"
+    dc logs -f "$svc"
     cd "$BACKEND_DIR"
 }
 
@@ -251,7 +292,7 @@ case "$COMMAND" in
         echo "  ./run.sh compile          Biên dịch toàn bộ code Java Backend"
         echo "  ./run.sh package          Đóng gói các file JAR (target/*.jar)"
         echo "  ./run.sh test [module]    Chạy test toàn bộ hoặc test module riêng"
-        echo "  ./run.sh status           Kiểm tra sức khỏe cổng 8080-8085 và containers"
+        echo "  ./run.sh status           Kiểm tra sức khỏe toàn bộ cổng (8080-8093, 8000, DBs) và containers"
         echo "  ./run.sh logs [svc]       Xem realtime logs của 1 service"
         ;;
     *)

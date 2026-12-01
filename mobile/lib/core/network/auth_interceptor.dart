@@ -19,6 +19,8 @@ class AuthInterceptor extends Interceptor {
   /// Khi nhiều request nhận 401 cùng lúc, chỉ 1 request thực sự gọi BE /auth/refresh,
   /// các request khác đợi completer hoàn thành và dùng token mới để retry.
   static Completer<String?>? _refreshCompleter;
+  static String? _cachedExpToken;
+  static int? _cachedExpSeconds;
 
   AuthInterceptor({FlutterSecureStorage? storage, this.deviceId, this.clientAdapter})
       : _storage = storage ?? AppSecureStorage.instance;
@@ -27,11 +29,13 @@ class AuthInterceptor extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     try {
       final path = options.path;
+      final isSkipAuth = options.extra['skipAuth'] == true ||
+          path.contains(ApiConstants.publicNotifications);
       final isAuthEndpoint = path.contains(ApiConstants.login) ||
           path.contains(ApiConstants.register) ||
           path.contains(ApiConstants.refresh);
 
-      if (!isAuthEndpoint) {
+      if (!isAuthEndpoint && !isSkipAuth) {
         final token = await AppSecureStorage.safeRead(_storage, key: AppConstants.keyAccessToken);
         if (token != null && token.isNotEmpty) {
           final requestToken = _accessTokenExpiresSoon(token)
@@ -81,6 +85,8 @@ class AuthInterceptor extends Interceptor {
       serverMessage = err.response!.data as String;
     }
 
+    final isSkipAuth = request.extra['skipAuth'] == true ||
+        path.contains(ApiConstants.publicNotifications);
     final isBusinessAuthError = isBusinessEndpoint ||
         isEkycSessionError ||
         errorCode == 'INVALID_PIN' ||
@@ -89,6 +95,7 @@ class AuthInterceptor extends Interceptor {
 
     // --- Xử lý 401: Chỉ refresh khi đây là lỗi JWT Access Token hết hạn ---
     if (statusCode == 401 &&
+        !isSkipAuth &&
         !isBusinessAuthError &&
         path != ApiConstants.refresh &&
         request.extra['authRefreshFailed'] != true &&
@@ -143,13 +150,21 @@ class AuthInterceptor extends Interceptor {
   /// Payload chỉ được đọc để ước lượng thời hạn; chữ ký vẫn do API Gateway xác minh.
   bool _accessTokenExpiresSoon(String token) {
     try {
-      final parts = token.split('.');
-      if (parts.length != 3) return false;
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      );
-      if (payload is! Map || payload['exp'] is! num) return false;
-      final expiresAtSeconds = (payload['exp'] as num).toInt();
+      int? expiresAtSeconds;
+      if (_cachedExpToken == token) {
+        expiresAtSeconds = _cachedExpSeconds;
+      } else {
+        final parts = token.split('.');
+        if (parts.length != 3) return false;
+        final payload = jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+        );
+        if (payload is! Map || payload['exp'] is! num) return false;
+        expiresAtSeconds = (payload['exp'] as num).toInt();
+        _cachedExpToken = token;
+        _cachedExpSeconds = expiresAtSeconds;
+      }
+      if (expiresAtSeconds == null) return false;
       final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       return expiresAtSeconds - nowSeconds <= 120;
     } catch (_) {
@@ -291,11 +306,11 @@ class AuthInterceptor extends Interceptor {
       }
 
       // 4. Trong giai đoạn khởi động ứng dụng (Cold Start Grace Period < 10s):
-      // Điều hướng êm dịu sang màn Đăng nhập kèm cờ sessionExpired để LoginScreen hiển thị rõ thông báo yêu cầu đăng nhập
+      // Điều hướng êm dịu sang màn Đăng nhập mà không hiện cảnh báo làm phiền
       final isColdStart = DateTime.now().difference(_appStartTime).inSeconds < 10;
       if (isColdStart) {
         try {
-          appRouter.go('/auth/login?sessionExpired=true');
+          appRouter.go('/auth/login');
         } catch (_) {}
         return;
       }
@@ -385,7 +400,7 @@ class AuthInterceptor extends Interceptor {
                   onPressed: () {
                     _isSessionExpiredDialogShowing = false;
                     Navigator.of(dialogCtx, rootNavigator: true).pop();
-                    appRouter.go('/auth/login?sessionExpired=true');
+                    appRouter.go('/auth/login');
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryDark,

@@ -1,0 +1,78 @@
+{
+  "version": "1.0.0",
+  "roundingRule": "HALF_UP scale 0 for VND, monthlyRate = (annualRate/100)/12 scale 6 HALF_UP, final term absorbs remaining principal",
+  "amortizationCases": [
+    {
+      "id": "LOAN-AMORT-15M-6M",
+      "principalVnd": 15000000,
+      "annualInterestRatePercent": "14.4",
+      "termMonths": 6,
+      "expectedTotalInterestVnd": 630000,
+      "expectedTotalRepaymentVnd": 15630000,
+      "expectedFirstMonthlyPaymentVnd": 2680000,
+      "schedule": [
+        { "termNumber": 1, "principalVnd": 2500000, "interestVnd": 180000, "totalVnd": 2680000, "remainingBalanceVnd": 12500000 },
+        { "termNumber": 2, "principalVnd": 2500000, "interestVnd": 150000, "totalVnd": 2650000, "remainingBalanceVnd": 10000000 },
+        { "termNumber": 3, "principalVnd": 2500000, "interestVnd": 120000, "totalVnd": 2620000, "remainingBalanceVnd": 7500000 },
+        { "termNumber": 4, "principalVnd": 2500000, "interestVnd": 90000,  "totalVnd": 2590000, "remainingBalanceVnd": 5000000 },
+        { "termNumber": 5, "principalVnd": 2500000, "interestVnd": 60000,  "totalVnd": 2560000, "remainingBalanceVnd": 2500000 },
+        { "termNumber": 6, "principalVnd": 2500000, "interestVnd": 30000,  "totalVnd": 2530000, "remainingBalanceVnd": 0 }
+      ]
+    },
+    {
+      "id": "LOAN-AMORT-10M-3M-REMAINDER",
+      "principalVnd": 10000000,
+      "annualInterestRatePercent": "14.4",
+      "termMonths": 3,
+      "expectedTotalInterestVnd": 240000,
+      "expectedTotalRepaymentVnd": 10240000,
+      "expectedFirstMonthlyPaymentVnd": 3453333,
+      "schedule": [
+        { "termNumber": 1, "principalVnd": 3333333, "interestVnd": 120000, "totalVnd": 3453333, "remainingBalanceVnd": 6666667 },
+        { "termNumber": 2, "principalVnd": 3333333, "interestVnd": 80000,  "totalVnd": 3413333, "remainingBalanceVnd": 3333334 },
+        { "termNumber": 3, "principalVnd": 3333334, "interestVnd": 40000,  "totalVnd": 3373334, "remainingBalanceVnd": 0 }
+      ]
+    },
+    {
+      "id": "LOAN-AMORT-5M-3M-OVERDRAFT-RATE",
+      "principalVnd": 5000000,
+      "annualInterestRatePercent": "13.5",
+      "termMonths": 3,
+      "expectedTotalInterestVnd": 112500,
+      "expectedTotalRepaymentVnd": 5112500,
+      "expectedFirstMonthlyPaymentVnd": 1722917,
+      "schedule": [
+        { "termNumber": 1, "principalVnd": 1666667, "interestVnd": 56250, "totalVnd": 1722917, "remainingBalanceVnd": 3333333 },
+        { "termNumber": 2, "principalVnd": 1666667, "interestVnd": 37500, "totalVnd": 1704167, "remainingBalanceVnd": 1666666 },
+        { "termNumber": 3, "principalVnd": 1666666, "interestVnd": 18750, "totalVnd": 1685416, "remainingBalanceVnd": 0 }
+      ]
+    }
+  ],
+  "earlySettlementCases": [
+    {
+      "id": "LOAN-SETTLE-1PCT",
+      "remainingPrincipalVnd": 12500000,
+      "penaltyRate": "0.01",
+      "expectedPenaltyFeeVnd": 125000,
+      "expectedTotalSettleVnd": 12625000
+    },
+    {
+      "id": "LOAN-SETTLE-ROUNDING-HALF-UP",
+      "remainingPrincipalVnd": 3333350,
+      "penaltyRate": "0.01",
+      "expectedPenaltyFeeVnd": 33334,
+      "expectedTotalSettleVnd": 3366684
+    }
+  ],
+  "cicClassificationCases": [
+    { "overdueDays": 0,   "remainingPrincipalVnd": 10000000, "expectedGroup": 1, "expectedProvisionRate": "0.00", "expectedProvisionVnd": "0.00" },
+    { "overdueDays": 10,  "remainingPrincipalVnd": 10000000, "expectedGroup": 1, "expectedProvisionRate": "0.00", "expectedProvisionVnd": "0.00" },
+    { "overdueDays": 11,  "remainingPrincipalVnd": 10000000, "expectedGroup": 2, "expectedProvisionRate": "0.05", "expectedProvisionVnd": "500000.00" },
+    { "overdueDays": 90,  "remainingPrincipalVnd": 10000000, "expectedGroup": 2, "expectedProvisionRate": "0.05", "expectedProvisionVnd": "500000.00" },
+    { "overdueDays": 91,  "remainingPrincipalVnd": 10000000, "expectedGroup": 3, "expectedProvisionRate": "0.20", "expectedProvisionVnd": "2000000.00" },
+    { "overdueDays": 180, "remainingPrincipalVnd": 10000000, "expectedGroup": 3, "expectedProvisionRate": "0.20", "expectedProvisionVnd": "2000000.00" },
+    { "overdueDays": 181, "remainingPrincipalVnd": 10000000, "expectedGroup": 4, "expectedProvisionRate": "0.50", "expectedProvisionVnd": "5000000.00" },
+    { "overdueDays": 360, "remainingPrincipalVnd": 10000000, "expectedGroup": 4, "expectedProvisionRate": "0.50", "expectedProvisionVnd": "5000000.00" },
+    { "overdueDays": 361, "remainingPrincipalVnd": 10000000, "expectedGroup": 5, "expectedProvisionRate": "1.00", "expectedProvisionVnd": "10000000.00" }
+  ]
+}

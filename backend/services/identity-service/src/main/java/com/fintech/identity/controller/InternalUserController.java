@@ -1,6 +1,7 @@
 package com.fintech.identity.controller;
 
 import com.fintech.identity.domain.entity.UserEntity;
+import com.fintech.identity.domain.entity.UserProfileEntity;
 import com.fintech.identity.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -9,14 +10,21 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * API nội bộ service-to-service (wallet-service tra cứu chủ ví theo phone/userId).
@@ -124,6 +132,116 @@ public class InternalUserController {
                 })
                 .orElseGet(() -> ResponseEntity.status(404)
                         .body(Map.of("error", "USER_NOT_FOUND", "id", id)));
+    }
+
+    /**
+     * Đồng bộ trạng thái kycTier và thông tin CCCD đã xác thực từ ekyc-service sang identity-service.
+     */
+    @PostMapping("/{id}/kyc-sync")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<Map<String, Object>> syncKycOutcome(
+            @RequestHeader(value = "X-Internal-Key", required = false) String internalKey,
+            @PathVariable String id,
+            @RequestBody Map<String, Object> body) {
+        requireInternalKey(internalKey);
+        UserEntity user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng: " + id));
+
+        String docNum = body.get("documentNumber") != null ? String.valueOf(body.get("documentNumber")).trim() : "";
+        if (!docNum.isEmpty()) {
+            userProfileRepository.findByIdentityCardNumber(docNum).ifPresent(existing -> {
+                if (!existing.getUserId().equals(id)) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Số CCCD/CMND đã được liên kết với một tài khoản khác"
+                    );
+                }
+            });
+        }
+
+        String kycTier = body.get("kycTier") != null ? String.valueOf(body.get("kycTier")).trim() : null;
+        if (kycTier != null && !kycTier.isBlank()) {
+            user.setKycTier(kycTier);
+        }
+
+        UserProfileEntity profile = userProfileRepository.findByUserId(id)
+                .orElseGet(() -> UserProfileEntity.builder()
+                        .id(UUID.randomUUID().toString())
+                        .userId(id)
+                        .build());
+        if (!docNum.isEmpty()) {
+            profile.setIdentityCardNumber(docNum);
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> nfcData = body.get("nfcData") instanceof Map<?, ?> m
+                ? (Map<String, Object>) m
+                : null;
+        if (nfcData != null && !nfcData.isEmpty()) {
+            String fullName = sanitizeFullName(asNonBlank(nfcData.get("fullName")));
+            if (fullName != null) user.setFullName(fullName);
+            LocalDate dob = parseFlexibleDate(asNonBlank(nfcData.get("dateOfBirth")));
+            if (dob != null) profile.setDateOfBirth(dob);
+            String gender = normalizeGender(asNonBlank(nfcData.get("gender")));
+            if (gender != null) profile.setGender(gender);
+            String addr = asNonBlank(nfcData.get("placeOfResidence"));
+            if (addr == null) addr = asNonBlank(nfcData.get("placeOfOrigin"));
+            if (addr != null) profile.setAddress(addr);
+            LocalDate issueDate = parseFlexibleDate(asNonBlank(nfcData.get("issueDate")));
+            if (issueDate != null) profile.setIdentityCardIssuedDate(issueDate);
+            String authority = asNonBlank(nfcData.get("issuingAuthority"));
+            if (authority != null) {
+                profile.setIdentityCardIssuedPlace(authority.length() > 100 ? authority.substring(0, 100) : authority);
+            }
+        }
+
+        userRepository.save(user);
+        userProfileRepository.save(profile);
+        return ResponseEntity.ok(view(user));
+    }
+
+    private static String asNonBlank(Object val) {
+        if (val == null) return null;
+        String s = String.valueOf(val).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    /**
+     * Loại bỏ nhãn OCR vô tình lọt vào fullName (ví dụ "Full nane, BÙI VĂN DĨ, Ngly sinh...").
+     */
+    private static String sanitizeFullName(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String cleaned = raw
+                .replaceAll("(?i)\\b(?:họ,?\\s*chữ đệm và tên(?:\\s*khai sinh)?|họ và tên|full\\s*na[mnr]e)\\b[,:;\\s]*", " ")
+                .replaceAll("(?i)[,|]?\\s*(?:ngày,?\\s*tháng,?\\s*năm\\s*sinh|ng[lày]*\\s*sinhi?|date\\s*of\\s*bi[rt]h).*$", "")
+                .replaceAll("^[,;:|\\s]+|[,;:|\\s]+$", "")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+        if (cleaned.length() < 2) return null;
+        return cleaned.length() > 100 ? cleaned.substring(0, 100) : cleaned;
+    }
+
+    private static LocalDate parseFlexibleDate(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        for (DateTimeFormatter fmt : List.of(
+                DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+                DateTimeFormatter.ofPattern("dd-MM-yyyy"),
+                DateTimeFormatter.ISO_LOCAL_DATE,
+                DateTimeFormatter.ofPattern("yyyy/MM/dd"))) {
+            try {
+                return LocalDate.parse(raw.trim(), fmt);
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static String normalizeGender(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String lower = raw.trim().toLowerCase();
+        if (lower.equals("nam") || lower.equals("m") || lower.equals("male")) return "MALE";
+        if (lower.equals("nữ") || lower.equals("nu") || lower.equals("f") || lower.equals("female")) return "FEMALE";
+        return "OTHER";
     }
 
     private void requireInternalKey(String suppliedKey) {

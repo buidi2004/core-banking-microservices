@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/loan.lifecycle.v1.schema.json",
+  "title": "LoanLifecycleEventV1",
+  "description": "Topics: banking.loan.disbursed.v1 | banking.loan.repayment-received.v1 | banking.loan.delinquent.v1",
+  "allOf": [
+    { "$ref": "envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "enum": [
+            "banking.loan.disbursed.v1",
+            "banking.loan.repayment-received.v1",
+            "banking.loan.delinquent.v1"
+          ]
+        },
+        "producerService": { "const": "lending-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "loanId",
+            "contractNumber",
+            "userId",
+            "walletId",
+            "eventType",
+            "amountVnd",
+            "remainingPrincipalVnd",
+            "currency",
+            "status",
+            "occurredAt"
+          ],
+          "properties": {
+            "loanId": { "type": "string", "minLength": 1 },
+            "contractNumber": { "type": "string", "minLength": 1 },
+            "userId": { "type": "string", "minLength": 1 },
+            "walletId": { "type": "string", "minLength": 1 },
+            "eventType": { "type": "string", "enum": ["DISBURSED", "REPAYMENT_RECEIVED", "SETTLED", "DELINQUENT"] },
+            "termNumber": { "type": ["integer", "null"], "minimum": 0 },
+            "amountVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "principalComponentVnd": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+            "interestComponentVnd": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+            "feeComponentVnd": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+            "remainingPrincipalVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+            "status": { "type": "string", "enum": ["DISBURSED", "SETTLED", "OVERDUE", "DELINQUENT"] },
+            "cicGroup": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+            "overdueDays": { "type": ["integer", "null"], "minimum": 0 },
+            "occurredAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/theme/hero_banner_notifier.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
+import 'package:sen_hong_bank/presentation/widgets/hero_banner_settings_card.dart';
 import 'package:sen_hong_bank/presentation/widgets/vietnam_hero_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,7 +25,8 @@ void main() {
     await HeroBannerNotifier.init();
   });
 
-  test('HeroBannerNotifier cung cấp đúng 6 mẫu Hero và toàn bộ asset đều nạp được',
+  test(
+      'HeroBannerNotifier cung cấp đúng 6 mẫu Hero và toàn bộ asset đều nạp được',
       () async {
     expect(HeroBannerNotifier.presets, hasLength(6));
     final ids = HeroBannerNotifier.presets.map((e) => e.id).toSet();
@@ -89,25 +91,40 @@ void main() {
     expect(find.text('HERO BANNER TRANG CHỦ'), findsOneWidget);
     expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
+    // Thu hẹp trong HeroBannerSettingsCard vì thẻ Hình nền Đăng nhập cũng dùng chung tên mẫu
+    final heroCardPresetFinder = find.descendant(
+      of: find.byType(HeroBannerSettingsCard),
+      matching: find.text('Ruộng bậc thang Sa Pa'),
+    );
     await tester.scrollUntilVisible(
-      find.text('Ruộng bậc thang Sa Pa'),
+      heroCardPresetFinder,
       200,
       scrollable: settingsScrollable,
     );
     await tester.pumpAndSettle();
 
     for (final preset in HeroBannerNotifier.presets) {
-      expect(find.text(preset.title), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(HeroBannerSettingsCard),
+          matching: find.text(preset.title),
+        ),
+        findsOneWidget,
+      );
     }
 
     // Chọn mẫu "Vịnh Hạ Long"
+    final halongFinder = find.descendant(
+      of: find.byType(HeroBannerSettingsCard),
+      matching: find.text('Vịnh Hạ Long'),
+    );
     await tester.scrollUntilVisible(
-      find.text('Vịnh Hạ Long'),
+      halongFinder,
       -200,
       scrollable: settingsScrollable,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Vịnh Hạ Long'));
+    await tester.tap(halongFinder);
     await tester.pumpAndSettle();
 
     expect(
@@ -205,13 +222,17 @@ void main() {
     expect(find.text('Đang sử dụng làm Hero Trang chủ'), findsOneWidget);
 
     // Đổi sang một mẫu có sẵn rồi quay lại ảnh tùy chỉnh đã lưu
+    final goldenBridgeFinder = find.descendant(
+      of: find.byType(HeroBannerSettingsCard),
+      matching: find.text('Cầu Vàng Bà Nà'),
+    );
     await tester.scrollUntilVisible(
-      find.text('Cầu Vàng Bà Nà'),
+      goldenBridgeFinder,
       200,
       scrollable: settingsScrollable,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cầu Vàng Bà Nà'));
+    await tester.tap(goldenBridgeFinder);
     await tester.pumpAndSettle();
     expect(HeroBannerNotifier.bannerNotifier.value.isCustom, isFalse);
 

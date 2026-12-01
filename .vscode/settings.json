@@ -1,5 +1,5 @@
 {
-  "dart.flutterSdkPath": "/home/buidi/snap/flutter/common/flutter",
+  "dart.flutterSdkPath": "/opt/flutter",
   "java.jdt.ls.lombokSupport.enabled": true,
   "java.import.maven.enabled": true,
   "java.import.gradle.enabled": false,
@@ -10,12 +10,26 @@
     "**/.git/**",
     "**/mobile/**",
     "**/frontend/**",
-    "**/releases/**"
+    "**/packages/**",
+    "**/releases/**",
+    "**/contracts/**",
+    "**/graphify-out/**",
+    "**/backend/services/card-service/**",
+    "**/backend/services/card-auth-switch/**",
+    "**/backend/services/risk-limit-service/**",
+    "**/backend/services/reconciliation-service/**",
+    "**/backend/services/lending-service/**",
+    "**/backend/services/chatbot-service/**",
+    "**/backend/services/ai-inference-service/**",
+    "**/backend/services/ekyc-ai-service/**"
   ],
   "files.watcherExclude": {
     "**/.git/objects/**": true,
     "**/node_modules/**": true,
-    "**/mobile/build/**": true
+    "**/mobile/build/**": true,
+    "**/.dart_tool/**": true,
+    "**/graphify-out/**": true,
+    "**/backend/services/*/target/**": true
   },
   "9router-for-github-copilot.serverUrl": "http://localhost:20128/v1"
 }

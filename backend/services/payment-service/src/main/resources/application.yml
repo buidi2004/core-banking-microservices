@@ -5,6 +5,10 @@
 server:
   port: 8083
 
+internal:
+  api:
+    key: ${INTERNAL_API_KEY:senhong-internal-chatbot-key-2026}
+
 grpc:
   client:
     wallet-service:
@@ -14,6 +18,17 @@ grpc:
       keepalive-time: 30s
       keepalive-timeout: 10s
       enable-keepalive: true
+    risk-limit-service:
+      address: static://${RISK_GRPC_HOST:localhost}:${RISK_GRPC_PORT:9191}
+      negotiation-type: plaintext
+      enable-keepalive: true
+      keepalive-time: 30s
+      keepalive-timeout: 5s
+
+risk:
+  mode: ${RISK_MODE:off}
+  timeout-ms: ${RISK_GRPC_TIMEOUT_MS:150}
+  block-on-review: ${RISK_BLOCK_ON_REVIEW:false}
 
 spring:
   application:

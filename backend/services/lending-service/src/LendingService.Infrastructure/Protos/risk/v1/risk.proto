@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package risk.v1;
+
+option go_package = "github.com/senhong/core-banking/risk-limit-service/gen/risk/v1;riskv1";
+option java_multiple_files = true;
+option java_package = "com.fintech.contracts.risk.v1";
+option java_outer_classname = "RiskServiceProto";
+option csharp_namespace = "Fintech.Contracts.Risk.V1";
+
+service RiskLimitService {
+  rpc CheckRisk(CheckRiskRequest) returns (CheckRiskResponse);
+  rpc GetLimitSnapshot(GetLimitSnapshotRequest) returns (GetLimitSnapshotResponse);
+}
+
+enum RiskDecision {
+  RISK_DECISION_UNSPECIFIED = 0;
+  RISK_DECISION_APPROVE = 1;
+  RISK_DECISION_REVIEW = 2;
+  RISK_DECISION_BLOCK = 3;
+}
+
+enum TransactionChannel {
+  TRANSACTION_CHANNEL_UNSPECIFIED = 0;
+  TRANSACTION_CHANNEL_APP = 1;
+  TRANSACTION_CHANNEL_WEB_TELLER = 2;
+  TRANSACTION_CHANNEL_CARD_POS = 3;
+  TRANSACTION_CHANNEL_CARD_ATM = 4;
+  TRANSACTION_CHANNEL_CARD_ECOM = 5;
+  TRANSACTION_CHANNEL_API_INTERNAL = 6;
+}
+
+message CheckRiskRequest {
+  string transaction_id = 1;
+  string trace_id = 2;
+  string user_id = 3;
+  string wallet_id = 4;
+  int64 amount_vnd = 5;
+  string currency = 6;
+  string transaction_type = 7;
+  TransactionChannel channel = 8;
+  string kyc_tier = 9;
+  string device_id = 10;
+  string counterparty_id = 11;
+  bool shadow_mode = 12;
+  map<string, string> metadata = 13;
+}
+
+message CheckRiskResponse {
+  RiskDecision decision = 1;
+  int32 score = 2;
+  string rule_version = 3;
+  repeated string reason_codes = 4;
+  string decision_id = 5;
+  bool fail_open_applied = 6;
+  int64 daily_limit_remaining_vnd = 7;
+  int64 transaction_limit_remaining_vnd = 8;
+  int64 monthly_limit_remaining_vnd = 9;
+  string message = 10;
+}
+
+message GetLimitSnapshotRequest {
+  string user_id = 1;
+  string wallet_id = 2;
+  string kyc_tier = 3;
+  string transaction_type = 4;
+}
+
+message GetLimitSnapshotResponse {
+  string kyc_tier = 1;
+  int64 per_transaction_limit_vnd = 2;
+  int64 daily_limit_vnd = 3;
+  int64 monthly_limit_vnd = 4;
+  int64 daily_used_vnd = 5;
+  int64 monthly_used_vnd = 6;
+  int64 daily_remaining_vnd = 7;
+  int64 monthly_remaining_vnd = 8;
+}

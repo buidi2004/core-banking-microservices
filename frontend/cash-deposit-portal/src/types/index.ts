@@ -127,17 +127,23 @@ export interface LoanApplication {
   contractNumber?: string;
   customerName?: string;
   phoneNumber?: string;
+  productType?: string;
   productCode?: string;
   productName?: string;
   amount: number;
   termMonths: number;
   interestRateYear?: number;
   purpose?: string;
-  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'PAID';
+  status: 'PENDING_APPROVAL' | 'APPROVED' | 'DISBURSED' | 'REJECTED' | 'ACTIVE' | 'PAID' | 'SETTLED';
   monthlyEstimate?: number;
   createdAt?: string;
   approvedBy?: string;
+  rejectReason?: string;
   rejectionReason?: string;
+  cicGroup?: number;
+  cicGroupName?: string;
+  overdueDays?: number;
+  riskProvisionAmount?: number;
 }
 
 // --- Admin Director & Ledger Types ---
@@ -199,13 +205,33 @@ export interface KycApplication {
   frontImageUrl?: string;
   backImageUrl?: string;
   faceImageUrl?: string;
-  // Ảnh chip CCCD (DG2) BE nhúng sẵn trong response /kyc/pending — dùng cho portal kiểm duyệt
+  // Ảnh chip CCCD (DG2) BE nhúng sẵn trong response — dùng cho portal kiểm duyệt
   chipPhotoBase64?: string;
-  verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+  verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'VERIFIED' | 'NOT_SUBMITTED';
   rejectReason?: string;
   currentKycTier?: string;
+  livenessScore?: number;
+  faceSimilarity?: number;
+  ekycSessionId?: string;
+  decision?: string;
+  ocrExtractedData?: Record<string, any>;
   createdAt: string;
   verifiedAt?: string;
+}
+
+export interface CreateCustomerPayload {
+  phoneNumber: string;
+  fullName: string;
+  email: string;
+  password?: string;
+  identityCardNumber?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  address?: string;
+  identityCardIssuedDate?: string;
+  identityCardIssuedPlace?: string;
+  branchId?: string;
+  kycTier?: 'UNVERIFIED' | 'TIER_1';
 }
 
 // --- Admin Savings Management Types ---
@@ -454,6 +480,121 @@ export interface AuditLogFilter {
   entityId?: string;
   correlationId?: string;
 }
+
+// --- CIC 5-group report (Lending C# :8089) ---
+export interface CicDebtReport {
+  totalLoans: number;
+  totalPrincipalOutstanding: number;
+  totalRiskProvision: number;
+  group1Count: number;
+  group1Amount: number;
+  group2Count: number;
+  group2Amount: number;
+  group3Count: number;
+  group3Amount: number;
+  group4Count: number;
+  group4Amount: number;
+  group5Count: number;
+  group5Amount: number;
+}
+
+// --- Cards CMS / ISO 8583 (Card Go :8087) ---
+export interface AdminCardRecord {
+  id: string;
+  userId?: string;
+  type: string;
+  title: string;
+  tier: string;
+  scheme: string;
+  maskedNumber: string;
+  holder: string;
+  expiry: string;
+  limit: number;
+  available: number;
+  status: string;
+  onlinePayment: boolean;
+  intlPayment: boolean;
+  contactless: boolean;
+  atmWithdraw: boolean;
+  physical: boolean;
+}
+
+// --- EOD Reconciliation (Reconciliation C# :8088) ---
+export interface ReconciliationRunRecord {
+  runId: string;
+  businessDate: string;
+  partnerCode: string;
+  dryRun: boolean;
+  totalInternalCount: number;
+  totalExternalCount: number;
+  matchedCount: number;
+  breakCount: number;
+  totalMatchedAmountVnd: number;
+  reportSha256: string;
+  executedBy: string;
+  completedAt: string;
+}
+
+export interface ReconciliationBreakRecord {
+  breakId: string;
+  runId: string;
+  businessDate: string;
+  partnerCode: string;
+  transactionId?: string;
+  externalRef?: string;
+  breakType: string;
+  severity: string;
+  internalAmountVnd?: number | null;
+  externalAmountVnd?: number | null;
+  status: string;
+  owner?: string | null;
+  slaDueAt: string;
+  resolutionNote?: string | null;
+  adjustmentDryRunPreview?: string | null;
+  resolvedBy?: string | null;
+}
+
+// --- Risk & Limit Engine (Risk Go :8086) ---
+export interface RiskRuleRecord {
+  id: string;
+  code: string;
+  name: string;
+  version: number;
+  priority: number;
+  action: 'APPROVE' | 'REVIEW' | 'BLOCK';
+  scoreDelta: number;
+  enabled: boolean;
+  published: boolean;
+  condition?: Record<string, unknown>;
+}
+
+export interface RiskLimitPolicyRecord {
+  id: string;
+  targetType: 'USER' | 'KYC_TIER' | 'CHANNEL' | 'PRODUCT';
+  targetId: string;
+  perTransactionLimitVnd: number;
+  dailyLimitVnd: number;
+  monthlyLimitVnd: number;
+  updatedBy?: string;
+}
+
+export interface RiskDecisionRecord {
+  decisionId: string;
+  transactionId: string;
+  traceId: string;
+  userId: string;
+  amountVnd: number;
+  transactionType: string;
+  channel: string;
+  kycTier: string;
+  decision: 'APPROVE' | 'REVIEW' | 'BLOCK';
+  score: number;
+  ruleVersion: string;
+  reasonCodes: string[];
+  shadowMode: boolean;
+  evaluatedAt: string;
+}
+
 
 
 

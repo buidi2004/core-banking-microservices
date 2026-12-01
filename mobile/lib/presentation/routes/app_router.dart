@@ -122,7 +122,8 @@ final GoRouter appRouter = GoRouter(
         path == '/support/live-chat' ||
         path == '/live-chat' ||
         path == '/settings/config';
-    final isPublicRoute = isAuthRoute || isPublicSupport;
+    final isPublicNotification = state.uri.path == '/notifications';
+    final isPublicRoute = isAuthRoute || isPublicSupport || isPublicNotification;
 
     // 3. Ưu tiên đọc đồng bộ từ L1 RAM cache (0ms) để push/pop không bị trễ microtask
     if (AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)) {
@@ -242,13 +243,7 @@ final GoRouter appRouter = GoRouter(
       path: '/auth/login',
       name: 'login',
       builder: (context, state) {
-        final sessionExpired =
-            state.uri.queryParameters['sessionExpired'] == 'true';
-        final message = state.uri.queryParameters['message'];
-        return LoginScreen(
-          sessionExpired: sessionExpired,
-          expiredMessage: message,
-        );
+        return const LoginScreen();
       },
     ),
     GoRoute(
@@ -869,7 +864,16 @@ final GoRouter appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       path: '/notifications',
       name: 'notifications',
-      builder: (context, state) => const NotificationsScreen(),
+      builder: (context, state) {
+        final tabParam = state.uri.queryParameters['tab']?.toLowerCase();
+        final initialTab = switch (tabParam) {
+          '0' || 'balance' => 0,
+          '1' || 'promo' || 'promotion' => 1,
+          '2' || 'system' => 2,
+          _ => null,
+        };
+        return NotificationsScreen(initialTab: initialTab);
+      },
     ),
     GoRoute(
       parentNavigatorKey: _rootNavigatorKey,

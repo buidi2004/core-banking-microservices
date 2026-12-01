@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
+import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
@@ -13,6 +14,7 @@ import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
 import 'package:flutter/rendering.dart';
+import 'package:sen_hong_bank/presentation/screens/home/notifications_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/curved_promo_banner.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_hong_smart_sliver_app_bar.dart';
 import 'package:sen_hong_bank/presentation/widgets/smart_search_modal_sheet.dart';
@@ -46,8 +48,12 @@ class _HomeScreenState extends State<HomeScreen>
   int _unreadNotifCount = 0;
   StreamSubscription? _notifSub;
   Timer? _refreshTimer;
+  Timer? _notifPrefetchTimer;
   late ScrollController _scrollController;
-  bool _showScrollToTop = false;
+  final ValueNotifier<bool> _showScrollToTopNotifier =
+      ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _isFloatingBarDismissedNotifier =
+      ValueNotifier<bool>(true);
 
   /// Animation trượt cho thanh công cụ thông minh (chỉ hiện khi vuốt ngón tay xuống)
   AnimationController? _floatingBarController;
@@ -58,7 +64,12 @@ class _HomeScreenState extends State<HomeScreen>
     _floatingBarController ??= AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 260),
-    );
+    )..addStatusListener((status) {
+        final isDismissed = status == AnimationStatus.dismissed;
+        if (_isFloatingBarDismissedNotifier.value != isDismissed) {
+          _isFloatingBarDismissedNotifier.value = isDismissed;
+        }
+      });
     _floatingBarAnimation ??= Tween<Offset>(
       begin: const Offset(0, -1.2), // Giấu hoàn toàn ở phía trên màn hình
       end: Offset.zero, // Trượt xuống vị trí hiển thị
@@ -169,7 +180,15 @@ class _HomeScreenState extends State<HomeScreen>
         size: size * 0.62,
       );
     }
-    return Image.asset(artPath, width: size, height: size, fit: BoxFit.contain);
+    final cachedPx = (size * 3).round();
+    return Image.asset(
+      artPath,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      cacheWidth: cachedPx,
+      cacheHeight: cachedPx,
+    );
   }
 
   Widget _buildFeaturedServiceCard(Map<String, dynamic> item) {
@@ -423,10 +442,8 @@ class _HomeScreenState extends State<HomeScreen>
         final direction = _scrollController.position.userScrollDirection;
 
         final shouldShowScrollToTop = offset > 300;
-        if (shouldShowScrollToTop != _showScrollToTop) {
-          setState(() {
-            _showScrollToTop = shouldShowScrollToTop;
-          });
+        if (shouldShowScrollToTop != _showScrollToTopNotifier.value) {
+          _showScrollToTopNotifier.value = shouldShowScrollToTop;
         }
 
         // Quy tắc hiển thị thanh công cụ thông minh:
@@ -456,6 +473,11 @@ class _HomeScreenState extends State<HomeScreen>
       });
     _loadAllData();
     _listenRealtime();
+    _notifPrefetchTimer = Timer(const Duration(milliseconds: 400), () {
+      if (mounted && AppSession.unlocked) {
+        unawaited(NotificationsScreen.prefetchBalanceNotifications());
+      }
+    });
   }
 
   /// Khi có biến động số dư realtime, làm mới số dư ví.
@@ -475,7 +497,10 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     _floatingBarController?.dispose();
+    _showScrollToTopNotifier.dispose();
+    _isFloatingBarDismissedNotifier.dispose();
     _refreshTimer?.cancel();
+    _notifPrefetchTimer?.cancel();
     _notifSub?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -553,7 +578,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    _initFloatingBar();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -581,77 +605,81 @@ class _HomeScreenState extends State<HomeScreen>
                 slivers: [
                   // 1. Header Lễ Hội SenBank Tích Hợp Toàn Bộ Thông Tin
                   SliverToBoxAdapter(
-                    child: VietnamHeroHeader(
-                      balance: _balance,
-                      isHidden: _hideBalance,
-                      overdraftLimit: _overdraftLimit,
-                      unreadCount: _unreadNotifCount,
-                      onToggleVisibility: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _hideBalance = !_hideBalance);
-                      },
-                      onNotificationTap: () {
-                        HapticFeedback.lightImpact();
-                        context.push('/notifications');
-                      },
-                      onSearchTap: () {
-                        HapticFeedback.lightImpact();
-                        showSmartSearchModalSheet(context);
-                      },
-                      onTransfer: () {
-                        HapticFeedback.mediumImpact();
-                        context.push('/transfer');
-                      },
-                      onDeposit: () {
-                        HapticFeedback.mediumImpact();
-                        context.push('/deposit');
-                      },
-                      onWithdraw: () {
-                        HapticFeedback.mediumImpact();
-                        context.push('/withdraw');
-                      },
-                      onProfileTap: () {
-                        HapticFeedback.selectionClick();
-                        context.push('/profile');
-                      },
-                      displayName: _displayName,
-                      accountNumber: _accountNumber,
+                    child: RepaintBoundary(
+                      child: VietnamHeroHeader(
+                        balance: _balance,
+                        isHidden: _hideBalance,
+                        overdraftLimit: _overdraftLimit,
+                        unreadCount: _unreadNotifCount,
+                        onToggleVisibility: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _hideBalance = !_hideBalance);
+                        },
+                        onNotificationTap: () {
+                          HapticFeedback.lightImpact();
+                          context.push('/notifications');
+                        },
+                        onSearchTap: () {
+                          HapticFeedback.lightImpact();
+                          showSmartSearchModalSheet(context);
+                        },
+                        onTransfer: () {
+                          HapticFeedback.mediumImpact();
+                          context.push('/transfer');
+                        },
+                        onDeposit: () {
+                          HapticFeedback.mediumImpact();
+                          context.push('/deposit');
+                        },
+                        onWithdraw: () {
+                          HapticFeedback.mediumImpact();
+                          context.push('/withdraw');
+                        },
+                        onProfileTap: () {
+                          HapticFeedback.selectionClick();
+                          context.push('/profile');
+                        },
+                        displayName: _displayName,
+                        accountNumber: _accountNumber,
+                      ),
                     ),
                   ),
 
                   // Dịch vụ nổi bật gối nhẹ lên đáy hero để rút ngắn phần đầu màn hình.
                   SliverToBoxAdapter(
-                    child: Transform.translate(
-                      offset: const Offset(0, -24),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              children: [
-                                _buildFeaturedServiceCard(_quickServices[0]),
-                                const SizedBox(width: 10),
-                                _buildFeaturedServiceCard(_quickServices[1]),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            GridView.builder(
-                              shrinkWrap: true,
-                              padding: EdgeInsets.zero,
-                              physics: const NeverScrollableScrollPhysics(),
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 4,
-                                mainAxisSpacing: 10,
-                                crossAxisSpacing: 10,
-                                mainAxisExtent: 104,
+                    child: RepaintBoundary(
+                      child: Transform.translate(
+                        offset: const Offset(0, -24),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  _buildFeaturedServiceCard(_quickServices[0]),
+                                  const SizedBox(width: 10),
+                                  _buildFeaturedServiceCard(_quickServices[1]),
+                                ],
                               ),
-                              itemCount: _quickServices.length - 2,
-                              itemBuilder: (context, index) =>
-                                  _buildServiceTile(_quickServices[index + 2]),
-                            ),
-                          ],
+                              const SizedBox(height: 10),
+                              GridView.builder(
+                                shrinkWrap: true,
+                                padding: EdgeInsets.zero,
+                                physics: const NeverScrollableScrollPhysics(),
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 4,
+                                  mainAxisSpacing: 10,
+                                  crossAxisSpacing: 10,
+                                  mainAxisExtent: 104,
+                                ),
+                                itemCount: _quickServices.length - 2,
+                                itemBuilder: (context, index) =>
+                                    _buildServiceTile(_quickServices[index + 2]),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -659,32 +687,38 @@ class _HomeScreenState extends State<HomeScreen>
 
                   // Banner Promotion đầu tiên - hiển thị ngay không cần scroll
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: CurvedPromoBanner(
-                        onRegisterTap: () {
-                          HapticFeedback.lightImpact();
-                          context.push('/promotions');
-                        },
+                    child: RepaintBoundary(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: CurvedPromoBanner(
+                          onRegisterTap: () {
+                            HapticFeedback.lightImpact();
+                            context.push('/promotions');
+                          },
+                        ),
                       ),
                     ),
                   ),
 
                   // Cụm 8 biểu tượng dịch vụ "Mua sắm - Giải trí - Đầu tư" nằm ngay dưới thanh Banner Carousel
                   SliverToBoxAdapter(
-                    child: _buildLifestyleServicesSection(),
+                    child: RepaintBoundary(
+                      child: _buildLifestyleServicesSection(),
+                    ),
                   ),
 
                   // Bottom Curved Promo & Feature Banner thứ hai - hiển thị ngay (không fade-in để tránh lỗi không hiển thị)
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                      child: CurvedPromoBanner(
-                        isDiagonalSlanted: true,
-                        onRegisterTap: () {
-                          HapticFeedback.lightImpact();
-                          context.push('/promotions');
-                        },
+                    child: RepaintBoundary(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                        child: CurvedPromoBanner(
+                          isDiagonalSlanted: true,
+                          onRegisterTap: () {
+                            HapticFeedback.lightImpact();
+                            context.push('/promotions');
+                          },
+                        ),
                       ),
                     ),
                   ),
@@ -697,58 +731,77 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
 
-            // Thanh công cụ thông minh tự động trượt xuống CHỈ KHI vuốt ngón tay xuống
+            // Thanh công cụ thông minh tự động trượt xuống CHỈ KHI vuốt ngón tay xuống.
+            // Tắt TickerMode & Offstage khi ẩn hoàn toàn để dừng BorderBeam + HintTicker off-screen.
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: SlideTransition(
-                position: _floatingBarAnimation!,
-                child: SenHongSmartHeaderBar(
-                  onNotificationTap: () {
-                    HapticFeedback.lightImpact();
-                    context.push('/notifications');
-                  },
-                  onMenuTap: () {
-                    HapticFeedback.selectionClick();
-                    context.push('/more');
-                  },
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _isFloatingBarDismissedNotifier,
+                builder: (context, isDismissed, child) {
+                  return Offstage(
+                    offstage: isDismissed,
+                    child: TickerMode(
+                      enabled: !isDismissed,
+                      child: child!,
+                    ),
+                  );
+                },
+                child: SlideTransition(
+                  position: _floatingBarAnimation!,
+                  child: SenHongSmartHeaderBar(
+                    onNotificationTap: () {
+                      HapticFeedback.lightImpact();
+                      context.push('/notifications');
+                    },
+                    onMenuTap: () {
+                      HapticFeedback.selectionClick();
+                      context.push('/more');
+                    },
+                  ),
                 ),
               ),
             ),
           ],
         ),
         // Nút scroll-to-top với hiệu ứng fade-in & Floating AI Assistant Widget
-        floatingActionButton: Padding(
-          padding: const EdgeInsets.only(bottom: 110, right: 4),
+        floatingActionButton: RepaintBoundary(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 110, right: 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (_showScrollToTop) ...[
-                AnimatedOpacity(
-                  opacity: _showScrollToTop ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 300),
-                  child: FloatingActionButton.small(
-                    heroTag: 'fab_scroll_top',
-                    backgroundColor: AppColors.primary.withOpacity(0.9),
-                    foregroundColor: Colors.white,
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      _scrollController.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 500),
-                        curve: Curves.easeInOutCubic,
-                      );
-                    },
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(CupertinoIcons.arrow_up),
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
+              ValueListenableBuilder<bool>(
+                valueListenable: _showScrollToTopNotifier,
+                builder: (context, showScrollToTop, _) {
+                  if (!showScrollToTop) return const SizedBox.shrink();
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FloatingActionButton.small(
+                        heroTag: 'fab_scroll_top',
+                        backgroundColor: AppColors.primary.withOpacity(0.9),
+                        foregroundColor: Colors.white,
+                        onPressed: () {
+                          HapticFeedback.mediumImpact();
+                          _scrollController.animateTo(
+                            0,
+                            duration: const Duration(milliseconds: 500),
+                            curve: Curves.easeInOutCubic,
+                          );
+                        },
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Icon(CupertinoIcons.arrow_up),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  );
+                },
+              ),
               // Nút Trợ lý AI Sen Hồng Floating Widget
               Tooltip(
                 message: 'Trợ lý AI Sen Hồng 24/7',
@@ -801,6 +854,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ],
           ),
+        ),
         ),
       ),
     );

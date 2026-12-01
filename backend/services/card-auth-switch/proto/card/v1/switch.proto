@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package card.v1;
+
+import "card/v1/card.proto";
+
+option go_package = "github.com/senhong/core-banking/contracts/gen/go/card/v1;cardv1";
+option java_multiple_files = true;
+option java_package = "com.fintech.contracts.card.v1";
+option java_outer_classname = "CardSwitchProto";
+option csharp_namespace = "Fintech.Contracts.Card.V1";
+
+service CardSwitchEngineService {
+  rpc EvaluateAuthorization(EvaluateAuthorizationRequest) returns (EvaluateAuthorizationResponse);
+  rpc ValidateLuhn(ValidateLuhnRequest) returns (ValidateLuhnResponse);
+  rpc GeneratePan(GeneratePanRequest) returns (GeneratePanResponse);
+}
+
+message EvaluateAuthorizationRequest {
+  string trace_id = 1;
+  string card_id = 2;
+  string pan = 3;
+  string card_status = 4;
+  bool online_payment = 5;
+  bool intl_payment = 6;
+  bool contactless = 7;
+  bool atm_withdraw = 8;
+  int64 available_limit_vnd = 9;
+  string mti = 10;
+  CardAuthChannel channel = 11;
+  int64 amount_vnd = 12;
+  bool pin_block_verified = 13;
+  bool international = 14;
+  string stan = 15;
+  string rrn = 16;
+}
+
+message EvaluateAuthorizationResponse {
+  bool approved = 1;
+  string iso_response_code = 2;
+  string auth_code = 3;
+  string decline_reason = 4;
+  int64 available_limit_after_vnd = 5;
+  string risk_decision = 6;
+  string engine_version = 7;
+}
+
+message ValidateLuhnRequest {
+  string pan = 1;
+}
+
+message ValidateLuhnResponse {
+  bool valid = 1;
+  string masked_pan = 2;
+  string scheme = 3;
+}
+
+message GeneratePanRequest {
+  string bin_prefix = 1;
+}
+
+message GeneratePanResponse {
+  string pan = 1;
+  string masked_pan = 2;
+}

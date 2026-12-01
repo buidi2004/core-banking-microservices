@@ -65,5 +65,39 @@ class CardRemoteDataSource {
     if (json['success'] != true || json['data'] is! Map) throw apiException(json);
     return Map<String, dynamic>.from(json['data'] as Map);
   }
+
+  Future<Map<String, dynamic>> authorizeCard(
+    String cardId, {
+    required int amountVnd,
+    required String channel,
+    String currency = 'VND',
+    String? merchantId,
+    String? mcc,
+    String? stan,
+    String? rrn,
+    bool pinBlockVerified = true,
+    bool international = false,
+    String? idempotencyKey,
+  }) async {
+    final idem = idempotencyKey ?? 'mob-auth-${DateTime.now().microsecondsSinceEpoch}';
+    final response = await _dio.post(
+      ApiConstants.cardAuthorize(cardId),
+      options: Options(headers: {'X-Idempotency-Key': idem}),
+      data: {
+        'amountVnd': amountVnd,
+        'currency': currency,
+        'channel': channel,
+        if (merchantId != null) 'merchantId': merchantId,
+        if (mcc != null) 'mcc': mcc,
+        if (stan != null) 'stan': stan,
+        if (rrn != null) 'rrn': rrn,
+        'pinBlockVerified': pinBlockVerified,
+        'international': international,
+      },
+    );
+    final json = Map<String, dynamic>.from(response.data as Map);
+    if (json['success'] != true || json['data'] is! Map) throw apiException(json);
+    return Map<String, dynamic>.from(json['data'] as Map);
+  }
 }
 

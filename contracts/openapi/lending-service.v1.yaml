@@ -1,0 +1,428 @@
+openapi: 3.0.3
+info:
+  title: Sen Hong Core Banking - Lending Service API
+  version: 1.0.0
+  description: >
+    1-1 API parity contract with payment-service LoanController (/api/v1/loans),
+    including CIC 5-group debt classification (TT 11/2021/TT-NHNN).
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+  - url: http://localhost:8089
+    description: lending-service direct
+
+paths:
+  /api/v1/loans/products:
+    get:
+      summary: List available loan products
+      responses:
+        '200':
+          description: Loan products list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanProductListApiResponse'
+
+  /api/v1/loans/apply:
+    post:
+      summary: Submit loan application (status PENDING_APPROVAL)
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanApplicationRequest'
+      responses:
+        '200':
+          description: Created loan application
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/v1/loans/pending:
+    get:
+      summary: List loan applications awaiting staff approval
+      responses:
+        '200':
+          description: Pending loans list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanListApiResponse'
+
+  /api/v1/loans/{id}/approve:
+    post:
+      summary: Approve and disburse loan (TELLER or MANAGER)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/StaffUserHeader'
+        - $ref: '#/components/parameters/StaffRolesHeader'
+      responses:
+        '200':
+          description: Disbursed loan contract
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanApiResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/loans/{id}/reject:
+    post:
+      summary: Reject pending loan application (TELLER or MANAGER)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: reason
+          in: query
+          required: false
+          schema: { type: string }
+        - $ref: '#/components/parameters/StaffUserHeader'
+        - $ref: '#/components/parameters/StaffRolesHeader'
+      responses:
+        '200':
+          description: Rejected loan contract
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanApiResponse'
+
+  /api/v1/loans:
+    get:
+      summary: List user loans
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+      responses:
+        '200':
+          description: User loans list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanListApiResponse'
+
+  /api/v1/loans/{id}:
+    get:
+      summary: Get loan contract detail by UUID or contractNumber
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/UserIdHeader'
+      responses:
+        '200':
+          description: Loan detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanApiResponse'
+
+  /api/v1/loans/{id}/schedule:
+    get:
+      summary: Get loan repayment schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/UserIdHeader'
+      responses:
+        '200':
+          description: Amortization schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanScheduleApiResponse'
+
+  /api/v1/loans/{id}/repay:
+    post:
+      summary: Repay scheduled loan term
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/UserIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanRepaymentRequest'
+      responses:
+        '200':
+          description: Repayment result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanRepaymentApiResponse'
+
+  /api/v1/loans/{id}/settle:
+    post:
+      summary: Early full settlement (remaining principal + 1% fee)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/UserIdHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pinToken: { type: string }
+      responses:
+        '200':
+          description: Settlement result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanRepaymentApiResponse'
+
+  /api/v1/loans/admin/cic-classify:
+    post:
+      summary: Run CIC 5-group debt classification and provision report
+      responses:
+        '200':
+          description: CIC report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CicReportApiResponse'
+
+  /api/v1/loans/admin/cic-report:
+    get:
+      summary: Get CIC 5-group debt classification report
+      responses:
+        '200':
+          description: CIC report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CicReportApiResponse'
+
+components:
+  parameters:
+    UserIdHeader:
+      name: X-User-Id
+      in: header
+      required: false
+      schema: { type: string, default: user-me }
+    StaffUserHeader:
+      name: X-User-Id
+      in: header
+      required: false
+      schema: { type: string, default: teller1 }
+    StaffRolesHeader:
+      name: X-User-Roles
+      in: header
+      required: false
+      schema: { type: string, default: ROLE_TELLER }
+
+  responses:
+    BadRequest:
+      description: Validation or business state failure
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorApiResponse' }
+    ErrorResponse:
+      description: Authorization or domain error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorApiResponse' }
+
+  schemas:
+    LoanProductDto:
+      type: object
+      required: [productType, productName, minAmount, maxAmount, annualRate, availableTerms]
+      properties:
+        productType: { type: string }
+        productName: { type: string }
+        description: { type: string }
+        minAmount: { type: number }
+        maxAmount: { type: number }
+        annualRate: { type: number }
+        availableTerms:
+          type: array
+          items: { type: integer }
+
+    LoanApplicationRequest:
+      type: object
+      required: [productType, amount, termMonths]
+      properties:
+        walletId: { type: string }
+        productType: { type: string }
+        amount: { type: number, minimum: 5000000, maximum: 50000000 }
+        termMonths: { type: integer }
+        purpose: { type: string }
+        pinToken: { type: string }
+        otpToken: { type: string }
+        otp: { type: string }
+
+    LoanApplicationResponse:
+      type: object
+      required: [contractNumber, userId, principalAmount, termMonths, status]
+      properties:
+        id: { type: string }
+        contractNumber: { type: string }
+        userId: { type: string }
+        walletId: { type: string }
+        productType: { type: string }
+        productName: { type: string }
+        principalAmount: { type: number }
+        amount: { type: number }
+        annualInterestRate: { type: number }
+        termMonths: { type: integer }
+        totalInterest: { type: number }
+        totalRepayment: { type: number }
+        monthlyPayment: { type: number }
+        status: { type: string, enum: [PENDING_APPROVAL, DISBURSED, REJECTED, SETTLED] }
+        disbursedAt: { type: string, nullable: true }
+        firstDueDate: { type: string, nullable: true }
+        approvedBy: { type: string, nullable: true }
+        approvedAt: { type: string, nullable: true }
+        rejectReason: { type: string, nullable: true }
+        cicGroup: { type: integer }
+        cicGroupName: { type: string }
+        overdueDays: { type: integer }
+        riskProvisionAmount: { type: number }
+
+    LoanScheduleItemDto:
+      type: object
+      required: [termNumber, dueDate, principalAmount, interestAmount, totalAmount, remainingBalance, status]
+      properties:
+        termNumber: { type: integer }
+        dueDate: { type: string }
+        principalAmount: { type: number }
+        interestAmount: { type: number }
+        totalAmount: { type: number }
+        remainingBalance: { type: number }
+        status: { type: string, enum: [DUE, UPCOMING, PAID] }
+        paidDate: { type: string, nullable: true }
+
+    LoanScheduleResponse:
+      type: object
+      required: [contractNumber, principalAmount, termMonths, schedule]
+      properties:
+        contractNumber: { type: string }
+        principalAmount: { type: number }
+        termMonths: { type: integer }
+        schedule:
+          type: array
+          items: { $ref: '#/components/schemas/LoanScheduleItemDto' }
+
+    LoanRepaymentRequest:
+      type: object
+      required: [termNumber]
+      properties:
+        termNumber: { type: integer }
+        amount: { type: number }
+        pinToken: { type: string }
+
+    LoanRepaymentResponse:
+      type: object
+      required: [contractNumber, termNumber, paidAmount, remainingPrincipal, status, isFullyRepaid]
+      properties:
+        contractNumber: { type: string }
+        termNumber: { type: integer }
+        paidAmount: { type: number }
+        remainingPrincipal: { type: number }
+        status: { type: string }
+        isFullyRepaid: { type: boolean }
+        message: { type: string }
+
+    CicDebtReportResponse:
+      type: object
+      required: [totalLoans, totalPrincipalOutstanding, totalRiskProvision]
+      properties:
+        totalLoans: { type: integer }
+        totalPrincipalOutstanding: { type: number }
+        totalRiskProvision: { type: number }
+        group1Count: { type: integer }
+        group1Amount: { type: number }
+        group2Count: { type: integer }
+        group2Amount: { type: number }
+        group3Count: { type: integer }
+        group3Amount: { type: number }
+        group4Count: { type: integer }
+        group4Amount: { type: number }
+        group5Count: { type: integer }
+        group5Amount: { type: number }
+        contracts:
+          type: array
+          items: { $ref: '#/components/schemas/LoanApplicationResponse' }
+
+    LoanProductListApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/LoanProductDto' }
+
+    LoanApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/LoanApplicationResponse' }
+
+    LoanListApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/LoanApplicationResponse' }
+
+    LoanScheduleApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/LoanScheduleResponse' }
+
+    LoanRepaymentApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/LoanRepaymentResponse' }
+
+    CicReportApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/CicDebtReportResponse' }
+
+    ErrorApiResponse:
+      type: object
+      required: [success, message, error, errorCode]
+      properties:
+        success: { type: boolean, enum: [false] }
+        message: { type: string }
+        data: { nullable: true }
+        error: { type: string }
+        errorCode: { type: string }

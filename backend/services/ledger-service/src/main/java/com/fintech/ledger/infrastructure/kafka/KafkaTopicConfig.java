@@ -86,4 +86,14 @@ public class KafkaTopicConfig {
         factory.setCommonErrorHandler(errorHandler);
         return factory;
     }
+
+    @Bean
+    public org.apache.kafka.clients.admin.NewTopic ledgerJournalPostedTopic() {
+        return org.springframework.kafka.config.TopicBuilder
+                .name(com.fintech.ledger.application.kafka.KafkaTopicConstants.TOPIC_LEDGER_JOURNAL_POSTED)
+                .partitions(6)
+                .replicas(1)
+                .config("cleanup.policy", "delete")
+                .build();
+    }
 }

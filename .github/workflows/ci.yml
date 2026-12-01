@@ -1,4 +1,4 @@
-name: Fintech E-Wallet CI/CD Pipeline
+name: Fintech E-Wallet Polyglot CI Pipeline
 
 on:
   push:
@@ -7,10 +7,41 @@ on:
     branches: [ main, master ]
 
 jobs:
-  backend-build-and-test:
-    name: Backend Build (Java 25 / Spring Boot 3.2.5)
+  contracts:
+    name: Contracts (Proto / OpenAPI / Event Schemas / Testdata)
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
+      - name: Setup Buf
+        uses: bufbuild/buf-setup-action@v1
+
+      - name: Lint Protobuf Contracts
+        working-directory: contracts
+        run: buf lint
+
+      - name: Check Protobuf Breaking Changes
+        if: github.event_name == 'pull_request'
+        working-directory: contracts
+        run: |
+          if git cat-file -e "origin/${{ github.base_ref }}:contracts/buf.yaml" 2>/dev/null; then
+            buf breaking --against "../../.git#branch=origin/${{ github.base_ref }},subdir=contracts"
+          else
+            echo "contracts/ not on base branch yet; skipping breaking check."
+          fi
+
+      - name: Validate OpenAPI, JSON Schemas, Testdata, and Golden Fixtures
+        run: |
+          python3 -m pip install --quiet pyyaml jsonschema
+          python3 contracts/scripts/validate_contracts.py
+
+  java:
+    name: Java Backend (Java 25 / Spring Boot 3.2.5)
+    runs-on: ubuntu-latest
+    needs: [ contracts ]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
@@ -22,5 +53,137 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Compile and Package All Microservices
-        run: mvn clean package -DskipTests
+      - name: Compile and Run Unit and Contract Tests
+        working-directory: backend
+        run: mvn test -Dtest='!*IT,!*IntegrationTest,!*E2eTest' -DfailIfNoTests=false
+
+      - name: Package Artifacts
+        working-directory: backend
+        run: mvn package -DskipTests
+
+  integration:
+    name: Java Integration & Testcontainers
+    runs-on: ubuntu-latest
+    needs: [ java ]
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Run Testcontainers Integration Tests
+        working-directory: backend
+        run: mvn test -Dtest='*IntegrationTest,*E2eTest' -DfailIfNoTests=false
+
+  go:
+    name: Go Services (risk-limit & card)
+    runs-on: ubuntu-latest
+    needs: [ contracts ]
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - name: Verify Go Services (gofmt, vet, race test, govulncheck)
+        run: |
+          shopt -s nullglob
+          mods=(backend/services/*-service/go.mod)
+          if [ ${#mods[@]} -eq 0 ]; then
+            echo "No Go services initialized yet (Phase T0); gate active and waiting."
+            exit 0
+          fi
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          for gomod in "${mods[@]}"; do
+            svc_dir="$(dirname "$gomod")"
+            echo "=== Checking $svc_dir ==="
+            unformatted="$(gofmt -l "$svc_dir")"
+            if [ -n "$unformatted" ]; then
+              echo "Unformatted files in $svc_dir:" >&2
+              echo "$unformatted" >&2
+              exit 1
+            fi
+            (cd "$svc_dir" && go vet ./... && go test -race -cover ./... && "$(go env GOPATH)/bin/govulncheck" ./...)
+            if [ -d "$svc_dir/internal/domain" ]; then
+              cov="$(cd "$svc_dir" && go test -coverprofile=/tmp/domain.cov ./internal/domain | grep -oE '[0-9]+\.[0-9]+%' | head -n1 | tr -d '%')"
+              awk -v c="${cov:-0}" 'BEGIN { if (c + 0 < 80.0) { printf "Domain coverage %.1f%% < 80%%\n", c; exit 1 } }'
+            fi
+          done
+
+  dotnet:
+    name: C# .NET 9 Services (reconciliation & lending)
+    runs-on: ubuntu-latest
+    needs: [ contracts ]
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 9 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Verify C# Services (format, warnaserror, test + coverage)
+        run: |
+          shopt -s nullglob
+          solutions=(backend/services/*-service/*.sln)
+          if [ ${#solutions[@]} -eq 0 ]; then
+            echo "No .NET solutions initialized yet (Phase T0); gate active and waiting."
+            exit 0
+          fi
+          for sln in "${solutions[@]}"; do
+            svc_dir="$(dirname "$sln")"
+            echo "=== Checking $svc_dir ==="
+            (
+              set -e
+              cd "$svc_dir"
+              find . -type d \( -name TestResults -o -name StrykerOutput \) -exec rm -rf {} +
+              dotnet restore
+              dotnet format --verify-no-changes
+              dotnet build --no-restore -p:TreatWarningsAsErrors=true
+              dotnet test --no-build --collect:"XPlat Code Coverage"
+            )
+            python3 - "$svc_dir" << 'PYEOF'
+import glob, sys, xml.etree.ElementTree as ET
+from collections import defaultdict
+
+svc_dir = sys.argv[1]
+reports = sorted(glob.glob(f"{svc_dir}/**/coverage.cobertura.xml", recursive=True))
+if not reports:
+    sys.exit(f"No Cobertura coverage report found under {svc_dir}")
+
+domain_lines = defaultdict(dict)
+for r in reports:
+    root = ET.parse(r).getroot()
+    for pkg in root.findall(".//package"):
+        name = pkg.attrib.get("name", "")
+        if not name.endswith(".Domain"):
+            continue
+        for cls in pkg.findall(".//class"):
+            fname = cls.attrib.get("filename", "")
+            for ln in cls.findall("./lines/line"):
+                key = (fname, ln.attrib.get("number", ""))
+                hits = int(ln.attrib.get("hits", "0"))
+                domain_lines[name][key] = domain_lines[name].get(key, False) or (hits > 0)
+
+if not domain_lines:
+    sys.exit(f"No *.Domain package coverage found under {svc_dir}")
+
+for pkg_name, lines in sorted(domain_lines.items()):
+    covered = sum(1 for v in lines.values() if v)
+    total = len(lines)
+    rate = (100.0 * covered / total) if total else 0.0
+    print(f"{pkg_name} merged line coverage: {rate:.2f}% ({covered}/{total})")
+    if rate < 80.0:
+        sys.exit(f"Domain coverage {rate:.2f}% < 80.0% in {svc_dir}")
+PYEOF
+          done

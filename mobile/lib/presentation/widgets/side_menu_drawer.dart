@@ -4,12 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
 import 'user_avatar_widget.dart';
@@ -40,11 +40,17 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
 
   Future<void> _loadProfile() async {
     try {
-      const storage = FlutterSecureStorage();
-      final token = await storage.read(key: AppConstants.keyAccessToken);
+      const storage = AppSecureStorage.instance;
+      final token = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyAccessToken,
+      );
       if (token == null || token.isEmpty) return;
 
-      final savedPhone = await storage.read(key: AppConstants.keyPhoneNumber);
+      final savedPhone = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyPhoneNumber,
+      );
       if (savedPhone != null &&
           savedPhone.isNotEmpty &&
           mounted &&
@@ -265,18 +271,17 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
                 ),
                 onPressed: () async {
                   Navigator.pop(context);
+                  AppSession.unlocked = false;
                   try {
                     final prefs = await SharedPreferences.getInstance();
                     final localAuth = AuthLocalDataSourceImpl(prefs: prefs);
                     final authRemote = AuthRemoteDataSource(local: localAuth);
-                    await authRemote.logout();
+                    await authRemote.logoutImmediate();
                   } catch (e) {
                     debugPrint('[SideMenuDrawer] Logout error: $e');
-                  } finally {
-                    AppSession.unlocked = false;
-                    if (context.mounted) {
-                      context.go('/auth/login');
-                    }
+                  }
+                  if (context.mounted) {
+                    context.go('/auth/login');
                   }
                 },
                 icon: const Icon(CupertinoIcons.square_arrow_right_fill,

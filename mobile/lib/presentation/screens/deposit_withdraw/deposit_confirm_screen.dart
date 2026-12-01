@@ -1,10 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
@@ -44,8 +44,10 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
 
   Future<void> _loadTargetAccount() async {
     try {
-      const storage = FlutterSecureStorage();
-      final phone = await storage.read(key: AppConstants.keyPhoneNumber);
+      final phone = await AppSecureStorage.safeRead(
+        AppSecureStorage.instance,
+        key: AppConstants.keyPhoneNumber,
+      );
       if (phone != null && phone.isNotEmpty && mounted) {
         final masked = phone.length > 4
             ? '(*${phone.substring(phone.length - 4)})'
@@ -147,7 +149,7 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                   children: [
                     // Summary Glass Card
                     GlassCard(
-                      quality: GlassQuality.minimal,
+                      quality: GlassQuality.standard,
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Column(
@@ -203,7 +205,7 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
 
                     // Daily Deposit Limit Card
                     GlassCard(
-                      quality: GlassQuality.minimal,
+                      quality: GlassQuality.standard,
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(

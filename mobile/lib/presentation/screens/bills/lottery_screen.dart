@@ -582,7 +582,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
 
   Widget _buildPickedNumbersCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -763,7 +763,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
 
   Widget _buildAutoRecurringCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -815,7 +815,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
 
   Widget _buildPrizeStructureCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

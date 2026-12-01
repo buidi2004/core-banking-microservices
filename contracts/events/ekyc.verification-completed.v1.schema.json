@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/ekyc.verification-completed.v1.schema.json",
+  "title": "EkycVerificationCompletedEvent",
+  "description": "Event emitted via Outbox when an eKYC verification workflow finishes in ekyc-service",
+  "allOf": [
+    {
+      "$ref": "./envelope.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "const": "banking.ekyc.verification-completed.v1"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "userId",
+            "sessionId",
+            "applicationId",
+            "decision",
+            "verificationStatus",
+            "kycTier",
+            "modelVersions",
+            "completedAt"
+          ],
+          "properties": {
+            "userId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sessionId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "applicationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decision": {
+              "type": "string",
+              "enum": [
+                "APPROVED",
+                "MANUAL_REVIEW",
+                "REJECTED"
+              ]
+            },
+            "verificationStatus": {
+              "type": "string",
+              "enum": [
+                "APPROVED",
+                "PENDING",
+                "REJECTED"
+              ]
+            },
+            "kycTier": {
+              "type": "string",
+              "enum": [
+                "UNVERIFIED",
+                "BASIC",
+                "VERIFIED",
+                "ENTERPRISE"
+              ]
+            },
+            "documentNumberMasked": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "livenessScore": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "faceSimilarity": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "modelVersions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "capability",
+                  "modelName",
+                  "modelVersion"
+                ],
+                "properties": {
+                  "capability": {
+                    "type": "string"
+                  },
+                  "modelName": {
+                    "type": "string"
+                  },
+                  "modelVersion": {
+                    "type": "string"
+                  },
+                  "modelSha256": {
+                    "type": "string"
+                  },
+                  "executionProvider": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "completedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

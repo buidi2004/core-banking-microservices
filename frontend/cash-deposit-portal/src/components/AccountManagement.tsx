@@ -1,12 +1,58 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AdminAccount, LoggedInStaff, CustomerDetail } from '../types';
+import { AdminAccount, LoggedInStaff } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
 import { CustomerDetailModal } from './CustomerDetailModal';
-import { 
-  Users, Search, Filter, ShieldAlert, ShieldCheck, Lock, Unlock, 
-  RefreshCw, DollarSign, CheckCircle2, AlertCircle, Download, Landmark, Trash2, Eye
+import { CreateCustomerModal } from './CreateCustomerModal';
+import { realtimeNotificationManager, RealtimeNotification } from '../realtime';
+import {
+  Users,
+  Lock,
+  Unlock,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Landmark,
+  Trash2,
+  Eye,
+  UserPlus,
+  Filter,
+  ShieldCheck,
+  ShieldAlert,
+  Wallet,
 } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatCard, StatCardTone } from '@/components/shared/StatCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { EmptyState, ErrorAlert, Field, SearchInput, Spinner } from '@/components/shared/form';
 
 interface AccountManagementProps {
   staff: LoggedInStaff;
@@ -22,6 +68,16 @@ export function AccountManagement({ staff }: AccountManagementProps) {
   const [actionMessage, setActionMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<AdminAccount | null>(null);
   const [showDetailModal, setShowDetailModal] = useState<boolean>(false);
+  const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
+
+  // Confirm / Overdraft dialogs (thay thế window.confirm / window.prompt / alert)
+  const [toggleTarget, setToggleTarget] = useState<AdminAccount | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminAccount | null>(null);
+  const [accrueOpen, setAccrueOpen] = useState<boolean>(false);
+  const [overdraftTarget, setOverdraftTarget] = useState<AdminAccount | null>(null);
+  const [overdraftInput, setOverdraftInput] = useState<string>('0');
+  const [overdraftError, setOverdraftError] = useState<string>('');
+  const [overdraftBusy, setOverdraftBusy] = useState<boolean>(false);
 
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
@@ -48,46 +104,64 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     fetchAccounts();
   }, [fetchAccounts]);
 
-  const handleToggleStatus = async (account: AdminAccount) => {
-    const isCurrentlyActive = account.status === 'ACTIVE';
-    const nextStatus = isCurrentlyActive ? 'BLOCKED' : 'ACTIVE';
-    const confirmPrompt = isCurrentlyActive
-      ? `Bạn có chắc chắn muốn KHÓA tài khoản ví của ${account.customerName} (${account.phoneNumber}) không? Tài khoản sẽ bị chặn mọi giao dịch ghi nợ/ghi có.`
-      : `Bạn có muốn MỞ KHÓA tài khoản ví của ${account.customerName} (${account.phoneNumber}) không?`;
+  useEffect(() => {
+    const unsubscribe = realtimeNotificationManager.subscribe((notif: RealtimeNotification) => {
+      if (notif.type === 'EKYC_COMPLETED' || notif.type === 'CUSTOMER_CREATED') {
+        setTimeout(() => fetchAccounts(), 350);
+      }
+    });
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchAccounts();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fetchAccounts]);
 
-    if (!window.confirm(confirmPrompt)) return;
+  const confirmToggleStatus = async () => {
+    if (!toggleTarget) return;
+    const isCurrentlyActive = toggleTarget.status === 'ACTIVE';
+    const nextStatus = isCurrentlyActive ? 'BLOCKED' : 'ACTIVE';
 
     setLoading(true);
-    const result = await ApiService.updateWalletStatus(staff, account.walletId, nextStatus);
+    const result = await ApiService.updateWalletStatus(staff, toggleTarget.walletId, nextStatus);
     if (result.success) {
       setActionMessage({
         text: `${result.message || 'Cập nhật trạng thái ví thành công'}`,
-        type: 'success'
+        type: 'success',
       });
       fetchAccounts();
     } else {
       setActionMessage({
         text: `${result.message || 'Cập nhật trạng thái ví thất bại'}`,
-        type: 'error'
+        type: 'error',
       });
       setLoading(false);
     }
   };
 
   const totalBalance = accounts.reduce((sum, acc) => sum + (acc.balance || 0), 0);
-  const activeCount = accounts.filter(acc => acc.status === 'ACTIVE').length;
-  const blockedCount = accounts.filter(acc => acc.status === 'BLOCKED').length;
+  const activeCount = accounts.filter((acc) => acc.status === 'ACTIVE').length;
+  const blockedCount = accounts.filter((acc) => acc.status === 'BLOCKED').length;
 
   const handleExportAccountsCsv = () => {
     if (accounts.length === 0) {
-      alert('Không có dữ liệu tài khoản để xuất CSV');
+      setActionMessage({ text: 'Không có dữ liệu tài khoản để xuất CSV', type: 'error' });
       return;
     }
     const bom = '\ufeff';
-    const header = 'STT,Họ và Tên,Số Điện Thoại,Số CCCD/CMND,Số Tài Khoản,Mã Ví,Số Dư Thực Tế (VND),Hạn Mức Thấu Chi (VND),Tổng Khả Dụng (VND),Trạng Thái,Cấp Độ eKYC,Thời Gian Mở\n';
-    const rows = accounts.map((acc, idx) =>
-      `${idx + 1},"${acc.customerName}","${acc.phoneNumber}","${acc.citizenId || ''}","${acc.accountNumber}","${acc.walletId}",${acc.balance || 0},${acc.overdraftLimit || 0},${(acc.balance || 0) + (acc.overdraftLimit || 0)},"${acc.status}","${acc.kycTier}","${acc.createdAt || ''}"`
-    ).join('\n');
+    const header =
+      'STT,Họ và Tên,Số Điện Thoại,Số CCCD/CMND,Số Tài Khoản,Mã Ví,Số Dư Thực Tế (VND),Hạn Mức Thấu Chi (VND),Tổng Khả Dụng (VND),Trạng Thái,Cấp Độ eKYC,Thời Gian Mở\n';
+    const rows = accounts
+      .map(
+        (acc, idx) =>
+          `${idx + 1},"${acc.customerName}","${acc.phoneNumber}","${acc.citizenId || ''}","${acc.accountNumber}","${acc.walletId}",${acc.balance || 0},${acc.overdraftLimit || 0},${(acc.balance || 0) + (acc.overdraftLimit || 0)},"${acc.status}","${acc.kycTier}","${acc.createdAt || ''}"`
+      )
+      .join('\n');
     const blob = new Blob([bom + header + rows], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -99,96 +173,81 @@ export function AccountManagement({ staff }: AccountManagementProps) {
     document.body.removeChild(a);
   };
 
-  // Tính năng 4.1: Cấp / thu hồi hạn mức thấu chi cho ví khách hàng (0 - 200 triệu VND)
-  const handleSetOverdraftLimit = async (account: AdminAccount) => {
-    const input = window.prompt(
-      `Cấp/điều chỉnh hạn mức tín dụng thấu chi cho ví của ${account.customerName} (${account.phoneNumber}).\n\n` +
-      `LƯU Ý: Hạn mức thấu chi là khoản cấp tín dụng cho phép chi tiêu vượt số dư, KHÔNG PHẢI nạp tiền mặt vào ví.\n` +
-      `Số dư thực tế hiện tại: ${(account.balance || 0).toLocaleString('vi-VN')} VND\n` +
-      `Hạn mức thấu chi hiện tại: ${(account.overdraftLimit || 0).toLocaleString('vi-VN')} VND\n\n` +
-      `Nhập hạn mức thấu chi mới (Nhập 0 để thu hồi):`,
-      String(account.overdraftLimit || 0)
-    );
-    if (input === null) return;
-    const limit = Number(input);
+  const openOverdraftDialog = (account: AdminAccount) => {
+    setOverdraftTarget(account);
+    setOverdraftInput(String(account.overdraftLimit || 0));
+    setOverdraftError('');
+  };
+
+  const handleSaveOverdraftLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!overdraftTarget) return;
+    const limit = Number(overdraftInput);
     if (!Number.isFinite(limit) || limit < 0 || limit > 200000000) {
-      alert('Hạn mức thấu chi phải nằm trong khoảng [0 - 200.000.000] VND');
+      setOverdraftError('Hạn mức thấu chi phải nằm trong khoảng [0 - 200.000.000] VND');
       return;
     }
 
-    setLoading(true);
-    const result = await ApiService.setOverdraftLimit(staff, account.walletId, limit);
+    setOverdraftBusy(true);
+    setOverdraftError('');
+    const result = await ApiService.setOverdraftLimit(staff, overdraftTarget.walletId, limit);
+    setOverdraftBusy(false);
+
     if (result.success) {
+      setOverdraftTarget(null);
       setActionMessage({ text: `${result.message || 'Cập nhật hạn mức thấu chi thành công'}`, type: 'success' });
       fetchAccounts();
     } else {
-      setActionMessage({ text: `${result.message || 'Cập nhật hạn mức thấu chi thất bại'}`, type: 'error' });
-      setLoading(false);
+      setOverdraftError(result.message || 'Cập nhật hạn mức thấu chi thất bại');
     }
   };
 
-  // Xoá tài khoản khách hàng (Admin / Giám đốc); số dư dương được chuyển vào tài khoản treo chờ.
-  const handleDeleteAccount = async (account: AdminAccount) => {
-    // Kiểm tra ví đang bị khóa AML
+  const handleDeleteClick = (account: AdminAccount) => {
     if (account.status === 'BLOCKED') {
-      alert(
-        `Không thể xoá tài khoản đang bị khóa (BLOCKED) do nghi vấn rửa tiền AML.\n\n` +
-        `Khách hàng: ${account.customerName} (${account.phoneNumber})\n` +
-        `Vui lòng hoàn tất điều tra trước khi xoá.`
-      );
+      setActionMessage({
+        type: 'error',
+        text: `Không thể xoá tài khoản đang bị khóa (BLOCKED) do nghi vấn rửa tiền AML (${account.customerName} — ${account.phoneNumber}). Vui lòng hoàn tất điều tra trước khi xoá.`,
+      });
       return;
     }
+    setDeleteTarget(account);
+  };
 
-    const confirmed = window.confirm(
-      `CẢNH BÁO: Thao tác xoá tài khoản KHÔNG THỂ HOÀN TÁC!\n\n` +
-      `Bạn đang yêu cầu XOÁ VĨNH VIỄN tài khoản:\n` +
-      `• Khách hàng: ${account.customerName}\n` +
-      `• Số điện thoại: ${account.phoneNumber}\n` +
-      `• Mã ví: ${account.walletId}\n` +
-      `• Số dư: ${(account.balance || 0).toLocaleString('vi-VN')} VND\n\n` +
-      ((account.balance || 0) > 0
-        ? `Số dư sẽ được đưa vào luồng hạch toán tài khoản treo chờ; bút toán sổ cái kép được xử lý sau khi xác nhận xóa.\n\n`
-        : '') +
-      `Toàn bộ thông tin sau sẽ bị xoá:\n` +
-      `- Ví điện tử (wallet)\n` +
-      `- Hồ sơ người dùng (identity profile)\n` +
-      `- Thông tin KYC\n\n` +
-      `Nhấn OK để xác nhận xoá.`
-    );
-    if (!confirmed) return;
-
+  const confirmDeleteAccount = async () => {
+    if (!deleteTarget) return;
     setLoading(true);
-    const result = await ApiService.deleteCustomerAccount(staff, account.walletId);
+    const result = await ApiService.deleteCustomerAccount(staff, deleteTarget.walletId);
     if (result.success) {
       setActionMessage({
         text: `${result.message || 'Xoá tài khoản khách hàng thành công'}`,
-        type: 'success'
+        type: 'success',
       });
       fetchAccounts();
     } else {
       setActionMessage({
         text: `${result.message || 'Xoá tài khoản thất bại'}`,
-        type: 'error'
+        type: 'error',
       });
       setLoading(false);
     }
   };
 
-  // Tính năng 4.1: Batch tính lãi vay thấu chi theo ngày trên phần dư nợ âm
-  const handleAccrueOverdraftInterest = async () => {
-    if (!window.confirm('Xác nhận tính lãi vay thấu chi trên phần dư nợ âm (16%/năm, tính theo ngày) của toàn bộ tài khoản ví?')) return;
+  const confirmAccrueOverdraftInterest = async () => {
     setLoading(true);
     try {
       const res = await ApiService.accrueOverdraftInterest(staff, 16.0, 1);
       if (res.success) {
-        alert(`${res.message}\nSố ví bị trừ lãi: ${res.data?.walletsCharged}\nTổng tiền lãi: ${formatCurrency(res.data?.totalInterestCharged || 0)}`);
+        setActionMessage({
+          type: 'success',
+          text: `${res.message || 'Đã tính lãi vay thấu chi'} — Số ví bị trừ lãi: ${res.data?.walletsCharged ?? 0}, Tổng tiền lãi: ${formatCurrency(res.data?.totalInterestCharged || 0)}`,
+        });
         fetchAccounts();
       } else {
-        alert(`Lỗi: ${res.message}`);
+        setActionMessage({ type: 'error', text: `Lỗi: ${res.message}` });
+        setLoading(false);
       }
     } catch (e: any) {
-      alert(`Lỗi: ${e.message}`);
-    } finally {
+      setActionMessage({ type: 'error', text: `Lỗi: ${e.message}` });
       setLoading(false);
     }
   };
@@ -196,478 +255,316 @@ export function AccountManagement({ staff }: AccountManagementProps) {
   const renderKycBadge = (tier?: string) => {
     const t = (tier || '').toUpperCase();
     if (t === 'VERIFIED_BIOMETRIC' || t === 'TIER_2' || t === 'BIOMETRIC') {
-      return (
-        <span className="badge badge-emerald" style={{ fontSize: '11px', padding: '3px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-          <CheckCircle2 size={11} />
-          <span>NFC / Sinh trắc</span>
-        </span>
-      );
+      return <StatusBadge tone="success" icon={<CheckCircle2 />} label="NFC / Sinh trắc" />;
     }
     if (t === 'VERIFIED') {
-      return (
-        <span className="badge badge-emerald" style={{ fontSize: '11px', padding: '3px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-          <CheckCircle2 size={11} />
-          <span>Đã xác thực</span>
-        </span>
-      );
+      return <StatusBadge tone="success" icon={<CheckCircle2 />} label="Đã xác thực" />;
     }
     if (t === 'TIER_1') {
-      return (
-        <span className="badge badge-cyan" style={{ fontSize: '11px', padding: '3px 8px' }}>
-          Cấp 1 (Căn cước)
-        </span>
-      );
+      return <StatusBadge tone="info" label="Cấp 1 (Căn cước)" />;
     }
-    return (
-      <span style={{
-        fontSize: '11px',
-        padding: '3px 8px',
-        borderRadius: '999px',
-        fontWeight: 600,
-        background: '#f1f5f9',
-        color: 'var(--tone-warning)',
-        border: '1px solid #cbd5e1',
-        display: 'inline-block'
-      }}>
-        Chưa định danh
-      </span>
-    );
+    return <StatusBadge tone="warning" label="Chưa định danh" />;
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Header & Thống Kê Tổng Quan */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        background: 'var(--bg-card)',
-        padding: '18px 24px',
-        borderRadius: 'var(--radius-card)',
-        border: '1px solid var(--border-color)',
-        boxShadow: 'var(--shadow-card)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{
-            background: 'rgba(30, 58, 138, 0.1)',
-            padding: '12px',
-            borderRadius: '12px',
-            color: 'var(--text-main)'
-          }}>
-            <Users size={28} />
-          </div>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--text-main)' }}>
-              QUẢN TRỊ DANH MỤC &amp; BỘ LỌC TÀI KHOẢN KHÁCH HÀNG
-            </h2>
-            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              Phân hệ Giám đốc / Quản trị viên: Tra cứu theo SĐT, Tên, Số dư và Kiểm soát khóa/mở khóa tài khoản ví (AML)
-            </p>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <button
-            type="button"
-            onClick={handleAccrueOverdraftInterest}
-            disabled={loading}
-            className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', color: 'var(--text-secondary)' }}
-            title="Tính lãi vay thấu chi trên phần dư nợ âm (16%/năm theo ngày)"
-          >
-            <Landmark size={14} />
-            <span>Lãi Thấu Chi</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportAccountsCsv}
-            disabled={loading || accounts.length === 0}
-            className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', color: 'var(--text-secondary)' }}
-          >
-            <Download size={14} />
-            <span>Xuất Danh Mục (CSV)</span>
-          </button>
-          <button
-            type="button"
-            onClick={fetchAccounts}
-            disabled={loading}
-            className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px' }}
-          >
-            <RefreshCw size={14} className={loading ? 'spin' : ''} />
-            <span>Làm mới dữ liệu</span>
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
-        <div className="card" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG TÀI KHOẢN HIỂN THỊ</div>
-          <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: 'var(--text-main)' }}>
-            {accounts.length}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Tài khoản khách hàng</div>
-        </div>
-
-        <div className="card" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--success-green)', fontWeight: 600 }}>HOẠT ĐỘNG (ACTIVE)</div>
-          <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: 'var(--success-green)' }}>
-            {activeCount}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Sẵn sàng giao dịch</div>
-        </div>
-
-        <div className="card" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--danger-red)', fontWeight: 600 }}>ĐANG KHÓA (BLOCKED)</div>
-          <div className="mono" style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: 'var(--danger-red)' }}>
-            {blockedCount}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Chặn giao dịch AML</div>
-        </div>
-
-        <div className="card" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>TỔNG SỐ DƯ TỒN VÍ</div>
-          <div className="mono" style={{ fontSize: '20px', fontWeight: 800, marginTop: '8px', color: 'var(--text-secondary)' }}>
-            {formatCurrency(totalBalance)}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Thanh khoản khách hàng</div>
-        </div>
-      </div>
-
-      {/* Thông báo kết quả thao tác */}
-      {actionMessage && (
-        <div style={{
-          padding: '12px 16px',
-          borderRadius: '8px',
-          fontSize: '13px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          background: actionMessage.type === 'success' ? '#f1f5f9' : '#f1f5f9',
-          border: `1px solid ${actionMessage.type === 'success' ? '#cbd5e1' : '#cbd5e1'}`,
-          color: actionMessage.type === 'success' ? 'var(--tone-positive)' : 'var(--tone-negative)',
-        }}>
-          {actionMessage.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-          <span>{actionMessage.text}</span>
-        </div>
-      )}
-
-      {/* Bộ Lọc Đa Tiêu Chí */}
-      <div className="card" style={{ padding: '18px 24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', fontSize: '14px', fontWeight: 700, color: 'var(--text-main)' }}>
-          <Filter size={16} />
-          <span>BỘ LỌC TÀI KHOẢN ĐA TIÊU CHÍ (REAL-TIME FILTER)</span>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: '12px', alignItems: 'end' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)' }}>
-              Từ khóa tìm kiếm (SĐT, Số CCCD/CMND, Tên khách hàng, Mã ví)
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                type="text"
-                placeholder="Ví dụ: 0901234567, 079099000123, BUI VAN DI..."
-                value={keyword}
-                onChange={e => setKeyword(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px 9px 34px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-color)',
-                  fontSize: '13px',
-                  background: 'var(--bg-main)'
-                }}
-              />
-              <Search size={15} style={{ position: 'absolute', left: '10px', top: '11px', color: 'var(--text-muted)' }} />
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)' }}>
-              Trạng thái tài khoản
-            </label>
-            <select
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: '6px',
-                border: '1px solid var(--border-color)',
-                fontSize: '13px',
-                background: 'var(--bg-main)'
-              }}
+    <div className="flex flex-col gap-4">
+      <SectionCard
+        title="Quản trị danh mục & bộ lọc tài khoản khách hàng"
+        description="Phân hệ Giám đốc / Quản trị viên: Tra cứu theo SĐT, Tên, Số dư và kiểm soát khóa/mở khóa tài khoản ví (AML)"
+        icon={<Users />}
+        actions={
+          <>
+            <Button type="button" size="sm" onClick={() => setShowCreateModal(true)} disabled={loading}>
+              <UserPlus />
+              Tạo tài khoản
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAccrueOpen(true)}
+              disabled={loading}
+              title="Tính lãi vay thấu chi trên phần dư nợ âm (16%/năm theo ngày)"
             >
-              <option value="ALL">-- Tất cả trạng thái --</option>
-              <option value="ACTIVE">Hoạt động (ACTIVE)</option>
-              <option value="BLOCKED">Đã khóa (BLOCKED)</option>
-            </select>
-          </div>
+              <Landmark />
+              Lãi Thấu Chi
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportAccountsCsv}
+              disabled={loading || accounts.length === 0}
+            >
+              <Download />
+              Xuất Danh Mục (CSV)
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={fetchAccounts} disabled={loading}>
+              <RefreshCw className={loading ? 'animate-spin' : ''} />
+              Làm mới dữ liệu
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Tổng tài khoản hiển thị"
+            value={accounts.length}
+            hint="Tài khoản khách hàng"
+            icon={<Users />}
+          />
+          <StatCardTone
+            label="Hoạt động (ACTIVE)"
+            value={activeCount}
+            tone="positive"
+            hint="Sẵn sàng giao dịch"
+            icon={<ShieldCheck />}
+          />
+          <StatCardTone
+            label="Đang khóa (BLOCKED)"
+            value={blockedCount}
+            tone="negative"
+            hint="Chặn giao dịch AML"
+            icon={<ShieldAlert />}
+          />
+          <StatCard
+            label="Tổng số dư tồn ví"
+            value={formatCurrency(totalBalance)}
+            hint="Thanh khoản khách hàng"
+            icon={<Wallet />}
+          />
+        </div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)' }}>
-              Số dư tối thiểu (VND)
-            </label>
-            <input
+        {actionMessage ? (
+          actionMessage.type === 'error' ? (
+            <ErrorAlert>{actionMessage.text}</ErrorAlert>
+          ) : (
+            <Alert>
+              <CheckCircle2 className="text-emerald-600 dark:text-emerald-400" />
+              <AlertDescription>{actionMessage.text}</AlertDescription>
+            </Alert>
+          )
+        ) : null}
+      </SectionCard>
+
+      <SectionCard
+        title="Bộ lọc tài khoản đa tiêu chí (Real-time Filter)"
+        icon={<Filter />}
+        size="sm"
+      >
+        <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+          <Field label="Từ khóa tìm kiếm (SĐT, Số CCCD/CMND, Tên khách hàng, Mã ví)">
+            <SearchInput
+              value={keyword}
+              onChange={setKeyword}
+              placeholder="Ví dụ: 0901234567, 079099000123, BUI VAN DI..."
+            />
+          </Field>
+
+          <Field label="Trạng thái tài khoản">
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">-- Tất cả trạng thái --</SelectItem>
+                <SelectItem value="ACTIVE">Hoạt động (ACTIVE)</SelectItem>
+                <SelectItem value="BLOCKED">Đã khóa (BLOCKED)</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <Field label="Số dư tối thiểu (VND)">
+            <Input
               type="number"
               placeholder="Min Balance"
               value={minBalance}
-              onChange={e => setMinBalance(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: '6px',
-                border: '1px solid var(--border-color)',
-                fontSize: '13px',
-                background: 'var(--bg-main)'
-              }}
+              onChange={(e) => setMinBalance(e.target.value)}
             />
-          </div>
+          </Field>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)' }}>
-              Số dư tối đa (VND)
-            </label>
-            <input
+          <Field label="Số dư tối đa (VND)">
+            <Input
               type="number"
               placeholder="Max Balance"
               value={maxBalance}
-              onChange={e => setMaxBalance(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: '6px',
-                border: '1px solid var(--border-color)',
-                fontSize: '13px',
-                background: 'var(--bg-main)'
-              }}
+              onChange={(e) => setMaxBalance(e.target.value)}
             />
-          </div>
+          </Field>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={() => {
               setKeyword('');
               setStatusFilter('ALL');
               setMinBalance('');
               setMaxBalance('');
             }}
-            className="btn btn-outline"
-            style={{ padding: '9px 16px', fontSize: '13px' }}
           >
             Đặt lại
-          </button>
+          </Button>
         </div>
-      </div>
+      </SectionCard>
 
-      {/* Danh Sách Bảng Tài Khoản */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <table className="table" style={{ margin: 0, width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ background: 'var(--bg-card-subtle)', textAlign: 'left', borderBottom: '1px solid var(--border-color)' }}>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700 }}>KHÁCH HÀNG</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700 }}>SỐ ĐIỆN THOẠI</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700 }}>MÃ VÍ / SỐ TK</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700, textAlign: 'right' }}>SỐ DƯ THỰC TẾ (VÍ)</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700, textAlign: 'right' }}>HẠN MỨC THẤU CHI</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700, textAlign: 'right' }}>TỔNG KHẢ DỤNG</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700, textAlign: 'center' }}>TIÊU CHUẨN KYC</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700, textAlign: 'center' }}>TRẠNG THÁI</th>
-              <th style={{ padding: '12px 14px', fontSize: '12px', fontWeight: 700, textAlign: 'center' }}>THAO TÁC</th>
-            </tr>
-          </thead>
-          <tbody>
+      <SectionCard
+        title="Danh sách tài khoản khách hàng"
+        description={`Hiển thị ${accounts.length} tài khoản khớp bộ lọc`}
+        icon={<Users />}
+        contentClassName="px-0 pb-0"
+      >
+        <Table className="text-xs">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Khách hàng</TableHead>
+              <TableHead>Liên hệ / Mã ví</TableHead>
+              <TableHead className="text-right">Số dư &amp; Thấu chi</TableHead>
+              <TableHead className="text-right">Tổng khả dụng</TableHead>
+              <TableHead className="text-center">KYC</TableHead>
+              <TableHead className="text-center">Trạng thái</TableHead>
+              <TableHead className="pr-5 text-right">Thao tác</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {accounts.length === 0 ? (
-              <tr>
-                <td colSpan={9} style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)', fontSize: '14px' }}>
-                  Không tìm thấy tài khoản nào phù hợp với bộ lọc hiện tại.
-                </td>
-              </tr>
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <EmptyState
+                    icon={<Users />}
+                    message="Không tìm thấy tài khoản nào phù hợp với bộ lọc hiện tại."
+                    hint={loading ? 'Đang đồng bộ danh mục từ Core Banking...' : 'Thử thay đổi từ khóa hoặc bộ lọc trạng thái'}
+                  />
+                </TableCell>
+              </TableRow>
             ) : (
-              accounts.map(acc => {
+              accounts.map((acc) => {
                 const isBlocked = acc.status === 'BLOCKED';
                 const isOverdrawn = (acc.balance || 0) < 0;
                 const availableTotal = (acc.balance || 0) + (acc.overdraftLimit || 0);
+                const shortAccount =
+                  acc.accountNumber && !acc.accountNumber.includes('-')
+                    ? acc.accountNumber
+                    : `...${acc.walletId.slice(-8)}`;
 
                 return (
-                  <tr key={acc.walletId} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    {/* 1. KHÁCH HÀNG */}
-                    <td style={{ padding: '12px 14px' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '13px' }}>
-                        {acc.customerName}
+                  <TableRow key={acc.walletId}>
+                    <TableCell className="pl-5 max-w-[170px]">
+                      <div className="font-semibold leading-snug">{acc.customerName}</div>
+                      <div className="font-mono text-muted-foreground text-[11px]" title={acc.userId}>
+                        Mã: {acc.userId ? (acc.userId.length > 10 ? acc.userId.substring(0, 8) + '...' : acc.userId) : '—'}
                       </div>
-                      <div className="mono" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
-                        Mã: {acc.userId ? (acc.userId.length > 12 ? acc.userId.substring(0, 8) + '...' : acc.userId) : '—'}
+                    </TableCell>
+
+                    <TableCell>
+                      <div className="font-mono font-medium">{acc.phoneNumber || '—'}</div>
+                      <div className="font-mono text-muted-foreground text-[11px]" title={acc.walletId}>
+                        {acc.citizenId ? `CCCD: ${acc.citizenId}` : `Ví: ${shortAccount}`}
                       </div>
-                    </td>
+                    </TableCell>
 
-                    {/* 2. SỐ ĐIỆN THOẠI & CCCD */}
-                    <td style={{ padding: '12px 14px' }}>
-                      <div className="mono" style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '12.5px' }}>
-                        {acc.phoneNumber || '—'}
-                      </div>
-                      {acc.citizenId && (
-                        <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                          CCCD: {acc.citizenId}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* 3. MÃ VÍ / SỐ TK */}
-                    <td style={{ padding: '12px 14px' }}>
-                      <span className="mono" style={{ fontSize: '11.5px', color: 'var(--text-muted)' }} title={acc.walletId}>
-                        {acc.accountNumber && !acc.accountNumber.includes('-')
-                          ? acc.accountNumber
-                          : `...${acc.walletId.slice(-8)}`}
-                      </span>
-                    </td>
-
-                    {/* 4. SỐ DƯ THỰC TẾ (VÍ) */}
-                    <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                      <span className="mono" style={{
-                        fontWeight: 800,
-                        fontSize: '13.5px',
-                        color: isOverdrawn ? 'var(--danger-red)' : 'var(--text-main)'
-                      }}>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <div
+                        className={
+                          isOverdrawn
+                            ? 'font-mono font-semibold text-destructive tabular-nums'
+                            : 'font-mono font-semibold tabular-nums'
+                        }
+                      >
                         {formatCurrency(acc.balance || 0)}
-                      </span>
-                      {isOverdrawn && (
-                        <div style={{ fontSize: '10px', color: 'var(--danger-red)', fontWeight: 600, marginTop: '2px' }}>
-                          Dư nợ âm
-                        </div>
-                      )}
-                    </td>
-
-                    {/* 5. HẠN MỨC THẤU CHI */}
-                    <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                      </div>
                       {(acc.overdraftLimit || 0) > 0 ? (
-                        <span className="mono badge badge-emerald" style={{ fontSize: '11px', padding: '3px 8px' }}>
-                          {formatCurrency(acc.overdraftLimit)}
-                        </span>
+                        <div className="mt-0.5 font-mono text-emerald-600 text-[11px] tabular-nums dark:text-emerald-400">
+                          TC: {formatCurrency(acc.overdraftLimit)}
+                        </div>
                       ) : (
-                        <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>0 đ</span>
+                        <div className="text-muted-foreground text-[11px]">TC: 0 đ</div>
                       )}
-                    </td>
+                    </TableCell>
 
-                    {/* 6. TỔNG KHẢ DỤNG */}
-                    <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                      <span className="mono" style={{
-                        fontWeight: 800,
-                        fontSize: '13.5px',
-                        color: 'var(--success-green)'
-                      }}>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <span className="font-mono font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
                         {formatCurrency(availableTotal)}
                       </span>
-                      {(acc.overdraftLimit || 0) > 0 && (
-                        <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                          Gốc: {formatCurrency(acc.balance || 0)} + TC
-                        </div>
-                      )}
-                    </td>
+                      {isOverdrawn ? (
+                        <div className="text-[11px] font-medium text-destructive">Dư nợ âm</div>
+                      ) : null}
+                    </TableCell>
 
-                    {/* 7. TIÊU CHUẨN KYC */}
-                    <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                      {renderKycBadge(acc.kycTier)}
-                    </td>
+                    <TableCell className="whitespace-nowrap text-center">{renderKycBadge(acc.kycTier)}</TableCell>
 
-                    {/* 8. TRẠNG THÁI */}
-                    <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                      <span className={`badge ${isBlocked ? 'badge-rose' : 'badge-emerald'}`} style={{ padding: '4px 10px', fontSize: '11px' }}>
-                        {isBlocked ? 'ĐÃ KHÓA' : 'HOẠT ĐỘNG'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                      <div style={{ display: 'inline-flex', gap: '6px' }}>
-                        <button
+                    <TableCell className="whitespace-nowrap text-center">
+                      <StatusBadge
+                        tone={isBlocked ? 'negative' : 'success'}
+                        label={isBlocked ? 'ĐÃ KHÓA' : 'HOẠT ĐỘNG'}
+                      />
+                    </TableCell>
+
+                    <TableCell className="pr-5">
+                      <div className="ml-auto grid w-max grid-cols-2 gap-1">
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={() => {
                             setSelectedCustomer(acc);
                             setShowDetailModal(true);
                           }}
                           disabled={loading}
-                          className="btn btn-outline"
-                          style={{
-                            padding: '6px 12px',
-                            fontSize: '11.5px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            color: 'var(--text-secondary)',
-                          }}
                           title="Xem chi tiết thông tin khách hàng"
                         >
-                          <Eye size={13} />
-                          <span>Xem chi tiết</span>
-                        </button>
-                        <button
+                          <Eye />
+                          Xem chi tiết
+                        </Button>
+                        <Button
                           type="button"
-                          onClick={() => handleSetOverdraftLimit(acc)}
+                          variant="outline"
+                          size="xs"
+                          onClick={() => openOverdraftDialog(acc)}
                           disabled={loading}
-                          className="btn btn-outline"
-                          style={{
-                            padding: '6px 12px',
-                            fontSize: '11.5px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            color: 'var(--text-secondary)'
-                          }}
-                          title={acc.overdraftLimit ? `Cấp/thu hồi hạn mức thấu chi (hiện tại: ${formatCurrency(acc.overdraftLimit)})` : 'Cấp hạn mức thấu chi'}
+                          title={
+                            acc.overdraftLimit
+                              ? `Cấp/thu hồi hạn mức thấu chi (hiện tại: ${formatCurrency(acc.overdraftLimit)})`
+                              : 'Cấp hạn mức thấu chi'
+                          }
                         >
-                          <Landmark size={13} />
-                          <span>Thấu chi</span>
-                        </button>
-                        <button
+                          <Landmark />
+                          Thấu chi
+                        </Button>
+                        <Button
                           type="button"
-                          onClick={() => handleToggleStatus(acc)}
+                          variant={isBlocked ? 'outline' : 'destructive'}
+                          size="xs"
+                          onClick={() => setToggleTarget(acc)}
                           disabled={loading}
-                          className={`btn ${isBlocked ? 'btn-emerald' : 'btn-rose'}`}
-                          style={{
-                            padding: '6px 12px',
-                            fontSize: '11.5px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px'
-                          }}
                           title={isBlocked ? 'Mở khóa tài khoản ví' : 'Khóa tài khoản ví do nghi vấn rửa tiền'}
                         >
-                          {isBlocked ? <Unlock size={13} /> : <Lock size={13} />}
-                          <span>{isBlocked ? 'Mở khóa ví' : 'Khóa tài khoản'}</span>
-                        </button>
-                        <button
+                          {isBlocked ? <Unlock /> : <Lock />}
+                          {isBlocked ? 'Mở khóa ví' : 'Khóa tài khoản'}
+                        </Button>
+                        <Button
                           type="button"
-                          onClick={() => handleDeleteAccount(acc)}
+                          variant="destructive"
+                          size="xs"
+                          onClick={() => handleDeleteClick(acc)}
                           disabled={loading || staff.role === 'TELLER'}
-                          className="btn"
-                          style={{
-                            padding: '6px 12px',
-                            fontSize: '11.5px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            background: 'var(--tone-negative)',
-                            color: '#cbd5e1',
-                            border: '1px solid var(--tone-negative)'
-                          }}
-                          title={staff.role === 'TELLER'
-                            ? 'Chỉ Giám đốc hoặc Quản trị viên mới được xoá tài khoản'
-                            : 'Xoá tài khoản khách hàng (không thể hoàn tác)'}
+                          title={
+                            staff.role === 'TELLER'
+                              ? 'Chỉ Giám đốc hoặc Quản trị viên mới được xoá tài khoản'
+                              : 'Xoá tài khoản khách hàng (không thể hoàn tác)'
+                          }
                         >
-                          <Trash2 size={13} />
-                          <span>Xoá TK</span>
-                        </button>
+                          <Trash2 />
+                          Xoá TK
+                        </Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })
             )}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </SectionCard>
 
       {/* Modal Xem Chi Tiết Khách Hàng */}
       {selectedCustomer && (
@@ -681,7 +578,138 @@ export function AccountManagement({ staff }: AccountManagementProps) {
           }}
         />
       )}
+
+      {/* Modal Tạo Tài Khoản Khách Hàng */}
+      <CreateCustomerModal
+        staff={staff}
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onCreated={() => {
+          fetchAccounts();
+          setTimeout(() => fetchAccounts(), 600);
+        }}
+      />
+
+      {/* Dialog Cấp/Điều chỉnh Hạn mức Thấu chi */}
+      <Dialog open={Boolean(overdraftTarget)} onOpenChange={(open) => { if (!open) setOverdraftTarget(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Điều chỉnh hạn mức thấu chi</DialogTitle>
+            <DialogDescription>
+              {overdraftTarget
+                ? `Khách hàng ${overdraftTarget.customerName} (${overdraftTarget.phoneNumber}) — Hạn mức tín dụng cho phép chi vượt số dư (không phải nạp tiền mặt).`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          {overdraftTarget ? (
+            <form onSubmit={handleSaveOverdraftLimit} className="flex flex-col gap-4">
+              {overdraftError ? <ErrorAlert>{overdraftError}</ErrorAlert> : null}
+              <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-xs">
+                <div>
+                  <div className="text-muted-foreground">Số dư thực tế</div>
+                  <div className="font-mono font-semibold tabular-nums">
+                    {formatCurrency(overdraftTarget.balance || 0)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Hạn mức hiện tại</div>
+                  <div className="font-mono font-semibold tabular-nums">
+                    {formatCurrency(overdraftTarget.overdraftLimit || 0)}
+                  </div>
+                </div>
+              </div>
+              <Field
+                label="Hạn mức thấu chi mới (VND)"
+                hint="Khoảng cho phép: 0 – 200.000.000 VND (nhập 0 để thu hồi)"
+              >
+                <Input
+                  type="number"
+                  min={0}
+                  max={200000000}
+                  step={100000}
+                  value={overdraftInput}
+                  onChange={(e) => setOverdraftInput(e.target.value)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOverdraftTarget(null)}
+                  disabled={overdraftBusy}
+                >
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={overdraftBusy}>
+                  {overdraftBusy ? <Spinner /> : null}
+                  Lưu hạn mức
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Khóa / Mở khóa Ví */}
+      <ConfirmDialog
+        open={Boolean(toggleTarget)}
+        onOpenChange={(open) => { if (!open) setToggleTarget(null); }}
+        onConfirm={confirmToggleStatus}
+        title={toggleTarget?.status === 'ACTIVE' ? 'Khóa tài khoản ví khách hàng' : 'Mở khóa tài khoản ví'}
+        description={
+          toggleTarget?.status === 'ACTIVE'
+            ? `Bạn có chắc chắn muốn KHÓA tài khoản ví của ${toggleTarget.customerName} (${toggleTarget.phoneNumber})? Tài khoản sẽ bị chặn mọi giao dịch ghi nợ/ghi có.`
+            : toggleTarget
+              ? `Bạn có muốn MỞ KHÓA tài khoản ví của ${toggleTarget.customerName} (${toggleTarget.phoneNumber})?`
+              : ''
+        }
+        confirmLabel={toggleTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa ví'}
+        destructive={toggleTarget?.status === 'ACTIVE'}
+      />
+
+      {/* Dialog Xoá Tài Khoản */}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        onConfirm={confirmDeleteAccount}
+        title="CẢNH BÁO: Xoá vĩnh viễn tài khoản"
+        description={
+          deleteTarget
+            ? `Thao tác xoá tài khoản ${deleteTarget.customerName} (${deleteTarget.phoneNumber}) KHÔNG THỂ HOÀN TÁC. Toàn bộ ví điện tử, hồ sơ định danh và KYC sẽ bị xoá.`
+            : ''
+        }
+        confirmLabel="Xác nhận xoá vĩnh viễn"
+        destructive
+      >
+        {deleteTarget ? (
+          <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-1">
+            <div>
+              <span className="text-muted-foreground">Mã ví:</span>{' '}
+              <span className="font-mono font-medium">{deleteTarget.walletId}</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Số dư:</span>{' '}
+              <span className="font-mono font-semibold">{formatCurrency(deleteTarget.balance || 0)}</span>
+            </div>
+            {(deleteTarget.balance || 0) > 0 ? (
+              <p className="pt-1 text-amber-600 dark:text-amber-400">
+                Số dư dương sẽ được đưa vào luồng hạch toán tài khoản treo chờ; bút toán sổ cái kép được xử lý sau khi xác nhận xóa.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </ConfirmDialog>
+
+      {/* Dialog Tính Lãi Thấu Chi */}
+      <ConfirmDialog
+        open={accrueOpen}
+        onOpenChange={setAccrueOpen}
+        onConfirm={confirmAccrueOverdraftInterest}
+        title="Tính lãi vay thấu chi theo ngày"
+        description="Xác nhận tính lãi vay thấu chi trên phần dư nợ âm (16%/năm, tính theo ngày) của toàn bộ tài khoản ví?"
+        confirmLabel="Chạy tính lãi"
+      />
     </div>
   );
 }
-

@@ -17,6 +17,7 @@ import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -145,6 +146,53 @@ class CustomerDetailControllerTest {
         mockMvc.perform(get("/api/v1/customers/{userId}/detail", "user-001")
                         .header("X-User-Id", "staff-user-1")
                         .header("X-User-Role", "ROLE_USER"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldCreateCustomer_whenStaffSubmitsValidPayload() throws Exception {
+        CustomerDetailResponse created = mockDetail();
+        when(customerDetailService.createCustomer(eq("staff-teller-1"), eq("ROLE_TELLER"), eq("BR_Q1"), any()))
+                .thenReturn(created);
+
+        String body = """
+                {
+                  "fullName": "Nguyen Van A",
+                  "phoneNumber": "0901234567",
+                  "email": "nguyenvana@example.com",
+                  "password": "Password123!"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/customers")
+                        .header("X-User-Id", "staff-teller-1")
+                        .header("X-User-Role", "ROLE_TELLER")
+                        .header("X-Branch-Id", "BR_Q1")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.data.userId", is("user-001")));
+    }
+
+    @Test
+    void shouldReturn403_whenNonStaffCreatesCustomer() throws Exception {
+        when(customerDetailService.createCustomer(anyString(), eq("ROLE_USER"), any(), any()))
+                .thenThrow(new SecurityException("Không được phép"));
+
+        String body = """
+                {
+                  "fullName": "Nguyen Van A",
+                  "phoneNumber": "0901234567",
+                  "email": "nguyenvana@example.com"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/customers")
+                        .header("X-User-Id", "user-001")
+                        .header("X-User-Role", "ROLE_USER")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isForbidden());
     }
 }

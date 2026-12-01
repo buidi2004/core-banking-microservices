@@ -183,8 +183,12 @@ class _ReferralScreenState extends State<ReferralScreen> {
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: AdaptiveLiquidGlassLayer(
+                    quality: GlassQuality.premium,
+                    settings: kGlassGroupedFormMaterial,
+                    blendAmount: 0.0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Promo Banner
                       Container(
@@ -263,7 +267,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
 
                       // Referral Code Box
                       GlassCard(
-                        quality: GlassQuality.standard,
                         child: Padding(
                           padding: const EdgeInsets.all(20),
                           child: Column(
@@ -352,7 +355,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
                         children: [
                           Expanded(
                             child: GlassCard(
-                              quality: GlassQuality.minimal,
                               child: Padding(
                                 padding: const EdgeInsets.all(16),
                                 child: Column(
@@ -383,7 +385,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: GlassCard(
-                              quality: GlassQuality.minimal,
                               child: Padding(
                                 padding: const EdgeInsets.all(16),
                                 child: Column(
@@ -423,7 +424,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       const SizedBox(height: 12),
 
                       GlassCard(
-                        quality: GlassQuality.minimal,
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -451,7 +451,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       const SizedBox(height: 12),
 
                       GlassCard(
-                        quality: GlassQuality.minimal,
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -529,7 +528,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
 
                       if (_invitedFriends.isEmpty)
                         GlassCard(
-                          quality: GlassQuality.minimal,
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Center(
@@ -564,7 +562,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: GlassCard(
-                              quality: GlassQuality.minimal,
                               child: Padding(
                                 padding: const EdgeInsets.all(14),
                                 child: Row(
@@ -654,7 +651,6 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       const SizedBox(height: 10),
 
                       GlassCard(
-                        quality: GlassQuality.minimal,
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -674,6 +670,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       ),
                       const SizedBox(height: 20),
                     ],
+                  ),
                   ),
                 ),
               ),

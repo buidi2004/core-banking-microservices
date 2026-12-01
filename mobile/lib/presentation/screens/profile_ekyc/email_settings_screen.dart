@@ -4,8 +4,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
@@ -45,9 +45,11 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
   }
 
   Future<void> _loadProfileData() async {
-    const storage = FlutterSecureStorage();
     try {
-      final savedName = await storage.read(key: AppConstants.keyFullName);
+      final savedName = await AppSecureStorage.safeRead(
+        AppSecureStorage.instance,
+        key: AppConstants.keyFullName,
+      );
       if (savedName != null && savedName.isNotEmpty && mounted) {
         setState(() => _companyNameCtrl.text = savedName.toUpperCase());
       }
@@ -296,7 +298,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
             const SizedBox(height: 12),
 
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Column(
                 children: [
                   SwitchListTile.adaptive(
@@ -376,7 +378,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
             const SizedBox(height: 12),
 
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -434,7 +436,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
             const SizedBox(height: 12),
 
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -519,7 +521,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(

@@ -14,6 +14,9 @@ class AppConstants {
   static const String keyAvatarUrl = 'avatar_url';
   static const String keyHeroBanner = 'home_hero_banner';
   static const String keyCustomHeroBanner = 'home_hero_banner_custom';
+  static const String keyLoginBackground = 'login_screen_background';
+  static const String keyCustomLoginBackground =
+      'login_screen_background_custom';
   static const String keyPinToken = 'pin_token';
   static const String keyBiometricEnabled = 'biometric_enabled';
   static const String keyHideBalance = 'hide_balance';

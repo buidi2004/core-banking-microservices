@@ -22,7 +22,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   final TextEditingController _voucherInputController = TextEditingController();
   int _selectedTab =
       0; // 0: Ưu Đãi, 1: Trả Góp Nhà & Xe, 2: Sự Kiện, 3: Voucher
-  int _currentBannerIndex = 0;
+  final ValueNotifier<int> _currentBannerIndexNotifier = ValueNotifier<int>(0);
   int _selectedCategoryIndex = 0;
   String _searchQuery = '';
   Timer? _bannerTimer;
@@ -174,7 +174,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         WidgetsBinding.instance.runtimeType.toString().contains('Test');
     if (!isTest) {
       _startBannerTimer();
-      _loadPromotionContent();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadPromotionContent();
+      });
     }
   }
 
@@ -374,7 +376,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     _bannerTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
       if (_heroBanners.isEmpty) return;
       if (_bannerController.hasClients) {
-        final nextPage = (_currentBannerIndex + 1) % _heroBanners.length;
+        final nextPage =
+            (_currentBannerIndexNotifier.value + 1) % _heroBanners.length;
         _bannerController.animateToPage(
           nextPage,
           duration: const Duration(milliseconds: 600),
@@ -402,6 +405,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   void dispose() {
     _bannerTimer?.cancel();
     _bannerController.dispose();
+    _currentBannerIndexNotifier.dispose();
     _searchController.dispose();
     _voucherInputController.dispose();
     super.dispose();
@@ -685,6 +689,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // TAB 1: TẤT CẢ ƯU ĐÃI
   // ===========================================================================
   Widget _buildUuDaiTab() {
+    final filteredPromotions = _filteredPromotions;
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
@@ -698,7 +703,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         ),
 
         // Hero Mega Banners Carousel
-        _buildHeroBannerCarousel(),
+        RepaintBoundary(child: _buildHeroBannerCarousel()),
 
         // SenPoint Club Bar
         Padding(
@@ -773,7 +778,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Ưu đãi hấp dẫn (${_filteredPromotions.length})',
+                  'Ưu đãi hấp dẫn (${filteredPromotions.length})',
                   style: const TextStyle(
                       color: AppColors.textPrimaryLight,
                       fontSize: 16,
@@ -792,7 +797,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           ),
         ),
 
-        if (_filteredPromotions.isEmpty)
+        if (filteredPromotions.isEmpty)
           const Padding(
             padding: EdgeInsets.all(40),
             child: Center(
@@ -815,9 +820,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             ),
           )
         else
-          ..._filteredPromotions.map((p) => Padding(
+          ...filteredPromotions.map((p) => Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: _buildPromotionCard(p),
+                child: RepaintBoundary(child: _buildPromotionCard(p)),
               )),
       ],
     );
@@ -1228,7 +1233,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           child: PageView.builder(
             controller: _bannerController,
             onPageChanged: (idx) {
-              setState(() => _currentBannerIndex = idx);
+              _currentBannerIndexNotifier.value = idx;
               HapticFeedback.selectionClick();
             },
             itemCount: _heroBanners.length,
@@ -1251,8 +1256,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               final String route =
                   (banner['route'] as String?) ?? '/promotions';
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+              return RepaintBoundary(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: GestureDetector(
                   onTap: () {
                     HapticFeedback.lightImpact();
@@ -1293,7 +1299,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               right: 0,
                               top: 0,
                               bottom: 0,
-                              width: MediaQuery.of(context).size.width * 0.58,
+                              width: MediaQuery.sizeOf(context).width * 0.58,
                               child: ShaderMask(
                                 shaderCallback: (rect) {
                                   return const LinearGradient(
@@ -1312,6 +1318,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                   imagePath,
                                   fit: BoxFit.cover,
                                   alignment: Alignment.center,
+                                  cacheWidth: 900,
                                   errorBuilder: (_, __, ___) =>
                                       const SizedBox.shrink(),
                                 ),
@@ -1319,17 +1326,17 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                             ),
 
                           // 2. Lớp phủ trắng xanh sáng bên trái để giữ chữ rõ nét, không ám tối
-                          Positioned.fill(
+                          const Positioned.fill(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
                                   begin: Alignment.centerLeft,
                                   end: Alignment.centerRight,
-                                  stops: const [0.0, 0.48, 0.78, 1.0],
+                                  stops: [0.0, 0.48, 0.78, 1.0],
                                   colors: [
-                                    const Color(0xFFF7FBFF),
-                                    const Color(0xF0E6F3FF),
-                                    const Color(0x99CBE8FF),
+                                    Color(0xFFF7FBFF),
+                                    Color(0xF0E6F3FF),
+                                    Color(0x99CBE8FF),
                                     Colors.transparent,
                                   ],
                                 ),
@@ -1372,6 +1379,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                     cardImagePath,
                                     height: 100,
                                     fit: BoxFit.contain,
+                                    cacheWidth: 420,
                                     errorBuilder: (_, __, ___) =>
                                         const SizedBox.shrink(),
                                   ),
@@ -1423,7 +1431,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                 ConstrainedBox(
                                   constraints: BoxConstraints(
                                     maxWidth:
-                                        MediaQuery.of(context).size.width *
+                                        MediaQuery.sizeOf(context).width *
                                             0.56,
                                   ),
                                   child: Column(
@@ -1494,26 +1502,30 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     ),
                   ),
                 ),
+                ),
               );
             },
           ),
         ),
         const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(
-            _heroBanners.length,
-            (idx) => AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              height: 4,
-              width: _currentBannerIndex == idx ? 22 : 6,
-              decoration: BoxDecoration(
-                color: _currentBannerIndex == idx
-                    ? AppColors.brandBlue
-                    : AppColors.brandNavy.withOpacity(0.20),
-                borderRadius: BorderRadius.circular(12),
+        ValueListenableBuilder<int>(
+          valueListenable: _currentBannerIndexNotifier,
+          builder: (context, activeIdx, _) => Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              _heroBanners.length,
+              (idx) => AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutCubic,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                height: 4,
+                width: activeIdx == idx ? 22 : 6,
+                decoration: BoxDecoration(
+                  color: activeIdx == idx
+                      ? AppColors.brandBlue
+                      : AppColors.brandNavy.withOpacity(0.20),
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),
@@ -1571,6 +1583,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             child: Image.asset(
               'assets/icons/senbank_lotus_isolated.png',
               fit: BoxFit.contain,
+              cacheWidth: 150,
+              cacheHeight: 150,
               errorBuilder: (_, __, ___) => const Icon(
                 CupertinoIcons.suit_diamond_fill,
                 color: AppColors.primary,
@@ -1763,6 +1777,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                             width: 48,
                             height: 48,
                             fit: BoxFit.contain,
+                            cacheWidth: 144,
+                            cacheHeight: 144,
                             errorBuilder: (_, __, ___) => Icon(
                               item['icon'] as IconData,
                               color: accent,
@@ -2126,6 +2142,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                         imagePath,
                         fit: BoxFit.cover,
                         alignment: Alignment.centerRight,
+                        cacheWidth: 900,
                         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                       ),
                     ),
@@ -2617,6 +2634,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                         ? Image.asset(
                             imagePath,
                             fit: BoxFit.cover,
+                            cacheWidth: 150,
+                            cacheHeight: 150,
                             errorBuilder: (_, __, ___) => Icon(
                               deal['icon'] as IconData,
                               color: Colors.white,
@@ -2805,6 +2824,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             child: Image.asset(
               'assets/images/service-icons/promo_3d_gift.png',
               fit: BoxFit.contain,
+              cacheWidth: 144,
+              cacheHeight: 144,
               errorBuilder: (_, __, ___) => const Icon(CupertinoIcons.rosette,
                   color: AppColors.primary, size: 26),
             ),

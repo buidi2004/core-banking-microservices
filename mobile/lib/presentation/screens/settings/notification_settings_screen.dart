@@ -446,7 +446,7 @@ class _NotificationSettingsScreenState
 
   Widget _buildChannelsCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -492,7 +492,7 @@ class _NotificationSettingsScreenState
 
   Widget _buildSoundCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -603,7 +603,7 @@ class _NotificationSettingsScreenState
 
   Widget _buildTypesCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -679,7 +679,7 @@ class _NotificationSettingsScreenState
     }
 
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -759,7 +759,7 @@ class _NotificationSettingsScreenState
 
   Widget _buildDndCard() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

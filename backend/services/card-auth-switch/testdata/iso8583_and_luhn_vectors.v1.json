@@ -1,0 +1,42 @@
+{
+  "version": "1.0.0",
+  "luhnVectors": [
+    { "pan": "4288990012345671", "valid": true,  "scheme": "VISA",  "masked": "•••• •••• •••• 5671" },
+    { "pan": "9704220088990019", "valid": true,  "scheme": "NAPAS", "masked": "•••• •••• •••• 0019" },
+    { "pan": "4791000011223349", "valid": true,  "scheme": "VISA",  "masked": "•••• •••• •••• 3349" },
+    { "pan": "4288990088996687", "valid": false, "scheme": "VISA",  "reason": "bad check digit" },
+    { "pan": "970422008899001",  "valid": false, "scheme": "NAPAS", "reason": "length != 16" }
+  ],
+  "authorizationCases": [
+    {
+      "id": "CARD-AUTH-01-POS-APPROVE",
+      "card": { "status": "ACTIVE", "onlinePayment": true, "intlPayment": false, "contactless": true, "atmWithdraw": true, "availableLimitVnd": 10000000 },
+      "request": { "mti": "0100", "channel": "POS", "amountVnd": 500000, "international": false, "pinBlockVerified": true },
+      "expected": { "approved": true, "isoResponseCode": "00" }
+    },
+    {
+      "id": "CARD-AUTH-02-LOCKED-DECLINE",
+      "card": { "status": "LOCKED", "onlinePayment": true, "intlPayment": true, "contactless": true, "atmWithdraw": true, "availableLimitVnd": 10000000 },
+      "request": { "mti": "0100", "channel": "POS", "amountVnd": 100000, "international": false, "pinBlockVerified": true },
+      "expected": { "approved": false, "isoResponseCode": "05", "declineReason": "CARD_LOCKED" }
+    },
+    {
+      "id": "CARD-AUTH-03-ECOM-DISABLED-DECLINE",
+      "card": { "status": "ACTIVE", "onlinePayment": false, "intlPayment": true, "contactless": true, "atmWithdraw": true, "availableLimitVnd": 10000000 },
+      "request": { "mti": "0100", "channel": "ECOM", "amountVnd": 250000, "international": false, "pinBlockVerified": false },
+      "expected": { "approved": false, "isoResponseCode": "57", "declineReason": "CHANNEL_DISABLED" }
+    },
+    {
+      "id": "CARD-AUTH-04-INTL-DISABLED-DECLINE",
+      "card": { "status": "ACTIVE", "onlinePayment": true, "intlPayment": false, "contactless": true, "atmWithdraw": true, "availableLimitVnd": 10000000 },
+      "request": { "mti": "0100", "channel": "ECOM", "amountVnd": 250000, "international": true, "pinBlockVerified": false },
+      "expected": { "approved": false, "isoResponseCode": "57", "declineReason": "INTERNATIONAL_DISABLED" }
+    },
+    {
+      "id": "CARD-AUTH-05-EXCEEDS-LIMIT-DECLINE",
+      "card": { "status": "ACTIVE", "onlinePayment": true, "intlPayment": true, "contactless": true, "atmWithdraw": true, "availableLimitVnd": 400000 },
+      "request": { "mti": "0100", "channel": "POS", "amountVnd": 500000, "international": false, "pinBlockVerified": true },
+      "expected": { "approved": false, "isoResponseCode": "51", "declineReason": "INSUFFICIENT_CARD_LIMIT" }
+    }
+  ]
+}

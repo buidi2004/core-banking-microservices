@@ -291,7 +291,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
 
             // Quick Support Box
             GlassCard(
-              quality: GlassQuality.minimal,
+              quality: GlassQuality.standard,
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(
@@ -382,7 +382,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: GlassCard(
-                  quality: GlassQuality.minimal,
+                  quality: GlassQuality.standard,
                   child: ExpansionTile(
                     shape: const Border(),
                     title: Text(f['q']!,
@@ -528,7 +528,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
         : 'Tra soát chuyển tiền Napas 24/7 • Cập nhật gần đây';
 
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: InkWell(
         onTap: () {
           if (!hasTicket) {
@@ -638,7 +638,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: GlassCard(
-        quality: GlassQuality.minimal,
+        quality: GlassQuality.standard,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(

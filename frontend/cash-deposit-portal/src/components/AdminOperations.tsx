@@ -1,7 +1,38 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { LoggedInStaff, DisputeCase, NotificationDlqStats, NotificationProviderHealth, StaffMember, ResilienceDashboardData } from '../types';
+import {
+  LoggedInStaff,
+  DisputeCase,
+  NotificationDlqStats,
+  NotificationProviderHealth,
+  StaffMember,
+  ResilienceDashboardData,
+} from '../types';
 import { ApiService } from '../api';
-import { FileText, BarChart3, ReceiptText, ClipboardList, History } from 'lucide-react';
+import {
+  FileText,
+  BarChart3,
+  ReceiptText,
+  ClipboardList,
+  History,
+  RefreshCw,
+  Layers,
+  AlertCircle,
+  Filter,
+} from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { Field } from '@/components/shared/form';
 
 type PanelState<T> = { status: 'idle' | 'loading' | 'ready' | 'error'; data?: T; message?: string };
 
@@ -29,7 +60,6 @@ function headers(staff: LoggedInStaff): HeadersInit {
     'X-User-Roles': staff.role === 'MANAGER' ? 'ROLE_MANAGER' : 'ROLE_TELLER',
     'X-Branch-Id': staff.branchId,
   };
-
 }
 
 async function getJson<T>(path: string, staff: LoggedInStaff): Promise<T> {
@@ -37,7 +67,7 @@ async function getJson<T>(path: string, staff: LoggedInStaff): Promise<T> {
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }
-  const body = await response.json() as ApiEnvelope<T> & T;
+  const body = (await response.json()) as ApiEnvelope<T> & T;
   return (body.data ?? body) as T;
 }
 
@@ -46,7 +76,7 @@ async function postJson<T>(path: string, staff: LoggedInStaff): Promise<T> {
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }
-  const body = await response.json() as ApiEnvelope<T> & T;
+  const body = (await response.json()) as ApiEnvelope<T> & T;
   return (body.data ?? body) as T;
 }
 
@@ -66,11 +96,13 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffRole, setNewStaffRole] = useState('TELLER');
   const [newStaffBranch, setNewStaffBranch] = useState(staff?.branchId || 'BR_Q1');
-  const [newStaffPassword, setNewStaffPassword] = useState('Staff@123456');
+  const [newStaffPassword] = useState('Staff@123456');
   const [supportTickets, setSupportTickets] = useState<PanelState<unknown[]>>({ status: 'idle' });
   const [disputes, setDisputes] = useState<PanelState<DisputeCase[]>>({ status: 'idle' });
   const [notificationDlq, setNotificationDlq] = useState<PanelState<NotificationDlqStats>>({ status: 'idle' });
-  const [notificationHealth, setNotificationHealth] = useState<PanelState<NotificationProviderHealth>>({ status: 'idle' });
+  const [notificationHealth, setNotificationHealth] = useState<PanelState<NotificationProviderHealth>>({
+    status: 'idle',
+  });
   const [testPushRecipient, setTestPushRecipient] = useState('');
   const [testPushTitle, setTestPushTitle] = useState('Thông báo kiểm thử');
   const [testPushMessage, setTestPushMessage] = useState('');
@@ -82,6 +114,11 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
   const [manualRevReason, setManualRevReason] = useState('');
   const [resilience, setResilience] = useState<PanelState<ResilienceDashboardData>>({ status: 'idle' });
   const [exportingReport, setExportingReport] = useState<string | null>(null);
+
+  // Confirm / Prompt dialogs thay thế window.confirm / window.prompt
+  const [purgeDlqOpen, setPurgeDlqOpen] = useState(false);
+  const [lockStaffTarget, setLockStaffTarget] = useState<StaffMember | null>(null);
+  const [resetPassTarget, setResetPassTarget] = useState<StaffMember | null>(null);
 
   const refresh = useCallback(async () => {
     if (!staff?.token) return;
@@ -101,7 +138,20 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     const query = new URLSearchParams({ page: '0', size: '20' });
     if (transactionQuery.trim()) query.set('walletId', transactionQuery.trim());
     const amlParams = new URLSearchParams({ minAmount: amlThreshold, page: '0', size: '20' });
-    const [transactionResult, scheduledResult, amlResult, reconciliationResult, vaultResult, staffResult, supportResult, disputeResult, dlqResult, healthResult, eodReadinessResult, resilienceResult] = await Promise.allSettled([
+    const [
+      transactionResult,
+      scheduledResult,
+      amlResult,
+      reconciliationResult,
+      vaultResult,
+      staffResult,
+      supportResult,
+      disputeResult,
+      dlqResult,
+      healthResult,
+      eodReadinessResult,
+      resilienceResult,
+    ] = await Promise.allSettled([
       getJson<TransactionPage>(`/api/v1/transactions?${query}`, staff),
       getJson<ScheduledTransferPage>('/api/v1/payments/scheduled-transfers', staff),
       getJson<{ content?: unknown[]; totalElements?: number }>(`/api/v1/transactions/aml/large?${amlParams}`, staff),
@@ -116,46 +166,113 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       ApiService.fetchResilienceDashboard(staff),
     ]);
 
-    setTransactions(transactionResult.status === 'fulfilled'
-      ? { status: 'ready', data: transactionResult.value }
-      : { status: 'error', message: transactionResult.reason instanceof Error ? transactionResult.reason.message : 'Không tải được giao dịch' });
-    setScheduled(scheduledResult.status === 'fulfilled'
-      ? { status: 'ready', data: scheduledResult.value }
-      : { status: 'error', message: scheduledResult.reason instanceof Error ? scheduledResult.reason.message : 'Không tải được lệnh định kỳ' });
-    setAml(amlResult.status === 'fulfilled'
-      ? { status: 'ready', data: amlResult.value.content ?? [] }
-      : { status: 'error', message: amlResult.reason instanceof Error ? amlResult.reason.message : 'Không tải được cảnh báo AML' });
-    setReconciliation(reconciliationResult.status === 'fulfilled'
-      ? { status: 'ready', data: reconciliationResult.value }
-      : { status: 'error', message: reconciliationResult.reason instanceof Error ? reconciliationResult.reason.message : 'Không tải được đối soát' });
-    setVaultTransfers(vaultResult.status === 'fulfilled'
-      ? { status: 'ready', data: vaultResult.value }
-      : { status: 'error', message: vaultResult.reason instanceof Error ? vaultResult.reason.message : 'Không tải được lệnh điều chuyển két' });
-    setStaffDirectory(staffResult.status === 'fulfilled'
-      ? { status: 'ready', data: staffResult.value }
-      : { status: 'error', message: staffResult.reason instanceof Error ? staffResult.reason.message : 'Không tải được danh sách cán bộ' });
-    setSupportTickets(supportResult.status === 'fulfilled'
-      ? { status: 'ready', data: supportResult.value }
-      : { status: 'error', message: supportResult.reason instanceof Error ? supportResult.reason.message : 'Không tải được ticket hỗ trợ' });
-    setDisputes(disputeResult.status === 'fulfilled'
-      ? { status: 'ready', data: disputeResult.value.content ?? [] }
-      : { status: 'error', message: disputeResult.reason instanceof Error ? disputeResult.reason.message : 'Không tải được yêu cầu tra soát' });
-    setNotificationDlq(dlqResult.status === 'fulfilled' && dlqResult.value
-      ? { status: 'ready', data: dlqResult.value }
-      : { status: 'error', message: dlqResult.status === 'rejected' && dlqResult.reason instanceof Error ? dlqResult.reason.message : 'Không tải được thống kê DLQ' });
-    setNotificationHealth(healthResult.status === 'fulfilled' && healthResult.value
-      ? { status: 'ready', data: healthResult.value }
-      : { status: 'error', message: healthResult.status === 'rejected' && healthResult.reason instanceof Error ? healthResult.reason.message : 'Không tải được trạng thái thông báo' });
-    setEodReadiness(eodReadinessResult.status === 'fulfilled' && eodReadinessResult.value
-      ? { status: 'ready', data: eodReadinessResult.value }
-      : { status: 'error', message: 'Không tải được trạng thái EOD' });
-    setResilience(resilienceResult.status === 'fulfilled' && resilienceResult.value
-      ? { status: 'ready', data: resilienceResult.value }
-      : { status: 'error', message: 'Không tải được chỉ số Resilience' });
+    setTransactions(
+      transactionResult.status === 'fulfilled'
+        ? { status: 'ready', data: transactionResult.value }
+        : {
+            status: 'error',
+            message:
+              transactionResult.reason instanceof Error ? transactionResult.reason.message : 'Không tải được giao dịch',
+          }
+    );
+    setScheduled(
+      scheduledResult.status === 'fulfilled'
+        ? { status: 'ready', data: scheduledResult.value }
+        : {
+            status: 'error',
+            message:
+              scheduledResult.reason instanceof Error ? scheduledResult.reason.message : 'Không tải được lệnh định kỳ',
+          }
+    );
+    setAml(
+      amlResult.status === 'fulfilled'
+        ? { status: 'ready', data: amlResult.value.content ?? [] }
+        : {
+            status: 'error',
+            message: amlResult.reason instanceof Error ? amlResult.reason.message : 'Không tải được cảnh báo AML',
+          }
+    );
+    setReconciliation(
+      reconciliationResult.status === 'fulfilled'
+        ? { status: 'ready', data: reconciliationResult.value }
+        : {
+            status: 'error',
+            message:
+              reconciliationResult.reason instanceof Error ? reconciliationResult.reason.message : 'Không tải được đối soát',
+          }
+    );
+    setVaultTransfers(
+      vaultResult.status === 'fulfilled'
+        ? { status: 'ready', data: vaultResult.value }
+        : {
+            status: 'error',
+            message:
+              vaultResult.reason instanceof Error ? vaultResult.reason.message : 'Không tải được lệnh điều chuyển két',
+          }
+    );
+    setStaffDirectory(
+      staffResult.status === 'fulfilled'
+        ? { status: 'ready', data: staffResult.value }
+        : {
+            status: 'error',
+            message: staffResult.reason instanceof Error ? staffResult.reason.message : 'Không tải được danh sách cán bộ',
+          }
+    );
+    setSupportTickets(
+      supportResult.status === 'fulfilled'
+        ? { status: 'ready', data: supportResult.value }
+        : {
+            status: 'error',
+            message: supportResult.reason instanceof Error ? supportResult.reason.message : 'Không tải được ticket hỗ trợ',
+          }
+    );
+    setDisputes(
+      disputeResult.status === 'fulfilled'
+        ? { status: 'ready', data: disputeResult.value.content ?? [] }
+        : {
+            status: 'error',
+            message:
+              disputeResult.reason instanceof Error ? disputeResult.reason.message : 'Không tải được yêu cầu tra soát',
+          }
+    );
+    setNotificationDlq(
+      dlqResult.status === 'fulfilled' && dlqResult.value
+        ? { status: 'ready', data: dlqResult.value }
+        : {
+            status: 'error',
+            message:
+              dlqResult.status === 'rejected' && dlqResult.reason instanceof Error
+                ? dlqResult.reason.message
+                : 'Không tải được thống kê DLQ',
+          }
+    );
+    setNotificationHealth(
+      healthResult.status === 'fulfilled' && healthResult.value
+        ? { status: 'ready', data: healthResult.value }
+        : {
+            status: 'error',
+            message:
+              healthResult.status === 'rejected' && healthResult.reason instanceof Error
+                ? healthResult.reason.message
+                : 'Không tải được trạng thái thông báo',
+          }
+    );
+    setEodReadiness(
+      eodReadinessResult.status === 'fulfilled' && eodReadinessResult.value
+        ? { status: 'ready', data: eodReadinessResult.value }
+        : { status: 'error', message: 'Không tải được trạng thái EOD' }
+    );
+    setResilience(
+      resilienceResult.status === 'fulfilled' && resilienceResult.value
+        ? { status: 'ready', data: resilienceResult.value }
+        : { status: 'error', message: 'Không tải được chỉ số Resilience' }
+    );
     setLastRefresh(new Date());
   }, [amlThreshold, staff, transactionQuery]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const executeDueTransfers = async () => {
     if (!staff?.token) return;
@@ -177,7 +294,9 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       const result = await ApiService.closeEndOfDay(staff, force, 'Khóa sổ qua Portal Quản trị');
       if (result.success) {
         setEod({ status: 'ready', data: result.data });
-        setOperationMessage(`Khóa sổ cuối ngày ${result.data?.valueDate} thành công (${result.data?.status}). Chuyển sang ngày ${result.data?.nextValueDate}.`);
+        setOperationMessage(
+          `Khóa sổ cuối ngày ${result.data?.valueDate} thành công (${result.data?.status}). Chuyển sang ngày ${result.data?.nextValueDate}.`
+        );
         await refresh();
       } else {
         setEod({ status: 'error', message: result.message });
@@ -204,19 +323,49 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     }
   };
 
-  const card = (title: string, state: PanelState<unknown>, detail: React.ReactNode) => (
-    <section className="card" style={{ minHeight: 150 }}>
-      <div className="card-header">
-        <h3>{title}</h3>
-        <span className={`badge ${state.status === 'ready' ? 'badge-green' : state.status === 'error' ? 'badge-red' : 'badge-cyan'}`}>
-          {state.status === 'ready' ? 'LIVE' : state.status === 'loading' ? 'ĐANG TẢI' : state.status === 'error' ? 'LỖI' : 'CHƯA TẢI'}
-        </span>
-      </div>
-      {state.status === 'error' ? <p className="text-muted">Không có dữ liệu: {state.message}</p> : detail}
-    </section>
+  const panelCard = (title: string, state: PanelState<unknown>, detail: React.ReactNode) => (
+    <SectionCard
+      title={title}
+      size="sm"
+      actions={
+        <StatusBadge
+          tone={
+            state.status === 'ready'
+              ? 'success'
+              : state.status === 'error'
+                ? 'negative'
+                : state.status === 'loading'
+                  ? 'info'
+                  : 'neutral'
+          }
+          label={
+            state.status === 'ready'
+              ? 'LIVE'
+              : state.status === 'loading'
+                ? 'ĐANG TẢI'
+                : state.status === 'error'
+                  ? 'LỖI'
+                  : 'CHƯA TẢI'
+          }
+        />
+      }
+      className="min-h-[150px]"
+    >
+      {state.status === 'error' ? (
+        <p className="text-muted-foreground text-xs">Không có dữ liệu: {state.message}</p>
+      ) : (
+        detail
+      )}
+    </SectionCard>
   );
 
-  if (!staff) return <section className="card"><p>Đăng nhập để truy cập trung tâm vận hành.</p></section>;
+  if (!staff) {
+    return (
+      <SectionCard title="Trung tâm vận hành" icon={<Layers />}>
+        <p className="text-muted-foreground text-sm">Đăng nhập để truy cập trung tâm vận hành.</p>
+      </SectionCard>
+    );
+  }
 
   const transactionCount = transactions.data?.totalElements ?? transactions.data?.content?.length ?? 0;
   const scheduledCount = scheduled.data?.length ?? 0;
@@ -224,8 +373,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
   const pendingVaultTransfers = (vaultTransfers.data ?? []).filter((item) => {
     if (!item || typeof item !== 'object') return false;
     const status = (item as { status?: unknown }).status;
-    return typeof status === 'string'
-      && ['PENDING', 'PENDING_APPROVAL'].includes(status.toUpperCase());
+    return typeof status === 'string' && ['PENDING', 'PENDING_APPROVAL'].includes(status.toUpperCase());
   });
 
   const approveVaultTransfer = async (id: string) => {
@@ -236,7 +384,9 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       setOperationMessage('Đã phê duyệt lệnh điều chuyển két quỹ.');
       await refresh();
     } catch (error) {
-      setOperationMessage(`Không thể phê duyệt lệnh điều chuyển: ${error instanceof Error ? error.message : 'lỗi không xác định'}`);
+      setOperationMessage(
+        `Không thể phê duyệt lệnh điều chuyển: ${error instanceof Error ? error.message : 'lỗi không xác định'}`
+      );
     }
   };
 
@@ -244,14 +394,15 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     if (staff.role !== 'MANAGER') return;
     setOperationMessage(null);
     try {
-      const suffix = action === 'resolve'
-        ? `?resolutionNotes=${encodeURIComponent('Đã xử lý bởi Trung tâm vận hành')}`
-        : '';
+      const suffix =
+        action === 'resolve' ? `?resolutionNotes=${encodeURIComponent('Đã xử lý bởi Trung tâm vận hành')}` : '';
       await postJson<unknown>(`/api/v1/support/tickets/${encodeURIComponent(id)}/${action}${suffix}`, staff);
       setOperationMessage(action === 'resolve' ? 'Đã đánh dấu ticket đã giải quyết.' : 'Đã đóng ticket.');
       await refresh();
     } catch (error) {
-      setOperationMessage(`Không thể cập nhật ticket: ${error instanceof Error ? error.message : 'lỗi không xác định'}`);
+      setOperationMessage(
+        `Không thể cập nhật ticket: ${error instanceof Error ? error.message : 'lỗi không xác định'}`
+      );
     }
   };
 
@@ -266,7 +417,9 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
         action === 'REFUND' ? 'Quản lý duyệt hoàn tiền qua Trung tâm vận hành' : 'Quản lý từ chối tra soát'
       );
       if (res.success) {
-        setOperationMessage(action === 'REFUND' ? 'Đã duyệt hoàn tiền và đảo bút toán thành công.' : 'Đã từ chối tra soát.');
+        setOperationMessage(
+          action === 'REFUND' ? 'Đã duyệt hoàn tiền và đảo bút toán thành công.' : 'Đã từ chối tra soát.'
+        );
         await refresh();
       } else {
         setOperationMessage(res.message || 'Lỗi xử lý tra soát');
@@ -315,9 +468,8 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     }
   };
 
-  const handlePurgeDlq = async () => {
+  const confirmPurgeDlq = async () => {
     if (!staff?.token || staff.role !== 'MANAGER') return;
-    if (!window.confirm('Bạn có chắc chắn muốn dọn sạch toàn bộ tin trong DLQ không?')) return;
     setOperationMessage(null);
     try {
       const res = await ApiService.purgeNotificationDlq(staff);
@@ -348,7 +500,9 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
         channel: 'ALL',
       });
       if (res.success) {
-        setOperationMessage(`Đã gửi thông báo kiểm thử tới ${testPushRecipient}: FCM=${res.data?.fcmResult}, WebSocket=${res.data?.wsResult}`);
+        setOperationMessage(
+          `Đã gửi thông báo kiểm thử tới ${testPushRecipient}: FCM=${res.data?.fcmResult}, WebSocket=${res.data?.wsResult}`
+        );
         setTestPushMessage('');
       } else {
         setOperationMessage(res.message || 'Lỗi gửi thông báo kiểm thử');
@@ -394,41 +548,47 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
 
   const handleToggleLockStaff = async (targetStaff: StaffMember) => {
     if (!staff?.token || staff.role !== 'MANAGER') return;
+    if (targetStaff.status === 'ACTIVE') {
+      setLockStaffTarget(targetStaff);
+      return;
+    }
     setOperationMessage(null);
     try {
-      if (targetStaff.status === 'ACTIVE') {
-        const reason = window.prompt(`Nhập lý do khóa tài khoản cán bộ ${targetStaff.username}:`, 'Khóa bởi Quản lý chi nhánh');
-        if (!reason) return;
-        const res = await ApiService.lockStaffMember(staff, targetStaff.id, reason);
-        if (res.success) {
-          setOperationMessage(`Đã khóa tài khoản cán bộ ${targetStaff.username}.`);
-          await refresh();
-        } else {
-          setOperationMessage(res.message || 'Lỗi khóa tài khoản cán bộ');
-        }
+      const res = await ApiService.unlockStaffMember(staff, targetStaff.id);
+      if (res.success) {
+        setOperationMessage(`Đã mở khóa tài khoản cán bộ ${targetStaff.username}.`);
+        await refresh();
       } else {
-        const res = await ApiService.unlockStaffMember(staff, targetStaff.id);
-        if (res.success) {
-          setOperationMessage(`Đã mở khóa tài khoản cán bộ ${targetStaff.username}.`);
-          await refresh();
-        } else {
-          setOperationMessage(res.message || 'Lỗi mở khóa cán bộ');
-        }
+        setOperationMessage(res.message || 'Lỗi mở khóa cán bộ');
       }
     } catch (error: any) {
       setOperationMessage(`Lỗi xử lý tài khoản: ${error.message}`);
     }
   };
 
-  const handleResetStaffPassword = async (targetStaff: StaffMember) => {
-    if (!staff?.token || staff.role !== 'MANAGER') return;
-    const newPass = window.prompt(`Nhập mật khẩu mới cho cán bộ ${targetStaff.username}:`, 'Staff@123456');
-    if (!newPass) return;
+  const confirmLockStaff = async (reason?: string) => {
+    if (!staff?.token || staff.role !== 'MANAGER' || !lockStaffTarget || !reason) return;
     setOperationMessage(null);
     try {
-      const res = await ApiService.resetStaffPassword(staff, targetStaff.id, newPass);
+      const res = await ApiService.lockStaffMember(staff, lockStaffTarget.id, reason);
       if (res.success) {
-        setOperationMessage(`Đặt lại mật khẩu thành công cho cán bộ ${targetStaff.username}.`);
+        setOperationMessage(`Đã khóa tài khoản cán bộ ${lockStaffTarget.username}.`);
+        await refresh();
+      } else {
+        setOperationMessage(res.message || 'Lỗi khóa tài khoản cán bộ');
+      }
+    } catch (error: any) {
+      setOperationMessage(`Lỗi xử lý tài khoản: ${error.message}`);
+    }
+  };
+
+  const confirmResetStaffPassword = async (newPass?: string) => {
+    if (!staff?.token || staff.role !== 'MANAGER' || !resetPassTarget || !newPass) return;
+    setOperationMessage(null);
+    try {
+      const res = await ApiService.resetStaffPassword(staff, resetPassTarget.id, newPass);
+      if (res.success) {
+        setOperationMessage(`Đặt lại mật khẩu thành công cho cán bộ ${resetPassTarget.username}.`);
       } else {
         setOperationMessage(res.message || 'Lỗi đặt lại mật khẩu');
       }
@@ -456,480 +616,684 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
   };
 
   return (
-    <div className="stack gap-lg">
-      <div className="section-heading">
-        <div>
-          <h2>Trung tâm vận hành</h2>
-          <p className="text-muted">Dữ liệu thật theo quyền {staff.role} · {staff.branchName || staff.branchId}</p>
+    <div className="flex flex-col gap-4">
+      <SectionCard
+        title="Trung tâm vận hành hệ thống"
+        description={`Dữ liệu thật theo quyền ${staff.role} · ${staff.branchName || staff.branchId}${
+          lastRefresh ? ` · Cập nhật lúc ${lastRefresh.toLocaleTimeString('vi-VN')}` : ''
+        }`}
+        icon={<Layers />}
+        actions={
+          <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>
+            <RefreshCw />
+            Làm mới
+          </Button>
+        }
+      >
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <Field label="Wallet ID">
+            <Input
+              value={transactionQuery}
+              onChange={(event) => setTransactionQuery(event.target.value)}
+              placeholder="Nhập wallet ID để tra cứu"
+              className="font-mono text-xs"
+            />
+          </Field>
+          <Field label="Ngưỡng AML (VND)">
+            <Input
+              inputMode="numeric"
+              value={amlThreshold}
+              onChange={(event) => setAmlThreshold(event.target.value)}
+              className="font-mono text-xs"
+            />
+          </Field>
+          <Button type="button" variant="outline" onClick={() => void refresh()}>
+            <Filter />
+            Áp dụng bộ lọc
+          </Button>
         </div>
-        <button className="button button-secondary" onClick={() => void refresh()}>Làm mới</button>
+
+        {operationMessage ? (
+          <Alert>
+            <AlertCircle />
+            <AlertDescription>{operationMessage}</AlertDescription>
+          </Alert>
+        ) : null}
+      </SectionCard>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {panelCard(
+          'Tra cứu giao dịch',
+          transactions,
+          <strong className="text-lg font-semibold tabular-nums">{transactionCount} giao dịch trong trang hiện tại</strong>
+        )}
+        {panelCard(
+          'Cảnh báo AML/PCRT',
+          aml,
+          <strong className="text-lg font-semibold tabular-nums">{amlCount} giao dịch giá trị lớn cần rà soát</strong>
+        )}
+        {panelCard(
+          'Lệnh chuyển định kỳ',
+          scheduled,
+          <strong className="text-lg font-semibold tabular-nums">{scheduledCount} lệnh đang được theo dõi</strong>
+        )}
       </div>
-      {lastRefresh && <p className="text-muted">Cập nhật lúc {lastRefresh.toLocaleTimeString('vi-VN')}</p>}
-      <div className="card">
-        <div className="grid grid-3">
-          <label>
-            Wallet ID
-            <input value={transactionQuery} onChange={(event) => setTransactionQuery(event.target.value)} placeholder="Nhập wallet ID để tra cứu" />
-          </label>
-          <label>
-            Ngưỡng AML (VND)
-            <input inputMode="numeric" value={amlThreshold} onChange={(event) => setAmlThreshold(event.target.value)} />
-          </label>
-          <div style={{ alignSelf: 'end' }}>
-            <button className="button button-secondary" onClick={() => void refresh()}>Áp dụng bộ lọc</button>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {panelCard(
+          'Điều hành lệnh đến hạn',
+          scheduled,
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-muted-foreground text-xs">
+              Chỉ kích hoạt job backend, không tạo giao dịch trực tiếp trên trình duyệt.
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void executeDueTransfers()}>
+              Chạy lệnh đến hạn
+            </Button>
           </div>
-        </div>
-      </div>
-      {operationMessage && <div className="notice">{operationMessage}</div>}
-      <div className="grid grid-3">
-        {card('Tra cứu giao dịch', transactions, <strong>{transactionCount} giao dịch trong trang hiện tại</strong>)}
-        {card('Cảnh báo AML/PCRT', aml, <strong>{amlCount} giao dịch giá trị lớn cần rà soát</strong>)}
-        {card('Lệnh chuyển định kỳ', scheduled, <strong>{scheduledCount} lệnh đang được theo dõi</strong>)}
-      </div>
-      <div className="grid grid-2">
-        {card('Điều hành lệnh đến hạn', scheduled, (
-          <div>
-            <p className="text-muted">Chỉ kích hoạt job backend, không tạo giao dịch trực tiếp trên trình duyệt.</p>
-            <button className="button button-secondary" onClick={() => void executeDueTransfers()}>Chạy lệnh đến hạn</button>
-          </div>
-        ))}
-        {card('Khóa sổ cuối ngày (EOD / COB Gates)', reconciliation, (
-          <div className="stack gap-sm">
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', fontSize: '11px' }}>
-              <span className={`badge ${reconciliation.data?.balanced ? 'badge-green' : 'badge-red'}`}>
-                Cân đối kép: {reconciliation.data?.balanced ? 'KHỚP' : 'LỆCH'}
-              </span>
-              <span className={`badge ${eodReadiness.data?.accountChecksumValid ? 'badge-green' : 'badge-red'}`}>
-                Checksum TK: {eodReadiness.data?.accountChecksumValid ? 'KHỚP' : 'LỆCH'}
-              </span>
-              <span className={`badge ${eodReadiness.data?.makerCheckerPending === 0 ? 'badge-green' : 'badge-amber'}`}>
-                Duyệt MC: {eodReadiness.data?.makerCheckerPending ?? 0} chờ
-              </span>
-              <span className={`badge ${eodReadiness.data?.outboxPending === 0 ? 'badge-green' : 'badge-amber'}`}>
-                Outbox: {eodReadiness.data?.outboxPending ?? 0} tồn
-              </span>
+        )}
+
+        {panelCard(
+          'Khóa sổ cuối ngày (EOD / COB Gates)',
+          reconciliation,
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              <StatusBadge
+                tone={reconciliation.data?.balanced ? 'success' : 'negative'}
+                label={`Cân đối kép: ${reconciliation.data?.balanced ? 'KHỚP' : 'LỆCH'}`}
+              />
+              <StatusBadge
+                tone={eodReadiness.data?.accountChecksumValid ? 'success' : 'negative'}
+                label={`Checksum TK: ${eodReadiness.data?.accountChecksumValid ? 'KHỚP' : 'LỆCH'}`}
+              />
+              <StatusBadge
+                tone={eodReadiness.data?.makerCheckerPending === 0 ? 'success' : 'warning'}
+                label={`Duyệt MC: ${eodReadiness.data?.makerCheckerPending ?? 0} chờ`}
+              />
+              <StatusBadge
+                tone={eodReadiness.data?.outboxPending === 0 ? 'success' : 'warning'}
+                label={`Outbox: ${eodReadiness.data?.outboxPending ?? 0} tồn`}
+              />
             </div>
-            {eodReadiness.data?.blockingReasons && eodReadiness.data.blockingReasons.length > 0 && (
-              <div style={{ fontSize: '11px', color: 'var(--tone-warning)', background: 'rgba(245, 158, 11, 0.1)', padding: '6px', borderRadius: '4px' }}>
-                <div style={{ fontWeight: 600 }}>Cảnh báo cổng kiểm soát:</div>
-                <ul style={{ margin: 0, paddingLeft: '16px' }}>
+
+            {eodReadiness.data?.blockingReasons && eodReadiness.data.blockingReasons.length > 0 ? (
+              <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-amber-700 text-xs dark:text-amber-300">
+                <div className="font-semibold">Cảnh báo cổng kiểm soát:</div>
+                <ul className="mt-1 list-disc pl-4">
                   {eodReadiness.data.blockingReasons.slice(0, 3).map((r: string, idx: number) => (
                     <li key={idx}>{r}</li>
                   ))}
                 </ul>
               </div>
-            )}
-            {staff.role === 'MANAGER' && (
-              <div className="inline-actions" style={{ marginTop: 4 }}>
-                {eodReadiness.data?.outboxPending > 0 && (
-                  <button className="button button-secondary" style={{ fontSize: '11px', padding: '3px 8px' }} onClick={() => void handleDrainOutbox()}>
+            ) : null}
+
+            {staff.role === 'MANAGER' ? (
+              <div className="flex flex-wrap gap-2">
+                {eodReadiness.data?.outboxPending > 0 ? (
+                  <Button type="button" variant="outline" size="xs" onClick={() => void handleDrainOutbox()}>
                     Xả Outbox
-                  </button>
-                )}
-                <button
-                  className="button button-secondary"
-                  style={{ fontSize: '11px', padding: '3px 8px' }}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => void closeEndOfDay(false)}
                   disabled={Boolean(eodReadiness.data && !eodReadiness.data.readyToClose)}
                 >
                   Khóa sổ cuối ngày
-                </button>
-                {eodReadiness.data && !eodReadiness.data.readyToClose && reconciliation.data?.balanced && (
-                  <button
-                    className="button button-secondary"
-                    style={{ fontSize: '11px', padding: '3px 8px', color: 'var(--tone-warning)' }}
-                    onClick={() => void closeEndOfDay(true)}
-                  >
+                </Button>
+                {eodReadiness.data && !eodReadiness.data.readyToClose && reconciliation.data?.balanced ? (
+                  <Button type="button" variant="destructive" size="xs" onClick={() => void closeEndOfDay(true)}>
                     Khóa sổ cưỡng chế (Force)
-                  </button>
-                )}
+                  </Button>
+                ) : null}
               </div>
-            )}
-            {eod.status === 'ready' && <p className="text-muted" style={{ fontSize: '11px' }}>Khóa sổ gần nhất: #{String(eod.data?.eodBatchId)} ({String(eod.data?.status)})</p>}
-            {eod.status === 'error' && <p className="text-muted" style={{ fontSize: '11px', color: 'var(--tone-negative)' }}>Lỗi: {eod.message}</p>}
+            ) : null}
+
+            {eod.status === 'ready' ? (
+              <p className="text-muted-foreground text-xs">
+                Khóa sổ gần nhất: #{String(eod.data?.eodBatchId)} ({String(eod.data?.status)})
+              </p>
+            ) : null}
+            {eod.status === 'error' ? <p className="text-destructive text-xs">Lỗi: {eod.message}</p> : null}
           </div>
-        ))}
-        {card('Tra soát & Đảo bút toán / Hoàn tiền', disputes, (
-          <div className="stack gap-sm">
-            <strong>{disputes.data?.length ?? 0} yêu cầu tra soát</strong>
-            {disputes.data && disputes.data.length > 0 && (
-              <div className="stack gap-xs" style={{ maxHeight: 200, overflowY: 'auto' }}>
+        )}
+
+        {panelCard(
+          'Tra soát & Đảo bút toán / Hoàn tiền',
+          disputes,
+          <div className="flex flex-col gap-3">
+            <strong className="text-sm">{disputes.data?.length ?? 0} yêu cầu tra soát</strong>
+            {disputes.data && disputes.data.length > 0 ? (
+              <div className="flex max-h-52 flex-col gap-2 overflow-y-auto">
                 {disputes.data.slice(0, 5).map((d) => (
-                  <div key={d.id} style={{ padding: '8px', border: '1px solid var(--border-color)', borderRadius: '6px', fontSize: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
-                      <span>GD #{d.transactionId?.substring(0, 8)}...</span>
-                      <span style={{
-                        color: d.status === 'REVERSED' ? 'var(--tone-positive)' : d.status === 'REJECTED' ? 'var(--tone-negative)' : 'var(--tone-warning)',
-                        fontWeight: 700
-                      }}>
-                        {d.status}
-                      </span>
+                  <div key={d.id} className="rounded-lg border p-2.5 text-xs">
+                    <div className="flex items-center justify-between font-semibold">
+                      <span className="font-mono">GD #{d.transactionId?.substring(0, 8)}...</span>
+                      <StatusBadge status={d.status} />
                     </div>
-                    <div>Số tiền: {new Intl.NumberFormat('vi-VN').format(d.refundAmount)} đ · {d.reason}</div>
-                    {(d.status === 'OPEN' || d.status === 'UNDER_REVIEW') && staff.role === 'MANAGER' && (
-                      <div className="inline-actions" style={{ marginTop: '6px' }}>
-                        <button
-                          className="button button-secondary"
-                          style={{ fontSize: '11px', padding: '3px 8px', background: 'var(--tone-positive)', color: '#fff', border: 'none' }}
+                    <div className="mt-1 text-muted-foreground">
+                      Số tiền: {new Intl.NumberFormat('vi-VN').format(d.refundAmount)} đ · {d.reason}
+                    </div>
+                    {(d.status === 'OPEN' || d.status === 'UNDER_REVIEW') && staff.role === 'MANAGER' ? (
+                      <div className="mt-2 flex gap-1.5">
+                        <Button
+                          type="button"
+                          size="xs"
                           onClick={() => void handleResolveDispute(d.id, 'REFUND')}
                         >
                           Duyệt hoàn tiền
-                        </button>
-                        <button
-                          className="button button-secondary"
-                          style={{ fontSize: '11px', padding: '3px 8px', background: 'var(--tone-negative)', color: '#fff', border: 'none' }}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="xs"
                           onClick={() => void handleResolveDispute(d.id, 'REJECT')}
                         >
                           Từ chối
-                        </button>
+                        </Button>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 ))}
               </div>
-            )}
-            {staff.role === 'MANAGER' && (
-              <form onSubmit={handleManualReversal} style={{ marginTop: 8, borderTop: '1px solid var(--border-color)', paddingTop: 8 }}>
-                <div style={{ fontWeight: 600, fontSize: '12px', marginBottom: 4 }}>Đảo bút toán trực tiếp (Manual Reversal):</div>
-                <div className="stack gap-xs">
-                  <input
-                    style={{ fontSize: '12px', padding: '4px 8px' }}
-                    placeholder="Mã Transaction ID"
-                    value={manualRevTxId}
-                    onChange={(e) => setManualRevTxId(e.target.value)}
-                  />
-                  <input
-                    style={{ fontSize: '12px', padding: '4px 8px' }}
-                    placeholder="Lý do đảo bút toán / hoàn tiền"
-                    value={manualRevReason}
-                    onChange={(e) => setManualRevReason(e.target.value)}
-                  />
-                  <button type="submit" className="button button-secondary" style={{ fontSize: '11px', padding: '4px 8px' }}>
-                    Thực hiện Đảo bút toán
-                  </button>
-                </div>
+            ) : null}
+
+            {staff.role === 'MANAGER' ? (
+              <form onSubmit={handleManualReversal} className="flex flex-col gap-2 border-t pt-3">
+                <div className="text-xs font-semibold">Đảo bút toán trực tiếp (Manual Reversal):</div>
+                <Input
+                  placeholder="Mã Transaction ID"
+                  value={manualRevTxId}
+                  onChange={(e) => setManualRevTxId(e.target.value)}
+                  className="h-8 font-mono text-xs"
+                />
+                <Input
+                  placeholder="Lý do đảo bút toán / hoàn tiền"
+                  value={manualRevReason}
+                  onChange={(e) => setManualRevReason(e.target.value)}
+                  className="h-8 text-xs"
+                />
+                <Button type="submit" variant="outline" size="xs" className="w-fit">
+                  Thực hiện Đảo bút toán
+                </Button>
               </form>
-            )}
+            ) : null}
           </div>
-        ))}
-        {card('Điều chuyển két quỹ', vaultTransfers, (
-          <div>
-            <strong>{vaultTransfers.data?.length ?? 0} lệnh trong chi nhánh</strong>
-            {pendingVaultTransfers.length > 0 && (
-              <div className="stack gap-sm" style={{ marginTop: 12 }}>
-                <p className="text-muted">{pendingVaultTransfers.length} lệnh đang chờ duyệt.</p>
-                {staff.role === 'MANAGER' && pendingVaultTransfers.map((item) => {
-                  const record = item as { id?: unknown; orderCode?: unknown };
-                  const id = typeof record.id === 'string' ? record.id : '';
-                  if (!id) return null;
-                  return (
-                    <button
-                      className="button button-secondary"
-                      key={id}
-                      onClick={() => void approveVaultTransfer(id)}
-                    >
-                      Duyệt {typeof record.orderCode === 'string' ? record.orderCode : id}
-                    </button>
-                  );
-                })}
+        )}
+
+        {panelCard(
+          'Điều chuyển két quỹ',
+          vaultTransfers,
+          <div className="flex flex-col gap-3">
+            <strong className="text-sm">{vaultTransfers.data?.length ?? 0} lệnh trong chi nhánh</strong>
+            {pendingVaultTransfers.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-muted-foreground text-xs">{pendingVaultTransfers.length} lệnh đang chờ duyệt.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {staff.role === 'MANAGER' &&
+                    pendingVaultTransfers.map((item) => {
+                      const record = item as { id?: unknown; orderCode?: unknown };
+                      const id = typeof record.id === 'string' ? record.id : '';
+                      if (!id) return null;
+                      return (
+                        <Button
+                          key={id}
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => void approveVaultTransfer(id)}
+                        >
+                          Duyệt {typeof record.orderCode === 'string' ? record.orderCode : id}
+                        </Button>
+                      );
+                    })}
+                </div>
               </div>
-            )}
+            ) : null}
           </div>
-        ))}
-        {card('Quản trị Nhân sự chi nhánh (Staff IAM)', staffDirectory, (
-          <div className="stack gap-sm">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>{staffDirectory.data?.length ?? 0} cán bộ hệ thống</strong>
-              {staff.role === 'MANAGER' && (
-                <button
-                  className="button button-secondary"
-                  style={{ fontSize: '11px', padding: '3px 8px' }}
+        )}
+
+        {panelCard(
+          'Quản trị Nhân sự chi nhánh (Staff IAM)',
+          staffDirectory,
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <strong className="text-sm">{staffDirectory.data?.length ?? 0} cán bộ hệ thống</strong>
+              {staff.role === 'MANAGER' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => setShowCreateStaff(!showCreateStaff)}
                 >
                   {showCreateStaff ? 'Đóng form' : '+ Thêm cán bộ'}
-                </button>
-              )}
+                </Button>
+              ) : null}
             </div>
 
-            {showCreateStaff && staff.role === 'MANAGER' && (
-              <form onSubmit={handleCreateStaff} style={{ background: 'var(--surface-color, rgba(0,0,0,0.02))', padding: '8px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontWeight: 600, fontSize: '11px', marginBottom: 4 }}>Thêm cán bộ mới:</div>
-                <div className="grid grid-2 gap-xs">
-                  <input style={{ fontSize: '11px', padding: '3px 6px' }} placeholder="Username" value={newStaffUsername} onChange={(e) => setNewStaffUsername(e.target.value)} />
-                  <input style={{ fontSize: '11px', padding: '3px 6px' }} placeholder="Họ và tên" value={newStaffFullName} onChange={(e) => setNewStaffFullName(e.target.value)} />
-                  <input style={{ fontSize: '11px', padding: '3px 6px' }} placeholder="Số điện thoại" value={newStaffPhone} onChange={(e) => setNewStaffPhone(e.target.value)} />
-                  <input style={{ fontSize: '11px', padding: '3px 6px' }} placeholder="Email" value={newStaffEmail} onChange={(e) => setNewStaffEmail(e.target.value)} />
-                  <select style={{ fontSize: '11px', padding: '3px 6px' }} value={newStaffRole} onChange={(e) => setNewStaffRole(e.target.value)}>
-                    <option value="TELLER">TELLER (Giao dịch viên)</option>
-                    <option value="MANAGER">MANAGER (Kiểm soát viên / Quản lý)</option>
-                    <option value="ADMIN">ADMIN (Quản trị viên)</option>
-                  </select>
-                  <input style={{ fontSize: '11px', padding: '3px 6px' }} placeholder="Chi nhánh (BR_Q1, BR_HK...)" value={newStaffBranch} onChange={(e) => setNewStaffBranch(e.target.value)} />
+            {showCreateStaff && staff.role === 'MANAGER' ? (
+              <form onSubmit={handleCreateStaff} className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
+                <div className="text-xs font-semibold">Thêm cán bộ mới:</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="Username"
+                    value={newStaffUsername}
+                    onChange={(e) => setNewStaffUsername(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="Họ và tên"
+                    value={newStaffFullName}
+                    onChange={(e) => setNewStaffFullName(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="Số điện thoại"
+                    value={newStaffPhone}
+                    onChange={(e) => setNewStaffPhone(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="Email"
+                    value={newStaffEmail}
+                    onChange={(e) => setNewStaffEmail(e.target.value)}
+                  />
+                  <Select value={newStaffRole} onValueChange={setNewStaffRole}>
+                    <SelectTrigger size="sm" className="w-full text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="TELLER">TELLER (Giao dịch viên)</SelectItem>
+                      <SelectItem value="MANAGER">MANAGER (Kiểm soát viên / Quản lý)</SelectItem>
+                      <SelectItem value="ADMIN">ADMIN (Quản trị viên)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="Chi nhánh (BR_Q1, BR_HK...)"
+                    value={newStaffBranch}
+                    onChange={(e) => setNewStaffBranch(e.target.value)}
+                  />
                 </div>
-                <button type="submit" className="button button-secondary" style={{ fontSize: '11px', padding: '4px 8px', marginTop: 6 }}>
+                <Button type="submit" size="xs" className="w-fit">
                   Lưu cán bộ
-                </button>
+                </Button>
               </form>
-            )}
+            ) : null}
 
-            {staffDirectory.data && staffDirectory.data.length > 0 && (
-              <div className="stack gap-xs" style={{ maxHeight: 220, overflowY: 'auto' }}>
+            {staffDirectory.data && staffDirectory.data.length > 0 ? (
+              <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto">
                 {staffDirectory.data.map((item) => (
-                  <div key={item.id} style={{ padding: '6px 8px', border: '1px solid var(--border-color)', borderRadius: '4px', fontSize: '11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
+                  >
                     <div>
-                      <div style={{ fontWeight: 600 }}>{item.fullName || item.username} (@{item.username})</div>
-                      <div style={{ color: 'var(--text-muted)' }}>{item.role} · Chi nhánh: {item.branchId}</div>
+                      <div className="font-semibold">
+                        {item.fullName || item.username} (@{item.username})
+                      </div>
+                      <div className="text-muted-foreground">
+                        {item.role} · Chi nhánh: {item.branchId}
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-                      <span className={`badge ${item.status === 'ACTIVE' ? 'badge-green' : 'badge-red'}`} style={{ fontSize: '10px' }}>
-                        {item.status}
-                      </span>
-                      {staff.role === 'MANAGER' && item.id !== staff.id && (
-                        <div className="inline-actions">
-                          <button
-                            className="button button-secondary"
-                            style={{ fontSize: '10px', padding: '2px 6px', color: item.status === 'ACTIVE' ? 'var(--tone-negative)' : 'var(--tone-positive)' }}
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge status={item.status} />
+                      {staff.role === 'MANAGER' && item.id !== staff.id ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant={item.status === 'ACTIVE' ? 'destructive' : 'outline'}
+                            size="xs"
                             onClick={() => void handleToggleLockStaff(item)}
                           >
                             {item.status === 'ACTIVE' ? 'Khóa' : 'Mở'}
-                          </button>
-                          <button
-                            className="button button-secondary"
-                            style={{ fontSize: '10px', padding: '2px 6px' }}
-                            onClick={() => void handleResetStaffPassword(item)}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setResetPassTarget(item)}
                           >
                             Reset MK
-                          </button>
-                        </div>
-                      )}
+                          </Button>
+                        </>
+                      ) : null}
                     </div>
                   </div>
                 ))}
               </div>
-            )}
+            ) : null}
           </div>
-        ))}
-        {card('Ticket hỗ trợ', supportTickets, (
-          <div>
-            <strong>{supportTickets.data?.length ?? 0} ticket toàn hệ thống</strong>
-            {staff.role === 'MANAGER' && supportTickets.data && supportTickets.data.slice(0, 5).map((item) => {
-              const record = item as { id?: unknown; status?: unknown; subject?: unknown };
-              const id = typeof record.id === 'string' ? record.id : '';
-              if (!id) return null;
-              const status = typeof record.status === 'string' ? record.status.toUpperCase() : '';
-              return (
-                <div className="stack gap-sm" style={{ marginTop: 10 }} key={id}>
-                  <span>{typeof record.subject === 'string' ? record.subject : id} · {status || 'OPEN'}</span>
-                  {status !== 'CLOSED' && (
-                    <div className="inline-actions">
-                      {status !== 'RESOLVED' && (
-                        <button className="button button-secondary" onClick={() => void updateSupportTicket(id, 'resolve')}>Giải quyết</button>
-                      )}
-                      <button className="button button-secondary" onClick={() => void updateSupportTicket(id, 'close')}>Đóng</button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+        )}
+
+        {panelCard(
+          'Ticket hỗ trợ',
+          supportTickets,
+          <div className="flex flex-col gap-2">
+            <strong className="text-sm">{supportTickets.data?.length ?? 0} ticket toàn hệ thống</strong>
+            {staff.role === 'MANAGER' &&
+              supportTickets.data &&
+              supportTickets.data.slice(0, 5).map((item) => {
+                const record = item as { id?: unknown; status?: unknown; subject?: unknown };
+                const id = typeof record.id === 'string' ? record.id : '';
+                if (!id) return null;
+                const status = typeof record.status === 'string' ? record.status.toUpperCase() : '';
+                return (
+                  <div key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-xs">
+                    <span className="font-medium">
+                      {typeof record.subject === 'string' ? record.subject : id} · {status || 'OPEN'}
+                    </span>
+                    {status !== 'CLOSED' ? (
+                      <div className="flex gap-1.5">
+                        {status !== 'RESOLVED' ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => void updateSupportTicket(id, 'resolve')}
+                          >
+                            Giải quyết
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => void updateSupportTicket(id, 'close')}
+                        >
+                          Đóng
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
           </div>
-        ))}
-        {card('Hàng đợi thông báo (DLQ & RabbitMQ)', notificationDlq, (
-          <div className="stack gap-sm">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>DLQ: <strong>{notificationDlq.data?.dlqQueueName || 'notification.events.dlq'}</strong></span>
-              <span className={`badge ${notificationDlq.data?.messageCount && notificationDlq.data.messageCount > 0 ? 'badge-red' : 'badge-green'}`}>
-                {notificationDlq.data?.messageCount ?? 0} tin lỗi
+        )}
+
+        {panelCard(
+          'Hàng đợi thông báo (DLQ & RabbitMQ)',
+          notificationDlq,
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span>
+                DLQ: <strong className="font-mono">{notificationDlq.data?.dlqQueueName || 'notification.events.dlq'}</strong>
               </span>
+              <StatusBadge
+                tone={notificationDlq.data?.messageCount && notificationDlq.data.messageCount > 0 ? 'negative' : 'success'}
+                label={`${notificationDlq.data?.messageCount ?? 0} tin lỗi`}
+              />
             </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              Queue chính: {notificationDlq.data?.mainQueueName || 'notification.events.queue'} ({notificationDlq.data?.mainQueueMessageCount ?? 0} tin)
+            <div className="text-muted-foreground text-xs">
+              Queue chính: <span className="font-mono">{notificationDlq.data?.mainQueueName || 'notification.events.queue'}</span> (
+              {notificationDlq.data?.mainQueueMessageCount ?? 0} tin)
             </div>
-            {staff.role === 'MANAGER' && (
-              <div className="inline-actions" style={{ marginTop: '6px' }}>
-                <button
-                  className="button button-secondary"
-                  style={{ fontSize: '11px', padding: '4px 8px' }}
+            {staff.role === 'MANAGER' ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => void handleRetryDlq()}
                   disabled={!notificationDlq.data?.messageCount}
                 >
                   Retry DLQ (50 tin)
-                </button>
-                <button
-                  className="button button-secondary"
-                  style={{ fontSize: '11px', padding: '4px 8px', color: 'var(--tone-negative)' }}
-                  onClick={() => void handlePurgeDlq()}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="xs"
+                  onClick={() => setPurgeDlqOpen(true)}
                   disabled={!notificationDlq.data?.messageCount}
                 >
                   Xóa sạch DLQ
-                </button>
+                </Button>
               </div>
-            )}
+            ) : null}
           </div>
-        ))}
-        {card('Hạ tầng thông báo & Test Push', notificationHealth, (
-          <div className="stack gap-sm">
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '12px' }}>
-              <span className={`badge ${notificationHealth.data?.websocket?.status === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                WS: {notificationHealth.data?.websocket?.status || 'UNKNOWN'}
-              </span>
-              <span className={`badge ${notificationHealth.data?.fcm?.status === 'UP' ? 'badge-green' : 'badge-cyan'}`}>
-                FCM: {notificationHealth.data?.fcm?.status || 'OFFLINE'}
-              </span>
-              <span className={`badge ${notificationHealth.data?.rabbitmq?.status === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                RabbitMQ: {notificationHealth.data?.rabbitmq?.status || 'UNKNOWN'}
-              </span>
-              <span className={`badge ${notificationHealth.data?.kafka?.status === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                Kafka: {notificationHealth.data?.kafka?.status || 'UNKNOWN'}
-              </span>
+        )}
+
+        {panelCard(
+          'Hạ tầng thông báo & Test Push',
+          notificationHealth,
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              <StatusBadge
+                tone={notificationHealth.data?.websocket?.status === 'UP' ? 'success' : 'negative'}
+                label={`WS: ${notificationHealth.data?.websocket?.status || 'UNKNOWN'}`}
+              />
+              <StatusBadge
+                tone={notificationHealth.data?.fcm?.status === 'UP' ? 'success' : 'info'}
+                label={`FCM: ${notificationHealth.data?.fcm?.status || 'OFFLINE'}`}
+              />
+              <StatusBadge
+                tone={notificationHealth.data?.rabbitmq?.status === 'UP' ? 'success' : 'negative'}
+                label={`RabbitMQ: ${notificationHealth.data?.rabbitmq?.status || 'UNKNOWN'}`}
+              />
+              <StatusBadge
+                tone={notificationHealth.data?.kafka?.status === 'UP' ? 'success' : 'negative'}
+                label={`Kafka: ${notificationHealth.data?.kafka?.status || 'UNKNOWN'}`}
+              />
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            <div className="text-muted-foreground text-xs">
               Thiết bị kích hoạt (FCM tokens): <strong>{notificationHealth.data?.activeDeviceTokens ?? 0}</strong>
             </div>
-            {staff.role === 'MANAGER' && (
-              <form onSubmit={handleSendTestPush} style={{ marginTop: 6, borderTop: '1px solid var(--border-color)', paddingTop: 6 }}>
-                <div style={{ fontWeight: 600, fontSize: '11px', marginBottom: 4 }}>Gửi thông báo kiểm thử (Diagnostic Test):</div>
-                <div className="stack gap-xs">
-                  <input
-                    style={{ fontSize: '11px', padding: '3px 6px' }}
-                    placeholder="Mã User / Customer ID"
-                    value={testPushRecipient}
-                    onChange={(e) => setTestPushRecipient(e.target.value)}
-                  />
-                  <input
-                    style={{ fontSize: '11px', padding: '3px 6px' }}
-                    placeholder="Tiêu đề thông báo"
-                    value={testPushTitle}
-                    onChange={(e) => setTestPushTitle(e.target.value)}
-                  />
-                  <input
-                    style={{ fontSize: '11px', padding: '3px 6px' }}
-                    placeholder="Nội dung kiểm thử"
-                    value={testPushMessage}
-                    onChange={(e) => setTestPushMessage(e.target.value)}
-                  />
-                  <button type="submit" className="button button-secondary" style={{ fontSize: '11px', padding: '3px 8px' }}>
-                    Phát tin chẩn đoán
-                  </button>
-                </div>
+            {staff.role === 'MANAGER' ? (
+              <form onSubmit={handleSendTestPush} className="flex flex-col gap-2 border-t pt-3">
+                <div className="text-xs font-semibold">Gửi thông báo kiểm thử (Diagnostic Test):</div>
+                <Input
+                  className="h-8 font-mono text-xs"
+                  placeholder="Mã User / Customer ID"
+                  value={testPushRecipient}
+                  onChange={(e) => setTestPushRecipient(e.target.value)}
+                />
+                <Input
+                  className="h-8 text-xs"
+                  placeholder="Tiêu đề thông báo"
+                  value={testPushTitle}
+                  onChange={(e) => setTestPushTitle(e.target.value)}
+                />
+                <Input
+                  className="h-8 text-xs"
+                  placeholder="Nội dung kiểm thử"
+                  value={testPushMessage}
+                  onChange={(e) => setTestPushMessage(e.target.value)}
+                />
+                <Button type="submit" variant="outline" size="xs" className="w-fit">
+                  Phát tin chẩn đoán
+                </Button>
               </form>
-            )}
+            ) : null}
           </div>
-        ))}
-        {card('Trung tâm Báo cáo & Xuất dữ liệu Kế toán', { status: exportingReport ? 'loading' : 'ready' }, (
-          <div className="stack gap-sm">
-            <p className="text-muted" style={{ fontSize: '11px', margin: 0 }}>
+        )}
+
+        {panelCard(
+          'Trung tâm Báo cáo & Xuất dữ liệu Kế toán',
+          { status: exportingReport ? 'loading' : 'ready' },
+          <div className="flex flex-col gap-3">
+            <p className="text-muted-foreground text-xs">
               Xuất chứng từ kế toán, sổ phụ giao dịch và báo cáo kiểm toán phục vụ đối soát định kỳ.
             </p>
-            <div className="grid grid-2 gap-xs">
-              <button
-                className="button button-secondary"
-                style={{ fontSize: '11px', padding: '6px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
-                onClick={() => void handleDownloadReport(
-                  transactionQuery.trim() ? `/api/v1/transactions/export/pdf?walletId=${encodeURIComponent(transactionQuery.trim())}` : '/api/v1/transactions/export/pdf',
-                  `statement-${transactionQuery.trim() || 'all'}.pdf`,
-                  'Sổ phụ giao dịch PDF'
-                )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void handleDownloadReport(
+                    transactionQuery.trim()
+                      ? `/api/v1/transactions/export/pdf?walletId=${encodeURIComponent(transactionQuery.trim())}`
+                      : '/api/v1/transactions/export/pdf',
+                    `statement-${transactionQuery.trim() || 'all'}.pdf`,
+                    'Sổ phụ giao dịch PDF'
+                  )
+                }
                 disabled={Boolean(exportingReport)}
               >
-                <FileText size={14} /> Sổ phụ GD (PDF)
-              </button>
-              <button
-                className="button button-secondary"
-                style={{ fontSize: '11px', padding: '6px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
-                onClick={() => void handleDownloadReport(
-                  transactionQuery.trim() ? `/api/v1/transactions/export/csv?walletId=${encodeURIComponent(transactionQuery.trim())}` : '/api/v1/transactions/export/csv',
-                  `statement-${transactionQuery.trim() || 'all'}.csv`,
-                  'Sao kê giao dịch CSV'
-                )}
+                <FileText /> Sổ phụ GD (PDF)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void handleDownloadReport(
+                    transactionQuery.trim()
+                      ? `/api/v1/transactions/export/csv?walletId=${encodeURIComponent(transactionQuery.trim())}`
+                      : '/api/v1/transactions/export/csv',
+                    `statement-${transactionQuery.trim() || 'all'}.csv`,
+                    'Sao kê giao dịch CSV'
+                  )
+                }
                 disabled={Boolean(exportingReport)}
               >
-                <BarChart3 size={14} /> Sao kê GD (CSV)
-              </button>
-              <button
-                className="button button-secondary"
-                style={{ fontSize: '11px', padding: '6px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
-                onClick={() => void handleDownloadReport(
-                  '/api/v1/ledger/reports/journal-entries/export',
-                  `journal-entries-${new Date().toISOString().slice(0, 10)}.csv`,
-                  'Bút toán Sổ cái kép'
-                )}
+                <BarChart3 /> Sao kê GD (CSV)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void handleDownloadReport(
+                    '/api/v1/ledger/reports/journal-entries/export',
+                    `journal-entries-${new Date().toISOString().slice(0, 10)}.csv`,
+                    'Bút toán Sổ cái kép'
+                  )
+                }
                 disabled={Boolean(exportingReport)}
               >
-                <ReceiptText size={14} /> Bút toán Sổ cái (CSV)
-              </button>
-              <button
-                className="button button-secondary"
-                style={{ fontSize: '11px', padding: '6px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
-                onClick={() => void handleDownloadReport(
-                  '/api/v1/ledger/reports/accounts/export',
-                  `chart-of-accounts-${new Date().toISOString().slice(0, 10)}.csv`,
-                  'Danh mục tài khoản kế toán'
-                )}
+                <ReceiptText /> Bút toán Sổ cái (CSV)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void handleDownloadReport(
+                    '/api/v1/ledger/reports/accounts/export',
+                    `chart-of-accounts-${new Date().toISOString().slice(0, 10)}.csv`,
+                    'Danh mục tài khoản kế toán'
+                  )
+                }
                 disabled={Boolean(exportingReport)}
               >
-                <ClipboardList size={14} /> Danh mục TK (CSV)
-              </button>
+                <ClipboardList /> Danh mục TK (CSV)
+              </Button>
             </div>
-            <button
-              className="button button-secondary"
-              style={{ fontSize: '11px', padding: '6px 8px', width: '100%' }}
-              onClick={() => void handleDownloadReport(
-                '/api/v1/ledger/reports/eod-history/export',
-                `eod-history-${new Date().toISOString().slice(0, 10)}.csv`,
-                'Lịch sử phiên khóa sổ EOD'
-              )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void handleDownloadReport(
+                  '/api/v1/ledger/reports/eod-history/export',
+                  `eod-history-${new Date().toISOString().slice(0, 10)}.csv`,
+                  'Lịch sử phiên khóa sổ EOD'
+                )
+              }
               disabled={Boolean(exportingReport)}
             >
-              <History size={14} /> Lịch sử khóa sổ EOD Batches (CSV)
-            </button>
-            {exportingReport && (
-              <div style={{ fontSize: '11px', color: 'var(--brand-primary, var(--tone-positive))' }}>
+              <History /> Lịch sử khóa sổ EOD Batches (CSV)
+            </Button>
+            {exportingReport ? (
+              <div className="text-emerald-600 text-xs dark:text-emerald-400">
                 Đang xuất báo cáo {exportingReport}...
               </div>
-            )}
+            ) : null}
           </div>
-        ))}
-        {card('Khả năng phục hồi & Sức khỏe vi dịch vụ', resilience, (
-          <div className="stack gap-sm">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', fontWeight: 600 }}>Toàn hệ thống:</span>
-              <span className={`badge ${resilience.data?.overallStatus === 'HEALTHY' ? 'badge-green' : resilience.data?.overallStatus === 'DEGRADED' ? 'badge-amber' : 'badge-red'}`}>
-                {resilience.data?.overallStatus || 'UNKNOWN'}
-              </span>
+        )}
+
+        {panelCard(
+          'Khả năng phục hồi & Sức khỏe vi dịch vụ',
+          resilience,
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold">Toàn hệ thống:</span>
+              <StatusBadge status={resilience.data?.overallStatus || 'UNKNOWN'} />
             </div>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', fontSize: '11px' }}>
-              <span className={`badge ${resilience.data?.database?.status === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                DB Pool: {resilience.data?.database?.activeConnections ?? 0}/{resilience.data?.database?.totalConnections ?? 0}
-              </span>
-              <span className={`badge ${resilience.data?.redis?.status === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                Redis: {resilience.data?.redis?.status === 'UP' ? `${resilience.data?.redis?.latencyMs ?? 0}ms` : 'OFFLINE'}
-              </span>
-              <span className={`badge ${resilience.data?.messaging?.rabbitMqStatus === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                RabbitMQ: {resilience.data?.messaging?.rabbitMqStatus || 'OFFLINE'}
-              </span>
-              <span className={`badge ${resilience.data?.messaging?.kafkaStatus === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                Kafka: {resilience.data?.messaging?.kafkaStatus || 'OFFLINE'}
-              </span>
-              <span className={`badge ${resilience.data?.grpc?.status === 'UP' ? 'badge-green' : 'badge-red'}`}>
-                gRPC: {resilience.data?.grpc?.status || 'OFFLINE'}
-              </span>
+            <div className="flex flex-wrap gap-1.5">
+              <StatusBadge
+                tone={resilience.data?.database?.status === 'UP' ? 'success' : 'negative'}
+                label={`DB Pool: ${resilience.data?.database?.activeConnections ?? 0}/${resilience.data?.database?.totalConnections ?? 0}`}
+              />
+              <StatusBadge
+                tone={resilience.data?.redis?.status === 'UP' ? 'success' : 'negative'}
+                label={`Redis: ${resilience.data?.redis?.status === 'UP' ? `${resilience.data?.redis?.latencyMs ?? 0}ms` : 'OFFLINE'}`}
+              />
+              <StatusBadge
+                tone={resilience.data?.messaging?.rabbitMqStatus === 'UP' ? 'success' : 'negative'}
+                label={`RabbitMQ: ${resilience.data?.messaging?.rabbitMqStatus || 'OFFLINE'}`}
+              />
+              <StatusBadge
+                tone={resilience.data?.messaging?.kafkaStatus === 'UP' ? 'success' : 'negative'}
+                label={`Kafka: ${resilience.data?.messaging?.kafkaStatus || 'OFFLINE'}`}
+              />
+              <StatusBadge
+                tone={resilience.data?.grpc?.status === 'UP' ? 'success' : 'negative'}
+                label={`gRPC: ${resilience.data?.grpc?.status || 'OFFLINE'}`}
+              />
             </div>
-            {resilience.data?.microservices && (
-              <div style={{ fontSize: '11px', borderTop: '1px solid var(--border-color)', paddingTop: 6 }}>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>Trạng thái 6 Microservices:</div>
-                <div className="grid grid-2 gap-xs">
+            {resilience.data?.microservices ? (
+              <div className="border-t pt-2.5 text-xs">
+                <div className="mb-2 font-semibold">Trạng thái 6 Microservices:</div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {Object.entries(resilience.data.microservices).map(([key, svc]) => (
-                    <div key={key} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 6px', background: 'var(--surface-color, rgba(0,0,0,0.02))', borderRadius: '4px' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>{svc.name}</span>
-                      <span style={{ color: svc.status === 'UP' ? 'var(--tone-positive)' : 'var(--tone-warning)', fontWeight: 600 }}>{svc.status}</span>
+                    <div
+                      key={key}
+                      className="flex items-center justify-between rounded-md border bg-muted/30 px-2.5 py-1.5"
+                    >
+                      <span className="text-muted-foreground">{svc.name}</span>
+                      <StatusBadge status={svc.status} />
                     </div>
                   ))}
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
-        ))}
+        )}
       </div>
+
+      <ConfirmDialog
+        open={purgeDlqOpen}
+        onOpenChange={setPurgeDlqOpen}
+        onConfirm={confirmPurgeDlq}
+        title="Dọn sạch Dead Letter Queue"
+        description="Bạn có chắc chắn muốn dọn sạch toàn bộ tin trong DLQ không? Hành động này không thể hoàn tác."
+        confirmLabel="Xóa sạch DLQ"
+        destructive
+      />
+
+      <ConfirmDialog
+        open={Boolean(lockStaffTarget)}
+        onOpenChange={(open) => { if (!open) setLockStaffTarget(null); }}
+        onConfirm={confirmLockStaff}
+        title={lockStaffTarget ? `Khóa tài khoản cán bộ ${lockStaffTarget.username}` : ''}
+        description="Cán bộ sẽ bị chặn đăng nhập ngay lập tức."
+        confirmLabel="Khóa tài khoản"
+        destructive
+        prompt={{
+          label: 'Lý do khóa tài khoản',
+          defaultValue: 'Khóa bởi Quản lý chi nhánh',
+          placeholder: 'Nhập lý do khóa tài khoản...',
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(resetPassTarget)}
+        onOpenChange={(open) => { if (!open) setResetPassTarget(null); }}
+        onConfirm={confirmResetStaffPassword}
+        title={resetPassTarget ? `Đặt lại mật khẩu cho ${resetPassTarget.username}` : ''}
+        description="Nhập mật khẩu tạm mới để cấp cho cán bộ."
+        confirmLabel="Đặt lại mật khẩu"
+        prompt={{
+          label: 'Mật khẩu mới',
+          defaultValue: 'Staff@123456',
+          placeholder: 'Nhập mật khẩu mới...',
+        }}
+      />
     </div>
   );
 }

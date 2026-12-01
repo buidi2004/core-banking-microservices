@@ -2,7 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { LoggedInStaff, AdminSavingsAccount } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
-import { PiggyBank, RefreshCw, Search, CheckCircle2, Clock, Calendar, TrendingUp, Download } from 'lucide-react';
+import { PiggyBank, RefreshCw, Download, Wallet, CheckCircle2, Percent, Archive } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatCard, StatCardTone } from '@/components/shared/StatCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { EmptyState, SearchInput } from '@/components/shared/form';
 
 interface SavingsManagementProps {
   currentStaff: LoggedInStaff;
@@ -31,9 +47,10 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
     loadData();
   }, []);
 
-  const filteredList = savingsList.filter(item => {
+  const filteredList = savingsList.filter((item) => {
     const matchStatus = statusFilter === 'ALL' || item.status === statusFilter;
-    const matchSearch = searchTerm === '' ||
+    const matchSearch =
+      searchTerm === '' ||
       item.accountNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.userId.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.productName.toLowerCase().includes(searchTerm.toLowerCase());
@@ -42,17 +59,21 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
 
   const totalPrincipal = savingsList.reduce((sum, item) => sum + (item.principal || 0), 0);
   const activePrincipal = savingsList
-    .filter(item => item.status === 'ACTIVE')
+    .filter((item) => item.status === 'ACTIVE')
     .reduce((sum, item) => sum + (item.principal || 0), 0);
-  const activeCount = savingsList.filter(item => item.status === 'ACTIVE').length;
-  const settledCount = savingsList.filter(item => item.status === 'SETTLED').length;
+  const activeCount = savingsList.filter((item) => item.status === 'ACTIVE').length;
+  const settledCount = savingsList.filter((item) => item.status === 'SETTLED').length;
 
   const handleExportSavingsReport = () => {
     const now = new Date().toISOString().split('T')[0];
-    const headers = '\ufeffSố Tài Khoản Tiết Kiệm,Mã Khách Hàng,Tên Sản Phẩm,Số Tiền Gốc (VND),Lãi Suất (%/năm),Kỳ Hạn (Tháng),Trạng Thái,Ngày Bắt Đầu,Ngày Đáo Hạn\n';
-    const rows = filteredList.map(s =>
-      `"${s.accountNumber}","${s.userId}","${s.productName}",${s.principal},${s.interestRate},${s.termMonths},"${s.status}","${s.startDate}","${s.maturityDate}"`
-    ).join('\n');
+    const headers =
+      '\ufeffSố Tài Khoản Tiết Kiệm,Mã Khách Hàng,Tên Sản Phẩm,Số Tiền Gốc (VND),Lãi Suất (%/năm),Kỳ Hạn (Tháng),Trạng Thái,Ngày Bắt Đầu,Ngày Đáo Hạn\n';
+    const rows = filteredList
+      .map(
+        (s) =>
+          `"${s.accountNumber}","${s.userId}","${s.productName}",${s.principal},${s.interestRate},${s.termMonths},"${s.status}","${s.startDate}","${s.maturityDate}"`
+      )
+      .join('\n');
 
     const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
@@ -66,180 +87,141 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
   };
 
   return (
-    <div className="card" style={{ padding: '24px' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-        <div>
-          <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <PiggyBank size={20} color="var(--primary-blue)" />
-            QUẢN LÝ TIỀN GỬI TIẾT KIỆM TOÀN HỆ THỐNG (CORE SAVINGS)
-          </h2>
-          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Theo dõi danh mục huy động vốn dân cư, kỳ hạn lãi suất và trạng thái tất toán các sổ tiết kiệm
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button
+    <SectionCard
+      title="Quản lý tiền gửi tiết kiệm toàn hệ thống (Core Savings)"
+      description="Theo dõi danh mục huy động vốn dân cư, kỳ hạn lãi suất và trạng thái tất toán các sổ tiết kiệm"
+      icon={<PiggyBank />}
+      actions={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportSavingsReport}>
+            <Download />
+            Xuất Danh Mục Tiết Kiệm (CSV)
+          </Button>
+          <Button
             type="button"
-            className="btn btn-outline"
-            onClick={handleExportSavingsReport}
-            style={{ padding: '6px 14px', fontSize: '12px', gap: '6px' }}
-          >
-            <Download size={14} />
-            <span>Xuất Danh Mục Tiết Kiệm (CSV)</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={loadData}
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              loadData();
+              if (onRefresh) onRefresh();
+            }}
             disabled={loading}
-            style={{ padding: '6px 14px', fontSize: '12px', gap: '6px' }}
           >
-            <RefreshCw size={14} className={loading ? 'spin' : ''} />
+            <RefreshCw className={loading ? 'animate-spin' : ''} />
             Làm mới
-          </button>
-        </div>
+          </Button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Tổng huy động vốn"
+          value={formatCurrency(totalPrincipal)}
+          hint="Toàn bộ danh mục"
+          icon={<Wallet />}
+        />
+        <StatCardTone
+          label="Số dư đang hoạt động"
+          value={formatCurrency(activePrincipal)}
+          tone="positive"
+          hint={`${activeCount} sổ đang sinh lãi`}
+          icon={<CheckCircle2 />}
+        />
+        <StatCard
+          label="Sổ đã tất toán"
+          value={`${settledCount} sổ`}
+          hint="Đã hoàn gốc + lãi"
+          icon={<Archive />}
+        />
+        <StatCardTone
+          label="Lãi suất bình quân"
+          value="5.8% - 7.2%"
+          tone="warning"
+          hint="Kỳ hạn 1 - 24 tháng"
+          icon={<Percent />}
+        />
       </div>
 
-      {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '18px' }}>
-        <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG HUY ĐỘNG VỐN</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-secondary)', marginTop: '4px' }}>
-            {formatCurrency(totalPrincipal)}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Toàn bộ danh mục</div>
-        </div>
-        <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>SỐ DƯ ĐANG HOẠT ĐỘNG</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--success-green)', marginTop: '4px' }}>
-            {formatCurrency(activePrincipal)}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>{activeCount} sổ đang sinh lãi</div>
-        </div>
-        <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>SỔ ĐÃ TẤT TOÁN</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-muted)', marginTop: '4px' }}>
-            {settledCount} sổ
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Đã hoàn gốc + lãi</div>
-        </div>
-        <div style={{ background: 'var(--bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>LÃI SUẤT BÌNH QUÂN</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--tone-warning)', marginTop: '4px' }}>
-            5.8% - 7.2%
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Kỳ hạn 1 - 24 tháng</div>
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder="Tìm theo số sổ TK, mã User hoặc gói tiết kiệm..."
+          className="flex-1"
+        />
+        <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+          <TabsList>
+            <TabsTrigger value="ALL">Tất cả</TabsTrigger>
+            <TabsTrigger value="ACTIVE">Đang hiệu lực</TabsTrigger>
+            <TabsTrigger value="SETTLED">Đã tất toán</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
-      {/* Filters Bar */}
-      <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', alignItems: 'center' }}>
-        <div style={{ position: 'relative', flex: 1 }}>
-          <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            className="input"
-            placeholder="Tìm theo số sổ TK, mã User hoặc gói tiết kiệm..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ paddingLeft: '32px', width: '100%', fontSize: '13px' }}
-          />
-        </div>
-        <div style={{ display: 'flex', gap: '6px' }}>
-          {(['ALL', 'ACTIVE', 'SETTLED'] as const).map(tab => (
-            <button
-              key={tab}
-              type="button"
-              className={`btn ${statusFilter === tab ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setStatusFilter(tab)}
-              style={{ padding: '6px 12px', fontSize: '12px' }}
-            >
-              {tab === 'ALL' ? 'Tất cả' : tab === 'ACTIVE' ? 'Đang hiệu lực' : 'Đã tất toán'}
-            </button>
+      {loading && savingsList.length === 0 ? (
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      </div>
-
-      {/* Table */}
-      {filteredList.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--text-muted)' }}>
-          <PiggyBank size={48} color="#cbd5e1" style={{ margin: '0 auto 12px' }} />
-          <p style={{ fontWeight: 600, fontSize: '15px' }}>Không tìm thấy sổ tiết kiệm nào</p>
-        </div>
+      ) : filteredList.length === 0 ? (
+        <EmptyState icon={<PiggyBank />} message="Không tìm thấy sổ tiết kiệm nào" />
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="table" style={{ width: '100%', fontSize: '13px', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ background: 'var(--bg-light)', borderBottom: '2px solid var(--border-color)', textAlign: 'left' }}>
-                <th style={{ padding: '10px' }}>SỐ SỔ TIẾT KIỆM</th>
-                <th style={{ padding: '10px' }}>USER ID</th>
-                <th style={{ padding: '10px' }}>GÓI SẢN PHẨM</th>
-                <th style={{ padding: '10px', textAlign: 'right' }}>GỐC TIỀN GỬI</th>
-                <th style={{ padding: '10px', textAlign: 'center' }}>KỲ HẠN / LÃI SUẤT</th>
-                <th style={{ padding: '10px', textAlign: 'right' }}>LÃI DỰ KIẾN</th>
-                <th style={{ padding: '10px' }}>NGÀY GỬI & ĐÁO HẠN</th>
-                <th style={{ padding: '10px', textAlign: 'center' }}>TRẠNG THÁI</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredList.map((item) => {
-                const isActive = item.status === 'ACTIVE';
-                return (
-                  <tr key={item.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td style={{ padding: '12px 10px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>
-                      {item.accountNumber}
-                    </td>
-                    <td style={{ padding: '12px 10px', color: 'var(--text-muted)', fontSize: '12px' }}>
+        <Table className="text-xs">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Số sổ tiết kiệm</TableHead>
+              <TableHead>User ID</TableHead>
+              <TableHead>Gói sản phẩm</TableHead>
+              <TableHead className="text-right">Gốc tiền gửi</TableHead>
+              <TableHead className="text-center">Kỳ hạn / Lãi suất</TableHead>
+              <TableHead className="text-right">Lãi dự kiến</TableHead>
+              <TableHead>Ngày gửi &amp; đáo hạn</TableHead>
+              <TableHead className="text-center">Trạng thái</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredList.map((item) => {
+              const isActive = item.status === 'ACTIVE';
+              return (
+                <TableRow key={item.id}>
+                  <TableCell className="whitespace-nowrap font-mono font-semibold">{item.accountNumber}</TableCell>
+                  <TableCell>
+                    <div className="max-w-[120px] truncate font-mono text-muted-foreground" title={item.userId}>
                       {item.userId}
-                    </td>
-                    <td style={{ padding: '12px 10px' }}>
-                      <div style={{ fontWeight: 600 }}>{item.productName}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{item.rolloverType}</div>
-                    </td>
-                    <td style={{ padding: '12px 10px', textAlign: 'right', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                      {formatCurrency(item.principal)}
-                    </td>
-                    <td style={{ padding: '12px 10px', textAlign: 'center' }}>
-                      <span style={{
-                        padding: '2px 8px',
-                        borderRadius: '4px',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        background: '#e2e8f0',
-                        color: 'var(--text-main)',
-                      }}>
-                        {item.termMonths} tháng @ {item.interestRate}%
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 10px', textAlign: 'right', fontWeight: 600, color: 'var(--success-green)' }}>
-                      {formatCurrency(item.expectedInterest || 0)}
-                    </td>
-                    <td style={{ padding: '12px 10px', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                      <div>Từ: {item.startDate}</div>
-                      <div>Đến: {item.maturityDate}</div>
-                    </td>
-                    <td style={{ padding: '12px 10px', textAlign: 'center' }}>
-                      <span style={{
-                        padding: '4px 8px',
-                        borderRadius: '6px',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        background: isActive ? '#f1f5f9' : '#f1f5f9',
-                        color: isActive ? 'var(--tone-positive)' : '#64748b',
-                        border: `1px solid ${isActive ? '#cbd5e1' : '#cbd5e1'}`,
-                      }}>
-                        {isActive ? 'ĐANG HIỆU LỰC' : 'ĐÃ TẤT TOÁN'}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="max-w-[170px]">
+                    <div className="font-medium">{item.productName}</div>
+                    <div className="text-muted-foreground text-[11px]">{item.rolloverType}</div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-mono font-semibold tabular-nums">
+                    {formatCurrency(item.principal)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-center">
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      {item.termMonths}T @ {item.interestRate}%
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-mono font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+                    {formatCurrency(item.expectedInterest || 0)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground text-[11px]">
+                    <div>Từ: {item.startDate}</div>
+                    <div>Đến: {item.maturityDate}</div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-center">
+                    <StatusBadge
+                      tone={isActive ? 'success' : 'neutral'}
+                      label={isActive ? 'ĐANG HIỆU LỰC' : 'ĐÃ TẤT TOÁN'}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
-    </div>
+    </SectionCard>
   );
 }
-

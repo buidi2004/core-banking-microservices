@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://senhong.bank/contracts/events/card.authorization.v1.schema.json",
+  "title": "CardAuthorizationEventV1",
+  "description": "Topics: banking.card.authorized.v1 | banking.card.declined.v1 (partition key: cardId)",
+  "allOf": [
+    { "$ref": "envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "enum": ["banking.card.authorized.v1", "banking.card.declined.v1"]
+        },
+        "producerService": { "const": "card-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "authorizationId",
+            "cardId",
+            "userId",
+            "maskedPan",
+            "mti",
+            "amountVnd",
+            "currency",
+            "channel",
+            "approved",
+            "isoResponseCode",
+            "rrn",
+            "stan",
+            "authorizedAt"
+          ],
+          "properties": {
+            "authorizationId": { "type": "string", "minLength": 1 },
+            "cardId": { "type": "string", "minLength": 1 },
+            "userId": { "type": "string", "minLength": 1 },
+            "maskedPan": { "type": "string", "minLength": 4 },
+            "mti": { "type": "string", "pattern": "^[0-9]{4}$" },
+            "amountVnd": { "type": "string", "pattern": "^[0-9]+$" },
+            "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+            "channel": { "type": "string", "enum": ["POS", "ATM", "ECOM", "CONTACTLESS"] },
+            "merchantId": { "type": ["string", "null"] },
+            "mcc": { "type": ["string", "null"] },
+            "approved": { "type": "boolean" },
+            "isoResponseCode": { "type": "string", "pattern": "^[0-9A-Z]{2}$" },
+            "authCode": { "type": ["string", "null"] },
+            "declineReason": { "type": ["string", "null"] },
+            "walletReservationId": { "type": ["string", "null"] },
+            "rrn": { "type": "string", "minLength": 1 },
+            "stan": { "type": "string", "minLength": 1 },
+            "authorizedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

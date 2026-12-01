@@ -38,8 +38,11 @@ graphify affected "TransactionEvent" --depth 2                   # ảnh hưởn
 | `backend/services/identity-service` | :8081 — user, KYC, BCrypt PIN, OTP, JWT, device |
 | `backend/services/wallet-service` | :8082 + gRPC :9090 — số dư, pessimistic lock, hạn mức, Kafka balance event |
 | `backend/services/payment-service` | :8083 — Saga P2P, Outbox Relay, Maker-Checker nạp quầy, bills/cards/savings |
-| `backend/services/ledger-service` | :8084 — double-entry, JournalEntry/Posting bất biến, chống duplicate |
+| `backend/services/ledger-service` | :8084 — double-entry, JournalEntry/Posting bất biến, chống duplicate, publish `journal-posted.v1` |
 | `backend/services/notification-service` | :8085 — STOMP WebSocket, FCM, SMS Banking |
+| `backend/services/risk-limit-service` | :8086 + gRPC :9191 (Go) — rule động JSON/Redis, hạn mức KYC, velocity counter |
+| `backend/services/reconciliation-service` | :8088 (C# .NET 9) — đối soát EOD NAPAS/VietQR, break lifecycle, dry-run adjustment |
+| `backend/services/lending-service` | :8089 (C# .NET 9) — hồ sơ vay, lịch trả nợ, giải ngân/thu nợ qua payment-service, CIC 5 nhóm |
 | `backend/common-library` | proto `wallet.proto`, gRPC stubs, shared DTO/event envelope |
 | `backend/pom.xml`, `pom.xml` | Maven multi-module (Java 25 runtime / Spring Boot 3.2.5; Java 17 bytecode target) |
 | `mobile/` | Flutter app “Sen Hồng Bank”, Clean Architecture (`lib/{core,data,domain,presentation}`) |
@@ -54,8 +57,9 @@ graphify affected "TransactionEvent" --depth 2                   # ảnh hưởn
 | :--- | :--- | :--- |
 | API Gateway | 8080 | điểm vào duy nhất cho client |
 | identity / wallet / payment / ledger / notification | 8081 / 8082 / 8083 / 8084 / 8085 | HTTP |
+| risk-limit (Go) / reconciliation (C#) / lending (C#) | 8086 (+ gRPC 9191) / 8088 / 8089 | HTTP (+ gRPC cho risk) |
 | wallet gRPC | 9090 | Payment → Wallet nội bộ |
-| Postgres ×5 | 5433–5437 | database-per-service, Flyway mỗi service |
+| Postgres ×5 + Postgres polyglot | 5433–5437 + 5439 | database-per-service (5439 chứa 4 DB polyglot tách user) |
 | Kafka (KRaft) | 9092 | topic `banking.wallet.balance-changed.v1`, `banking.payment.transaction-lifecycle.v1` |
 | RabbitMQ | 5672 / UI 15672 | exchange `wallet.transaction.events`, routing key `transaction.completed/reversed/failed` |
 | Redis | 6379 | distributed lock, token blacklist, OTP |

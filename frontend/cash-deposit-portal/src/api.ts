@@ -1,4 +1,4 @@
-import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod, CustomerDetail } from './types';
+import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, CreateCustomerPayload, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod, CustomerDetail, CicDebtReport, AdminCardRecord, ReconciliationRunRecord, ReconciliationBreakRecord, RiskRuleRecord, RiskLimitPolicyRecord, RiskDecisionRecord } from './types';
 
 const API_BASE = ''; // Proxied by Vite to http://localhost:8080
 
@@ -316,17 +316,23 @@ export const ApiService = {
               contractNumber: item.contractNumber,
               customerName: resolvedName,
               phoneNumber: resolvedPhone,
-              productCode: item.productCode,
+              productType: item.productType || item.productCode,
+              productCode: item.productCode || item.productType,
               productName: item.productName || 'Vay Tiêu Dùng Sen Hồng',
               amount: Number(item.principalAmount || item.amount || 0),
               termMonths: Number(item.termMonths || 6),
-              interestRateYear: Number(item.annualInterestRate || item.interestRateYear || 9.5),
+              interestRateYear: Number(item.annualInterestRate || item.interestRateYear || 14.4),
               purpose: item.purpose || 'Chi tiêu cá nhân',
               status: item.status || 'PENDING_APPROVAL',
               monthlyEstimate: Number(item.monthlyPayment || item.monthlyEstimate || 0),
               createdAt: item.createdAt || new Date().toISOString(),
               approvedBy: item.approvedBy,
-              rejectionReason: item.rejectionReason,
+              rejectReason: item.rejectReason || item.rejectionReason,
+              rejectionReason: item.rejectReason || item.rejectionReason,
+              cicGroup: item.cicGroup,
+              cicGroupName: item.cicGroupName,
+              overdueDays: item.overdueDays,
+              riskProvisionAmount: item.riskProvisionAmount,
             };
           });
         }
@@ -641,35 +647,75 @@ export const ApiService = {
   },
 
   // --- eKYC Management ---
+  mapKycItem(item: any): KycApplication {
+    return {
+      id: item.id || '',
+      userId: item.userId,
+      documentType: item.documentType || 'CCCD',
+      documentNumber: item.documentNumber || '',
+      frontImageUrl: item.frontImageUrl,
+      backImageUrl: item.backImageUrl,
+      faceImageUrl: item.faceImageUrl,
+      chipPhotoBase64: item.chipPhotoBase64,
+      verificationStatus: item.verificationStatus || 'PENDING',
+      rejectReason: item.rejectReason,
+      currentKycTier: item.currentKycTier || 'UNVERIFIED',
+      livenessScore: item.livenessScore !== undefined && item.livenessScore !== null ? Number(item.livenessScore) : undefined,
+      faceSimilarity: item.faceSimilarity !== undefined && item.faceSimilarity !== null ? Number(item.faceSimilarity) : undefined,
+      ekycSessionId: item.ekycSessionId,
+      decision: item.decision,
+      ocrExtractedData: item.ocrExtractedData || undefined,
+      createdAt: item.createdAt || new Date().toISOString(),
+      verifiedAt: item.verifiedAt,
+    };
+  },
+
   async fetchPendingKyc(staff?: LoggedInStaff | null): Promise<KycApplication[]> {
+    return this.fetchKycApplications(staff, 'PENDING');
+  },
+
+  async fetchKycApplications(
+    staff?: LoggedInStaff | null,
+    status: string = 'ALL'
+  ): Promise<KycApplication[]> {
     try {
-      const res = await authFetch(`${API_BASE}/api/v1/kyc/pending`, {
-        headers: getAuthHeaders(staff),
-      });
+      const url = `${API_BASE}/api/v1/kyc/applications?status=${encodeURIComponent(status)}`;
+      let res = await authFetch(url, { headers: getAuthHeaders(staff) });
+      if (!res.ok && status.toUpperCase() === 'PENDING') {
+        res = await authFetch(`${API_BASE}/api/v1/kyc/pending`, {
+          headers: getAuthHeaders(staff),
+        });
+      }
       if (res.ok) {
         const json = await res.json();
         if (Array.isArray(json.data)) {
-          return json.data.map((item: any) => ({
-            id: item.id,
-            userId: item.userId,
-            documentType: item.documentType || 'CCCD',
-            documentNumber: item.documentNumber,
-            frontImageUrl: item.frontImageUrl,
-            backImageUrl: item.backImageUrl,
-            faceImageUrl: item.faceImageUrl,
-            chipPhotoBase64: item.chipPhotoBase64,
-            verificationStatus: item.verificationStatus || 'PENDING',
-            rejectReason: item.rejectReason,
-            currentKycTier: item.currentKycTier || 'BASIC',
-            createdAt: item.createdAt || new Date().toISOString(),
-            verifiedAt: item.verifiedAt,
-          }));
+          return json.data.map((item: any) => this.mapKycItem(item));
         }
       }
       return [];
     } catch (e) {
-      console.error('fetchPendingKyc error:', e);
+      console.error('fetchKycApplications error:', e);
       return [];
+    }
+  },
+
+  async fetchCustomerEkycStatus(
+    staff: LoggedInStaff | null,
+    customerUserId: string
+  ): Promise<KycApplication | null> {
+    try {
+      const res = await authFetch(
+        `${API_BASE}/api/v1/kyc/status?ownerId=${encodeURIComponent(customerUserId)}`,
+        { headers: getAuthHeaders(staff) }
+      );
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (json.success && json.data) {
+        return this.mapKycItem(json.data);
+      }
+      return null;
+    } catch {
+      return null;
     }
   },
 
@@ -702,7 +748,7 @@ export const ApiService = {
   async fetchKycImage(
     staff: LoggedInStaff | null,
     customerUserId: string,
-    imageType: 'front' | 'back' | 'selfie'
+    imageType: 'front' | 'back' | 'selfie' | 'chip'
   ): Promise<string | null> {
     try {
       const res = await authFetch(
@@ -1400,7 +1446,7 @@ export const ApiService = {
     }
   },
 
-  // --- XEM CHI TIẾT KHÁCH HÀNG (Teller / Manager / Admin) ---
+  // --- XEM CHI TIẾT & TẠO KHÁCH HÀNG (Teller / Manager / Admin) ---
   async fetchCustomerDetail(
     staff: LoggedInStaff,
     userId: string
@@ -1409,22 +1455,52 @@ export const ApiService = {
       const res = await authFetch(`${API_BASE}/api/v1/customers/${userId}/detail`, {
         headers: getAuthHeaders(staff),
       });
+      const json = await res.json().catch(() => null);
       if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
+        if (json?.success && json?.data) {
           return { success: true, data: json.data as CustomerDetail, message: json.message };
         }
-        return { success: false, message: json.message || 'Không lấy được chi tiết khách hàng' };
+        return { success: false, message: json?.message || 'Không lấy được chi tiết khách hàng' };
       }
+      const serverMsg = json?.message || json?.detail;
       if (res.status === 403) {
-        return { success: false, message: 'Bạn không có quyền xem chi tiết khách hàng này' };
+        return { success: false, message: serverMsg || 'Bạn không có quyền xem chi tiết khách hàng này' };
       }
       if (res.status === 404) {
-        return { success: false, message: 'Không tìm thấy khách hàng' };
+        return { success: false, message: serverMsg || 'Không tìm thấy khách hàng' };
       }
-      return { success: false, message: 'Lỗi khi lấy chi tiết khách hàng' };
+      return { success: false, message: serverMsg || 'Lỗi khi lấy chi tiết khách hàng' };
     } catch (err: any) {
       return { success: false, message: err.message || 'Lỗi kết nối khi lấy chi tiết khách hàng' };
+    }
+  },
+
+  async createCustomerAccount(
+    staff: LoggedInStaff,
+    payload: CreateCustomerPayload
+  ): Promise<{ success: boolean; data?: CustomerDetail; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/customers`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.data) {
+        return { success: true, data: json.data as CustomerDetail, message: json.message || 'Tạo tài khoản khách hàng thành công' };
+      }
+      if (json?.data && typeof json.data === 'object' && json?.error === 'VALIDATION_FAILED') {
+        const firstErr = Object.values(json.data)[0];
+        if (typeof firstErr === 'string') {
+          return { success: false, message: firstErr };
+        }
+      }
+      return {
+        success: false,
+        message: json?.message || json?.detail || 'Không thể tạo tài khoản khách hàng',
+      };
+    } catch (err: any) {
+      return { success: false, message: err.message || 'Lỗi kết nối khi tạo tài khoản khách hàng' };
     }
   },
 
@@ -1469,6 +1545,275 @@ export const ApiService = {
     } catch (e) {
       console.error('fetchLedgerAuditLogs error:', e);
       return [];
+    }
+  },
+
+  // --- CIC 5-Group Classification (lending-service :8089) ---
+  async classifyCicDebt(staff: LoggedInStaff): Promise<{ success: boolean; data?: CicDebtReport; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/loans/admin/cic-classify`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối lending-service' };
+    }
+  },
+
+  // --- Cards Admin (card-service Go :8087) ---
+  async fetchAdminCards(staff: LoggedInStaff | null): Promise<{ success: boolean; data: AdminCardRecord[]; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/cards/admin`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, data: [], message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi kết nối card-service' };
+    }
+  },
+
+  async updateAdminCardStatus(
+    staff: LoggedInStaff,
+    cardId: string,
+    status: 'ACTIVE' | 'LOCKED' | 'BLOCKED'
+  ): Promise<{ success: boolean; data?: AdminCardRecord; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/cards/admin/${encodeURIComponent(cardId)}/status`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json();
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi cập nhật trạng thái thẻ' };
+    }
+  },
+
+  // --- EOD Reconciliation (reconciliation-service C# :8088) ---
+  async fetchReconciliationRuns(staff: LoggedInStaff | null): Promise<{ success: boolean; data: ReconciliationRunRecord[]; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/reconciliation/runs`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, data: [], message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi kết nối reconciliation-service' };
+    }
+  },
+
+  async fetchReconciliationBreaks(staff: LoggedInStaff | null, status?: string): Promise<{ success: boolean; data: ReconciliationBreakRecord[]; message?: string }> {
+    try {
+      const q = status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await authFetch(`${API_BASE}/api/v1/reconciliation/breaks${q}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, data: [], message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi tải danh sách break' };
+    }
+  },
+
+  async importReconciliationStatement(
+    staff: LoggedInStaff,
+    payload: {
+      partnerCode: string;
+      businessDate: string;
+      records: Array<{ externalRef: string; transactionId: string; amountVnd: number; currency: string; status: string; settledAt: string }>;
+    }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/reconciliation/statements/import`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi import sao kê đối tác' };
+    }
+  },
+
+  async triggerReconciliationRun(
+    staff: LoggedInStaff,
+    partnerCode: string,
+    businessDate: string,
+    dryRun: boolean
+  ): Promise<{ success: boolean; data?: ReconciliationRunRecord; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/reconciliation/runs`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ partnerCode, businessDate, dryRun }),
+      });
+      const json = await res.json();
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi chạy batch đối soát EOD' };
+    }
+  },
+
+  async applyReconciliationBreakAction(
+    staff: LoggedInStaff,
+    breakId: string,
+    action: 'ASSIGN' | 'ADJUST_DRY_RUN' | 'RESOLVE' | 'WAIVE',
+    resolutionNote: string,
+    owner?: string
+  ): Promise<{ success: boolean; data?: ReconciliationBreakRecord; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/reconciliation/breaks/${encodeURIComponent(breakId)}/resolve`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ action, owner: owner || null, resolutionNote }),
+      });
+      const json = await res.json();
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi xử lý break đối soát' };
+    }
+  },
+
+  // --- Risk & Limit Control (risk-limit-service Go :8086) ---
+  async fetchRiskRules(staff: LoggedInStaff | null): Promise<{ success: boolean; data: RiskRuleRecord[]; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/risk/rules`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, data: [], message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi kết nối risk-limit-service' };
+    }
+  },
+
+  async createAndPublishRiskRule(
+    staff: LoggedInStaff,
+    payload: {
+      code: string;
+      name: string;
+      version: number;
+      priority: number;
+      action: 'APPROVE' | 'REVIEW' | 'BLOCK';
+      scoreDelta: number;
+      condition: Record<string, unknown>;
+    }
+  ): Promise<{ success: boolean; data?: RiskRuleRecord; message?: string }> {
+    try {
+      const resCreate = await authFetch(`${API_BASE}/api/v1/risk/rules`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const jsonCreate = await resCreate.json();
+      if (!resCreate.ok || !jsonCreate.success || !jsonCreate.data?.id) {
+        return { success: false, message: jsonCreate.message || jsonCreate.error || 'Tạo draft rule thất bại' };
+      }
+      const resPub = await authFetch(`${API_BASE}/api/v1/risk/rules/${encodeURIComponent(jsonCreate.data.id)}/publish`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const jsonPub = await resPub.json();
+      return { success: resPub.ok && jsonPub.success, data: jsonPub.data, message: jsonPub.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tạo/publish risk rule' };
+    }
+  },
+
+  async fetchRiskLimits(staff: LoggedInStaff | null): Promise<{ success: boolean; data: RiskLimitPolicyRecord[]; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/risk/limits`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, data: [], message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi tải danh sách hạn mức' };
+    }
+  },
+
+  async upsertRiskLimit(
+    staff: LoggedInStaff,
+    payload: {
+      targetType: 'USER' | 'KYC_TIER' | 'CHANNEL' | 'PRODUCT';
+      targetId: string;
+      perTransactionLimitVnd: number;
+      dailyLimitVnd: number;
+      monthlyLimitVnd: number;
+      reason: string;
+    }
+  ): Promise<{ success: boolean; data?: RiskLimitPolicyRecord; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/risk/limits`, {
+        method: 'PUT',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi cập nhật hạn mức' };
+    }
+  },
+
+  async fetchRiskDecisions(staff: LoggedInStaff | null): Promise<{ success: boolean; data: RiskDecisionRecord[]; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/risk/decisions`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, data: [], message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi tải quyết định rủi ro' };
+    }
+  },
+
+  async evaluateRiskShadow(
+    staff: LoggedInStaff,
+    payload: {
+      transactionId: string;
+      userId: string;
+      amountVnd: number;
+      transactionType: string;
+      channel: string;
+      kycTier: string;
+      deviceTrusted: boolean;
+      shadowMode: boolean;
+    }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/risk/evaluate`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi giả lập đánh giá rủi ro' };
     }
   },
 };

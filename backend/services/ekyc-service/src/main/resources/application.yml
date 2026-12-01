@@ -1,0 +1,127 @@
+server:
+  port: ${EKYC_SERVICE_PORT:8091}
+
+spring:
+  application:
+    name: ekyc-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5440}/ewallet_ekyc_db
+    username: ${DB_USER:ekyc_db_user}
+    password: ${DB_PASS:EkycDb#Secure2026!}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: EkycHikariPool
+      maximum-pool-size: 20
+      minimum-idle: 4
+      connection-timeout: 10000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: ${EKYC_REDIS_DATABASE:2}
+      timeout: 3000ms
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:wallet}
+    password: ${RABBITMQ_PASSWORD:wallet123}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      enable-idempotence: true
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        max.block.ms: 3000
+  task:
+    scheduling:
+      pool-size: 2
+
+grpc:
+  client:
+    ai-inference-service:
+      address: static://${AI_INFERENCE_GRPC_HOST:localhost}:${AI_INFERENCE_GRPC_PORT:50051}
+      negotiation-type: ${AI_INFERENCE_GRPC_NEGOTIATION:plaintext}
+      max-inbound-message-size: 16777216
+      enable-keepalive: true
+      keepalive-time: 30s
+      keepalive-timeout: 5s
+      security:
+        certificate-chain: ${AI_TLS_CLIENT_CERT_PATH:}
+        private-key: ${AI_TLS_CLIENT_KEY_PATH:}
+        trust-cert-collection: ${AI_TLS_CA_CERT_PATH:}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      aiInferenceCb:
+        slidingWindowSize: 20
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 5
+        ignoreExceptions:
+          - com.fintech.ekyc.grpc.AiBadInputException
+  retry:
+    instances:
+      aiInferenceRetry:
+        maxAttempts: 2
+        waitDuration: 150ms
+        retryExceptions:
+          - com.fintech.ekyc.grpc.AiTransientException
+
+ekyc:
+  require-auth-header: ${EKYC_REQUIRE_AUTH_HEADER:false}
+  allow-inmemory-session-fallback: ${EKYC_ALLOW_INMEMORY_FALLBACK:false}
+  internal-api-key: ${EKYC_INTERNAL_API_KEY:}
+  proof-signing-key: ${EKYC_PROOF_SIGNING_KEY:}
+  rsa-private-key-path: ${EKYC_RSA_PRIVATE_KEY:../ekyc-ai-service/certs/ekyc_private.pem}
+  session-ttl-seconds: ${EKYC_SESSION_TTL:900}
+  biometric-proof-ttl-seconds: ${EKYC_BIOMETRIC_PROOF_TTL:120}
+  max-decrypted-bytes: ${EKYC_MAX_PAYLOAD_BYTES:8388608}
+  face-match-threshold: ${EKYC_FACE_MATCH_THRESHOLD:0.42}
+  manual-review-threshold: ${EKYC_MANUAL_REVIEW_THRESHOLD:0.40}
+  auto-approve-threshold: ${EKYC_AUTO_APPROVE_THRESHOLD:0.52}
+  liveness-threshold: ${EKYC_LIVENESS_THRESHOLD:0.60}
+  identity-service-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  ai-grpc-timeout-ms: ${AI_GRPC_TIMEOUT_MS:4000}
+  ai-internal-token: ${AI_INTERNAL_SERVICE_TOKEN:}
+  storage:
+    enabled: ${MINIO_ENABLED:true}
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    bucket: ${MINIO_BUCKET:ekyc-documents}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:MinioSecure#2026!}
+    region: us-east-1
+    presigned-ttl-seconds: 60
+  webhook:
+    callback-url: ${EKYC_WEBHOOK_URL:}
+    signing-secret: ${EKYC_WEBHOOK_SECRET:}
+  rabbitmq:
+    exchange: ekyc.jobs.exchange
+    queue: ekyc.jobs.queue
+    dlq: ekyc.jobs.dlq
+    routing-key: ekyc.job.process
+  outbox:
+    poll-interval-ms: 500
+    batch-size: 50
+    max-retry: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

@@ -2,10 +2,39 @@ import React, { useState, useEffect } from 'react';
 import { CashDeposit, LoggedInStaff, AmlTransaction } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
-import { 
-  History, Printer, CheckCircle2, Clock, XCircle, FileText, Download, 
-  Search, ShieldAlert, ShieldCheck, Filter, RefreshCw 
+import {
+  History,
+  Printer,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Download,
+  ShieldAlert,
+  RefreshCw,
 } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SectionCard } from '@/components/shared/SectionCard';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { EmptyState, ErrorAlert, SearchInput, Spinner } from '@/components/shared/form';
 
 interface TransactionHistoryProps {
   deposits: CashDeposit[];
@@ -17,12 +46,15 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
   const [activeView, setActiveView] = useState<'STANDARD' | 'AML'>('STANDARD');
   const [searchTerm, setSearchTerm] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [csvError, setCsvError] = useState('');
 
   // AML specific state
   const [amlTransactions, setAmlTransactions] = useState<AmlTransaction[]>([]);
   const [amlLoading, setAmlLoading] = useState(false);
   const [amlThreshold, setAmlThreshold] = useState<number>(400000000); // 400 Triệu theo Luật PCRT 2022
-  const [amlStandardText, setAmlStandardText] = useState<string>('Luật Phòng, chống rửa tiền 2022 (Ngưỡng báo cáo >= 400.000.000 VND)');
+  const [amlStandardText, setAmlStandardText] = useState<string>(
+    'Luật Phòng, chống rửa tiền 2022 (Ngưỡng báo cáo >= 400.000.000 VND)'
+  );
 
   // Load AML data when AML tab is active or threshold changes
   const loadAmlTransactions = async (threshold: number) => {
@@ -51,13 +83,18 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
 
   const handleExportCsv = async () => {
     setExporting(true);
+    setCsvError('');
     try {
       if (activeView === 'AML') {
         const now = new Date().toISOString().split('T')[0];
-        const headers = '\ufeffMã Giao Dịch,Mã GD Tham Chiếu,Loại GD,Số Tiền (VND),Phí GD,Ví Nguồn,Ví Đích,Trạng Thái,Thời Gian,Tiêu Chuẩn Pháp Lý\n';
-        const rows = amlTransactions.map(tx =>
-          `"${tx.id}","${tx.transactionCode || tx.id}","${tx.type}",${tx.amount},${tx.fee || 0},"${tx.sourceWalletId || ''}","${tx.targetWalletId || ''}","${tx.status}","${tx.createdAt || tx.timestamp || ''}","Luật PCRT 2022 (Ngưỡng >= ${formatCurrency(amlThreshold)})"`
-        ).join('\n');
+        const headers =
+          '\ufeffMã Giao Dịch,Mã GD Tham Chiếu,Loại GD,Số Tiền (VND),Phí GD,Ví Nguồn,Ví Đích,Trạng Thái,Thời Gian,Tiêu Chuẩn Pháp Lý\n';
+        const rows = amlTransactions
+          .map(
+            (tx) =>
+              `"${tx.id}","${tx.transactionCode || tx.id}","${tx.type}",${tx.amount},${tx.fee || 0},"${tx.sourceWalletId || ''}","${tx.targetWalletId || ''}","${tx.status}","${tx.createdAt || tx.timestamp || ''}","Luật PCRT 2022 (Ngưỡng >= ${formatCurrency(amlThreshold)})"`
+          )
+          .join('\n');
 
         const csvBlob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
         const url = window.URL.createObjectURL(csvBlob);
@@ -82,7 +119,9 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
         } else {
           // Fallback: tạo CSV từ dữ liệu deposits hiện tại
           const headers = '\ufeffMã GD,Họ Tên Khách Hàng,Số Tài Khoản,Số Tiền,Trạng Thái,Thời Gian\n';
-          const rows = deposits.map(d => `"${d.code}","${d.customerName}","${d.accountNumber}",${d.amount},"${d.status}","${d.timestamp}"`).join('\n');
+          const rows = deposits
+            .map((d) => `"${d.code}","${d.customerName}","${d.accountNumber}",${d.amount},"${d.status}","${d.timestamp}"`)
+            .join('\n');
           const csvBlob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
           const url = window.URL.createObjectURL(csvBlob);
           const a = document.createElement('a');
@@ -95,21 +134,23 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
         }
       }
     } catch (e: any) {
-      alert('Lỗi xuất sao kê CSV: ' + e.message);
+      setCsvError('Lỗi xuất sao kê CSV: ' + (e?.message || 'Không xác định'));
     } finally {
       setExporting(false);
     }
   };
 
-  const filteredDeposits = deposits.filter(d => {
+  const filteredDeposits = deposits.filter((d) => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
-    return d.code.toLowerCase().includes(term) ||
+    return (
+      d.code.toLowerCase().includes(term) ||
       d.customerName.toLowerCase().includes(term) ||
-      d.accountNumber.toLowerCase().includes(term);
+      d.accountNumber.toLowerCase().includes(term)
+    );
   });
 
-  const filteredAmlTransactions = amlTransactions.filter(tx => {
+  const filteredAmlTransactions = amlTransactions.filter((tx) => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
     return (
@@ -123,299 +164,226 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
   const totalAmlAmount = amlTransactions.reduce((acc, tx) => acc + (tx.amount || 0), 0);
 
   return (
-    <div className="card">
-      {/* Header with Switcher Tabs */}
-      <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            type="button"
-            onClick={() => setActiveView('STANDARD')}
-            style={{
-              padding: '6px 12px',
-              borderRadius: '6px',
-              border: activeView === 'STANDARD' ? '1px solid var(--primary-blue)' : '1px solid var(--border-color)',
-              background: activeView === 'STANDARD' ? 'var(--primary-blue)' : 'var(--bg-subtle)',
-              color: activeView === 'STANDARD' ? 'var(--on-accent)' : 'var(--text-main)',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px'
-            }}
-          >
-            <History size={14} />
-            <span>Giao Dịch Quầy</span>
-          </button>
+    <SectionCard
+      title="Nhật ký giao dịch & AML"
+      description={activeView === 'AML' ? amlStandardText : 'Tra cứu giao dịch nạp tiền tại quầy và xuất chứng từ'}
+      icon={activeView === 'AML' ? <ShieldAlert /> : <History />}
+      actions={
+        <>
+          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={exporting}>
+            {exporting ? <Spinner /> : <Download />}
+            {activeView === 'AML' ? 'Xuất Báo Cáo AML' : 'Xuất CSV'}
+          </Button>
+          <StatusBadge tone="success" icon={<CheckCircle2 />} label="Realtime Outbox" />
+        </>
+      }
+    >
+      {csvError ? <ErrorAlert>{csvError}</ErrorAlert> : null}
 
-          <button
-            type="button"
-            onClick={() => setActiveView('AML')}
-            style={{
-              padding: '6px 12px',
-              borderRadius: '6px',
-              border: activeView === 'AML' ? '1px solid var(--tone-negative)' : '1px solid var(--border-color)',
-              background: activeView === 'AML' ? 'var(--tone-negative)' : 'var(--bg-subtle)',
-              color: activeView === 'AML' ? 'var(--on-accent)' : 'var(--tone-negative)',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px'
-            }}
-          >
-            <ShieldAlert size={14} />
-            <span>Giám Sát AML &ge; 400M</span>
-          </button>
-        </div>
+      <div className="flex flex-col gap-3">
+        <Tabs value={activeView} onValueChange={(v) => setActiveView(v as 'STANDARD' | 'AML')}>
+          <TabsList className="w-full sm:w-auto">
+            <TabsTrigger value="STANDARD" className="gap-1.5">
+              <History />
+              Giao Dịch Quầy
+            </TabsTrigger>
+            <TabsTrigger value="AML" className="gap-1.5">
+              <ShieldAlert />
+              Giám Sát AML &ge; 400M
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={exporting}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '4px 10px',
-              borderRadius: '6px',
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-subtle)',
-              fontSize: '11px',
-              fontWeight: 600,
-              color: activeView === 'AML' ? 'var(--tone-negative)' : 'var(--primary-blue)',
-              cursor: 'pointer',
-            }}
-          >
-            <Download size={12} />
-            <span>{activeView === 'AML' ? 'Xuất Báo Cáo AML' : 'Xuất CSV'}</span>
-          </button>
-          <span className="badge badge-emerald">
-            <CheckCircle2 size={12} />
-            <span>Realtime Outbox</span>
-          </span>
-        </div>
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder={activeView === 'AML' ? 'Lọc theo Mã GD hoặc Wallet ID...' : 'Lọc theo Mã GD hoặc Số tài khoản...'}
+          className="w-full"
+        />
       </div>
 
-      {/* AML Notification Banner */}
       {activeView === 'AML' && (
-        <div style={{
-          margin: '10px 16px 0 16px',
-          padding: '10px 14px',
-          borderRadius: '8px',
-          background: 'rgba(239, 68, 68, 0.08)',
-          border: '1px solid rgba(239, 68, 68, 0.25)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ShieldAlert size={16} color="var(--tone-negative)" />
-              <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--tone-negative)' }}>
-                Tuân thủ Luật Phòng, chống rửa tiền 2022
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Ngưỡng báo cáo:</span>
-              <select
-                value={amlThreshold}
-                onChange={e => setAmlThreshold(Number(e.target.value))}
-                style={{
-                  padding: '3px 8px',
-                  borderRadius: '4px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-input)',
-                  fontSize: '11.5px',
-                  fontWeight: 600,
-                  color: 'var(--text-main)',
-                  cursor: 'pointer'
-                }}
-              >
-                <option value={400000000}>&ge; 400 Triệu (Chuẩn Luật PCRT 2022)</option>
-                <option value={500000000}>&ge; 500 Triệu</option>
-                <option value={1000000000}>&ge; 1 Tỷ Đồng</option>
-                <option value={50000000}>&ge; 50 Triệu (Kiểm tra mở rộng)</option>
-              </select>
-              <button
+        <Alert variant="destructive" className="bg-red-500/5">
+          <ShieldAlert />
+          <AlertTitle className="flex flex-wrap items-center justify-between gap-2">
+            <span>Tuân thủ Luật Phòng, chống rửa tiền 2022</span>
+            <div className="flex items-center gap-2">
+              <span className="font-normal text-muted-foreground text-xs">Ngưỡng:</span>
+              <Select value={String(amlThreshold)} onValueChange={(v) => setAmlThreshold(Number(v))}>
+                <SelectTrigger size="sm" className="w-auto min-w-44 bg-background text-foreground">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="400000000">&ge; 400 Triệu (PCRT 2022)</SelectItem>
+                  <SelectItem value="500000000">&ge; 500 Triệu</SelectItem>
+                  <SelectItem value="1000000000">&ge; 1 Tỷ Đồng</SelectItem>
+                  <SelectItem value="50000000">&ge; 50 Triệu (Mở rộng)</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
                 type="button"
+                variant="outline"
+                size="icon-sm"
                 onClick={() => loadAmlTransactions(amlThreshold)}
-                style={{
-                  padding: '3px 8px',
-                  background: 'none',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  color: 'var(--text-muted)'
-                }}
                 title="Làm mới dữ liệu AML"
+                aria-label="Làm mới dữ liệu AML"
+                className="text-foreground"
               >
-                <RefreshCw size={12} className={amlLoading ? 'spin' : ''} />
-              </button>
+                <RefreshCw className={amlLoading ? 'animate-spin' : ''} />
+              </Button>
             </div>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-            <span>Phát hiện: <strong style={{ color: 'var(--tone-negative)' }}>{amlTransactions.length}</strong> giao dịch giá trị lớn</span>
-            <span>Tổng giá trị kiểm soát: <strong style={{ color: 'var(--text-main)' }}>{formatCurrency(totalAmlAmount)}</strong></span>
-          </div>
-        </div>
+          </AlertTitle>
+          <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>
+              Phát hiện: <strong className="font-mono text-destructive">{amlTransactions.length}</strong> giao dịch giá trị lớn
+            </span>
+            <span>
+              Tổng giá trị kiểm soát: <strong className="font-mono text-foreground">{formatCurrency(totalAmlAmount)}</strong>
+            </span>
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Search Bar */}
-      <div style={{ padding: '8px 16px 4px 16px' }}>
-        <div style={{ position: 'relative' }}>
-          <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            placeholder={activeView === 'AML' ? 'Lọc theo Mã GD hoặc Wallet ID...' : 'Lọc theo Mã GD hoặc Số tài khoản...'}
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '6px 10px 6px 30px',
-              borderRadius: '6px',
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-input)',
-              color: 'var(--text-main)',
-              fontSize: '12px',
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Main Table */}
-      <div className="table-responsive">
-        {activeView === 'STANDARD' ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Mã GD</th>
-                <th>Khách Hàng</th>
-                <th>Số Tiền</th>
-                <th>Thời Gian</th>
-                <th>Trạng Thái</th>
-                <th>Chứng Từ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredDeposits.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '13px' }}>
-                    Không tìm thấy giao dịch nạp quầy nào phù hợp
-                  </td>
-                </tr>
-              ) : (
-                filteredDeposits.map(d => (
-                  <tr key={d.id}>
-                    <td className="mono" style={{ fontWeight: 700, color: 'var(--text-secondary)', fontSize: '12px' }}>{d.code}</td>
-                    <td>
-                      <b style={{ color: 'var(--text-main)', fontSize: '12.5px' }}>{d.customerName}</b>
-                      <div className="mono" style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                        {d.phoneNumber || d.accountNumber}
-                      </div>
-                    </td>
-                    <td className="mono" style={{ fontWeight: 800, fontSize: '13px', color: 'var(--success-green)' }}>
-                      +{formatCurrency(d.amount)}
-                    </td>
-                    <td style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+      {activeView === 'STANDARD' ? (
+        <Table className="text-xs [&_th]:px-2 [&_td]:px-2">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Mã GD / Thời gian</TableHead>
+              <TableHead>Khách hàng</TableHead>
+              <TableHead className="text-right">Số tiền</TableHead>
+              <TableHead className="text-right">Trạng thái / Phiếu</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredDeposits.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={4}>
+                  <EmptyState
+                    icon={<History />}
+                    message="Không tìm thấy giao dịch nạp quầy nào phù hợp"
+                    hint="Thử xóa bộ lọc tìm kiếm hoặc lập lệnh nộp tiền mới"
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredDeposits.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell>
+                    <div className="max-w-[110px] truncate font-mono font-semibold text-muted-foreground" title={d.code}>
+                      {d.code}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
                       {d.timestamp ? new Date(d.timestamp).toLocaleString('vi-VN') : '—'}
-                    </td>
-                    <td>
-                      <span className={`badge ${d.status === 'COMPLETED' ? 'badge-emerald' : d.status === 'PENDING_APPROVAL' ? 'badge-amber' : 'badge-rose'}`}>
-                        {d.status === 'COMPLETED' && <CheckCircle2 size={11} />}
-                        {d.status === 'PENDING_APPROVAL' && <Clock size={11} />}
-                        {d.status === 'REJECTED' && <XCircle size={11} />}
-                        <span>{d.status === 'COMPLETED' ? 'Thành công' : d.status === 'PENDING_APPROVAL' ? 'Chờ duyệt' : 'Bị từ chối'}</span>
-                      </span>
-                    </td>
-                    <td>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="max-w-[115px] truncate font-medium" title={d.customerName}>{d.customerName}</div>
+                    <div className="max-w-[115px] truncate font-mono text-muted-foreground text-[11px]" title={d.phoneNumber || d.accountNumber}>
+                      {d.phoneNumber || d.accountNumber}
+                    </div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-mono font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+                    +{formatCurrency(d.amount)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      <StatusBadge
+                        tone={d.status === 'COMPLETED' ? 'success' : d.status === 'PENDING_APPROVAL' ? 'warning' : 'negative'}
+                        icon={
+                          d.status === 'COMPLETED' ? (
+                            <CheckCircle2 />
+                          ) : d.status === 'PENDING_APPROVAL' ? (
+                            <Clock />
+                          ) : (
+                            <XCircle />
+                          )
+                        }
+                        label={
+                          d.status === 'COMPLETED'
+                            ? 'Thành công'
+                            : d.status === 'PENDING_APPROVAL'
+                              ? 'Chờ duyệt'
+                              : 'Từ chối'
+                        }
+                      />
                       {d.status === 'COMPLETED' ? (
-                        <button
-                          type="button"
-                          onClick={() => onReceipt(d)}
-                          className="btn btn-outline"
-                          style={{ padding: '4px 12px', fontSize: '11.5px', gap: '4px' }}
-                        >
-                          <Printer size={12} />
-                          <span>In Phiếu</span>
-                        </button>
-                      ) : d.status === 'PENDING_APPROVAL' ? (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Đang chờ duyệt</span>
-                      ) : (
-                        <span style={{ color: 'var(--danger-red)', fontSize: '12px' }}>Từ chối</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Mã Giao Dịch</th>
-                <th>Loại GD</th>
-                <th>Số Tiền</th>
-                <th>Ví Nguồn &rarr; Ví Đích</th>
-                <th>Pháp Lý AML</th>
-              </tr>
-            </thead>
-            <tbody>
-              {amlLoading ? (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)', fontSize: '12.5px' }}>
-                    Đang tải báo cáo AML từ Cục Phòng Chống Rửa Tiền...
-                  </td>
-                </tr>
-              ) : filteredAmlTransactions.length === 0 ? (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)', fontSize: '12.5px' }}>
-                    Không có giao dịch nào &ge; {formatCurrency(amlThreshold)} trong hệ thống
-                  </td>
-                </tr>
-              ) : (
-                filteredAmlTransactions.map(tx => (
-                  <tr key={tx.id}>
-                    <td className="mono" style={{ fontWeight: 700, color: 'var(--tone-negative)', fontSize: '11.5px' }}>
+                        <Button type="button" variant="outline" size="xs" onClick={() => onReceipt(d)}>
+                          <Printer />
+                          In Phiếu
+                        </Button>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      ) : (
+        <Table className="text-xs [&_th]:px-2 [&_td]:px-2">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Mã giao dịch</TableHead>
+              <TableHead>Loại GD</TableHead>
+              <TableHead className="text-right">Số tiền</TableHead>
+              <TableHead>Ví nguồn &rarr; Ví đích</TableHead>
+              <TableHead>Pháp lý AML</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {amlLoading ? (
+              Array.from({ length: 4 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={5}>
+                    <Skeleton className="h-8 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : filteredAmlTransactions.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <EmptyState
+                    icon={<ShieldAlert />}
+                    message={`Không có giao dịch nào >= ${formatCurrency(amlThreshold)} trong hệ thống`}
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredAmlTransactions.map((tx) => (
+                <TableRow key={tx.id}>
+                  <TableCell>
+                    <div className="font-mono text-xs font-semibold text-destructive">
                       {tx.transactionCode || tx.id}
-                      <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                        {tx.createdAt ? new Date(tx.createdAt).toLocaleString('vi-VN') : ''}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="badge badge-subtle" style={{ fontSize: '10px' }}>
-                        {tx.type}
-                      </span>
-                    </td>
-                    <td className="mono" style={{ fontWeight: 800, color: 'var(--tone-negative)' }}>
-                      {formatCurrency(tx.amount)}
-                    </td>
-                    <td style={{ fontSize: '11px' }}>
-                      <div className="mono" style={{ color: 'var(--text-muted)' }}>
-                        Từ: {tx.sourceWalletId ? `${tx.sourceWalletId.substring(0, 10)}...` : 'Két quỹ chi nhánh'}
-                      </div>
-                      <div className="mono" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        Đến: {tx.targetWalletId ? `${tx.targetWalletId.substring(0, 10)}...` : 'Ví thụ hưởng'}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="badge badge-rose" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10px' }}>
-                        <ShieldAlert size={10} />
-                        <span>Báo cáo NHNN</span>
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+                    </div>
+                    <div className="text-muted-foreground text-[11px]">
+                      {tx.createdAt ? new Date(tx.createdAt).toLocaleString('vi-VN') : ''}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className="font-mono text-[11px]">
+                      {tx.type}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right font-mono font-semibold text-destructive tabular-nums">
+                    {formatCurrency(tx.amount)}
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    <div className="font-mono text-muted-foreground">
+                      Từ: {tx.sourceWalletId ? `${tx.sourceWalletId.substring(0, 10)}...` : 'Két quỹ chi nhánh'}
+                    </div>
+                    <div className="font-mono font-medium">
+                      Đến: {tx.targetWalletId ? `${tx.targetWalletId.substring(0, 10)}...` : 'Ví thụ hưởng'}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge tone="negative" icon={<ShieldAlert />} label="Báo cáo NHNN" />
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      )}
+    </SectionCard>
   );
 }

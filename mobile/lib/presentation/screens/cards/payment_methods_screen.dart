@@ -219,7 +219,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
 
         // Action Hub for Cards
         GlassCard(
-          quality: GlassQuality.minimal,
+          quality: GlassQuality.standard,
           child: Column(
             children: [
               ListTile(
@@ -377,7 +377,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
 
         // Quick Movement Actions
         GlassCard(
-          quality: GlassQuality.minimal,
+          quality: GlassQuality.standard,
           child: Column(
             children: [
               ListTile(
@@ -449,7 +449,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     required VoidCallback onTap,
   }) {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -547,7 +547,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     required VoidCallback onTap,
   }) {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

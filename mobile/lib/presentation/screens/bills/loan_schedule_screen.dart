@@ -28,9 +28,15 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
 
   String _contractNumber = 'HDTD-2026-88391';
   String _productName = 'Vay Tiêu Dùng Nhanh SenBank';
+  String _contractStatus = 'DISBURSED';
   double _totalLoan = 15000000;
+  double _remainingPrincipal = 10000000;
+  double _totalInterest = 630000;
   int _totalTerms = 6;
-  final double _interestRatePerMonth = 1.2; // 1.2%/thang
+  double _interestRatePerMonth = 1.2; // 1.2%/thang
+  int _cicGroup = 1;
+  String _cicGroupName = 'Nhóm 1 - Nợ đủ tiêu chuẩn';
+  bool _usingBackendLoan = false;
 
   // 6 ky tra no theo du no giam dan
   List<Map<String, dynamic>> _schedule = [
@@ -102,27 +108,83 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     _loadSchedule();
   }
 
+  void _applyLoanSummary(Map<String, dynamic> loan) {
+    _usingBackendLoan = true;
+    if (loan['contractNumber'] != null) {
+      _contractNumber = loan['contractNumber'].toString();
+    }
+    if (loan['productName'] != null && loan['productName'].toString().isNotEmpty) {
+      _productName = loan['productName'].toString();
+    } else if (loan['productType'] != null) {
+      _productName = loan['productType'] == 'VAY_TIEU_DUNG_NHANH'
+          ? 'Vay Tiêu Dùng Sen Hồng'
+          : 'Vay Thấu Chi Tiêu Dùng';
+    }
+    if (loan['status'] != null) {
+      _contractStatus = loan['status'].toString().toUpperCase();
+    }
+    final principal = (loan['principalAmount'] as num?)?.toDouble();
+    if (principal != null && principal > 0) {
+      _totalLoan = principal;
+    }
+    final remaining = (loan['remainingPrincipal'] as num?)?.toDouble();
+    if (remaining != null) {
+      _remainingPrincipal = remaining;
+    } else if (_contractStatus == 'PENDING_APPROVAL') {
+      _remainingPrincipal = _totalLoan;
+    }
+    final totalInt = (loan['totalInterest'] as num?)?.toDouble();
+    if (totalInt != null) {
+      _totalInterest = totalInt;
+    }
+    final terms = (loan['termMonths'] as num?)?.toInt();
+    if (terms != null && terms > 0) {
+      _totalTerms = terms;
+    }
+    final annualRate = (loan['annualInterestRate'] as num?)?.toDouble();
+    if (annualRate != null && annualRate > 0) {
+      _interestRatePerMonth = double.parse((annualRate / 12).toStringAsFixed(2));
+    }
+    final cic = (loan['cicGroup'] as num?)?.toInt();
+    if (cic != null) {
+      _cicGroup = cic;
+    }
+    if (loan['cicGroupName'] != null) {
+      _cicGroupName = loan['cicGroupName'].toString();
+    }
+  }
+
+  Map<String, dynamic>? get _nextDueTerm {
+    for (final item in _schedule) {
+      if (item['status'] == 'DUE') return item;
+    }
+    for (final item in _schedule) {
+      if (item['status'] != 'PAID') return item;
+    }
+    return null;
+  }
+
   Future<void> _loadSchedule() async {
     setState(() => _isLoading = true);
     try {
-      String? loanId = widget.loanData?['id']?.toString() ??
-          widget.loanData?['loanId']?.toString();
+      Map<String, dynamic>? activeLoan = widget.loanData;
+      if (activeLoan != null) {
+        _applyLoanSummary(activeLoan);
+      }
+      String? loanId = activeLoan?['id']?.toString() ??
+          activeLoan?['loanId']?.toString();
       if (loanId == null || loanId.isEmpty) {
         final loans = await LoanRemoteDataSource().getUserLoans();
         if (loans.isNotEmpty) {
           final active = loans.firstWhere(
-            (l) => l['status'] == 'DISBURSED' || l['status'] == 'ACTIVE',
+            (l) =>
+                l['status'] == 'DISBURSED' ||
+                l['status'] == 'ACTIVE' ||
+                l['status'] == 'PENDING_APPROVAL',
             orElse: () => loans.first,
           );
           loanId = active['id']?.toString() ?? active['loanId']?.toString();
-          if (active['contractNumber'] != null) {
-            _contractNumber = active['contractNumber'].toString();
-          }
-          if (active['productType'] != null) {
-            _productName = active['productType'] == 'VAY_TIEU_DUNG_NHANH'
-                ? 'Vay Tiêu Dùng Nhanh SenBank'
-                : active['productType'].toString();
-          }
+          _applyLoanSummary(active);
         }
       }
 
@@ -131,6 +193,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
         final res = await LoanRemoteDataSource().getLoanSchedule(loanId);
         if (mounted) {
           setState(() {
+            _usingBackendLoan = true;
             if (res['contractNumber'] != null) {
               _contractNumber = res['contractNumber'].toString();
             }
@@ -141,7 +204,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
               _totalTerms = (res['termMonths'] as num).toInt();
             }
             final rawItems = res['schedule'] as List?;
-            if (rawItems != null && rawItems.isNotEmpty) {
+            if (rawItems != null) {
               _schedule = rawItems.map((item) {
                 final m = Map<String, dynamic>.from(item as Map);
                 return {
@@ -177,10 +240,20 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
 
   void _payCurrentTerm() {
     HapticFeedback.heavyImpact();
-    final dueTerm = _schedule.firstWhere(
-      (item) => item['status'] == 'DUE',
-      orElse: () => _schedule[2],
-    );
+    final dueTerm = _nextDueTerm;
+    if (dueTerm == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _contractStatus == 'PENDING_APPROVAL'
+                ? 'Hợp đồng đang chờ giải ngân nên chưa có kỳ hạn thanh toán.'
+                : 'Không còn kỳ hạn nào cần thanh toán.',
+          ),
+          backgroundColor: AppColors.primaryDark,
+        ),
+      );
+      return;
+    }
 
     showDialog(
       context: context,
@@ -492,6 +565,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         }
                         if (mounted) {
                           setState(() {
+                            _contractStatus = 'SETTLED';
+                            _remainingPrincipal = 0;
                             for (var term in _schedule) {
                               term['status'] = 'PAID';
                               term['paidDate'] = 'Hôm nay';
@@ -500,7 +575,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
                         HapticFeedback.heavyImpact();
-                        if (messenger.mounted)
+                        if (messenger.mounted) {
                           messenger.showSnackBar(
                             const SnackBar(
                               content: Row(
@@ -520,6 +595,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                               behavior: SnackBarBehavior.floating,
                             ),
                           );
+                        }
                       } catch (e) {
                         if (ctx.mounted) {
                           setDialogState(() => isSettling = false);
@@ -786,10 +862,10 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                               fontSize: 14,
                             ),
                           ),
-                          const Text(
-                            'Điểm CIC: 720 (Hạng 1 Chuẩn Tốt)',
+                          Text(
+                            'CIC nhóm $_cicGroup ($_cicGroupName)',
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: AppColors.emeraldGreen,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -811,9 +887,11 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                   border: Border.all(
                       color: AppColors.emeraldGreen.withValues(alpha: 0.5)),
                 ),
-                child: const Text(
-                  'ĐANG VAY',
-                  style: TextStyle(
+                child: Text(
+                  _contractStatus == 'PENDING_APPROVAL'
+                      ? 'CHỜ DUYỆT'
+                      : (_contractStatus == 'SETTLED' ? 'ĐÃ TẤT TOÁN' : 'ĐANG VAY'),
+                  style: const TextStyle(
                       color: AppColors.emeraldGreen,
                       fontSize: 11,
                       fontWeight: FontWeight.bold),
@@ -825,7 +903,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
           const Text('Dư nợ gốc còn lại',
               style: TextStyle(color: Colors.white60, fontSize: 12)),
           const SizedBox(height: 4),
-          const FittedBox(
+          FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Row(
@@ -833,16 +911,18 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
               textBaseline: TextBaseline.alphabetic,
               children: [
                 Text(
-                  '10.000.000',
-                  style: TextStyle(
+                  CurrencyFormatter.formatVND(_remainingPrincipal)
+                      .replaceAll(' đ', ''),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
                     fontSize: 32,
                     letterSpacing: -0.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-                SizedBox(width: 6),
-                Text(
+                const SizedBox(width: 6),
+                const Text(
                   'VND',
                   style: TextStyle(
                       color: AppColors.bottomBarCyan,
@@ -902,8 +982,24 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
   }
 
   Widget _buildBreakdownRatioCard() {
+    final paidCount =
+        _schedule.where((item) => item['status'] == 'PAID').length;
+    final totalTermsSafe = _totalTerms > 0 ? _totalTerms : 1;
+    final pct = ((paidCount / totalTermsSafe) * 100).clamp(0, 100).toStringAsFixed(1);
+    final totalPrincipalAll = _schedule.isNotEmpty
+        ? _schedule.fold<double>(
+            0.0, (s, item) => s + ((item['principal'] as num?)?.toDouble() ?? 0.0))
+        : _totalLoan;
+    final totalInterestAll = _schedule.isNotEmpty
+        ? _schedule.fold<double>(
+            0.0, (s, item) => s + ((item['interest'] as num?)?.toDouble() ?? 0.0))
+        : _totalInterest;
+    final sumAll = totalPrincipalAll + totalInterestAll;
+    final principalFlex = sumAll > 0 ? ((totalPrincipalAll / sumAll) * 100).round().clamp(1, 99) : 88;
+    final interestFlex = 100 - principalFlex;
+
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -923,7 +1019,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    'Đã trả: 2 / $_totalTerms kỳ (33.3%)',
+                    'Đã trả: $paidCount / $totalTermsSafe kỳ ($pct%)',
                     style: const TextStyle(
                         color: AppColors.bottomBarCyan,
                         fontSize: 12,
@@ -938,7 +1034,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    flex: 88,
+                    flex: principalFlex,
                     child: Container(
                       height: 10,
                       color: AppColors.primary,
@@ -946,7 +1042,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                   ),
                   const SizedBox(width: 2),
                   Expanded(
-                    flex: 12,
+                    flex: interestFlex,
                     child: Container(
                       height: 10,
                       color: AppColors.bottomBarCyan,
@@ -970,8 +1066,11 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         decoration: const BoxDecoration(
                             color: AppColors.primary, shape: BoxShape.circle)),
                     const SizedBox(width: 6),
-                    const Text('Tổng gốc: 15.000.000 đ',
-                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    Text(
+                      'Tổng gốc: ${CurrencyFormatter.formatVND(totalPrincipalAll)}',
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
                   ],
                 ),
                 Row(
@@ -984,8 +1083,11 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                             color: AppColors.bottomBarCyan,
                             shape: BoxShape.circle)),
                     const SizedBox(width: 6),
-                    const Text('Tổng lãi: 630.000 đ',
-                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    Text(
+                      'Tổng lãi: ${CurrencyFormatter.formatVND(totalInterestAll)}',
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
                   ],
                 ),
               ],
@@ -1012,6 +1114,22 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
   }
 
   Widget _buildScheduleList() {
+    if (_schedule.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppColors.deepNavy.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Text(
+          _usingBackendLoan && _contractStatus == 'PENDING_APPROVAL'
+              ? 'Hồ sơ vay đang chờ cán bộ phê duyệt và giải ngân. Lịch trả nợ từng kỳ sẽ hiển thị ngay sau khi giải ngân thành công.'
+              : 'Chưa có lịch trả nợ cho hợp đồng này.',
+          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+      );
+    }
     return Column(
       children: _schedule.map((item) => _buildScheduleItem(item)).toList(),
     );
@@ -1223,7 +1341,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
 
   Widget _buildAutoDebitToggle() {
     return GlassCard(
-      quality: GlassQuality.minimal,
+      quality: GlassQuality.standard,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -1273,6 +1391,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
   }
 
   Widget _buildPrepaymentTermsCard() {
+    final bool canSettle =
+        _contractStatus == 'DISBURSED' || _contractStatus == 'ACTIVE';
     final bool allPaid = _schedule.isNotEmpty &&
         _schedule.every((item) => item['status'] == 'PAID');
     return Container(
@@ -1303,7 +1423,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
               ),
             ],
           ),
-          if (!allPaid) ...[
+          if (!allPaid && canSettle && _schedule.isNotEmpty) ...[
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -1332,6 +1452,12 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
   }
 
   Widget _buildBottomActions() {
+    final dueTerm = _nextDueTerm;
+    if (dueTerm == null) {
+      return const SizedBox.shrink();
+    }
+    final termNum = (dueTerm['term'] as num?)?.toInt() ?? 1;
+    final total = (dueTerm['total'] as num?)?.toDouble() ?? 0.0;
     return SizedBox(
       width: double.infinity,
       height: 52,
@@ -1342,17 +1468,18 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
-        onPressed: _payCurrentTerm,
-        child: const FittedBox(
+        onPressed: _isPaying ? null : _payCurrentTerm,
+        child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(CupertinoIcons.money_dollar_circle_fill, size: 20),
-              SizedBox(width: 8),
+              const Icon(CupertinoIcons.money_dollar_circle_fill, size: 20),
+              const SizedBox(width: 8),
               Text(
-                'Thanh toán Kỳ 3 (2.620.000 đ)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                'Thanh toán Kỳ $termNum (${CurrencyFormatter.formatVND(total)})',
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ],
           ),

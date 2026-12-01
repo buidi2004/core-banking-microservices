@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,29 +22,106 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    public static final String PUBLIC_USER_ID = "PUBLIC";
+    private static final List<String> PUBLIC_NOTIFICATION_TYPES = List.of("PROMOTION", "SYSTEM");
+    private static final int MAX_SEEDED_KEYS = 10_000;
+    private static final long PUBLIC_CACHE_TTL_MS = 60_000L;
+    private static final int MAX_PUBLIC_CACHE_ENTRIES = 32;
 
     private final NotificationRepository notificationRepository;
     private final Map<String, Map<String, Boolean>> settingsStore = new ConcurrentHashMap<>();
+    private final Set<String> seededPromoSystemKeys = ConcurrentHashMap.newKeySet();
+    private final Map<String, CachedPublicPage> publicPageCache = new ConcurrentHashMap<>();
+
+    private record CachedPublicPage(PageResponse<Notification> response, long expiresAtMs) {}
 
     public NotificationService(NotificationRepository notificationRepository) {
         this.notificationRepository = notificationRepository;
     }
 
     public PageResponse<Notification> getNotifications(String userId, String type, int page, int size) {
-        PageRequest pageRequest = PageRequest.of(Math.max(page, 0), size > 0 ? size : 20,
-                Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageRequest = createPageRequest(page, size);
+        String normalizedType = (type != null && !type.isBlank()) ? type.trim().toUpperCase() : null;
 
-        if (userId != null && !userId.isBlank() && type != null && !type.isBlank()) {
-            ensurePromoAndSystemNotifications(userId, type.trim().toUpperCase());
+        if (userId != null && !userId.isBlank() && normalizedType != null) {
+            ensurePromoAndSystemNotifications(userId, normalizedType);
         }
 
-        Page<Notification> result = (type != null && !type.isBlank())
-                ? notificationRepository.findByUserIdAndType(userId, type, pageRequest)
+        Page<Notification> result = (normalizedType != null)
+                ? notificationRepository.findByUserIdAndType(userId, normalizedType, pageRequest)
                 : notificationRepository.findByUserId(userId, pageRequest);
-        return PageResponse.of(result.getContent(), page, pageRequest.getPageSize(), result.getTotalElements());
+        if (userId != null && !userId.isBlank() && normalizedType != null && !result.isEmpty()) {
+            markSeededKey(userId, normalizedType);
+        }
+        return PageResponse.of(result.getContent(), Math.max(page, 0), pageRequest.getPageSize(), result.getTotalElements());
+    }
+
+    /**
+     * Trả về thông báo công khai (Khuyến mãi & Hệ thống) cho màn hình trước đăng nhập.
+     * Tuyệt đối không truy vấn hay trả về dữ liệu biến động số dư cá nhân.
+     */
+    public PageResponse<Notification> getPublicNotifications(String type, int page, int size) {
+        PageRequest pageRequest = createPageRequest(page, size);
+        String normalizedType = (type != null && !type.isBlank()) ? type.trim().toUpperCase() : null;
+
+        if (normalizedType != null && !PUBLIC_NOTIFICATION_TYPES.contains(normalizedType)) {
+            throw new IllegalArgumentException("Public notifications only support PROMOTION or SYSTEM");
+        }
+
+        int clampedPage = Math.max(page, 0);
+        String cacheKey = (normalizedType != null ? normalizedType : "ALL") + ":" + clampedPage + ":" + pageRequest.getPageSize();
+        long now = System.currentTimeMillis();
+        CachedPublicPage cached = publicPageCache.get(cacheKey);
+        if (cached != null && cached.expiresAtMs() > now) {
+            return cached.response();
+        }
+
+        PageResponse<Notification> response;
+        if (normalizedType != null) {
+            ensurePromoAndSystemNotifications(PUBLIC_USER_ID, normalizedType);
+            Page<Notification> result = notificationRepository.findByUserIdAndType(
+                    PUBLIC_USER_ID, normalizedType, pageRequest);
+            response = PageResponse.of(result.getContent(), clampedPage, pageRequest.getPageSize(), result.getTotalElements());
+        } else {
+            for (String publicType : PUBLIC_NOTIFICATION_TYPES) {
+                ensurePromoAndSystemNotifications(PUBLIC_USER_ID, publicType);
+            }
+            Page<Notification> result = notificationRepository.findByUserIdAndTypeIn(
+                    PUBLIC_USER_ID, PUBLIC_NOTIFICATION_TYPES, pageRequest);
+            response = PageResponse.of(result.getContent(), clampedPage, pageRequest.getPageSize(), result.getTotalElements());
+        }
+
+        if (publicPageCache.size() >= MAX_PUBLIC_CACHE_ENTRIES) {
+            publicPageCache.clear();
+        }
+        publicPageCache.put(cacheKey, new CachedPublicPage(response, now + PUBLIC_CACHE_TTL_MS));
+        return response;
+    }
+
+    private PageRequest createPageRequest(int page, int size) {
+        int clampedPage = Math.max(page, 0);
+        int clampedSize = size > 0 ? Math.min(size, 50) : 20;
+        return PageRequest.of(clampedPage, clampedSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+    }
+
+    private void markSeededKey(String userId, String normalizedType) {
+        if (!"PROMOTION".equals(normalizedType) && !"SYSTEM".equals(normalizedType)) {
+            return;
+        }
+        if (seededPromoSystemKeys.size() >= MAX_SEEDED_KEYS) {
+            seededPromoSystemKeys.clear();
+        }
+        seededPromoSystemKeys.add(userId + ":" + normalizedType);
     }
 
     private void ensurePromoAndSystemNotifications(String userId, String normalizedType) {
+        if (!"PROMOTION".equals(normalizedType) && !"SYSTEM".equals(normalizedType)) {
+            return;
+        }
+        String cacheKey = userId + ":" + normalizedType;
+        if (seededPromoSystemKeys.contains(cacheKey)) {
+            return;
+        }
         try {
             if ("PROMOTION".equals(normalizedType)) {
                 PageRequest p0 = PageRequest.of(0, 1);
@@ -58,7 +137,8 @@ public class NotificationService {
                     notificationRepository.save(n1);
                     notificationRepository.save(n2);
                 }
-            } else if ("SYSTEM".equals(normalizedType)) {
+                markSeededKey(userId, normalizedType);
+            } else {
                 PageRequest p0 = PageRequest.of(0, 1);
                 if (notificationRepository.findByUserIdAndType(userId, "SYSTEM", p0).isEmpty()) {
                     Notification n1 = Notification.create(userId, "SYSTEM",
@@ -72,6 +152,7 @@ public class NotificationService {
                     notificationRepository.save(n1);
                     notificationRepository.save(n2);
                 }
+                markSeededKey(userId, normalizedType);
             }
         } catch (Exception e) {
             log.warn("Không thể seed thông báo {} cho {}: {}", normalizedType, userId, e.getMessage());
@@ -109,9 +190,14 @@ public class NotificationService {
 
     @Transactional
     public Notification save(Notification notification) {
-        return notificationRepository.save(notification);
+        Notification saved = notificationRepository.save(notification);
+        if (notification != null && PUBLIC_USER_ID.equals(notification.getUserId())) {
+            publicPageCache.clear();
+        }
+        return saved;
     }
 
+    @Transactional(readOnly = true)
     public long countUnread(String userId) {
         return notificationRepository.countByUserIdAndReadFalse(userId);
     }

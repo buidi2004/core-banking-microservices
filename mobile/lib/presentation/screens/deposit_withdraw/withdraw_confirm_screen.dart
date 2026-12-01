@@ -157,7 +157,7 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                   children: [
                     // Summary Glass Card
                     GlassCard(
-                      quality: GlassQuality.minimal,
+                      quality: GlassQuality.standard,
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Column(
@@ -201,7 +201,7 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
 
                     // Daily Limit Card
                     GlassCard(
-                      quality: GlassQuality.minimal,
+                      quality: GlassQuality.standard,
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(

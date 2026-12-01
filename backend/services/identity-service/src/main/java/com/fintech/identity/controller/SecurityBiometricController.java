@@ -36,6 +36,7 @@ public class SecurityBiometricController {
     private static final long QD2345_MANDATORY_THRESHOLD = 10_000_000L;
     private static final long QD2345_DAILY_CUMULATIVE_THRESHOLD = 20_000_000L;
     private static final String PROOF_REPLAY_PREFIX = "biometric:proof:used:";
+    private static final String PROOF_JTI_PREFIX = "biometric:proof:jti:";
 
     private final JwtTokenProvider jwtTokenProvider;
     private final AuthService authService;
@@ -55,6 +56,7 @@ public class SecurityBiometricController {
     @PostMapping("/biometric/verify")
     public ResponseEntity<ApiResponse<Map<String, Object>>> verifyBiometric(
             @RequestHeader("X-User-Id") String userId,
+            @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
             @RequestBody(required = false) Map<String, Object> payload) {
         String proof = payload != null && payload.get("biometricProof") != null
                 ? payload.get("biometricProof").toString().trim()
@@ -67,17 +69,26 @@ public class SecurityBiometricController {
             );
         }
 
-        Map<String, Object> verifiedClaims = verifySignedProof(proof, userId);
+        Map<String, Object> verifiedClaims = verifySignedProof(proof, userId, deviceId);
         String sessionId = String.valueOf(verifiedClaims.get("sessionId"));
         long exp = verifiedClaims.get("exp") instanceof Number n ? n.longValue() : 0L;
         long replayTtlSeconds = Math.max(exp - Instant.now().getEpochSecond(), 60L);
 
-        // Chống replay chứng từ sinh trắc học trong Redis đúng theo TTL còn lại của proof
+        // Chống replay chứng từ sinh trắc học trong Redis đúng theo TTL còn lại của proof (theo sessionId + jti)
         Boolean firstUse = redisTemplate.opsForValue()
                 .setIfAbsent(PROOF_REPLAY_PREFIX + sessionId, "1", Duration.ofSeconds(replayTtlSeconds));
         if (Boolean.FALSE.equals(firstUse)) {
             log.warn("Cảnh báo replay biometricProof");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Chứng từ sinh trắc học đã được sử dụng");
+        }
+        Object rawJti = verifiedClaims.get("jti");
+        if (rawJti != null && !rawJti.toString().isBlank()) {
+            Boolean jtiFirstUse = redisTemplate.opsForValue()
+                    .setIfAbsent(PROOF_JTI_PREFIX + rawJti.toString().trim(), "1", Duration.ofSeconds(replayTtlSeconds));
+            if (Boolean.FALSE.equals(jtiFirstUse)) {
+                log.warn("Cảnh báo replay jti biometricProof");
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Chứng từ sinh trắc học đã được sử dụng");
+            }
         }
 
         log.info("Xác thực sinh trắc học eKYC AI thành công");
@@ -96,7 +107,7 @@ public class SecurityBiometricController {
         ));
     }
 
-    private Map<String, Object> verifySignedProof(String proof, String expectedUserId) {
+    private Map<String, Object> verifySignedProof(String proof, String expectedUserId, String expectedDeviceId) {
         String[] parts = proof.split("\\.");
         if (parts.length != 2) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Định dạng biometricProof không hợp lệ");
@@ -146,6 +157,12 @@ public class SecurityBiometricController {
             String sessionId = claims.get("sessionId") != null ? claims.get("sessionId").toString() : "";
             if (sessionId.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "biometricProof thiếu sessionId");
+            }
+
+            String proofDeviceId = claims.get("deviceId") != null ? claims.get("deviceId").toString().trim() : "";
+            if (!proofDeviceId.isEmpty() && expectedDeviceId != null && !expectedDeviceId.isBlank()
+                    && !proofDeviceId.equals(expectedDeviceId.trim())) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "biometricProof không khớp thiết bị thực hiện");
             }
 
             return claims;

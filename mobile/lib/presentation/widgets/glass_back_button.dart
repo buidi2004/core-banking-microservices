@@ -38,6 +38,14 @@ final LiquidGlassSettings kGlassCardClearMaterial =
   glassColor: const Color(0x29FBFBFF), // ~16% trắng trong suốt
 );
 
+/// Chất liệu kính trắng sữa dùng cho [AdaptiveLiquidGlassLayer] gom nhóm nhiều
+/// thẻ form tĩnh trên 1 GPU layer (tắt frost đa pass, giữ nguyên độ tương phản chữ).
+final LiquidGlassSettings kGlassGroupedFormMaterial =
+    LiquidGlassSettings.ios26Light.copyWith(
+  frost: 0,
+  frostOpacity: 0,
+);
+
 /// Nút quay lại chất liệu Liquid Glass dùng chung cho mọi AppBar.
 /// Mặc định: rung nhẹ + Navigator.maybePop; truyền [onTap] để giữ
 /// luồng điều hướng riêng của từng màn hình (popUntil, pushReplacement…).

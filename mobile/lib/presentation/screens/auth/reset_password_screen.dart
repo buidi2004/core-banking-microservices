@@ -475,7 +475,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
               // Router Hub Card
               GlassCard(
-                quality: GlassQuality.minimal,
+                quality: GlassQuality.standard,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

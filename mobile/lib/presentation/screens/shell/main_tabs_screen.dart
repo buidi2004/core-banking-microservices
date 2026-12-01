@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -57,11 +58,14 @@ class MainTabsScreen extends StatelessWidget {
     // GlassScaffold lo z-order, edge fade và extendBody → GlassTabBar.bottom
     // khúc xạ nội dung phía sau đúng như demo iOS 26 Liquid Glass.
     return GlassPage(
+      transitionCornerRadius:
+          defaultTargetPlatform == TargetPlatform.iOS ? null : 0.0,
       background: Image.asset(
         'assets/images/glass_background_pattern.png',
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
+        cacheWidth: 720,
       ),
       statusBarStyle: GlassStatusBarStyle.auto,
       child: GlassScaffold(

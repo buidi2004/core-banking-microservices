@@ -338,7 +338,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
 
                     // Security Guidelines Card
                     GlassCard(
-                      quality: GlassQuality.minimal,
+                      quality: GlassQuality.standard,
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(

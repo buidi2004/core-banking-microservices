@@ -196,18 +196,21 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
         alignment: Alignment.bottomRight,
         margin: EdgeInsets.fromLTRB(0, 0, 14, 10),
       ),
-      autoPlay: const CarouselAutoPlay(
-        interval: Duration(seconds: 4),
-        duration: Duration(milliseconds: 650),
-        curve: Curves.easeInOutCubic,
-      ),
+      autoPlay: TickerMode.of(context)
+          ? const CarouselAutoPlay(
+              interval: Duration(seconds: 4),
+              duration: Duration(milliseconds: 650),
+              curve: Curves.easeInOutCubic,
+            )
+          : null,
       edgeAlignment: CarouselEdgeAlignment.center,
     );
   }
 
   Widget _buildSinglePromoCard(BuildContext context, _PromoData promo) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
       child: Container(
         height: 164,
         decoration: BoxDecoration(
@@ -233,6 +236,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                 promo.imageAsset,
                 fit: BoxFit.cover,
                 alignment: Alignment.centerRight,
+                cacheWidth: 900,
               ),
             ),
 
@@ -425,14 +429,16 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
           ],
         ),
       ),
+      ),
     );
   }
 
   /// Bố cục Ghép ảnh chéo (Diagonal Slanted Composite Banner)
   /// Khớp chính xác góc nghiêng, dải màu teal-yellow và ảnh ghép chéo người thật du lịch
   Widget _buildDiagonalSlantedBanner(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
       child: Container(
         height: 136,
         decoration: BoxDecoration(
@@ -497,6 +503,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                           'assets/images/banners/slanted_travel_photo.jpg',
                           fit: BoxFit.cover,
                           alignment: Alignment.center,
+                          cacheWidth: 420,
                         ),
                         // Gradient trắng xanh nhẹ ở đáy ảnh
                         Positioned(
@@ -698,6 +705,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

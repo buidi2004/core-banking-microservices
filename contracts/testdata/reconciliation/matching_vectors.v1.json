@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "businessDate": "2026-11-30",
+  "partnerCode": "NAPAS_MOCK",
+  "internalTransactions": [
+    { "transactionId": "TXN-1001", "amountVnd": 250000, "currency": "VND", "status": "COMPLETED", "ledgerPosted": true },
+    { "transactionId": "TXN-1002", "amountVnd": 500000, "currency": "VND", "status": "COMPLETED", "ledgerPosted": true },
+    { "transactionId": "TXN-1003", "amountVnd": 100000, "currency": "VND", "status": "COMPLETED", "ledgerPosted": true },
+    { "transactionId": "TXN-1004", "amountVnd": 300000, "currency": "VND", "status": "FAILED",    "ledgerPosted": false },
+    { "transactionId": "TXN-1006", "amountVnd": 750000, "currency": "VND", "status": "COMPLETED", "ledgerPosted": false }
+  ],
+  "externalStatementRecords": [
+    { "externalRef": "EXT-A1", "transactionId": "TXN-1001", "amountVnd": 250000, "currency": "VND", "status": "COMPLETED" },
+    { "externalRef": "EXT-A2", "transactionId": "TXN-1002", "amountVnd": 490000, "currency": "VND", "status": "COMPLETED" },
+    { "externalRef": "EXT-A4", "transactionId": "TXN-1004", "amountVnd": 300000, "currency": "VND", "status": "COMPLETED" },
+    { "externalRef": "EXT-A5", "transactionId": "TXN-1005", "amountVnd": 120000, "currency": "VND", "status": "COMPLETED" },
+    { "externalRef": "EXT-A6", "transactionId": "TXN-1006", "amountVnd": 750000, "currency": "VND", "status": "COMPLETED" },
+    { "externalRef": "EXT-A1-DUP", "transactionId": "TXN-1001", "amountVnd": 250000, "currency": "VND", "status": "COMPLETED" }
+  ],
+  "expectedSummary": {
+    "matchedTransactionIds": ["TXN-1001"],
+    "matchedCount": 1,
+    "breakCount": 6,
+    "expectedBreaks": [
+      { "transactionId": "TXN-1002", "breakType": "AMOUNT_MISMATCH" },
+      { "transactionId": "TXN-1003", "breakType": "MISSING_EXTERNAL" },
+      { "transactionId": "TXN-1004", "breakType": "STATUS_MISMATCH" },
+      { "transactionId": "TXN-1005", "breakType": "MISSING_INTERNAL" },
+      { "transactionId": "TXN-1006", "breakType": "MISSING_LEDGER_POSTING" },
+      { "transactionId": "TXN-1001", "externalRef": "EXT-A1-DUP", "breakType": "DUPLICATE_EXTERNAL" }
+    ]
+  }
+}

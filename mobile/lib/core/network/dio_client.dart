@@ -26,6 +26,7 @@ class DioClient {
 
   static Dio? _sharedDio;
   static String _activeWsUrl = ApiConstants.wsUrl;
+  static Future<void>? _gatewaySyncInFlight;
 
   static const String _prefKeyApiUrl = 'custom_gateway_api_url';
   static const String _prefKeyWsUrl = 'custom_gateway_ws_url';
@@ -185,7 +186,8 @@ class DioClient {
     }
   }
 
-  /// Nạp cấu hình Gateway đã lưu trong SharedPreferences (nếu có) và tự động đồng bộ từ GitHub Cloud Registry.
+  /// Nạp cấu hình Gateway đã lưu trong SharedPreferences (nếu có) — chỉ đọc cục bộ
+  /// để không chặn frame đầu tiên khi khởi động app.
   static Future<void> initSavedGateway() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -198,7 +200,18 @@ class DioClient {
       } else {
         _activeWsUrl = deriveWsUrl(sharedDio.options.baseUrl);
       }
+    } catch (_) {}
+  }
 
+  /// Đồng bộ ngầm địa chỉ Local / GitHub Cloud Registry sau khi frame đầu tiên đã vẽ.
+  static Future<void> syncGatewayInBackground() {
+    return _gatewaySyncInFlight ??= _runGatewaySync().whenComplete(() {
+      _gatewaySyncInFlight = null;
+    });
+  }
+
+  static Future<void> _runGatewaySync() async {
+    try {
       // Phương án 2: Tự động kéo link Codespace mới nhất từ GitHub Repo (chỉ khi local không phản hồi hoặc đang dùng link Codespace)
       final currentBase = sharedDio.options.baseUrl;
       final isLocal = currentBase.contains('localhost') || currentBase.contains('10.0.2.2');
@@ -319,10 +332,11 @@ class DioClient {
       // MOB-011: chỉ log ở debug/profile; không log header/body ở bất kỳ chế độ nào.
       if (!kReleaseMode)
         PrettyDioLogger(
+          request: false,
           requestHeader: false,
           requestBody: false,
-          responseBody: false,
           responseHeader: false,
+          responseBody: false,
           error: true,
           compact: true,
         ),

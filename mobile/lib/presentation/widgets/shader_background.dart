@@ -16,17 +16,18 @@ class _ShaderBackgroundState extends State<ShaderBackground>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   ui.FragmentProgram? _program;
   late final Ticker _ticker;
-  double _seconds = 0;
+  final ValueNotifier<double> _timeNotifier = ValueNotifier<double>(0);
   bool _lifecycleResumed = true;
+  bool _tickerModeEnabled = true;
+  bool _isKeyboardOpen = false;
+  double _dpr = 1.0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
-      if (mounted) {
-        setState(() => _seconds = elapsed.inMicroseconds / 1e6);
-      }
+      _timeNotifier.value = (elapsed.inMicroseconds / 1e6) * 0.73;
     })..start();
 
     ui.FragmentProgram.fromAsset('shaders/mesh_drift.frag').then((p) {
@@ -36,40 +37,45 @@ class _ShaderBackgroundState extends State<ShaderBackground>
     });
   }
 
+  void _syncTicker() {
+    final shouldRun =
+        _lifecycleResumed && _tickerModeEnabled && !_isKeyboardOpen;
+    if (shouldRun && !_ticker.isActive) {
+      _ticker.start();
+    } else if (!shouldRun && _ticker.isActive) {
+      _ticker.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerModeEnabled = TickerMode.of(context);
+    _dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
+    _isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    _syncTicker();
+  }
+
   // Tạm dừng khi app vào nền để tiết kiệm pin/GPU
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _lifecycleResumed = true;
-      if (!_ticker.isActive) _ticker.start();
-    } else {
-      _lifecycleResumed = false;
-      if (_ticker.isActive) _ticker.stop();
-    }
+    _lifecycleResumed = state == AppLifecycleState.resumed;
+    _syncTicker();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
+    _timeNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
-    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-
-    // Tự động tạm dừng animation khi bàn phím mở để tối ưu 100% GPU cho việc gõ tin nhắn
-    if (isKeyboardOpen && _ticker.isActive) {
-      _ticker.stop();
-    } else if (!isKeyboardOpen && !_ticker.isActive && _lifecycleResumed) {
-      _ticker.start();
-    }
-
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _ShaderPainter(_program, _seconds * 0.73, dpr),
+        painter: _ShaderPainter(_program, _timeNotifier, _dpr),
         child: widget.child ?? const SizedBox.expand(),
       ),
     );
@@ -77,20 +83,25 @@ class _ShaderBackgroundState extends State<ShaderBackground>
 }
 
 class _ShaderPainter extends CustomPainter {
-  _ShaderPainter(this.program, this.time, this.dpr);
+  _ShaderPainter(this.program, this.timeNotifier, this.dpr)
+      : super(repaint: timeNotifier);
 
   final ui.FragmentProgram? program;
-  final double time;
+  final ValueNotifier<double> timeNotifier;
   final double dpr;
+
+  static final Paint _shaderPaint = Paint();
+  Size? _lastFallbackSize;
+  Paint? _fallbackPaint;
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = program;
     if (p == null) {
       // Fallback nền Obsidian Full Black khi chưa load shader
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()
+      if (_lastFallbackSize != size || _fallbackPaint == null) {
+        _lastFallbackSize = size;
+        _fallbackPaint = Paint()
           ..shader = const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -99,18 +110,22 @@ class _ShaderPainter extends CustomPainter {
               Color(0xFF050508),
               Color(0xFF0C0D12),
             ],
-          ).createShader(Offset.zero & size),
-      );
+          ).createShader(Offset.zero & size);
+      }
+      canvas.drawRect(Offset.zero & size, _fallbackPaint!);
       return;
     }
-    final fullDpr = ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
+    final views = ui.PlatformDispatcher.instance.views;
+    final fullDpr = views.isNotEmpty ? views.first.devicePixelRatio : dpr;
     final shader = p.fragmentShader()
       ..setFloat(0, size.width * fullDpr)
       ..setFloat(1, size.height * fullDpr)
-      ..setFloat(2, time);
-    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+      ..setFloat(2, timeNotifier.value);
+    _shaderPaint.shader = shader;
+    canvas.drawRect(Offset.zero & size, _shaderPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _ShaderPainter old) => old.time != time;
+  bool shouldRepaint(covariant _ShaderPainter old) =>
+      old.program != program || old.dpr != dpr;
 }

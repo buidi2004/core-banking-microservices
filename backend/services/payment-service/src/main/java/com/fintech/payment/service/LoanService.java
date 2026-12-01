@@ -24,9 +24,83 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * @deprecated Nghiệp vụ khoản vay đã chuyển sang {@code lending-service} (:8089).
+ *             Giữ lại làm legacy fallback và cung cấp phép tính shadow-schedule để dual-run đối chiếu.
+ */
+@Deprecated(since = "2.0", forRemoval = false)
 @Slf4j
 @Service
 public class LoanService {
+
+    public record ShadowScheduleTerm(
+            int termNumber,
+            long principalVnd,
+            long interestVnd,
+            long totalVnd,
+            long remainingBalanceVnd) {
+    }
+
+    public record ShadowScheduleResult(
+            String engine,
+            java.math.BigDecimal annualInterestRatePercent,
+            long totalInterestVnd,
+            long totalRepaymentVnd,
+            long firstMonthlyPaymentVnd,
+            java.util.List<ShadowScheduleTerm> items) {
+    }
+
+    /**
+     * Tính lịch trả nợ dư nợ giảm dần theo công thức legacy Java (14.4%/năm)
+     * phục vụ dual-run so sánh trên traffic thật với lending-service (C#).
+     */
+    public static ShadowScheduleResult simulateReducingBalanceSchedule(java.math.BigDecimal amountVnd, int termMonths) {
+        if (amountVnd == null || amountVnd.signum() <= 0 || termMonths <= 0) {
+            throw new IllegalArgumentException("Invalid principal or termMonths for shadow schedule");
+        }
+
+        java.math.BigDecimal annualRate = new java.math.BigDecimal("14.4");
+        java.math.BigDecimal monthlyRate = annualRate
+                .divide(java.math.BigDecimal.valueOf(100), 6, java.math.RoundingMode.HALF_UP)
+                .divide(java.math.BigDecimal.valueOf(12), 6, java.math.RoundingMode.HALF_UP);
+        java.math.BigDecimal monthlyPrincipal = amountVnd.divide(
+                java.math.BigDecimal.valueOf(termMonths), 0, java.math.RoundingMode.HALF_UP);
+
+        java.math.BigDecimal currentRemaining = amountVnd;
+        java.math.BigDecimal totalInterest = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal firstMonthlyPayment = java.math.BigDecimal.ZERO;
+        java.util.List<ShadowScheduleTerm> terms = new java.util.ArrayList<>(termMonths);
+
+        for (int i = 1; i <= termMonths; i++) {
+            java.math.BigDecimal termPrincipal = (i == termMonths) ? currentRemaining : monthlyPrincipal;
+            java.math.BigDecimal termInterest = currentRemaining.multiply(monthlyRate)
+                    .setScale(0, java.math.RoundingMode.HALF_UP);
+            java.math.BigDecimal termTotal = termPrincipal.add(termInterest);
+            java.math.BigDecimal balanceAfter = currentRemaining.subtract(termPrincipal);
+
+            totalInterest = totalInterest.add(termInterest);
+            if (i == 1) {
+                firstMonthlyPayment = termTotal;
+            }
+
+            terms.add(new ShadowScheduleTerm(
+                    i,
+                    termPrincipal.longValue(),
+                    termInterest.longValue(),
+                    termTotal.longValue(),
+                    balanceAfter.longValue()));
+            currentRemaining = balanceAfter;
+        }
+
+        java.math.BigDecimal totalRepayment = amountVnd.add(totalInterest);
+        return new ShadowScheduleResult(
+                "java-payment-service",
+                annualRate,
+                totalInterest.longValue(),
+                totalRepayment.longValue(),
+                firstMonthlyPayment.longValue(),
+                terms);
+    }
 
     private final LoanContractRepository loanContractRepository;
     private final LoanScheduleItemRepository loanScheduleItemRepository;

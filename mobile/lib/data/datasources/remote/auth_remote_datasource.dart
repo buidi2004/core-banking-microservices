@@ -1,8 +1,12 @@
+import 'dart:async' show unawaited;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/push_notification_service.dart';
+import '../../../core/network/realtime_notification_service.dart';
+import '../../../core/storage/app_secure_storage.dart';
 import '../auth_local_datasource.dart';
 import 'api_response.dart';
 
@@ -26,40 +30,21 @@ class AuthRemoteDataSource {
     final String? accessToken = data['accessToken'] as String? ?? data['token'] as String?;
     final String? refreshToken = data['refreshToken'] as String?;
     if (accessToken == null || refreshToken == null) throw apiException(json);
-    await _local?.saveTokens(
-      accessToken: accessToken,
-      refreshToken: refreshToken,
-    );
-    await _local?.saveIdentity(userId: data['userId'] as String, phoneNumber: data['phoneNumber'] as String? ?? phoneNumber);
-    if (data['fullName'] != null && (data['fullName'] as String).isNotEmpty) {
-      await _local?.saveFullName(data['fullName'] as String);
+
+    // Lưu song song tokens, định danh và fullName (AuthResponse đã trả fullName sẵn).
+    // Không chặn login để gọi tuần tự /users/me & /wallets/me vì HomeScreen sẽ tải song song ngay sau khi điều hướng.
+    final fullName = data['fullName'] as String?;
+    final local = _local;
+    if (local != null) {
+      await Future.wait([
+        local.saveTokens(accessToken: accessToken, refreshToken: refreshToken),
+        local.saveIdentity(
+          userId: data['userId'] as String,
+          phoneNumber: data['phoneNumber'] as String? ?? phoneNumber,
+        ),
+        if (fullName != null && fullName.isNotEmpty) local.saveFullName(fullName),
+      ]);
     }
-
-    // Bước 1: Sau khi login, lấy walletId và profile fullName
-    try {
-      final token = accessToken;
-      final meRes = await _dio.get(
-        ApiConstants.userMe,
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
-      final meJson = Map<String, dynamic>.from(meRes.data as Map);
-      final meData = meJson['data'] as Map<String, dynamic>?;
-      final fullName = meData?['fullName'] as String?;
-      if (fullName != null && fullName.isNotEmpty) {
-        await _local?.saveFullName(fullName);
-      }
-
-      final walletRes = await _dio.get(
-        ApiConstants.walletMe,
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
-      final walletJson = Map<String, dynamic>.from(walletRes.data as Map);
-      final walletData = walletJson['data'] as Map<String, dynamic>?;
-      final walletId = walletData?['id'] as String?;
-      if (walletId != null && walletId.isNotEmpty) {
-        await _local?.saveWalletId(walletId);
-      }
-    } catch (_) {}
   }
 
   Future<void> register({
@@ -133,6 +118,51 @@ class AuthRemoteDataSource {
       accessToken: accessToken,
       refreshToken: refreshToken ?? currentRefresh,
     );
+  }
+
+  /// Đăng xuất tức thì ở UI: xóa session/token cục bộ & ngắt WebSocket ngay,
+  /// đẩy việc hủy FCM + blacklist JWT lên server chạy nền (timeout 3s) để
+  /// bấm nút Thoát/Đăng xuất không bao giờ bị khựng chờ mạng.
+  Future<void> logoutImmediate({String? deviceId}) async {
+    String? token = AppSecureStorage.readCached(AppConstants.keyAccessToken);
+    if (token == null || token.isEmpty) {
+      try {
+        token = await _local?.getAccessToken();
+      } catch (_) {}
+    }
+
+    try {
+      RealtimeNotificationService().disconnect();
+    } catch (_) {}
+
+    await _local?.clearTokens();
+    unawaited(_remoteLogoutCleanup(token, deviceId: deviceId));
+  }
+
+  Future<void> _remoteLogoutCleanup(String? token, {String? deviceId}) async {
+    try {
+      await PushNotificationService()
+          .unregisterDeviceFromBackend()
+          .timeout(const Duration(seconds: 3));
+    } catch (e) {
+      debugPrint('[AuthRemoteDataSource] Unregister FCM error: $e');
+    }
+    if (token == null || token.isEmpty) return;
+    try {
+      await _dio.post(
+        ApiConstants.logout,
+        queryParameters: {
+          if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
+        },
+        options: Options(
+          headers: {'Authorization': 'Bearer $token'},
+          sendTimeout: const Duration(seconds: 3),
+          receiveTimeout: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[AuthRemoteDataSource] Logout network/backend error: $e');
+    }
   }
 
   Future<void> logout({String? deviceId}) async {
