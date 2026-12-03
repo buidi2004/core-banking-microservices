@@ -4,6 +4,8 @@ import com.fintech.ekyc.config.EkycProperties;
 import com.fintech.ekyc.grpc.AiInferencePort.AuxFrameMatch;
 import com.fintech.ekyc.grpc.AiInferencePort.FaceMatchResult;
 import com.fintech.ekyc.grpc.AiInferencePort.LivenessResult;
+import com.fintech.ekyc.port.CameraAttestationPort.CameraAttestationResult;
+import com.fintech.ekyc.port.PassiveAuthenticationPort.PassiveAuthResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -103,11 +105,50 @@ public class EkycDecisionEngine {
         return issued.stream().allMatch(ch -> completed.contains(ch.trim().toLowerCase(Locale.ROOT)));
     }
 
+    public DecisionOutcome evaluatePreChecks(
+            PassiveAuthResult passiveAuth,
+            CameraAttestationResult cameraAttestation) {
+        if (cameraAttestation != null && !cameraAttestation.passed()) {
+            return new DecisionOutcome(
+                    "REJECTED",
+                    nonEmpty(cameraAttestation.errorCode(), "EKYC_CAMERA_ATTESTATION_FAILED"),
+                    nonEmpty(cameraAttestation.errorMessage(),
+                            "Không xác thực được camera phần cứng hợp lệ (nghi vấn camera ảo hoặc can thiệp luồng ảnh)."),
+                    nonEmpty(cameraAttestation.retryStep(), "SELFIE")
+            );
+        }
+        if (passiveAuth != null && !passiveAuth.passed()) {
+            return new DecisionOutcome(
+                    "REJECTED",
+                    nonEmpty(passiveAuth.errorCode(), "EKYC_NFC_PA_FAILED"),
+                    nonEmpty(passiveAuth.errorMessage(),
+                            "Chữ ký số chip CCCD (Passive Authentication) không hợp lệ hoặc bị giả mạo."),
+                    "NONE"
+            );
+        }
+        return null;
+    }
+
     public DecisionOutcome evaluateOnboarding(
             LivenessResult liveness,
             FaceMatchResult match,
             boolean isDocExpired,
             boolean clientChallengesSatisfied) {
+        return evaluateOnboarding(liveness, match, isDocExpired, clientChallengesSatisfied, null, null);
+    }
+
+    public DecisionOutcome evaluateOnboarding(
+            LivenessResult liveness,
+            FaceMatchResult match,
+            boolean isDocExpired,
+            boolean clientChallengesSatisfied,
+            PassiveAuthResult passiveAuth,
+            CameraAttestationResult cameraAttestation) {
+
+        DecisionOutcome preOutcome = evaluatePreChecks(passiveAuth, cameraAttestation);
+        if (preOutcome != null) {
+            return preOutcome;
+        }
 
         if (!liveness.faceDetected()) {
             return new DecisionOutcome(
@@ -227,6 +268,19 @@ public class EkycDecisionEngine {
             LivenessResult liveness,
             FaceMatchResult match,
             boolean clientChallengesSatisfied) {
+        return evaluateTransactionFaceVerify(liveness, match, clientChallengesSatisfied, null);
+    }
+
+    public DecisionOutcome evaluateTransactionFaceVerify(
+            LivenessResult liveness,
+            FaceMatchResult match,
+            boolean clientChallengesSatisfied,
+            CameraAttestationResult cameraAttestation) {
+
+        DecisionOutcome preOutcome = evaluatePreChecks(null, cameraAttestation);
+        if (preOutcome != null) {
+            return preOutcome;
+        }
 
         if (!liveness.faceDetected()) {
             return new DecisionOutcome(

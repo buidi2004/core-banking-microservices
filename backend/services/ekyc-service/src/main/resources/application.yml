@@ -119,6 +119,21 @@ ekyc:
     poll-interval-ms: 500
     batch-size: 50
     max-retry: 5
+  nfc:
+    csca:
+      enabled: ${EKYC_NFC_CSCA_ENABLED:true}
+      strict-mode: ${EKYC_NFC_CSCA_STRICT:false}
+      trust-store-path: ${EKYC_NFC_CSCA_TRUST_STORE:classpath:certs/csca}
+      check-revocation: ${EKYC_NFC_CSCA_CHECK_REVOCATION:false}
+      verify-chip-photo-match: ${EKYC_NFC_VERIFY_CHIP_PHOTO_MATCH:true}
+  camera:
+    attestation:
+      enabled: ${EKYC_CAMERA_ATTESTATION_ENABLED:true}
+      strict-mode: ${EKYC_CAMERA_ATTESTATION_STRICT:false}
+      require-front-lens: ${EKYC_CAMERA_REQUIRE_FRONT_LENS:true}
+      reject-external-or-virtual: ${EKYC_CAMERA_REJECT_EXTERNAL_VIRTUAL:true}
+      reject-emulator: ${EKYC_CAMERA_REJECT_EMULATOR:false}
+      min-timestamp-samples: ${EKYC_CAMERA_MIN_TIMESTAMP_SAMPLES:2}
 
 management:
   endpoints:

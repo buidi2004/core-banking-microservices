@@ -75,6 +75,8 @@ class EkycAiRemoteDataSource {
     List<Uint8List>? auxFrames,
     List<String>? challengesCompleted,
     Map<String, dynamic>? nfcData,
+    Map<String, dynamic>? paEvidence,
+    Map<String, dynamic>? cameraAttestation,
   }) async {
     final safeSelfie = await _prepareIfLarge(selfieBytes);
     final safeChip = await _prepareIfLarge(chipPhotoBytes);
@@ -95,6 +97,9 @@ class EkycAiRemoteDataSource {
       if (challengesCompleted != null && challengesCompleted.isNotEmpty)
         'challengesCompleted': challengesCompleted,
       if (nfcData != null && nfcData.isNotEmpty) 'nfcData': nfcData,
+      if (paEvidence != null && paEvidence.isNotEmpty) 'paEvidence': paEvidence,
+      if (cameraAttestation != null && cameraAttestation.isNotEmpty)
+        'cameraAttestation': cameraAttestation,
     };
 
     return _postEncryptedVerify(
@@ -110,6 +115,7 @@ class EkycAiRemoteDataSource {
     required Uint8List selfieBytes,
     List<Uint8List>? auxFrames,
     List<String>? challengesCompleted,
+    Map<String, dynamic>? cameraAttestation,
   }) async {
     final safeSelfie = await _prepareIfLarge(selfieBytes);
     final innerPayload = {
@@ -118,6 +124,8 @@ class EkycAiRemoteDataSource {
         'auxFrames': auxFrames.take(3).map(base64Encode).toList(),
       if (challengesCompleted != null && challengesCompleted.isNotEmpty)
         'challengesCompleted': challengesCompleted,
+      if (cameraAttestation != null && cameraAttestation.isNotEmpty)
+        'cameraAttestation': cameraAttestation,
     };
 
     return _postEncryptedVerify(

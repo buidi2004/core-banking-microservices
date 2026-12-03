@@ -12,3 +12,4 @@ export 'src/ocr/mrz_parser.dart';
 export 'src/ui/ekyc_camera_view.dart';
 export 'src/ui/ekyc_card_camera_view.dart';
 export 'src/ui/image_utils.dart';
+export 'src/platform/ekyc_sdk_channels.dart';
