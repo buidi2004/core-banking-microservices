@@ -175,7 +175,9 @@ class CccdChipData {
   final bool sodVerifiedLocally;
   final List<String> dataGroupsRead;
   final Uint8List? facePhotoBytes;
+  final String? facePhotoMime;
   final bool sodSignatureValid;
+  final Map<String, dynamic>? paEvidence;
 
   const CccdChipData({
     required this.documentNumber,
@@ -184,7 +186,9 @@ class CccdChipData {
     required this.gender,
     required this.expiryDate,
     this.facePhotoBytes,
+    this.facePhotoMime,
     required this.sodSignatureValid,
+    this.paEvidence,
     this.cccdNumber,
     this.mrzDocumentNumber,
     this.oldDocumentNumber,
@@ -251,7 +255,9 @@ class CccdChipData {
     bool? sodVerifiedLocally,
     List<String>? dataGroupsRead,
     Uint8List? facePhotoBytes,
+    String? facePhotoMime,
     bool? sodSignatureValid,
+    Map<String, dynamic>? paEvidence,
   }) {
     return CccdChipData(
       documentNumber: documentNumber ?? this.documentNumber,
@@ -286,7 +292,9 @@ class CccdChipData {
       sodVerifiedLocally: sodVerifiedLocally ?? this.sodVerifiedLocally,
       dataGroupsRead: dataGroupsRead ?? this.dataGroupsRead,
       facePhotoBytes: facePhotoBytes ?? this.facePhotoBytes,
+      facePhotoMime: facePhotoMime ?? this.facePhotoMime,
       sodSignatureValid: sodSignatureValid ?? this.sodSignatureValid,
+      paEvidence: paEvidence ?? this.paEvidence,
     );
   }
 }
