@@ -1,0 +1,276 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../models/ekyc_models.dart';
+import '../platform/ekyc_sdk_channels.dart';
+
+class NativeCameraSessionInfo {
+  final int textureId;
+  final double previewWidth;
+  final double previewHeight;
+  final int sensorOrientation;
+  final String cameraId;
+  final String lensFacing;
+  final String hardwareLevel;
+
+  const NativeCameraSessionInfo({
+    required this.textureId,
+    required this.previewWidth,
+    required this.previewHeight,
+    required this.sensorOrientation,
+    required this.cameraId,
+    required this.lensFacing,
+    required this.hardwareLevel,
+  });
+
+  factory NativeCameraSessionInfo.fromMap(Map<Object?, Object?> raw) {
+    final map = deepNormalizePlatformMap(raw);
+    return NativeCameraSessionInfo(
+      textureId: (map['textureId'] as num?)?.toInt() ?? -1,
+      previewWidth: (map['previewWidth'] as num?)?.toDouble() ?? 720.0,
+      previewHeight: (map['previewHeight'] as num?)?.toDouble() ?? 1280.0,
+      sensorOrientation: (map['sensorOrientation'] as num?)?.toInt() ?? 0,
+      cameraId: map['cameraId']?.toString() ?? 'unknown',
+      lensFacing: map['lensFacing']?.toString() ?? 'UNKNOWN',
+      hardwareLevel: map['hardwareLevel']?.toString() ?? 'UNKNOWN',
+    );
+  }
+}
+
+class NativeCameraEvent {
+  final bool faceDetected;
+  final bool inOval;
+  final String hintCode;
+  final String hintMessage;
+  final int stepNumber;
+  final int totalSteps;
+  final double progress;
+  final String? currentChallenge;
+  final List<String> completedChallenges;
+  final bool stepJustPassed;
+  final bool isCompleted;
+
+  const NativeCameraEvent({
+    required this.faceDetected,
+    required this.inOval,
+    required this.hintCode,
+    required this.hintMessage,
+    required this.stepNumber,
+    required this.totalSteps,
+    required this.progress,
+    this.currentChallenge,
+    this.completedChallenges = const [],
+    this.stepJustPassed = false,
+    this.isCompleted = false,
+  });
+
+  factory NativeCameraEvent.fromMap(Map<Object?, Object?> raw) {
+    final map = deepNormalizePlatformMap(raw);
+    final rawCompleted = map['completedChallenges'];
+    final completed = rawCompleted is List
+        ? rawCompleted.map((e) => e.toString()).toList(growable: false)
+        : const <String>[];
+    return NativeCameraEvent(
+      faceDetected: map['faceDetected'] as bool? ?? false,
+      inOval: map['inOval'] as bool? ?? false,
+      hintCode: map['hintCode']?.toString() ?? '',
+      hintMessage: map['hintMessage']?.toString() ??
+          'Căn chỉnh khuôn mặt vào giữa khung bầu dục',
+      stepNumber: (map['stepNumber'] as num?)?.toInt() ?? 1,
+      totalSteps: (map['totalSteps'] as num?)?.toInt() ?? 3,
+      progress: (map['progress'] as num?)?.toDouble() ?? 0.0,
+      currentChallenge: map['currentChallenge']?.toString(),
+      completedChallenges: completed,
+      stepJustPassed: map['stepJustPassed'] as bool? ?? false,
+      isCompleted: map['isCompleted'] as bool? ?? false,
+    );
+  }
+}
+
+class NativeVerificationBundle {
+  final Uint8List bestFrameJpegBytes;
+  final String? bestFramePath;
+  final List<Uint8List> auxFramesJpegBytes;
+  final List<String> completedChallenges;
+  final Map<String, dynamic> cameraAttestation;
+
+  const NativeVerificationBundle({
+    required this.bestFrameJpegBytes,
+    this.bestFramePath,
+    required this.auxFramesJpegBytes,
+    required this.completedChallenges,
+    required this.cameraAttestation,
+  });
+
+  factory NativeVerificationBundle.fromMap(Map<Object?, Object?> raw) {
+    final map = deepNormalizePlatformMap(raw);
+    final bestRaw = map['bestFrameJpegBytes'];
+    final bestBytes = bestRaw is Uint8List
+        ? bestRaw
+        : (bestRaw is List
+            ? Uint8List.fromList(bestRaw.cast<int>())
+            : Uint8List(0));
+
+    final auxList = <Uint8List>[];
+    final rawAux = map['auxFramesJpegBytes'];
+    if (rawAux is List) {
+      for (final item in rawAux) {
+        if (item is Uint8List && item.isNotEmpty) {
+          auxList.add(item);
+        } else if (item is List && item.isNotEmpty) {
+          auxList.add(Uint8List.fromList(item.cast<int>()));
+        }
+      }
+    }
+
+    final rawCompleted = map['completedChallenges'];
+    final completed = rawCompleted is List
+        ? rawCompleted.map((e) => e.toString()).toList(growable: false)
+        : const <String>[];
+
+    final rawAtt = map['cameraAttestation'];
+    final attestation = rawAtt is Map
+        ? deepNormalizePlatformMap(rawAtt)
+        : const <String, dynamic>{};
+
+    final rawPath = map['bestFramePath']?.toString();
+
+    return NativeVerificationBundle(
+      bestFrameJpegBytes: bestBytes,
+      bestFramePath: (rawPath != null && rawPath.isNotEmpty) ? rawPath : null,
+      auxFramesJpegBytes: List<Uint8List>.unmodifiable(auxList),
+      completedChallenges: completed,
+      cameraAttestation: attestation,
+    );
+  }
+}
+
+abstract interface class NativeCameraClient {
+  Stream<NativeCameraEvent> get events;
+
+  Future<NativeCameraSessionInfo> initialize({
+    String lensDirection = 'front',
+    int targetMaxWidth = 1080,
+    int auxMaxWidth = 480,
+    List<LivenessChallenge>? challenges,
+  });
+
+  Future<void> startLivenessStream({List<LivenessChallenge>? challenges});
+
+  Future<void> stopStream();
+
+  Future<NativeVerificationBundle> captureVerificationBundle();
+
+  Future<void> setTorch(bool enabled);
+
+  Future<void> dispose();
+}
+
+class MethodChannelNativeCameraClient implements NativeCameraClient {
+  static const MethodChannel _method =
+      MethodChannel(EkycSdkChannels.cameraMethod);
+  static const EventChannel _eventsChannel =
+      EventChannel(EkycSdkChannels.cameraEvent);
+
+  Stream<NativeCameraEvent>? _cachedEvents;
+
+  @override
+  Stream<NativeCameraEvent> get events => _cachedEvents ??= _eventsChannel
+      .receiveBroadcastStream()
+      .where((event) => event is Map)
+      .map((event) => NativeCameraEvent.fromMap(event as Map<Object?, Object?>));
+
+  @override
+  Future<NativeCameraSessionInfo> initialize({
+    String lensDirection = 'front',
+    int targetMaxWidth = 1080,
+    int auxMaxWidth = 480,
+    List<LivenessChallenge>? challenges,
+  }) async {
+    final wireChallenges = challenges?.map((c) => c.wireName).toList();
+    final raw = await _method.invokeMapMethod<Object?, Object?>(
+      'initialize',
+      <String, dynamic>{
+        'lensDirection': lensDirection,
+        'targetMaxWidth': targetMaxWidth,
+        'auxMaxWidth': auxMaxWidth,
+        if (wireChallenges != null && wireChallenges.isNotEmpty)
+          'challenges': wireChallenges,
+      },
+    );
+    if (raw == null) {
+      throw PlatformException(
+        code: 'null_session',
+        message: 'Native camera returned null session info',
+      );
+    }
+    return NativeCameraSessionInfo.fromMap(raw);
+  }
+
+  @override
+  Future<void> startLivenessStream({List<LivenessChallenge>? challenges}) async {
+    final wireChallenges = challenges?.map((c) => c.wireName).toList();
+    await _method.invokeMethod<void>(
+      'startLivenessStream',
+      <String, dynamic>{
+        if (wireChallenges != null && wireChallenges.isNotEmpty)
+          'challenges': wireChallenges,
+      },
+    );
+  }
+
+  @override
+  Future<void> stopStream() async {
+    await _method.invokeMethod<void>('stopStream');
+  }
+
+  @override
+  Future<NativeVerificationBundle> captureVerificationBundle() async {
+    final raw = await _method
+        .invokeMapMethod<Object?, Object?>('captureVerificationBundle');
+    if (raw == null) {
+      throw PlatformException(
+        code: 'null_bundle',
+        message: 'Native camera returned null verification bundle',
+      );
+    }
+    return NativeVerificationBundle.fromMap(raw);
+  }
+
+  @override
+  Future<void> setTorch(bool enabled) async {
+    await _method.invokeMethod<void>('setTorch', {'enabled': enabled});
+  }
+
+  @override
+  Future<void> dispose() async {
+    try {
+      await _method.invokeMethod<void>('dispose');
+    } on MissingPluginException {
+      // Safe no-op in widget/unit test environments without native runner.
+    }
+  }
+}
+
+@visibleForTesting
+Map<String, dynamic> deepNormalizePlatformMap(Map<Object?, Object?> input) {
+  final out = <String, dynamic>{};
+  input.forEach((key, value) {
+    if (key == null) return;
+    out[key.toString()] = _normalizeValue(value);
+  });
+  return out;
+}
+
+dynamic _normalizeValue(dynamic value) {
+  if (value is Uint8List) return value;
+  if (value is Map) {
+    return deepNormalizePlatformMap(value.cast<Object?, Object?>());
+  }
+  if (value is List) {
+    return value.map(_normalizeValue).toList(growable: false);
+  }
+  return value;
+}

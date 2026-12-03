@@ -1,20 +1,14 @@
-import 'dart:io';
-import 'package:camera/camera.dart';
+import 'dart:async';
+
+import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
-import '../liveness/active_liveness_detector.dart';
-import '../models/ekyc_models.dart';
-import 'image_utils.dart';
 
-final Map<DeviceOrientation, int> _orientations = {
-  DeviceOrientation.portraitUp: 0,
-  DeviceOrientation.landscapeLeft: 90,
-  DeviceOrientation.portraitDown: 180,
-  DeviceOrientation.landscapeRight: 270,
-};
+import '../models/ekyc_models.dart';
+import 'native_camera_controller.dart';
+
+export 'native_camera_controller.dart';
 
 /// Painter vẽ khung phủ đen mờ và đục lỗ bầu dục vector bằng PathFillType.evenOdd.
 /// Hoạt động 100% trong suốt mượt mà trên cả Skia và Impeller (Android Vulkan / iOS Metal).
@@ -65,484 +59,209 @@ class EkycCameraView extends StatefulWidget {
     List<Uint8List> auxFrames,
     List<String> completedChallenges,
   )? onCompletedWithDetails;
+  final void Function(
+    XFile bestFrame,
+    List<Uint8List> auxFrames,
+    List<String> completedChallenges,
+    Map<String, dynamic> cameraAttestation,
+  )? onCompletedWithAttestation;
   final List<LivenessChallenge>? challenges;
   final VoidCallback? onCancel;
+
+  @visibleForTesting
+  final NativeCameraClient? cameraClient;
 
   const EkycCameraView({
     super.key,
     this.onCompleted,
     this.onCompletedWithDetails,
+    this.onCompletedWithAttestation,
     this.challenges,
     this.onCancel,
+    this.cameraClient,
   });
 
   @override
   State<EkycCameraView> createState() => _EkycCameraViewState();
 }
 
-class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObserver {
-  CameraController? _cameraController;
-  late final FaceDetector _faceDetector;
-  late final ActiveLivenessDetector _livenessDetector;
-  final List<Uint8List> _auxFrames = [];
+class _EkycCameraViewState extends State<EkycCameraView>
+    with WidgetsBindingObserver {
+  late final NativeCameraClient _client;
+  StreamSubscription<NativeCameraEvent>? _eventSub;
+  NativeCameraSessionInfo? _session;
 
-  bool _isProcessingFrame = false;
-  bool _isFinished = false;
-  bool _awaitingNeutralCapture = false;
-  DateTime? _neutralWaitStartedAt;
+  bool _isInitializing = true;
   bool _hasCameraError = false;
-  int _lastProcessedMs = 0;
+  bool _isFinalizing = false;
+  bool _isDisposed = false;
+
+  int _stepNumber = 1;
+  late int _totalSteps;
+  double _progress = 0.0;
   String _hintMessage = 'Căn chỉnh khuôn mặt vào giữa khung bầu dục';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _livenessDetector = ActiveLivenessDetector(customChallenges: widget.challenges);
-    _faceDetector = FaceDetector(
-      options: FaceDetectorOptions(
-        enableClassification: true,
-        enableLandmarks: true,
-        performanceMode: FaceDetectorMode.fast,
-      ),
-    );
-    _initializeCamera();
+    _client = widget.cameraClient ?? MethodChannelNativeCameraClient();
+    _totalSteps = (widget.challenges != null && widget.challenges!.isNotEmpty)
+        ? widget.challenges!.length
+        : 3;
+    _initializeNativeCamera(fromInit: true);
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
-    _cameraController?.dispose();
-    _faceDetector.close();
+    unawaited(_teardownCamera());
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final CameraController? controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized) return;
-
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
-      controller.dispose();
-      _cameraController = null;
-    } else if (state == AppLifecycleState.resumed) {
-      _initializeCamera();
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      unawaited(_teardownCamera());
+    } else if (state == AppLifecycleState.resumed && !_isFinalizing) {
+      _initializeNativeCamera();
     }
   }
 
-  Future<void> _initializeCamera() async {
+  Future<void> _teardownCamera() async {
+    await _eventSub?.cancel();
+    _eventSub = null;
+    if (mounted && !_isDisposed) {
+      setState(() => _session = null);
+    }
     try {
-      final cameras = await availableCameras();
-      if (cameras.isEmpty) {
-        if (mounted) setState(() => _hasCameraError = true);
+      await _client.dispose();
+    } catch (_) {}
+  }
+
+  Future<void> _initializeNativeCamera({bool fromInit = false}) async {
+    if (_isDisposed) return;
+    if (!fromInit && mounted) {
+      setState(() {
+        _isInitializing = true;
+        _hasCameraError = false;
+      });
+    }
+
+    try {
+      final oldSub = _eventSub;
+      _eventSub = null;
+      if (oldSub != null) {
+        await oldSub.cancel();
+      }
+      _eventSub = _client.events.listen(
+        _onNativeCameraEvent,
+        onError: (Object err) {
+          debugPrint('[eKYC] Native camera event stream error: $err');
+        },
+      );
+
+      final session = await _client.initialize(
+        lensDirection: 'front',
+        targetMaxWidth: 1080,
+        auxMaxWidth: 480,
+        challenges: widget.challenges,
+      );
+
+      if (!mounted || _isDisposed) {
+        await _client.dispose();
         return;
       }
-      // Ưu tiên camera trước (front camera) cho eKYC selfie
-      final frontCamera = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.front,
-        orElse: () => cameras.first,
-      );
 
-      // Khởi tạo camera với cấu hình tương thích 100% Android CameraX & iOS
-      // Tuyệt đối không ép ImageFormatGroup.nv21 trên CameraController vì sẽ làm đen
-      // màn hình SurfaceTexture của CameraPreview trên Samsung One UI (Galaxy A/S/Note).
-      final controller = CameraController(
-        frontCamera,
-        ResolutionPreset.medium,
-        enableAudio: false,
-      );
-      await controller.initialize();
-
-      if (!mounted) {
-        await controller.dispose();
+      await _client.startLivenessStream(challenges: widget.challenges);
+      if (!mounted || _isDisposed) {
+        await _client.dispose();
         return;
       }
 
       setState(() {
-        _cameraController = controller;
+        _session = session;
+        _isInitializing = false;
         _hasCameraError = false;
       });
-
-      // Chờ Flutter mount SurfaceTexture của CameraPreview vào native view trước khi
-      // bắt đầu nhận luồng ảnh, tránh xung đột tài nguyên SurfaceRequest trên CameraX
-      await Future.delayed(const Duration(milliseconds: 250));
-      if (!mounted || _cameraController != controller) return;
-
-      await controller.startImageStream((image) => _processCameraImage(image));
     } catch (e) {
-      debugPrint('[eKYC] Camera init fatal error: $e');
-      if (!mounted) return;
-      setState(() => _hasCameraError = true);
+      debugPrint('[eKYC] Native camera init error: $e');
+      final sub = _eventSub;
+      _eventSub = null;
+      if (sub != null) {
+        unawaited(sub.cancel());
+      }
+      if (!mounted || _isDisposed) return;
+      setState(() {
+        _isInitializing = false;
+        _hasCameraError = true;
+      });
     }
   }
 
-  Future<void> _processCameraImage(CameraImage image) async {
-    if (_isProcessingFrame || _isFinished) return;
-    // Throttle ~10fps: camera stream 30fps nhưng platform channel chỉ nhận
-    // khung đủ xử lý — khung thừa bị bỏ qua TRƯỚC khi vào kênh ML Kit.
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    if (nowMs - _lastProcessedMs < 100) return;
-    _lastProcessedMs = nowMs;
-    _isProcessingFrame = true;
-
-    try {
-      final inputImage = _convertCameraImageToInputImage(image);
-      if (inputImage == null) return;
-
-      final faces = await _faceDetector.processImage(inputImage);
-      if (faces.isEmpty) {
-        if (mounted) {
-          setState(() => _hintMessage = 'Không tìm thấy khuôn mặt, vui lòng nhìn thẳng vào camera');
-        }
-        return;
-      }
-
-      // Lọc khuôn mặt CHÍNH: ưu tiên diện tích lớn nhất gần tâm ảnh nhất,
-      // chống bắt nhầm người đi ngang hậu cảnh
-      Face face = faces.first;
-      if (faces.length > 1) {
-        final imgCenter = Offset(image.width / 2.0, image.height * 0.42);
-        double bestRank = -1;
-        for (final f in faces) {
-          final area = f.boundingBox.width * f.boundingBox.height;
-          final dist = (f.boundingBox.center - imgCenter).distance;
-          final maxDim = image.width > image.height ? image.width : image.height;
-          final normDist = (dist / (maxDim / 2.0)).clamp(0.0, 1.0);
-          final rank = area * (1.0 - 0.5 * normDist);
-          if (rank > bestRank) {
-            bestRank = rank;
-            face = f;
-          }
-        }
-      }
-
-      // Đồng nhất góc xoay cảm biến (có bù hướng cầm máy Android/iOS) giữa ML Kit và auxFrames
-      final imageRotation = _computeEffectiveRotation(image);
-      final isRotated = imageRotation == 90 || imageRotation == 270;
-      final previewWidth = isRotated ? image.height.toDouble() : image.width.toDouble();
-      final previewHeight = isRotated ? image.width.toDouble() : image.height.toDouble();
-
-      final inOval = _livenessDetector.isFaceInsideOval(
-        face: face,
-        previewWidth: previewWidth,
-        previewHeight: previewHeight,
-      );
-
-      if (!inOval) {
-        if (mounted) {
-          setState(() => _hintMessage = 'Vui lòng đưa mặt vào giữa khung bầu dục');
-        }
-        return;
-      }
-
-      // Kiểm tra góc nghiêng mặt (Pitch: ngẩng/cúi cằm, Roll: nghiêng sang vai)
-      // Dung sai nới lỏng ±16° cho tư thế cầm điện thoại tự nhiên theo QĐ 2345
-      final pitch = face.headEulerAngleX ?? 0.0;
-      final roll = face.headEulerAngleZ ?? 0.0;
-      if (pitch.abs() > 16.0) {
-        if (mounted) {
-          setState(() => _hintMessage = pitch > 0
-              ? 'Vui lòng hạ cằm xuống, nhìn thẳng vào camera'
-              : 'Vui lòng nâng cằm lên, nhìn thẳng vào camera');
-        }
-        return;
-      }
-      if (roll.abs() > 16.0) {
-        if (mounted) {
-          setState(() => _hintMessage = 'Vui lòng giữ thẳng đầu, không nghiêng sang vai');
-        }
-        return;
-      }
-
-      // Kiểm tra phụ kiện che điểm mốc (kính râm, khẩu trang, tóc che mắt)
-      final leftEye = face.landmarks[FaceLandmarkType.leftEye];
-      final rightEye = face.landmarks[FaceLandmarkType.rightEye];
-      final nose = face.landmarks[FaceLandmarkType.noseBase];
-      if (leftEye == null || rightEye == null || nose == null) {
-        if (mounted) {
-          setState(() => _hintMessage = 'Vui lòng không đeo kính râm, tháo khẩu trang và vén tóc che mắt');
-        }
-        return;
-      }
-
-      // Kiểm tra khoảng cách: tỷ lệ vàng 30% - 75% chiều rộng ảnh (khoảng cách 35 - 45 cm)
-      final faceRatio = face.boundingBox.width / previewWidth;
-      if (faceRatio < 0.30) {
-        if (mounted) {
-          setState(() => _hintMessage = 'Vui lòng đưa điện thoại lại gần hơn');
-        }
-        return;
-      } else if (faceRatio > 0.75) {
-        if (mounted) {
-          setState(() => _hintMessage = 'Vui lòng đưa điện thoại ra xa một chút');
-        }
-        return;
-      }
-
-      // Sau khi hoàn tất đủ thử thách Active Liveness, chờ tối đa 1.5s để người dùng
-      // nhìn thẳng tự nhiên (không cười méo, không nhắm mắt, không quay ngang) trước khi chụp bestFrame
-      if (_awaitingNeutralCapture) {
-        final yaw = (face.headEulerAngleY ?? 0.0).abs();
-        final leftOpen = face.leftEyeOpenProbability ?? 1.0;
-        final rightOpen = face.rightEyeOpenProbability ?? 1.0;
-        final smile = face.smilingProbability ?? 0.0;
-        final isFrontalNeutral =
-            yaw <= 10.0 && pitch.abs() <= 12.0 && roll.abs() <= 10.0 &&
-            leftOpen >= 0.50 && rightOpen >= 0.50 && smile <= 0.50;
-        final timedOut = _neutralWaitStartedAt != null &&
-            DateTime.now().difference(_neutralWaitStartedAt!) >=
-                const Duration(milliseconds: 1500);
-        if (isFrontalNeutral || timedOut) {
-          await _finalizeLivenessCapture(image, imageRotation);
-        }
-        return;
-      }
-
-      // Xử lý bước thử thách sinh trắc
-      final passedStep = _livenessDetector.processFace(face);
-      if (passedStep) {
-        HapticFeedback.mediumImpact();
-        if (_auxFrames.length < 3) {
-          final auxPng = await EkycImageUtils.encodeCameraImageAsPng(
-            image,
-            sensorOrientation: imageRotation,
-          );
-          if (auxPng != null && auxPng.isNotEmpty) {
-            _auxFrames.add(auxPng);
-          }
-        }
-        if (_livenessDetector.isCompleted) {
-          _awaitingNeutralCapture = true;
-          _neutralWaitStartedAt = DateTime.now();
-          if (mounted) {
-            setState(() => _hintMessage = 'Tuyệt vời! Nhìn thẳng tự nhiên để chụp ảnh...');
-          }
-          return;
-        }
-      }
-
-      if (mounted) {
-        setState(() {
-          _hintMessage = _livenessDetector.currentChallenge?.instruction ?? 'Đang hoàn tất...';
-        });
-      }
-    } catch (err) {
-      debugPrint('[eKYC] Error processing camera frame: $err');
-    } finally {
-      _isProcessingFrame = false;
+  void _onNativeCameraEvent(NativeCameraEvent ev) {
+    if (!mounted || _isDisposed) return;
+    if (ev.stepJustPassed) {
+      HapticFeedback.mediumImpact();
+    }
+    setState(() {
+      _hintMessage = ev.hintMessage;
+      _stepNumber = ev.stepNumber;
+      _totalSteps = ev.totalSteps > 0 ? ev.totalSteps : _totalSteps;
+      _progress = ev.progress.clamp(0.0, 1.0);
+    });
+    if (ev.isCompleted && !_isFinalizing) {
+      unawaited(_finalizeFromNativeBundle());
     }
   }
 
-  Future<void> _finalizeLivenessCapture(
-    CameraImage image,
-    int imageRotation,
-  ) async {
-    if (_isFinished) return;
-    _isFinished = true;
-    _awaitingNeutralCapture = false;
+  Future<void> _finalizeFromNativeBundle() async {
+    if (_isFinalizing || _isDisposed) return;
+    _isFinalizing = true;
     HapticFeedback.heavyImpact();
-    if (_auxFrames.isEmpty) {
-      final neutralAux = await EkycImageUtils.encodeCameraImageAsPng(
-        image,
-        sensorOrientation: imageRotation,
+
+    try {
+      final bundle = await _client.captureVerificationBundle();
+      if (!mounted || _isDisposed) return;
+
+      final bestFrame = bundle.bestFrameJpegBytes.isNotEmpty
+          ? XFile.fromData(
+              bundle.bestFrameJpegBytes,
+              mimeType: 'image/jpeg',
+              name: 'ekyc_selfie.jpg',
+            )
+          : XFile(
+              bundle.bestFramePath ?? '',
+              mimeType: 'image/jpeg',
+              name: 'ekyc_selfie.jpg',
+            );
+
+      widget.onCompleted?.call(bestFrame);
+      widget.onCompletedWithDetails?.call(
+        bestFrame,
+        bundle.auxFramesJpegBytes,
+        bundle.completedChallenges,
       );
-      if (neutralAux != null && neutralAux.isNotEmpty) {
-        _auxFrames.add(neutralAux);
-      }
+      widget.onCompletedWithAttestation?.call(
+        bestFrame,
+        bundle.auxFramesJpegBytes,
+        bundle.completedChallenges,
+        bundle.cameraAttestation,
+      );
+    } catch (e) {
+      debugPrint('[eKYC] Native bundle capture failed: $e');
+      _isFinalizing = false;
+      if (!mounted || _isDisposed) return;
+      setState(() {
+        _hintMessage =
+            'Chụp ảnh chưa thành công. Vui lòng nhìn thẳng camera và giữ máy ổn định để thử lại.';
+      });
+      try {
+        await _client.startLivenessStream(challenges: widget.challenges);
+      } catch (_) {}
     }
-    if (mounted) {
-      setState(() => _hintMessage = 'Giữ yên khuôn mặt để chụp ảnh chân dung...');
-    }
-    try {
-      await _cameraController?.stopImageStream();
-      await Future.delayed(const Duration(milliseconds: 120));
-      final bestFrame = await _cameraController?.takePicture();
-      if (bestFrame != null) {
-        if (mounted) {
-          widget.onCompleted?.call(bestFrame);
-          widget.onCompletedWithDetails?.call(
-            bestFrame,
-            List<Uint8List>.unmodifiable(_auxFrames),
-            _livenessDetector.completedChallengeWireNames,
-          );
-        }
-        return;
-      }
-    } catch (err) {
-      debugPrint('[eKYC] takePicture thất bại: $err');
-    }
-    // Chụp thất bại (CameraX throw sau stopImageStream, file null...) — khôi
-    // phục luồng camera để khách thử lại thay vì treo màn hình không phản hồi.
-    _isFinished = false;
-    _awaitingNeutralCapture = true;
-    _neutralWaitStartedAt = DateTime.now();
-    if (!mounted) return;
-    setState(() => _hintMessage =
-        'Chụp ảnh chưa thành công. Vui lòng nhìn thẳng camera và giữ máy ổn định để thử lại.');
-    try {
-      await _cameraController
-          ?.startImageStream((image) => _processCameraImage(image));
-    } catch (_) {
-      final old = _cameraController;
-      _cameraController = null;
-      await old?.dispose();
-      _initializeCamera();
-    }
-  }
-
-  int _computeEffectiveRotation(CameraImage image) {
-    final controller = _cameraController;
-    if (controller == null) return 0;
-    final camera = controller.description;
-    final sensorOrientation = camera.sensorOrientation;
-    if (Platform.isIOS) {
-      if (image.planes.length == 1 && image.width < image.height) {
-        return 0;
-      }
-      return sensorOrientation;
-    } else if (Platform.isAndroid) {
-      var rotationCompensation = _orientations[controller.value.deviceOrientation] ?? 0;
-      if (camera.lensDirection == CameraLensDirection.front) {
-        return (sensorOrientation + rotationCompensation) % 360;
-      } else {
-        return (sensorOrientation - rotationCompensation + 360) % 360;
-      }
-    }
-    return sensorOrientation;
-  }
-
-  InputImage? _convertCameraImageToInputImage(CameraImage image) {
-    final controller = _cameraController;
-    if (controller == null) return null;
-
-    final camera = controller.description;
-    final sensorOrientation = camera.sensorOrientation;
-
-    InputImageRotation? rotation;
-    if (Platform.isIOS) {
-      rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
-    } else if (Platform.isAndroid) {
-      var rotationCompensation = _orientations[controller.value.deviceOrientation] ?? 0;
-      if (camera.lensDirection == CameraLensDirection.front) {
-        rotationCompensation = (sensorOrientation + rotationCompensation) % 360;
-      } else {
-        rotationCompensation = (sensorOrientation - rotationCompensation + 360) % 360;
-      }
-      rotation = InputImageRotationValue.fromRawValue(rotationCompensation);
-    }
-    rotation ??= InputImageRotationValue.fromRawValue(sensorOrientation) ??
-        InputImageRotation.rotation0deg;
-
-    // Chuẩn bị byte buffer hỗ trợ đa hình (1 plane, 2 planes, hoặc 3 planes)
-    Uint8List bytes;
-    InputImageFormat format;
-    var bytesPerRow = image.width;
-
-    if (Platform.isIOS) {
-      // Camera iOS trả BGRA8888 với row stride có thể lớn hơn width * 4.
-      // ML Kit cần buffer nguyên bản và stride thật; nén về image.width làm hỏng frame,
-      // khiến FaceDetector không tìm thấy mặt trên iPhone.
-      final plane = image.planes.first;
-      bytes = plane.bytes;
-      bytesPerRow = plane.bytesPerRow;
-      format = InputImageFormat.bgra8888;
-    } else if (image.planes.length == 1) {
-      final plane = image.planes[0];
-      if (plane.bytesPerRow == image.width) {
-        bytes = plane.bytes;
-      } else {
-        final buffer = Uint8List(image.width * image.height);
-        for (var y = 0; y < image.height; y++) {
-          final srcOffset = y * plane.bytesPerRow;
-          final dstOffset = y * image.width;
-          buffer.setRange(dstOffset, dstOffset + image.width, plane.bytes, srcOffset);
-        }
-        bytes = buffer;
-      }
-      format = InputImageFormat.nv21;
-    } else if (image.planes.length == 2) {
-      // NV21 (Android 2 planes: Plane 0 = Y, Plane 1 = VU interleaved)
-      // KHÔNG TRUY CẬP planes[2] để tránh RangeError (Index out of range)
-      final yPlane = image.planes[0];
-      final vuPlane = image.planes[1];
-
-      final ySize = image.width * image.height;
-      final vuSize = image.width * (image.height ~/ 2);
-      final nv21 = Uint8List(ySize + vuSize);
-
-      var dstIndex = 0;
-      for (var y = 0; y < image.height; y++) {
-        final srcOffset = y * yPlane.bytesPerRow;
-        nv21.setRange(dstIndex, dstIndex + image.width, yPlane.bytes, srcOffset);
-        dstIndex += image.width;
-      }
-
-      final vuHeight = image.height ~/ 2;
-      for (var y = 0; y < vuHeight; y++) {
-        final srcOffset = y * vuPlane.bytesPerRow;
-        final copyLen = image.width;
-        if (srcOffset + copyLen <= vuPlane.bytes.length && dstIndex + copyLen <= nv21.length) {
-          nv21.setRange(dstIndex, dstIndex + copyLen, vuPlane.bytes, srcOffset);
-          dstIndex += copyLen;
-        } else {
-          final rem = (vuPlane.bytes.length - srcOffset).clamp(0, copyLen);
-          if (rem > 0 && dstIndex + rem <= nv21.length) {
-            nv21.setRange(dstIndex, dstIndex + rem, vuPlane.bytes, srcOffset);
-            dstIndex += rem;
-          }
-        }
-      }
-      bytes = nv21;
-      format = InputImageFormat.nv21;
-    } else {
-      // YUV420_888 (Android 3 planes: Plane 0 = Y, Plane 1 = U, Plane 2 = V)
-      final yPlane = image.planes[0];
-      final uPlane = image.planes[1];
-      final vPlane = image.planes[2];
-
-      final ySize = image.width * image.height;
-      final uvSize = image.width * (image.height ~/ 2);
-      final nv21 = Uint8List(ySize + uvSize);
-
-      var dstIndex = 0;
-      for (var y = 0; y < image.height; y++) {
-        final srcOffset = y * yPlane.bytesPerRow;
-        nv21.setRange(dstIndex, dstIndex + image.width, yPlane.bytes, srcOffset);
-        dstIndex += image.width;
-      }
-
-      final uvWidth = image.width ~/ 2;
-      final uvHeight = image.height ~/ 2;
-      final int uPixelStride = uPlane.bytesPerPixel ?? 1;
-      final int vPixelStride = vPlane.bytesPerPixel ?? 1;
-
-      for (var y = 0; y < uvHeight; y++) {
-        final uRowOffset = y * uPlane.bytesPerRow;
-        final vRowOffset = y * vPlane.bytesPerRow;
-        for (var x = 0; x < uvWidth; x++) {
-          final vIndex = vRowOffset + x * vPixelStride;
-          final uIndex = uRowOffset + x * uPixelStride;
-          if (vIndex < vPlane.bytes.length && dstIndex < nv21.length) {
-            nv21[dstIndex++] = vPlane.bytes[vIndex];
-          }
-          if (uIndex < uPlane.bytes.length && dstIndex < nv21.length) {
-            nv21[dstIndex++] = uPlane.bytes[uIndex];
-          }
-        }
-      }
-      bytes = nv21;
-      format = InputImageFormat.nv21;
-    }
-
-    return InputImage.fromBytes(
-      bytes: bytes,
-      metadata: InputImageMetadata(
-        size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotation,
-        format: format,
-        bytesPerRow: bytesPerRow,
-      ),
-    );
   }
 
   @override
@@ -561,14 +280,12 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
             const Text(
               'Không truy cập được camera.\nVui lòng cấp quyền camera và thử lại.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+              style:
+                  TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
             ),
             const SizedBox(height: 14),
             TextButton.icon(
-              onPressed: () {
-                setState(() => _hasCameraError = false);
-                _initializeCamera();
-              },
+              onPressed: _initializeNativeCamera,
               icon: const Icon(CupertinoIcons.arrow_clockwise, size: 16),
               label: const Text('Thử lại'),
             ),
@@ -577,8 +294,8 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
       );
     }
 
-    final controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized) {
+    final session = _session;
+    if (_isInitializing || session == null || session.textureId < 0) {
       return Container(
         color: Colors.black,
         child: const Center(
@@ -592,7 +309,6 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
 
-        // Tính toán kích thước khung bầu dục vừa vặn với kích thước thẻ cha
         final ovalWidth = width * 0.70;
         final ovalHeight = height * 0.65;
         final ovalCenter = Offset(width / 2.0, height * 0.44);
@@ -602,23 +318,15 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
           height: ovalHeight,
         );
 
-        final previewSize = controller.value.previewSize;
-        double previewW = width;
-        double previewH = height;
-        if (previewSize != null) {
-          // Chuẩn hóa kích thước cảm biến cho màn hình dọc (portrait):
-          // Chiều rộng hiển thị luôn là cạnh nhỏ hơn, chiều cao là cạnh lớn hơn.
-          // Tránh hoán đổi vô điều kiện khiến preview biến thành khung ngang (landscape) bị đen màn.
-          final double smaller = previewSize.width < previewSize.height ? previewSize.width : previewSize.height;
-          final double larger = previewSize.width < previewSize.height ? previewSize.height : previewSize.width;
-          previewW = smaller;
-          previewH = larger;
-        }
+        final previewW =
+            session.previewWidth > 0 ? session.previewWidth : width;
+        final previewH =
+            session.previewHeight > 0 ? session.previewHeight : height;
 
         return Stack(
           fit: StackFit.expand,
           children: [
-            // 1. Camera Preview lấp đầy khung hình (FittedBox cover không biến dạng)
+            // 1. Native Camera Texture (zero platform-view jank, zero Dart pixel conversion)
             ClipRect(
               child: SizedBox.expand(
                 child: FittedBox(
@@ -626,7 +334,7 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
                   child: SizedBox(
                     width: previewW,
                     height: previewH,
-                    child: CameraPreview(controller),
+                    child: Texture(textureId: session.textureId),
                   ),
                 ),
               ),
@@ -637,87 +345,88 @@ class _EkycCameraViewState extends State<EkycCameraView> with WidgetsBindingObse
               size: Size(width, height),
               painter: BiometricOvalCutoutPainter(
                 ovalRect: ovalRect,
-                overlayColor: Colors.black.withOpacity(0.60),
+                overlayColor: Colors.black.withValues(alpha: 0.60),
                 borderColor: const Color(0xFF00E5FF),
                 borderWidth: 2.5,
               ),
             ),
 
-              // 3. Tiến trình & Nút hủy ở đỉnh khung (chỉ hiện nút X nếu có onCancel)
-              Positioned(
-                top: 14,
-                left: 14,
-                right: 14,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (widget.onCancel != null)
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            icon: const Icon(CupertinoIcons.xmark_circle_fill,
-                                color: Colors.white70, size: 24),
-                            onPressed: widget.onCancel,
-                          )
-                        else
-                          const SizedBox(width: 24),
-                        Text(
-                          'Bước ${_livenessDetector.currentStepNumber}/${_livenessDetector.totalSteps}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+            // 3. Tiến trình & Nút hủy ở đỉnh khung
+            Positioned(
+              top: 14,
+              left: 14,
+              right: 14,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (widget.onCancel != null)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: const Icon(CupertinoIcons.xmark_circle_fill,
+                              color: Colors.white70, size: 24),
+                          onPressed: widget.onCancel,
+                        )
+                      else
                         const SizedBox(width: 24),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: _livenessDetector.progress,
-                        backgroundColor: Colors.white24,
-                        valueColor:
-                            const AlwaysStoppedAnimation<Color>(Color(0xFF00E5FF)),
-                        minHeight: 3.5,
+                      Text(
+                        'Bước $_stepNumber/$_totalSteps',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
+                      const SizedBox(width: 24),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: _progress,
+                      backgroundColor: Colors.white24,
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF00E5FF)),
+                      minHeight: 3.5,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            ),
 
-              // 4. Khung thông điệp chỉ dẫn ở đáy
-              Positioned(
-                bottom: 16,
-                left: 16,
-                right: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.75),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white12, width: 0.5),
-                  ),
-                  child: Text(
-                    _hintMessage,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3,
-                    ),
+            // 4. Khung thông điệp chỉ dẫn ở đáy
+            Positioned(
+              bottom: 16,
+              left: 16,
+              right: 16,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white12, width: 0.5),
+                ),
+                child: Text(
+                  _hintMessage,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
                   ),
                 ),
               ),
-            ],
-          );
-        },
-      );
-    }
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
