@@ -43,10 +43,16 @@ class CameraPipelineUnitTest {
         assertEquals("turn_left", ev1.currentChallenge)
         assertEquals(listOf("blink"), ev1.completedChallenges)
 
-        // Step 2: turn left -> passes step 2
-        val ev2 = analyzer.evaluate(base.copy(yaw = -24f, timestampMs = 1500L))
+        // Step 2: turn left -> on un-mirrored ML Kit front camera image, physical left turn yields +Y (> +18 deg)
+        val ev2 = analyzer.evaluate(base.copy(yaw = 24f, timestampMs = 1500L))
         assertTrue(ev2.stepJustPassed)
         assertEquals("smile", ev2.currentChallenge)
+
+        // Verify turn_right triggers on negative yaw (< -18 deg)
+        val rightAnalyzer = LivenessAnalyzer(listOf(ChallengeType.TURN_RIGHT))
+        val evRight = rightAnalyzer.evaluate(base.copy(yaw = -24f, timestampMs = 1500L))
+        assertTrue(evRight.stepJustPassed)
+        assertEquals("HOLD_NEUTRAL", evRight.hintCode)
 
         // Step 3: smile -> completes challenges and enters neutral wait
         val ev3 = analyzer.evaluate(base.copy(smiling = 0.85f, timestampMs = 1800L))
@@ -147,5 +153,29 @@ class CameraPipelineUnitTest {
         assertEquals(2, YuvToJpegConverter.computeInSampleSize(1920, 960))
         assertEquals(4, YuvToJpegConverter.computeInSampleSize(1920, 480))
         assertEquals(480 to 640, YuvToJpegConverter.computeTargetDimensions(960, 1280, 480))
+    }
+
+    @Test
+    fun `LivenessAnalyzer rejects competing faces immediately with MULTIPLE_FACES`() {
+        val analyzer = LivenessAnalyzer(listOf(ChallengeType.BLINK))
+        val face = FaceFrameMetrics(
+            left = 140f,
+            top = 180f,
+            right = 340f,
+            bottom = 420f,
+            previewWidth = 480,
+            previewHeight = 640,
+            pitch = 0f,
+            roll = 0f,
+            yaw = 0f,
+            leftEyeOpen = 0.9f,
+            rightEyeOpen = 0.9f,
+            smiling = 0.1f,
+            hasRequiredLandmarks = true,
+            timestampMs = 1000L,
+        )
+        val ev = analyzer.evaluate(face, hasCompetingFace = true)
+        assertFalse(ev.inOval)
+        assertEquals("MULTIPLE_FACES", ev.hintCode)
     }
 }

@@ -50,24 +50,28 @@ internal object YuvToJpegConverter {
         }
     }
 
-    fun normalizeJpegBytes(
-        rawJpeg: ByteArray,
-        maxWidth: Int,
-        fallbackRotation: Int = 0,
-        quality: Int = 92,
-    ): EncodedJpegResult {
+    fun readExifRotationDegrees(rawBytes: ByteArray, fallbackRotation: Int = 0): Int {
         val exifOrientation = runCatching {
-            ExifInterface(ByteArrayInputStream(rawJpeg))
+            ExifInterface(ByteArrayInputStream(rawBytes))
                 .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
         }.getOrDefault(ExifInterface.ORIENTATION_UNDEFINED)
 
-        val rotationDegrees = when (exifOrientation) {
+        return when (exifOrientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90
             ExifInterface.ORIENTATION_ROTATE_180 -> 180
             ExifInterface.ORIENTATION_ROTATE_270 -> 270
             ExifInterface.ORIENTATION_NORMAL -> 0
             else -> fallbackRotation
         }
+    }
+
+    fun normalizeJpegBytes(
+        rawJpeg: ByteArray,
+        maxWidth: Int,
+        fallbackRotation: Int = 0,
+        quality: Int = 92,
+    ): EncodedJpegResult {
+        val rotationDegrees = readExifRotationDegrees(rawJpeg, fallbackRotation = fallbackRotation)
         return transformAndCompressJpeg(
             rawJpeg = rawJpeg,
             rotationDegrees = rotationDegrees,
@@ -147,7 +151,9 @@ internal object YuvToJpegConverter {
         val width = image.width
         val height = image.height
         val ySize = width * height
-        val uvSize = width * (height / 2)
+        val chromaWidth = (width + 1) / 2
+        val chromaHeight = (height + 1) / 2
+        val uvSize = chromaWidth * chromaHeight * 2
         val nv21 = ByteArray(ySize + uvSize)
 
         val yPlane = image.planes[0]
@@ -164,42 +170,17 @@ internal object YuvToJpegConverter {
 
         val uPlane = image.planes[1]
         val vPlane = image.planes[2]
-        val chromaWidth = width / 2
-        val chromaHeight = height / 2
 
         val vBuffer = vPlane.buffer.duplicate().apply { rewind() }
         val uBuffer = uPlane.buffer.duplicate().apply { rewind() }
-
-        if (vPlane.pixelStride == 2 &&
-            uPlane.pixelStride == 2 &&
-            vPlane.rowStride == uPlane.rowStride &&
-            canDirectCopySemiPlanarVu(vBuffer, uBuffer, vPlane.rowStride, chromaWidth, chromaHeight)
-        ) {
-            var dstPos = ySize
-            for (row in 0 until chromaHeight) {
-                val srcPos = row * vPlane.rowStride
-                val copyLen = (width - 1).coerceAtMost(vBuffer.capacity() - srcPos)
-                if (copyLen > 0) {
-                    vBuffer.position(srcPos)
-                    vBuffer.get(nv21, dstPos, copyLen)
-                }
-                // Last U sample for the final column
-                val lastUOffset = row * uPlane.rowStride + (chromaWidth - 1) * 2
-                if (lastUOffset < uBuffer.capacity() && dstPos + width - 1 < nv21.size) {
-                    nv21[dstPos + width - 1] = uBuffer.get(lastUOffset)
-                }
-                dstPos += width
-            }
-            return nv21
-        }
 
         var dstIndex = ySize
         val uRowStride = uPlane.rowStride
         val vRowStride = vPlane.rowStride
         val uPixelStride = uPlane.pixelStride
         val vPixelStride = vPlane.pixelStride
-        val vCap = vBuffer.capacity()
-        val uCap = uBuffer.capacity()
+        val vLimit = vBuffer.limit()
+        val uLimit = uBuffer.limit()
 
         for (row in 0 until chromaHeight) {
             val vRowBase = row * vRowStride
@@ -208,28 +189,14 @@ internal object YuvToJpegConverter {
                 val vIdx = vRowBase + col * vPixelStride
                 val uIdx = uRowBase + col * uPixelStride
                 if (dstIndex < nv21.size) {
-                    nv21[dstIndex++] = if (vIdx < vCap) vBuffer.get(vIdx) else 128.toByte()
+                    nv21[dstIndex++] = if (vIdx in 0 until vLimit) vBuffer.get(vIdx) else 128.toByte()
                 }
                 if (dstIndex < nv21.size) {
-                    nv21[dstIndex++] = if (uIdx < uCap) uBuffer.get(uIdx) else 128.toByte()
+                    nv21[dstIndex++] = if (uIdx in 0 until uLimit) uBuffer.get(uIdx) else 128.toByte()
                 }
             }
         }
         return nv21
-    }
-
-    private fun canDirectCopySemiPlanarVu(
-        vBuffer: ByteBuffer,
-        uBuffer: ByteBuffer,
-        rowStride: Int,
-        chromaWidth: Int,
-        chromaHeight: Int,
-    ): Boolean {
-        if (chromaWidth <= 0 || chromaHeight <= 0) return false
-        val probeV = (chromaWidth - 1) * 2
-        return vBuffer.capacity() >= (chromaHeight - 1) * rowStride + probeV + 1 &&
-            uBuffer.capacity() >= (chromaHeight - 1) * rowStride + probeV + 1 &&
-            vBuffer.get(1) == uBuffer.get(0)
     }
 
     private fun copyPlane(
@@ -243,16 +210,16 @@ internal object YuvToJpegConverter {
         dstPixelStride: Int,
     ) {
         val dup = buffer.duplicate().apply { rewind() }
-        val cap = dup.capacity()
+        val limit = dup.limit()
         var outIdx = dstOffset
         if (pixelStride == 1 && dstPixelStride == 1) {
-            if (rowStride == width && cap >= width * height) {
+            if (rowStride == width && limit >= width * height) {
                 dup.get(dst, dstOffset, width * height)
                 return
             }
             for (row in 0 until height) {
                 val srcPos = row * rowStride
-                val len = width.coerceAtMost(cap - srcPos)
+                val len = width.coerceAtMost((limit - srcPos).coerceAtLeast(0))
                 if (len > 0) {
                     dup.position(srcPos)
                     dup.get(dst, outIdx, len)
@@ -266,7 +233,7 @@ internal object YuvToJpegConverter {
             val rowBase = row * rowStride
             for (col in 0 until width) {
                 val srcIdx = rowBase + col * pixelStride
-                if (srcIdx < cap && outIdx < dst.size) {
+                if (srcIdx in 0 until limit && outIdx < dst.size) {
                     dst[outIdx] = dup.get(srcIdx)
                 }
                 outIdx += dstPixelStride

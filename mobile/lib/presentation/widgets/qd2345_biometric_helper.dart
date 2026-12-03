@@ -77,13 +77,9 @@ class Qd2345BiometricHelper {
 
           return Scaffold(
             backgroundColor: Colors.black,
-            appBar: AppBar(
-              backgroundColor: Colors.black,
-              foregroundColor: Colors.white,
-              title: const Text('Xác Thực Khuôn Mặt QĐ 2345'),
-            ),
             body: SafeArea(
               child: EkycCameraView(
+                title: 'Xác Thực QĐ 2345',
                 challenges: session.challenges.isNotEmpty
                     ? session.challenges
                     : const [LivenessChallenge.blink],

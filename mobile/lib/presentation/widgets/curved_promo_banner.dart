@@ -216,11 +216,11 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       itemCount: _promos.length,
       itemBuilder: (context, index, _) {
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
           child: _buildSinglePromoCard(context, _promos[index]),
         );
       },
-      height: 164,
+      height: 180,
       viewportFraction: hasMultiple ? 0.86 : 0.92,
       infinite: hasMultiple,
       padEnds: true,
@@ -237,7 +237,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
         ),
         placement: CarouselIndicatorPlacement.overlay,
         alignment: Alignment.bottomRight,
-        margin: const EdgeInsets.fromLTRB(0, 0, 14, 10),
+        margin: const EdgeInsets.fromLTRB(0, 0, 14, 22),
       ),
       autoPlay: (hasMultiple && TickerMode.of(context))
           ? const CarouselAutoPlay(
@@ -261,29 +261,33 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       }
     }
 
+    const cardRadius = BorderRadius.all(Radius.circular(20));
     return RepaintBoundary(
       child: Semantics(
         button: true,
         label: promo.title.isNotEmpty ? promo.title : 'Banner khuyến mãi',
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            height: 164,
-            decoration: BoxDecoration(
-              color: tokens.meshColors[1],
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: Colors.black.withValues(alpha: 0.06),
-                width: 0.6,
+        child: Container(
+          height: 164,
+          decoration: BoxDecoration(
+            color: tokens.meshColors[1],
+            borderRadius: cardRadius,
+            boxShadow: [
+              BoxShadow(
+                color: tokens.buttonShadow.withValues(alpha: 0.12),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: tokens.buttonShadow.withValues(alpha: 0.12),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+            ],
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: cardRadius,
+            border: Border.all(
+              color: Colors.black.withValues(alpha: 0.06),
+              width: 0.6,
             ),
+          ),
+          child: ClipRRect(
+            borderRadius: cardRadius,
             child: Stack(
               children: [
                 // Hiển thị toàn bộ ảnh banner sạch từ Web CMS (không chữ, không lớp phủ mờ)
@@ -298,8 +302,11 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
                 ),
                 Positioned.fill(
                   child: Material(
-                    color: Colors.transparent,
+                    type: MaterialType.transparency,
+                    borderRadius: cardRadius,
+                    clipBehavior: Clip.antiAlias,
                     child: InkWell(
+                      borderRadius: cardRadius,
                       onTap: handlePromoTap,
                     ),
                   ),
@@ -331,46 +338,50 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       }
     }
 
+    const slantedRadius = BorderRadius.all(Radius.circular(22));
     return RepaintBoundary(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: handleSlantedTap,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: Container(
-            height: 136,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(
-                colors: [
-                  tokens.meshColors[0],
-                  tokens.meshColors[1],
-                  Color.lerp(
-                    tokens.meshColors[2],
-                    tokens.brandPrimaryLight,
-                    0.14,
-                  )!,
-                  Color.lerp(
-                    tokens.meshColors[2],
-                    tokens.accentGlow,
-                    0.28,
-                  )!,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              border: Border.all(
-                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.28),
-                width: 0.9,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: tokens.buttonShadow.withValues(alpha: 0.16),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
+        child: Container(
+          height: 136,
+          decoration: BoxDecoration(
+            borderRadius: slantedRadius,
+            gradient: LinearGradient(
+              colors: [
+                tokens.meshColors[0],
+                tokens.meshColors[1],
+                Color.lerp(
+                  tokens.meshColors[2],
+                  tokens.brandPrimaryLight,
+                  0.14,
+                )!,
+                Color.lerp(
+                  tokens.meshColors[2],
+                  tokens.accentGlow,
+                  0.28,
+                )!,
               ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: tokens.buttonShadow.withValues(alpha: 0.16),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: slantedRadius,
+            border: Border.all(
+              color: tokens.buttonOutlinedBorder.withValues(alpha: 0.28),
+              width: 0.9,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: slantedRadius,
             child: Stack(
               children: [
               // 1. Dải sóng chéo nền (Diagonal Wave Streaks) đồng bộ chủ đề

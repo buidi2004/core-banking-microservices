@@ -123,14 +123,24 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
     }
 
     fun recordCapturedFrame(width: Int, height: Int, fallbackClockNs: Long = System.nanoTime()): FrameSensorSample {
+        val ts = latestSensorTimestampNs ?: fallbackClockNs
+        val lastTs = recordedFrames.lastOrNull()?.timestampNs
+        // Avoid pushing duplicate identical timestamps when fallback uses the same sensor frame.
+        val resolvedTs = if (lastTs != null && ts <= lastTs && latestSensorTimestampNs == null) {
+            maxOf(fallbackClockNs, lastTs + 1_000_000L)
+        } else {
+            ts
+        }
         val sample = FrameSensorSample(
-            timestampNs = latestSensorTimestampNs ?: fallbackClockNs,
+            timestampNs = resolvedTs,
             exposureTimeNs = latestExposureTimeNs,
             iso = latestIso,
             width = width,
             height = height,
         )
-        recordedFrames.add(sample)
+        if (lastTs == null || resolvedTs > lastTs) {
+            recordedFrames.add(sample)
+        }
         return sample
     }
 
@@ -160,7 +170,18 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
             val maps = File("/proc/self/maps")
             if (maps.canRead()) {
                 maps.useLines { lines ->
-                    val keywords = listOf("frida", "xposed", "lsposed", "substrate", "vcam", "virtualcam")
+                    val keywords = listOf(
+                        "frida",
+                        "xposed",
+                        "lsposed",
+                        "substrate",
+                        "libvcam",
+                        "/vcam",
+                        "vcam.",
+                        "virtualcam",
+                        "v4l2loopback",
+                        "obs-virtual",
+                    )
                     for (line in lines) {
                         val lower = line.lowercase()
                         for (kw in keywords) {

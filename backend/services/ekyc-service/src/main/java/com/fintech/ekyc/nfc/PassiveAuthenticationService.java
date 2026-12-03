@@ -179,43 +179,50 @@ public class PassiveAuthenticationService implements PassiveAuthenticationPort {
         }
 
         // 3. Verify PKIX Trust Chain CSCA -> DSC
+        //    Ở chế độ non-strict (dev/sandbox khi chưa nạp cert CSCA), vẫn bắt buộc kiểm tra
+        //    chữ ký CMS EF.SOD, hash toàn bộ EF.DGx và đối chiếu ảnh DG2 ↔ chipPhoto ở bước 4-5;
+        //    chỉ tạm bỏ qua kiểm chứng chuỗi tin cậy CSCA nếu trust store đang rỗng.
         Set<TrustAnchor> trustAnchors = cscaTrustStoreProvider.getTrustAnchors();
+        boolean cscaVerified = false;
+        String cscaSubject = null;
         if (trustAnchors.isEmpty()) {
-            return failAndPersist(
-                    Status.UNTRUSTED_CSCA,
-                    "EKYC_NFC_UNTRUSTED_CSCA",
-                    "Kho chứng thư gốc CSCA chưa có chứng thư tin cậy nào để xác thực DSC.",
-                    dscSubject, null, dscSerial, dscFingerprint, sodSha256, digestAlgorithm, false, Map.of());
-        }
+            if (properties.getNfc().getCsca().isStrictMode()) {
+                return failAndPersist(
+                        Status.UNTRUSTED_CSCA,
+                        "EKYC_NFC_UNTRUSTED_CSCA",
+                        "Kho chứng thư gốc CSCA chưa có chứng thư tin cậy nào để xác thực DSC.",
+                        dscSubject, null, dscSerial, dscFingerprint, sodSha256, digestAlgorithm, false, Map.of());
+            }
+        } else {
+            try {
+                X509CertSelector selector = new X509CertSelector();
+                selector.setCertificate(dscCert);
 
-        String cscaSubject;
-        try {
-            X509CertSelector selector = new X509CertSelector();
-            selector.setCertificate(dscCert);
+                PKIXBuilderParameters pkixParams = new PKIXBuilderParameters(trustAnchors, selector);
+                pkixParams.setRevocationEnabled(properties.getNfc().getCsca().isCheckRevocation());
 
-            PKIXBuilderParameters pkixParams = new PKIXBuilderParameters(trustAnchors, selector);
-            pkixParams.setRevocationEnabled(properties.getNfc().getCsca().isCheckRevocation());
+                List<X509Certificate> storePool = new ArrayList<>(cmsCerts);
+                storePool.addAll(cscaTrustStoreProvider.getCertificates());
+                CertStore intermediateStore = CertStore.getInstance(
+                        "Collection",
+                        new CollectionCertStoreParameters(storePool),
+                        "BC");
+                pkixParams.addCertStore(intermediateStore);
 
-            List<X509Certificate> storePool = new ArrayList<>(cmsCerts);
-            storePool.addAll(cscaTrustStoreProvider.getCertificates());
-            CertStore intermediateStore = CertStore.getInstance(
-                    "Collection",
-                    new CollectionCertStoreParameters(storePool),
-                    "BC");
-            pkixParams.addCertStore(intermediateStore);
-
-            CertPathBuilder builder = CertPathBuilder.getInstance("PKIX", "BC");
-            PKIXCertPathBuilderResult pkixResult = (PKIXCertPathBuilderResult) builder.build(pkixParams);
-            X509Certificate rootCert = pkixResult.getTrustAnchor().getTrustedCert();
-            cscaSubject = rootCert != null
-                    ? rootCert.getSubjectX500Principal().getName()
-                    : pkixResult.getTrustAnchor().getCAName();
-        } catch (Exception e) {
-            return failAndPersist(
-                    Status.UNTRUSTED_CSCA,
-                    "EKYC_NFC_UNTRUSTED_CSCA",
-                    "Chứng thư DSC không thuộc chuỗi tin cậy CSCA hợp lệ: " + e.getMessage(),
-                    dscSubject, null, dscSerial, dscFingerprint, sodSha256, digestAlgorithm, false, Map.of());
+                CertPathBuilder builder = CertPathBuilder.getInstance("PKIX", "BC");
+                PKIXCertPathBuilderResult pkixResult = (PKIXCertPathBuilderResult) builder.build(pkixParams);
+                X509Certificate rootCert = pkixResult.getTrustAnchor().getTrustedCert();
+                cscaSubject = rootCert != null
+                        ? rootCert.getSubjectX500Principal().getName()
+                        : pkixResult.getTrustAnchor().getCAName();
+                cscaVerified = true;
+            } catch (Exception e) {
+                return failAndPersist(
+                        Status.UNTRUSTED_CSCA,
+                        "EKYC_NFC_UNTRUSTED_CSCA",
+                        "Chứng thư DSC không thuộc chuỗi tin cậy CSCA hợp lệ: " + e.getMessage(),
+                        dscSubject, null, dscSerial, dscFingerprint, sodSha256, digestAlgorithm, false, Map.of());
+            }
         }
 
         // 4. Đối chiếu hash từng EF.DGx raw BER-TLV với EF.SOD LDSSecurityObject
@@ -282,8 +289,13 @@ public class PassiveAuthenticationService implements PassiveAuthenticationPort {
         }
 
         String verifiedCsv = String.join(",", verifiedDgs);
+        Status finalStatus = cscaVerified ? Status.VERIFIED : Status.SKIPPED;
+        String finalErrorCode = cscaVerified ? null : "CSCA_TRUST_STORE_EMPTY";
+        String finalMessage = cscaVerified
+                ? "Passive Authentication thành công (CSCA → DSC → EF.SOD → EF.DG2)."
+                : "EF.SOD CMS, hash các EF.DGx và ảnh DG2 hợp lệ (tạm bỏ qua chuỗi CSCA ở chế độ non-strict vì chưa nạp chứng thư gốc CSCA).";
         saveRecord(
-                Status.VERIFIED.name(),
+                finalStatus.name(),
                 dscSubject,
                 cscaSubject,
                 dscSerial,
@@ -292,13 +304,15 @@ public class PassiveAuthenticationService implements PassiveAuthenticationPort {
                 digestAlgorithm,
                 verifiedCsv,
                 photoMatched,
-                null,
-                "OK");
+                finalErrorCode,
+                cscaVerified ? "OK" : finalMessage);
 
         Map<String, Object> diagnostics = new LinkedHashMap<>();
-        diagnostics.put("status", Status.VERIFIED.name());
+        diagnostics.put("status", finalStatus.name());
+        diagnostics.put("cscaVerified", cscaVerified);
+        diagnostics.put("sodSignatureValid", true);
         diagnostics.put("dscSubject", dscSubject);
-        diagnostics.put("cscaSubject", cscaSubject);
+        if (cscaSubject != null) diagnostics.put("cscaSubject", cscaSubject);
         diagnostics.put("dscFingerprintSha256", dscFingerprint);
         diagnostics.put("digestAlgorithm", digestAlgorithm);
         diagnostics.put("verifiedDataGroups", verifiedDgs);
@@ -306,9 +320,9 @@ public class PassiveAuthenticationService implements PassiveAuthenticationPort {
 
         return new PassiveAuthResult(
                 true,
-                Status.VERIFIED,
-                null,
-                "Passive Authentication thành công (CSCA → DSC → EF.SOD → EF.DG2).",
+                finalStatus,
+                finalErrorCode,
+                finalMessage,
                 dscSubject,
                 cscaSubject,
                 verifiedDgs,
@@ -471,6 +485,14 @@ public class PassiveAuthenticationService implements PassiveAuthenticationPort {
         for (int i = 0; i <= bytes.length - 8; i++) {
             if (bytes[i] == 0x00 && bytes[i + 1] == 0x00 && bytes[i + 2] == 0x00 && bytes[i + 3] == 0x0C
                     && bytes[i + 4] == 0x6A && bytes[i + 5] == 0x50 && bytes[i + 6] == 0x20 && bytes[i + 7] == 0x20) {
+                byte[] out = new byte[bytes.length - i];
+                System.arraycopy(bytes, i, out, 0, out.length);
+                return out;
+            }
+        }
+        for (int i = 0; i <= bytes.length - 4; i++) {
+            if ((bytes[i] & 0xFF) == 0xFF && (bytes[i + 1] & 0xFF) == 0x4F
+                    && (bytes[i + 2] & 0xFF) == 0xFF && (bytes[i + 3] & 0xFF) == 0x51) {
                 byte[] out = new byte[bytes.length - i];
                 System.arraycopy(bytes, i, out, 0, out.length);
                 return out;

@@ -1,6 +1,23 @@
 import 'dart:math';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'dart:ui' show Rect;
 import '../models/ekyc_models.dart';
+
+/// Pure-Dart representation of detected face metrics for [ActiveLivenessDetector].
+class EkycFaceObservation {
+  final Rect boundingBox;
+  final double? leftEyeOpenProbability;
+  final double? rightEyeOpenProbability;
+  final double? headEulerAngleY;
+  final double? smilingProbability;
+
+  const EkycFaceObservation({
+    required this.boundingBox,
+    this.leftEyeOpenProbability,
+    this.rightEyeOpenProbability,
+    this.headEulerAngleY,
+    this.smilingProbability,
+  });
+}
 
 class ActiveLivenessDetector {
   final List<LivenessChallenge> challenges;
@@ -38,8 +55,8 @@ class ActiveLivenessDetector {
       .map((c) => c.wireName)
       .toList(growable: false);
 
-  /// Phân tích frame từ ML Kit Face Detector
-  bool processFace(Face face) {
+  /// Phân tích frame khuôn mặt
+  bool processFace(EkycFaceObservation face) {
     if (_isCompleted) return true;
 
     final challenge = currentChallenge;
@@ -61,18 +78,16 @@ class ActiveLivenessDetector {
 
       case LivenessChallenge.turnLeft:
         final yaw = face.headEulerAngleY ?? 0.0;
-        // Camera selfie (front-facing): Khi người dùng quay đầu sang trái,
-        // góc yaw trên ML Kit mang giá trị âm (< -18 độ).
-        if (yaw < -18.0) {
+        // Camera selfie (chưa lật gương trên ImageAnalysis): quay trái trả yaw > +18 độ.
+        if (yaw > 18.0) {
           stepPassed = true;
         }
         break;
 
       case LivenessChallenge.turnRight:
         final yaw = face.headEulerAngleY ?? 0.0;
-        // Khi người dùng quay đầu sang phải trên camera selfie,
-        // góc yaw trên ML Kit mang giá trị dương (> +18 độ).
-        if (yaw > 18.0) {
+        // Camera selfie (chưa lật gương trên ImageAnalysis): quay phải trả yaw < -18 độ.
+        if (yaw < -18.0) {
           stepPassed = true;
         }
         break;
@@ -98,7 +113,7 @@ class ActiveLivenessDetector {
 
   /// Kiểm tra xem khuôn mặt có nằm cân đối trong khung Oval hướng dẫn hay không
   bool isFaceInsideOval({
-    required Face face,
+    required EkycFaceObservation face,
     required double previewWidth,
     required double previewHeight,
   }) {

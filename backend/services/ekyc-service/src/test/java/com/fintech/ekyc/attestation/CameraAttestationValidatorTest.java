@@ -158,4 +158,16 @@ class CameraAttestationValidatorTest {
         assertFalse(incRes.passed());
         assertEquals("EKYC_CAMERA_ATTESTATION_INCOMPLETE", incRes.errorCode());
     }
+
+    @Test
+    void nonStrictModeToleratesBurstOrSyntheticJitterOnSlowRealDevices() {
+        CameraAttestationValidator nonStrict = createValidator(false, false);
+
+        Map<String, Object> fastBurst = validAndroidAttestation();
+        fastBurst.put("sensorTimestampsNs", List.of(100_000_000_000L, 100_001_000_000L));
+        fastBurst.put("isoValues", List.of(0, 200));
+        CameraAttestationResult res = nonStrict.validate(fastBurst, 1, "EKYC_ONBOARDING");
+        assertTrue(res.passed());
+        assertEquals(Status.VERIFIED, res.status());
+    }
 }

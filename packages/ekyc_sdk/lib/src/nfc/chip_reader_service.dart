@@ -20,6 +20,7 @@ enum ChipReadErrorCode {
   paceRequired, // Thẻ mới từ chối BAC (69 82) — cần CAN để dùng PACE
   integrityFailure, // MAC/checksum hoặc tính toàn vẹn dữ liệu thất bại
   unsupportedCard,
+  timeout,
   cancelled,
   readFailed,
 }
@@ -628,6 +629,15 @@ class ChipReaderService {
         rawMap,
         callerDocumentNumber: callerDocumentNumber,
       );
+      if (kDebugMode) {
+        final durationMs = rawMap['readDurationMs'];
+        if (durationMs != null) {
+          debugPrint(
+            '[SEN HỒNG NFC] Đọc chip xong trong ${durationMs}ms '
+            '(mode=${chipData.chipAuthMethod}, groups=${chipData.dataGroupsRead.join(",")})',
+          );
+        }
+      }
       onProgress?.call(1.0, 'Đọc chip thành công');
       return chipData;
     } on MissingPluginException catch (e) {
@@ -692,6 +702,11 @@ class ChipReaderService {
         ),
       'UNSUPPORTED_CARD' => ChipReadException(
           ChipReadErrorCode.unsupportedCard,
+          msg,
+          detail: detail,
+        ),
+      'TIMEOUT' => ChipReadException(
+          ChipReadErrorCode.timeout,
           msg,
           detail: detail,
         ),

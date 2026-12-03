@@ -1,12 +1,21 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../platform/ekyc_sdk_channels.dart';
 
 /// Bộ tiện ích xử lý ảnh cho eKYC:
 /// - Fast-path: bỏ qua decode/re-encode nếu ảnh đã là JPEG chuẩn hướng EXIF (Orientation=1/absent)
 ///   và chiều rộng <= [targetWidth] (ảnh do Native CameraX/AVFoundation xuất ra).
-/// - Fallback: khử lỗi xoay ngang EXIF & giới hạn kích thước qua Skia/Impeller codec cho ảnh từ thư viện/thẻ.
+/// - Native JPEG normalize: dùng ImageIO / BitmapFactory phía native để xuất JPEG nhẹ (~150KB)
+///   thay vì PNG ~4MB khi ảnh thẻ >1080px hoặc có thẻ EXIF xoay ngang.
+/// - Fallback: khử lỗi xoay ngang EXIF & giới hạn kích thước qua Skia/Impeller codec nếu thiếu channel.
 class EkycImageUtils {
+  static const MethodChannel _cameraChannel =
+      MethodChannel(EkycSdkChannels.cameraMethod);
+
   /// Chuẩn hóa mảng byte ảnh chụp trước khi gửi lên AI Microservice.
   static Future<Uint8List> prepareImageBytes(
     Uint8List rawBytes, {
@@ -16,6 +25,26 @@ class EkycImageUtils {
 
     if (isUprightJpegWithinWidth(rawBytes, targetWidth)) {
       return rawBytes;
+    }
+
+    if (!kIsWeb) {
+      try {
+        final nativeNormalized = await _cameraChannel.invokeMethod<Uint8List>(
+          'normalizeJpeg',
+          <String, dynamic>{
+            'bytes': rawBytes,
+            'maxWidth': targetWidth,
+            'quality': 88,
+          },
+        );
+        if (nativeNormalized != null && nativeNormalized.isNotEmpty) {
+          return nativeNormalized;
+        }
+      } on MissingPluginException {
+        // Fallback to Flutter codec in unit tests / headless runners.
+      } on PlatformException {
+        // Fallback to Flutter codec below if native decoding fails.
+      }
     }
 
     final codec = await ui.instantiateImageCodec(

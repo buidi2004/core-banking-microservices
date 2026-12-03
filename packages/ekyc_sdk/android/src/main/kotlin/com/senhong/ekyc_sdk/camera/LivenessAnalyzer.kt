@@ -104,7 +104,7 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         return challenges.take(count).map { it.wireName }
     }
 
-    fun evaluate(metrics: FaceFrameMetrics?): FrameEvaluation {
+    fun evaluate(metrics: FaceFrameMetrics?, hasCompetingFace: Boolean = false): FrameEvaluation {
         val total = challenges.size
         if (metrics == null) {
             return buildState(
@@ -115,6 +115,18 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
                 stepJustPassed = false,
                 shouldCaptureBestFrame = false,
                 metrics = null,
+            )
+        }
+
+        if (hasCompetingFace) {
+            return buildState(
+                faceDetected = true,
+                inOval = false,
+                hintCode = "MULTIPLE_FACES",
+                hintMessage = "Phát hiện nhiều khuôn mặt — chỉ giữ 1 người trong khung hình",
+                stepJustPassed = false,
+                shouldCaptureBestFrame = false,
+                metrics = metrics,
             )
         }
 
@@ -240,8 +252,10 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
                     val r = metrics.rightEyeOpen ?: 1.0f
                     l < 0.25f && r < 0.25f
                 }
-                ChallengeType.TURN_LEFT -> metrics.yaw < -18.0f
-                ChallengeType.TURN_RIGHT -> metrics.yaw > 18.0f
+                // ML Kit on un-mirrored front camera reports +Y when user turns physically left
+                // (nose moves toward image +X) and -Y when user turns physically right.
+                ChallengeType.TURN_LEFT -> metrics.yaw > 18.0f
+                ChallengeType.TURN_RIGHT -> metrics.yaw < -18.0f
                 ChallengeType.SMILE -> (metrics.smiling ?: 0.0f) > 0.65f
             }
             if (satisfied) {
@@ -311,10 +325,25 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
             val pw = metrics.previewWidth.toFloat()
             val ph = metrics.previewHeight.toFloat()
             val diffX = abs(metrics.centerX - pw / 2f)
-            val diffY = abs(metrics.centerY - ph / 2f)
+            val diffY = abs(metrics.centerY - ph * 0.45f)
             val inCenter = diffX < pw * 0.22f && diffY < ph * 0.22f
             val validSize = metrics.width > pw * 0.28f && metrics.width < pw * 0.85f
             return inCenter && validSize
+        }
+
+        fun hasCompetingFace(faces: List<Face>, primary: Face?): Boolean {
+            if (faces.size < 2 || primary == null) return false
+            val pArea = (primary.boundingBox.width().toDouble() * primary.boundingBox.height().toDouble())
+                .coerceAtLeast(1.0)
+            for (face in faces) {
+                if (face === primary) continue
+                val area = (face.boundingBox.width().toDouble() * face.boundingBox.height().toDouble())
+                    .coerceAtLeast(0.0)
+                if (area >= pArea * 0.25) {
+                    return true
+                }
+            }
+            return false
         }
 
         fun selectPrimaryFace(faces: List<Face>, previewWidth: Int, previewHeight: Int): Face? {

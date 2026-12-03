@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/ekyc_models.dart';
@@ -14,6 +13,7 @@ class NativeCameraSessionInfo {
   final String cameraId;
   final String lensFacing;
   final String hardwareLevel;
+  final bool isMirrored;
 
   const NativeCameraSessionInfo({
     required this.textureId,
@@ -23,6 +23,7 @@ class NativeCameraSessionInfo {
     required this.cameraId,
     required this.lensFacing,
     required this.hardwareLevel,
+    this.isMirrored = false,
   });
 
   factory NativeCameraSessionInfo.fromMap(Map<Object?, Object?> raw) {
@@ -35,6 +36,7 @@ class NativeCameraSessionInfo {
       cameraId: map['cameraId']?.toString() ?? 'unknown',
       lensFacing: map['lensFacing']?.toString() ?? 'UNKNOWN',
       hardwareLevel: map['hardwareLevel']?.toString() ?? 'UNKNOWN',
+      isMirrored: map['isMirrored'] == true,
     );
   }
 }
@@ -150,11 +152,14 @@ class NativeVerificationBundle {
 abstract interface class NativeCameraClient {
   Stream<NativeCameraEvent> get events;
 
+  Stream<NativeCameraEvent> eventsForSession(String sessionId) => events;
+
   Future<NativeCameraSessionInfo> initialize({
     String lensDirection = 'front',
     int targetMaxWidth = 1080,
     int auxMaxWidth = 480,
     List<LivenessChallenge>? challenges,
+    String? sessionId,
   });
 
   Future<void> startLivenessStream({List<LivenessChallenge>? challenges});
@@ -165,7 +170,7 @@ abstract interface class NativeCameraClient {
 
   Future<void> setTorch(bool enabled);
 
-  Future<void> dispose();
+  Future<void> dispose({String? sessionId});
 }
 
 class MethodChannelNativeCameraClient implements NativeCameraClient {
@@ -175,10 +180,17 @@ class MethodChannelNativeCameraClient implements NativeCameraClient {
       EventChannel(EkycSdkChannels.cameraEvent);
 
   Stream<NativeCameraEvent>? _cachedEvents;
+  String? _activeSessionId;
 
   @override
   Stream<NativeCameraEvent> get events => _cachedEvents ??= _eventsChannel
       .receiveBroadcastStream()
+      .where((event) => event is Map)
+      .map((event) => NativeCameraEvent.fromMap(event as Map<Object?, Object?>));
+
+  @override
+  Stream<NativeCameraEvent> eventsForSession(String sessionId) => _eventsChannel
+      .receiveBroadcastStream(sessionId)
       .where((event) => event is Map)
       .map((event) => NativeCameraEvent.fromMap(event as Map<Object?, Object?>));
 
@@ -188,7 +200,9 @@ class MethodChannelNativeCameraClient implements NativeCameraClient {
     int targetMaxWidth = 1080,
     int auxMaxWidth = 480,
     List<LivenessChallenge>? challenges,
+    String? sessionId,
   }) async {
+    _activeSessionId = sessionId;
     final wireChallenges = challenges?.map((c) => c.wireName).toList();
     final raw = await _method.invokeMapMethod<Object?, Object?>(
       'initialize',
@@ -198,6 +212,7 @@ class MethodChannelNativeCameraClient implements NativeCameraClient {
         'auxMaxWidth': auxMaxWidth,
         if (wireChallenges != null && wireChallenges.isNotEmpty)
           'challenges': wireChallenges,
+        if (sessionId != null) 'sessionId': sessionId,
       },
     );
     if (raw == null) {
@@ -245,16 +260,24 @@ class MethodChannelNativeCameraClient implements NativeCameraClient {
   }
 
   @override
-  Future<void> dispose() async {
+  Future<void> dispose({String? sessionId}) async {
+    final id = sessionId ?? _activeSessionId;
     try {
-      await _method.invokeMethod<void>('dispose');
+      await _method.invokeMethod<void>(
+        'dispose',
+        id != null ? <String, dynamic>{'sessionId': id} : null,
+      );
     } on MissingPluginException {
       // Safe no-op in widget/unit test environments without native runner.
+    } finally {
+      if (id == _activeSessionId) {
+        _activeSessionId = null;
+      }
     }
   }
 }
 
-@visibleForTesting
+/// Normalizes nested platform channel maps recursively without copying bytes.
 Map<String, dynamic> deepNormalizePlatformMap(Map<Object?, Object?> input) {
   final out = <String, dynamic>{};
   input.forEach((key, value) {

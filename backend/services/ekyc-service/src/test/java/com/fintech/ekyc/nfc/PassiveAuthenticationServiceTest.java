@@ -222,6 +222,40 @@ class PassiveAuthenticationServiceTest {
         assertEquals("EKYC_NFC_CHIP_PHOTO_MISMATCH", res.errorCode());
     }
 
+    @Test
+    void verify_nonStrictEmptyCsca_passesIntegrityChecksAndStillRejectsTamperedDataOrPhoto() throws Exception {
+        properties.getNfc().getCsca().setStrictMode(false);
+        trustStoreProvider.setTrustedCertificates(List.of());
+
+        byte[] realPhoto = createSolidJpeg(120, 160, Color.MAGENTA);
+        SignedChipFixture fixture = buildSignedFixture(realPhoto, dscKeyPair, dscCert);
+
+        PassiveAuthResult ok = service.verify(fixture.paEvidence(), Map.of(), realPhoto);
+        assertTrue(ok.passed());
+        assertEquals(PassiveAuthenticationPort.Status.SKIPPED, ok.status());
+        assertEquals("CSCA_TRUST_STORE_EMPTY", ok.errorCode());
+        assertEquals(true, ok.diagnostics().get("sodSignatureValid"));
+        assertEquals(false, ok.diagnostics().get("cscaVerified"));
+
+        byte[] tamperedDg13 = fixture.dg13Bytes().clone();
+        tamperedDg13[tamperedDg13.length - 1] ^= 0x02;
+        @SuppressWarnings("unchecked")
+        Map<String, String> modDgs = new LinkedHashMap<>((Map<String, String>) fixture.paEvidence().get("dataGroups"));
+        modDgs.put("DG13", Base64.getEncoder().encodeToString(tamperedDg13));
+        Map<String, Object> tampered = new LinkedHashMap<>(fixture.paEvidence());
+        tampered.put("dataGroups", modDgs);
+
+        PassiveAuthResult badDg = service.verify(tampered, Map.of(), realPhoto);
+        assertFalse(badDg.passed());
+        assertEquals(PassiveAuthenticationPort.Status.TAMPERED, badDg.status());
+        assertEquals("EKYC_NFC_DG_HASH_MISMATCH", badDg.errorCode());
+
+        byte[] wrongPhoto = createSolidJpeg(120, 160, Color.YELLOW);
+        PassiveAuthResult badPhoto = service.verify(fixture.paEvidence(), Map.of(), wrongPhoto);
+        assertFalse(badPhoto.passed());
+        assertEquals(PassiveAuthenticationPort.Status.PHOTO_MISMATCH, badPhoto.status());
+    }
+
     // ------------------------------------------------------------------
 
     private record SignedChipFixture(

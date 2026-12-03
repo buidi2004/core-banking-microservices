@@ -104,99 +104,105 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
                 child: Semantics(
                   button: true,
                   label: widget.hints.isNotEmpty ? widget.hints[_activeHintIndex] : 'Tìm kiếm',
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _handleSearchBoxTap(context),
+                  child: Container(
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(24),
-                      child: BorderBeam(
-                        borderRadius: 24,
-                        strokeWidth: 1.5,
-                        duration: const Duration(seconds: 4),
-                        beamLength: 0.28,
-                        glowSigma: 6.0,
-                        glowOpacity: 0.40,
-                        colors: isDefaultTheme
-                            ? const [
-                                Color(0xFF00C9A7), // Xanh Ngọc Sen Hồng
-                                Color(0xFF3BB2FF), // Xanh Cyan Napas
-                                Color(0xFF7C5CFF), // Tím AI Futuristic
-                                Color(0xFFFF6BCB), // Hồng Sen Hồng Rose
-                              ]
-                            : [
-                                tokens.brandPrimary,
-                                tokens.accentGlow,
-                                tokens.brandPrimaryLight,
-                                tokens.buttonShadow,
-                              ],
-                        baseBorderColor: isDefaultTheme
-                            ? const Color(0x1A2C3E50)
-                            : tokens.buttonOutlinedBorder.withValues(alpha: 0.25),
-                        child: Container(
-                          height: 44,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          alignment: Alignment.centerLeft,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
-                            boxShadow: [
-                              BoxShadow(
-                                color: (isDefaultTheme
-                                        ? const Color(0xFF00C9A7)
-                                        : tokens.brandPrimary)
-                                    .withValues(alpha: 0.10),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (isDefaultTheme
+                                  ? const Color(0xFF00C9A7)
+                                  : tokens.brandPrimary)
+                              .withValues(alpha: 0.10),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: BorderBeam(
+                      borderRadius: 24,
+                      strokeWidth: 1.5,
+                      duration: const Duration(seconds: 4),
+                      beamLength: 0.28,
+                      glowSigma: 6.0,
+                      glowOpacity: 0.40,
+                      colors: isDefaultTheme
+                          ? const [
+                              Color(0xFF00C9A7), // Xanh Ngọc Sen Hồng
+                              Color(0xFF3BB2FF), // Xanh Cyan Napas
+                              Color(0xFF7C5CFF), // Tím AI Futuristic
+                              Color(0xFFFF6BCB), // Hồng Sen Hồng Rose
+                            ]
+                          : [
+                              tokens.brandPrimary,
+                              tokens.accentGlow,
+                              tokens.brandPrimaryLight,
+                              tokens.buttonShadow,
                             ],
-                          ),
-                          child: Row(
-                            children: [
-                              // Biểu tượng ngôi sao AI ✨ gradient theo chủ đề
-                              ShaderMask(
-                                shaderCallback: (bounds) => LinearGradient(
-                                  colors: isDefaultTheme
-                                      ? const [
-                                          Color(0xFF14B885),
-                                          Color(0xFF06B6D4),
-                                        ]
-                                      : [
-                                          tokens.brandPrimary,
-                                          tokens.accentGlow,
-                                        ],
-                                ).createShader(bounds),
-                                child: const Icon(
-                                  CupertinoIcons.sparkles,
-                                  size: 16,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-
-                              // Văn bản gợi ý xoay vòng mượt mà
-                              Expanded(
-                                child: AnimatedHintTicker(
-                                  hints: widget.hints,
-                                  onIndexChanged: (idx) {
-                                    _activeHintIndex = idx;
-                                  },
-                                  textStyle: const TextStyle(
-                                    color: Color(0xFF555555),
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w500,
-                                    letterSpacing: -0.2,
+                      baseBorderColor: isDefaultTheme
+                          ? const Color(0x1A2C3E50)
+                          : tokens.buttonOutlinedBorder.withValues(alpha: 0.25),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        borderRadius: BorderRadius.circular(24),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _handleSearchBoxTap(context),
+                          borderRadius: BorderRadius.circular(24),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                children: [
+                                  // Biểu tượng ngôi sao AI ✨ gradient theo chủ đề
+                                  ShaderMask(
+                                    shaderCallback: (bounds) => LinearGradient(
+                                      colors: isDefaultTheme
+                                          ? const [
+                                              Color(0xFF14B885),
+                                              Color(0xFF06B6D4),
+                                            ]
+                                          : [
+                                              tokens.brandPrimary,
+                                              tokens.accentGlow,
+                                            ],
+                                    ).createShader(bounds),
+                                    child: const Icon(
+                                      CupertinoIcons.sparkles,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
                                   ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
+                                  const SizedBox(width: 8),
 
-                              // Biểu tượng Dán (hai trang tài liệu 📋) chuẩn MB Bank
-                              const Icon(
-                                CupertinoIcons.doc_on_clipboard,
-                                size: 18,
-                                color: Color(0xFF8A94A6),
+                                  // Văn bản gợi ý xoay vòng mượt mà
+                                  Expanded(
+                                    child: AnimatedHintTicker(
+                                      hints: widget.hints,
+                                      onIndexChanged: (idx) {
+                                        _activeHintIndex = idx;
+                                      },
+                                      textStyle: const TextStyle(
+                                        color: Color(0xFF555555),
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w500,
+                                        letterSpacing: -0.2,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+
+                                  // Biểu tượng Dán (hai trang tài liệu 📋) chuẩn MB Bank
+                                  const Icon(
+                                    CupertinoIcons.doc_on_clipboard,
+                                    size: 18,
+                                    color: Color(0xFF8A94A6),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),

@@ -8,4 +8,7 @@ abstract final class EkycSdkChannels {
 
   static const String cameraMethod = 'com.senhong.ekyc/camera';
   static const String cameraEvent = 'com.senhong.ekyc/camera_events';
+
+  static const String cardScannerMethod = 'com.senhong.ekyc/card_scanner';
+  static const String cardScannerEvent = 'com.senhong.ekyc/card_scanner_events';
 }

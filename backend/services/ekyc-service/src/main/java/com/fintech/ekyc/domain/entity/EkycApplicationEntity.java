@@ -69,6 +69,27 @@ public class EkycApplicationEntity {
     @Column(name = "nfc_data", columnDefinition = "TEXT")
     private String nfcData;
 
+    @Column(name = "pa_status", length = 32)
+    private String paStatus;
+
+    @Column(name = "pa_dsc_subject", length = 512)
+    private String paDscSubject;
+
+    @Column(name = "pa_csca_subject", length = 512)
+    private String paCscaSubject;
+
+    @Column(name = "pa_dsc_fingerprint_sha256", length = 128)
+    private String paDscFingerprintSha256;
+
+    @Column(name = "pa_verified_dgs", length = 255)
+    private String paVerifiedDgs;
+
+    @Column(name = "pa_error_code", length = 64)
+    private String paErrorCode;
+
+    @Column(name = "pa_verified_at")
+    private Instant paVerifiedAt;
+
     @Column(name = "verification_status", length = 20, nullable = false)
     @Builder.Default
     private String verificationStatus = "PENDING";

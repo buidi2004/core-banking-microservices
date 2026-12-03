@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +35,7 @@ class EKycScreen extends StatefulWidget {
 }
 
 class _EKycScreenState extends State<EKycScreen> {
-  int _step = 1; // 1: Front ID, 2: Back ID, 3: Face Liveness, 4: Complete
+  int _step = 1; // 1: Auto-Scan CCCD (2 mặt), 2: Đọc Chip NFC, 3: Face Liveness, 4: Complete
   bool _isCapturing = false;
   final EkycAiRemoteDataSource _aiDataSource = EkycAiRemoteDataSource();
   EkycVerificationResult? _verificationResult;
@@ -87,8 +88,8 @@ class _EKycScreenState extends State<EKycScreen> {
     });
   }
 
-  /// Bước 1-2: mở camera chụp thẻ CCCD thật (SDK). Bước 3 do EkycCameraView tự
-  /// hoàn tất liveness rồi gọi [_runVerification].
+  /// Bước 1: Quét tự động 2 mặt CCCD trong 1 phiên camera -> auto kích hoạt Bước 2 NFC;
+  /// Bước 2: Đọc Chip NFC; Bước 3: EkycCameraView tự hoàn tất liveness rồi gọi [_runVerification].
   Future<void> _nextStep() async {
     if (_isCapturing) return;
     HapticFeedback.mediumImpact();
@@ -166,9 +167,9 @@ class _EKycScreenState extends State<EKycScreen> {
       ]);
       if (_step == 1) {
         _frontIdBytes = dummy;
+        _backIdBytes = dummy;
         setState(() => _step = 2);
       } else if (_step == 2) {
-        _backIdBytes = dummy;
         setState(() => _step = 3);
       } else if (_step == 3) {
         _selfieBytes = dummy;
@@ -178,101 +179,27 @@ class _EKycScreenState extends State<EKycScreen> {
     }
 
     if (_step == 1) {
-      await _openCardCamera(
-        title: 'Chụp Mặt Trước CCCD',
-        hint:
-            'Đặt mặt trước thẻ nằm trọn vẹn trong khung hình, rõ nét, không lóa sáng.',
-        onCaptured: (bytes) async {
-          _frontIdBytes = bytes;
-          HapticFeedback.mediumImpact();
-          setState(() => _isCapturing = true);
-
-          // Tự động quét OCR mặt trước: 12 số CCCD, ngày sinh, hạn dùng, họ tên
-          FrontCccdResult? frontData;
-          try {
-            frontData = await MrzScanner.scanFrontCard(bytes);
-          } catch (e) {
-            debugPrint('[eKYC] Lỗi OCR mặt trước CCCD: $e');
-          }
-          if (mounted) {
-            setState(() {
-              _isCapturing = false;
-              _frontCccdData = frontData;
-              _step = 2;
-            });
-            if (frontData?.cccdNumber != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Đã nhận diện CCCD: ${frontData!.cccdNumber}'
-                    '${frontData.fullName != null ? " (${frontData.fullName})" : ""}',
-                  ),
-                  backgroundColor: AppColors.emeraldGreen,
-                  behavior: SnackBarBehavior.floating,
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-            }
-          }
-        },
-      );
+      await _openCardAutoScanner();
     } else if (_step == 2) {
-      await _openCardCamera(
-        title: 'Chụp Mặt Sau CCCD (MRZ)',
-        hint: 'Đặt mặt sau thẻ, rõ dải mã MRZ và chip vi mạch.',
-        onCaptured: (bytes) async {
-          _backIdBytes = bytes;
-          HapticFeedback.mediumImpact();
-          setState(() {
-            _isCapturing = true;
-          });
+      final docNum = _frontCccdData?.cccdNumber ??
+          _backCccdData?.cccdNumber ??
+          _mrzResult?.fullCccdNumber ??
+          _mrzResult?.documentNumber ??
+          _frontCccdData?.documentNumber;
+      final dob = _mrzResult?.birthDateYYMMDD ?? _frontCccdData?.birthDateYYMMDD;
+      final expiry = _mrzResult?.expiryDateYYMMDD ??
+          _frontCccdData?.expiryDateYYMMDD ??
+          MrzParser.inferVietnameseCccdExpiryYYMMDD(dob);
 
-          // Phân tích trọn vẹn mặt sau thẻ (Ngày cấp, Đặc điểm nhận dạng, Nơi cấp, CAN, 3 dòng MRZ)
-          BackCccdResult? backData;
-          MrzResult? mrz;
-          try {
-            backData = await MrzScanner.scanBackCard(
-              bytes,
-              frontData: _frontCccdData,
-              knownCccd12: _frontCccdData?.cccdNumber,
-            );
-            mrz = backData?.mrzResult;
-          } catch (e) {
-            debugPrint('[eKYC] Lỗi OCR mặt sau CCCD: $e');
-          }
-
-          if (mounted) {
-            setState(() {
-              _isCapturing = false;
-              if (backData != null) _backCccdData = backData;
-              if (mrz != null) _mrzResult = mrz;
-            });
-
-            // TỰ ĐỘNG CHUYỂN TIẾP SANG ĐỌC CHIP NFC (ưu tiên truyền đủ 12 số CCCD + dữ liệu OCR)
-            final docNum = _frontCccdData?.cccdNumber ??
-                backData?.cccdNumber ??
-                mrz?.fullCccdNumber ??
-                mrz?.documentNumber ??
-                _frontCccdData?.documentNumber;
-            final dob = mrz?.birthDateYYMMDD ?? _frontCccdData?.birthDateYYMMDD;
-            final expiry = mrz?.expiryDateYYMMDD ??
-                _frontCccdData?.expiryDateYYMMDD ??
-                MrzParser.inferVietnameseCccdExpiryYYMMDD(dob);
-
-            await _readNfcChip(
-              docNum: docNum,
-              dob: dob,
-              expiry: expiry,
-              autoStart: true,
-            );
-
-            // Sau khi hoàn tất (hoặc đóng) NFC, chuyển tiếp sang bước 3 (Quét mặt)
-            if (mounted) {
-              setState(() => _step = 3);
-            }
-          }
-        },
+      await _readNfcChip(
+        docNum: docNum,
+        dob: dob,
+        expiry: expiry,
+        autoStart: true,
       );
+      if (mounted && _chipData != null) {
+        setState(() => _step = 3);
+      }
     } else if (_step == 3) {
       await _openFaceCamera();
     }
@@ -297,6 +224,13 @@ class _EKycScreenState extends State<EKycScreen> {
       return;
     }
     if (!mounted) return;
+    setState(() {
+      _selfieBytes = null;
+      _auxFrames = const [];
+      _completedChallenges = const [];
+      _cameraAttestation = null;
+      _verificationResult = null;
+    });
 
     final captureResult = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
@@ -315,6 +249,7 @@ class _EKycScreenState extends State<EKycScreen> {
             backgroundColor: Colors.black,
             body: SafeArea(
               child: EkycCameraView(
+                title: 'Xác Thực Khuôn Mặt',
                 challenges: activeSession!.challenges.isNotEmpty
                     ? activeSession.challenges
                     : null,
@@ -350,23 +285,79 @@ class _EKycScreenState extends State<EKycScreen> {
     }
   }
 
-  Future<void> _openCardCamera({
-    required String title,
-    required String hint,
-    required ValueChanged<Uint8List> onCaptured,
-  }) async {
-    final bytes = await Navigator.of(context).push<Uint8List>(
+  Future<void> _openCardAutoScanner() async {
+    final outcome = await Navigator.of(context).push<CardAutoScanOutcome>(
       MaterialPageRoute(
-        builder: (_) => EkycCardCameraView(
-          title: title,
-          hint: hint,
-          onCaptured: (b) => Navigator.of(context).pop(b),
-        ),
+        builder: (routeCtx) {
+          var closed = false;
+          return EkycCardAutoScannerView(
+            mode: CardScanMode.frontThenBack,
+            title: 'Quét Tự Động CCCD 2 Mặt',
+            frontHint:
+                'Đặt mặt trước CCCD vào khung — tự đọc QR & OCR tiếng Việt',
+            backHint: 'Lật mặt sau CCCD vào khung — tự đọc dải mã MRZ',
+            onCompleted: (result) {
+              if (closed || !routeCtx.mounted) return;
+              closed = true;
+              Navigator.of(routeCtx).pop(result);
+            },
+            onCancel: () {
+              if (closed || !routeCtx.mounted) return;
+              closed = true;
+              Navigator.of(routeCtx).pop();
+            },
+          );
+        },
       ),
     );
-    if (bytes != null && mounted) {
-      HapticFeedback.lightImpact();
-      onCaptured(bytes);
+    if (outcome == null || !mounted) return;
+
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _frontIdBytes = outcome.frontBytes;
+      _frontCccdData = outcome.frontData;
+      _backIdBytes = outcome.backBytes;
+      _backCccdData = outcome.backData;
+      _mrzResult = outcome.mrzResult ?? outcome.backData?.mrzResult;
+      _step = 2;
+    });
+
+    final frontNum = outcome.frontData?.cccdNumber ??
+        outcome.backData?.cccdNumber ??
+        _mrzResult?.fullCccdNumber;
+    if (frontNum != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã quét xong CCCD 2 mặt: $frontNum'
+            '${outcome.frontData?.fullName != null ? " (${outcome.frontData!.fullName})" : ""}',
+          ),
+          backgroundColor: AppColors.emeraldGreen,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+
+    final docNum = outcome.frontData?.cccdNumber ??
+        outcome.backData?.cccdNumber ??
+        _mrzResult?.fullCccdNumber ??
+        _mrzResult?.documentNumber ??
+        outcome.frontData?.documentNumber;
+    final dob = _mrzResult?.birthDateYYMMDD ?? outcome.frontData?.birthDateYYMMDD;
+    final expiry = _mrzResult?.expiryDateYYMMDD ??
+        outcome.frontData?.expiryDateYYMMDD ??
+        MrzParser.inferVietnameseCccdExpiryYYMMDD(dob);
+
+    await _readNfcChip(
+      docNum: docNum,
+      dob: dob,
+      expiry: expiry,
+      autoStart: true,
+    );
+
+    if (mounted && _chipData != null) {
+      setState(() => _step = 3);
     }
   }
 
@@ -451,7 +442,13 @@ class _EKycScreenState extends State<EKycScreen> {
           }
         }
       } else {
-        // Bị từ chối — cho chụp lại selfie (giữ nguyên ảnh thẻ đã chụp)
+        // Bị từ chối — xóa selfie/attestation cũ để bắt buộc chụp lại ảnh mới
+        setState(() {
+          _selfieBytes = null;
+          _auxFrames = const [];
+          _completedChallenges = const [];
+          _cameraAttestation = null;
+        });
         HapticFeedback.lightImpact();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -466,18 +463,29 @@ class _EKycScreenState extends State<EKycScreen> {
       _pendingSession = null;
       if (!mounted) return;
       setState(() => _isCapturing = false);
-      // Phiên eKYC hết hạn/nonce đã tiêu (401) — tự tạo phiên mới và thử lại
-      // đúng 1 lần để khách không phải làm lại toàn bộ thử thách liveness.
+      // Nếu phiên hết hạn (401), tạo sẵn phiên mới (kèm challenges mới) và yêu cầu thực hiện lại bước selfie
+      // thay vì gửi lại auxFrames của phiên cũ gây lỗi EKYC_LIVENESS_CHALLENGE_FAILED.
       if (e is DioException &&
           e.response?.statusCode == 401 &&
           _verifySessionRetries < 1) {
         _verifySessionRetries++;
         try {
           _pendingSession = await _aiDataSource.createSession();
-          final selfie = _selfieBytes;
-          if (selfie != null) {
-            setState(() => _isCapturing = true);
-            await _runVerification(selfie);
+          if (mounted) {
+            setState(() {
+              _step = 3;
+              _selfieBytes = null;
+              _auxFrames = const [];
+              _completedChallenges = const [];
+              _cameraAttestation = null;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Phiên xác thực đã hết hạn. Vui lòng thực hiện lại thao tác quay mặt nhanh.'),
+                backgroundColor: AppColors.error,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
             return;
           }
         } catch (_) {
@@ -751,7 +759,10 @@ class _EKycScreenState extends State<EKycScreen> {
 
       await AppSecureStorage.safeWriteBatch(storage, batch);
       if (avatarB64 != null) {
-        UserAvatarNotifier.update('data:image/jpeg;base64,$avatarB64');
+        final mime = (merged.facePhotoMime != null && merged.facePhotoMime!.isNotEmpty)
+            ? merged.facePhotoMime!
+            : 'image/jpeg';
+        UserAvatarNotifier.update('data:$mime;base64,$avatarB64');
       }
       return true;
     } catch (_) {
@@ -935,20 +946,269 @@ class _EKycScreenState extends State<EKycScreen> {
     );
   }
 
-  /// Khung hướng dẫn chụp thẻ cho bước 1-2 (camera thật mở ở bước tiếp theo)
+  /// Khung xem trước Bước 3 kiểu vòng tròn iPhone Face ID kèm viền vạch chia sáng.
+  Widget _buildFaceStepPreview(SenThemeTokens tokens) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxDim =
+            math.min(constraints.maxWidth * 0.48, constraints.maxHeight * 0.54);
+        final diameter = maxDim.clamp(78.0, 168.0);
+        final hasSelfie = _selfieBytes != null;
+        final hasChipFace = !hasSelfie && _chipData?.facePhotoBytes != null;
+
+        final FaceIdRingVisualState ringState;
+        final double progress;
+        final Widget circleChild;
+        final String headline;
+        final String subline;
+        final Color headlineColor;
+
+        if (hasSelfie) {
+          ringState = FaceIdRingVisualState.completed;
+          progress = 1.0;
+          circleChild = Image.memory(
+            _selfieBytes!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const ColoredBox(
+              color: Color(0xFF0A0F1A),
+              child: Icon(CupertinoIcons.person_crop_circle,
+                  color: Colors.white54, size: 44),
+            ),
+          );
+          headline = 'Đã chụp ảnh chân dung sinh trắc học';
+          subline = 'Sẵn sàng đối soát khuôn mặt theo QĐ 2345';
+          headlineColor = FaceIdCircleRingPainter.faceIdGreen;
+        } else if (hasChipFace) {
+          ringState = FaceIdRingVisualState.aligned;
+          progress = 0.35;
+          circleChild = Image.memory(
+            _chipData!.facePhotoBytes!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const ColoredBox(
+              color: Color(0xFF0A0F1A),
+              child: Icon(CupertinoIcons.person_crop_circle,
+                  color: Colors.white70, size: 44),
+            ),
+          );
+          headline = 'Ảnh gốc Chip CCCD: ${_chipData!.fullName}';
+          subline = 'Chạm nút bên dưới để mở khung tròn quét khuôn mặt';
+          headlineColor = Colors.white;
+        } else {
+          ringState = FaceIdRingVisualState.searching;
+          progress = 0.25;
+          circleChild = Container(
+            color: const Color(0xFF0B1120),
+            alignment: Alignment.center,
+            child: Icon(
+              CupertinoIcons.person_crop_circle,
+              size: (diameter * 0.44).clamp(32.0, 68.0),
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          );
+          headline = 'Nhận diện khuôn mặt 3D trực tiếp';
+          subline = 'Giữ máy ngang tầm mắt tại nơi đủ sáng';
+          headlineColor = Colors.white;
+        }
+
+        return Container(
+          color: Colors.black,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FaceIdAnimatedRing(
+                    diameter: diameter,
+                    progress: progress,
+                    state: ringState,
+                    child: circleChild,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasSelfie || hasChipFace) ...[
+                        const Icon(
+                          CupertinoIcons.checkmark_seal_fill,
+                          color: FaceIdCircleRingPainter.faceIdGreen,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(180.0, constraints.maxWidth - 48),
+                        ),
+                        child: Text(
+                          headline,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: headlineColor,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.max(180.0, constraints.maxWidth - 48),
+                    ),
+                    child: Text(
+                      subline,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Khung hướng dẫn & xem trước trạng thái cho từng bước (co giãn an toàn trên mọi màn hình)
   Widget _buildIdGuideFrame(IconData icon, SenThemeTokens tokens) {
-    return Center(
-      child: Container(
-        width: 280,
-        height: 180,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: tokens.brandPrimary, width: 2),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final hasBothCards = _frontIdBytes != null && _backIdBytes != null;
+        return Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: (_step == 1 && hasBothCards)
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildCapturedThumb('Mặt trước', _frontIdBytes!),
+                            const SizedBox(width: 10),
+                            _buildCapturedThumb('Mặt sau MRZ', _backIdBytes!),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Đã thu nhận đủ 2 mặt CCCD — sẵn sàng quét NFC',
+                          style: TextStyle(
+                            color: AppColors.emeraldGreen,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Container(
+                      width: 288,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 20),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        color: Colors.white.withValues(alpha: 0.04),
+                        border: Border.all(
+                          color: tokens.brandPrimary.withValues(alpha: 0.55),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color:
+                                  tokens.brandPrimary.withValues(alpha: 0.14),
+                              border: Border.all(
+                                color:
+                                    tokens.brandPrimary.withValues(alpha: 0.4),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Icon(icon, size: 28, color: Colors.white),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            _step == 1
+                                ? 'Tự động quét 2 mặt trong 1 phiên'
+                                : (_step == 2
+                                    ? 'Áp chip mặt sau sát đỉnh máy'
+                                    : 'Nhận diện khuôn mặt 3D trực tiếp'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.3,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _step == 1
+                                ? 'QR + OCR mặt trước → tự lật sang MRZ mặt sau'
+                                : (_step == 2
+                                    ? 'Dữ liệu NFC được ký số SHA/CSCA theo QĐ 2345'
+                                    : 'Giữ máy ngang tầm mắt tại nơi đủ sáng'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCapturedThumb(String label, Uint8List bytes) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 120,
+            height: 76,
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const ColoredBox(
+                color: Colors.black26,
+                child: Icon(CupertinoIcons.creditcard, color: Colors.white54),
+              ),
+            ),
+          ),
         ),
-        child: Center(
-          child: Icon(icon, size: 64, color: Colors.white70),
+        const SizedBox(height: 6),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 11),
         ),
-      ),
+      ],
     );
   }
 
@@ -959,14 +1219,15 @@ class _EKycScreenState extends State<EKycScreen> {
     IconData stepIcon = CupertinoIcons.camera_fill;
 
     if (_step == 1) {
-      stepTitle = 'Chụp mặt trước CCCD gắn chip';
+      stepTitle = 'Quét CCCD gắn chip (2 mặt tự động)';
       stepInstruction =
-          'Đặt mặt trước thẻ nằm trọn vẹn trong khung hình, đảm bảo rõ nét, không lóa sáng.';
-      stepIcon = CupertinoIcons.creditcard_fill;
+          'Camera tự nhận diện mặt trước (QR + OCR) và tự chuyển quét mặt sau (MRZ) trong 1 lần mở.';
+      stepIcon = CupertinoIcons.viewfinder;
     } else if (_step == 2) {
-      stepTitle = 'Chụp mặt sau CCCD gắn chip';
-      stepInstruction = 'Đặt mặt sau thẻ, rõ dải mã vạch MRZ và chip vi mạch.';
-      stepIcon = CupertinoIcons.creditcard;
+      stepTitle = 'Đọc Chip CCCD qua sóng NFC';
+      stepInstruction =
+          'Áp sát mặt sau CCCD vào vùng NFC ở mặt lưng điện thoại để xác thực chip điện tử QĐ 2345.';
+      stepIcon = CupertinoIcons.radiowaves_right;
     } else if (_step == 3) {
       stepTitle = 'Quét khuôn mặt (Face Liveness)';
       stepInstruction =
@@ -1028,7 +1289,11 @@ class _EKycScreenState extends State<EKycScreen> {
               textAlign: TextAlign.center,
               style:
                   AppTypography.bodySmall(color: AppColors.textSecondaryLight)),
-          if (_step == 2 && _frontCccdData?.cccdNumber != null) ...[
+          if (_step == 2 &&
+              (_frontCccdData?.cccdNumber ??
+                      _backCccdData?.cccdNumber ??
+                      _mrzResult?.fullCccdNumber) !=
+                  null) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1044,13 +1309,19 @@ class _EKycScreenState extends State<EKycScreen> {
                   const Icon(CupertinoIcons.checkmark_circle_fill,
                       color: AppColors.emeraldGreen, size: 14),
                   const SizedBox(width: 6),
-                  Text(
-                    'Mặt trước: ${_frontCccdData!.cccdNumber}'
-                    '${_frontCccdData!.fullName != null ? " — ${_frontCccdData!.fullName}" : ""}',
-                    style: const TextStyle(
+                  Flexible(
+                    child: Text(
+                      'CCCD: ${_frontCccdData?.cccdNumber ?? _backCccdData?.cccdNumber ?? _mrzResult?.fullCccdNumber}'
+                      '${_frontCccdData?.fullName != null ? " — ${_frontCccdData!.fullName}" : ""}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         color: AppColors.emeraldGreen,
                         fontSize: 11.5,
-                        fontWeight: FontWeight.w600),
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1114,94 +1385,25 @@ class _EKycScreenState extends State<EKycScreen> {
           ],
           const SizedBox(height: 16),
 
-          // Viewfinder: bước 1-2 khung căn chỉnh thẻ; bước 3 hướng dẫn quét mặt / hiển thị ảnh selfie đã chụp
+          // Viewfinder: bước 1-2 khung căn chỉnh thẻ; bước 3 khung tròn Face ID kèm hiệu ứng viền
           Expanded(
             child: Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                color: AppColors.cardDark,
+                color: _step == 3 ? Colors.black : AppColors.cardDark,
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                    color: tokens.brandPrimary.withValues(alpha: 0.4), width: 1.5),
+                  color: _step == 3
+                      ? Colors.white.withValues(alpha: 0.14)
+                      : tokens.brandPrimary.withValues(alpha: 0.4),
+                  width: _step == 3 ? 0.8 : 1.5,
+                ),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(23),
-                child: (_step == 3 && _selfieBytes != null)
-                    ? Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.memory(_selfieBytes!, fit: BoxFit.cover),
-                          Container(
-                            color: Colors.black45,
-                            child: const Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(CupertinoIcons.checkmark_seal_fill,
-                                      color: AppColors.emeraldGreen, size: 54),
-                                  SizedBox(height: 10),
-                                  Text(
-                                    'Đã chụp ảnh chân dung sinh trắc học',
-                                    style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : (_step == 3 && _chipData?.facePhotoBytes != null)
-                        ? Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.memory(
-                                _chipData!.facePhotoBytes!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    _buildIdGuideFrame(stepIcon, tokens),
-                              ),
-                              Positioned(
-                                bottom: 0,
-                                left: 0,
-                                right: 0,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 12, horizontal: 16),
-                                  decoration: const BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.bottomCenter,
-                                      end: Alignment.topCenter,
-                                      colors: [Colors.black87, Colors.transparent],
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                          CupertinoIcons.checkmark_seal_fill,
-                                          color: AppColors.emeraldGreen,
-                                          size: 18),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          'Ảnh gốc Chip CCCD: ${_chipData!.fullName}',
-                                          style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : _buildIdGuideFrame(stepIcon, tokens),
+                child: _step == 3
+                    ? _buildFaceStepPreview(tokens)
+                    : _buildIdGuideFrame(stepIcon, tokens),
               ),
             ),
           ),
@@ -1236,7 +1438,9 @@ class _EKycScreenState extends State<EKycScreen> {
               icon: Icon(
                 _step == 3
                     ? CupertinoIcons.person_crop_circle_badge_checkmark
-                    : CupertinoIcons.camera_fill,
+                    : (_step == 2
+                        ? CupertinoIcons.radiowaves_right
+                        : CupertinoIcons.viewfinder),
                 size: 20,
               ),
               label: Text(_step == 3
@@ -1245,9 +1449,22 @@ class _EKycScreenState extends State<EKycScreen> {
                       : (_selfieBytes != null
                           ? 'Quét lại khuôn mặt'
                           : 'Bắt đầu quét khuôn mặt'))
-                  : 'Chụp ảnh & Tiếp tục'),
+                  : (_step == 2
+                      ? 'Quét Chip NFC & Tiếp tục'
+                      : 'Bắt đầu quét CCCD')),
             ),
           ),
+          if (_step == 2 && !_isCapturing)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: TextButton(
+                onPressed: () => setState(() => _step = 3),
+                child: const Text(
+                  'Bỏ qua NFC, sang quét khuôn mặt →',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                ),
+              ),
+            ),
           const SizedBox(height: 8),
         ],
       ),
@@ -1373,7 +1590,14 @@ class _EKycScreenState extends State<EKycScreen> {
               side: BorderSide(
                   color: SenThemeTokens.of(context).buttonOutlinedBorder),
             ),
-            onPressed: () => setState(() => _step = 3),
+            onPressed: () => setState(() {
+              _step = 3;
+              _selfieBytes = null;
+              _auxFrames = const [];
+              _completedChallenges = const [];
+              _cameraAttestation = null;
+              _verificationResult = null;
+            }),
             child: const Text('Chụp lại ảnh chân dung'),
           ),
         ],

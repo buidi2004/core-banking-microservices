@@ -1,11 +1,9 @@
 import 'dart:typed_data';
 import 'dart:ui';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ekyc_sdk/src/ui/ekyc_camera_view.dart';
 import 'package:ekyc_sdk/src/liveness/active_liveness_detector.dart';
 import 'package:ekyc_sdk/src/models/ekyc_models.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 void main() {
   group('1. ActiveLivenessDetector - Multi-challenge State Machine & Progression', () {
@@ -24,10 +22,8 @@ void main() {
       expect(detector.isCompleted, isFalse);
 
       // Step 1: Mắt mở bình thường -> Chưa pass
-      final openEyesFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
+      const openEyesFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
         leftEyeOpenProbability: 0.95,
         rightEyeOpenProbability: 0.90,
       );
@@ -35,10 +31,8 @@ void main() {
       expect(detector.currentStepNumber, 1);
 
       // Step 1: Nháy mắt (Cả 2 mắt < 0.25) -> Pass Step 1
-      final blinkingFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
+      const blinkingFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
         leftEyeOpenProbability: 0.15,
         rightEyeOpenProbability: 0.10,
       );
@@ -48,20 +42,16 @@ void main() {
       expect(detector.progress, closeTo(1 / 3, 0.01));
 
       // Step 2: Chưa quay đầu (yaw = 0) -> Chưa pass
-      final straightFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
+      const straightFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
         headEulerAngleY: 2.0,
       );
       expect(detector.processFace(straightFace), isFalse);
 
-      // Step 2: Quay đầu sang trái (yaw < -18.0) -> Pass Step 2
-      final turnLeftFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
-        headEulerAngleY: -22.5,
+      // Step 2: Quay đầu sang trái (un-mirrored front camera ML Kit yaw > +18.0) -> Pass Step 2
+      const turnLeftFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
+        headEulerAngleY: 22.5,
       );
       expect(detector.processFace(turnLeftFace), isTrue);
       expect(detector.currentStepNumber, 3);
@@ -69,19 +59,15 @@ void main() {
       expect(detector.progress, closeTo(2 / 3, 0.01));
 
       // Step 3: Mặt nghiêm túc (smile < 0.65) -> Chưa pass
-      final seriousFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
+      const seriousFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
         smilingProbability: 0.10,
       );
       expect(detector.processFace(seriousFace), isFalse);
 
       // Step 3: Mỉm cười (smile > 0.65) -> Pass Step 3 & Complete!
-      final smilingFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
+      const smilingFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
         smilingProbability: 0.88,
       );
       expect(detector.processFace(smilingFace), isTrue);
@@ -99,24 +85,20 @@ void main() {
       expect(detector.currentStepNumber, 1);
     });
 
-    test('Turn Right challenge triggers at yaw > +18.0 deg', () {
+    test('Turn Right challenge triggers at yaw < -18.0 deg on un-mirrored front camera', () {
       final detector = ActiveLivenessDetector(
         customChallenges: [LivenessChallenge.turnRight],
       );
 
-      final leftFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
-        headEulerAngleY: -25.0,
+      const leftFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
+        headEulerAngleY: 25.0,
       );
       expect(detector.processFace(leftFace), isFalse);
 
-      final rightFace = Face(
-        boundingBox: const Rect.fromLTWH(100, 100, 200, 200),
-        landmarks: {},
-        contours: {},
-        headEulerAngleY: 20.0,
+      const rightFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(100, 100, 200, 200),
+        headEulerAngleY: -20.0,
       );
       expect(detector.processFace(rightFace), isTrue);
       expect(detector.isCompleted, isTrue);
@@ -130,34 +112,26 @@ void main() {
       const double height = 1280;
 
       // Mặt bay lên góc trên bên phải
-      final cornerFace = Face(
-        boundingBox: const Rect.fromLTWH(550, 50, 150, 150),
-        landmarks: {},
-        contours: {},
+      const cornerFace = EkycFaceObservation(
+        boundingBox: Rect.fromLTWH(550, 50, 150, 150),
       );
       expect(detector.isFaceInsideOval(face: cornerFace, previewWidth: width, previewHeight: height), isFalse);
 
       // Mặt chính giữa, tỷ lệ kích thước 45% chuẩn
-      final perfectFace = Face(
+      final perfectFace = EkycFaceObservation(
         boundingBox: Rect.fromCenter(center: const Offset(360, 640), width: 320, height: 400),
-        landmarks: {},
-        contours: {},
       );
       expect(detector.isFaceInsideOval(face: perfectFace, previewWidth: width, previewHeight: height), isTrue);
 
       // Mặt quá nhỏ (< 28% previewWidth)
-      final tinyFace = Face(
+      final tinyFace = EkycFaceObservation(
         boundingBox: Rect.fromCenter(center: const Offset(360, 640), width: 120, height: 160),
-        landmarks: {},
-        contours: {},
       );
       expect(detector.isFaceInsideOval(face: tinyFace, previewWidth: width, previewHeight: height), isFalse);
 
       // Mặt quá sát màn hình (> 85% previewWidth)
-      final hugeFace = Face(
+      final hugeFace = EkycFaceObservation(
         boundingBox: Rect.fromCenter(center: const Offset(360, 640), width: 680, height: 800),
-        landmarks: {},
-        contours: {},
       );
       expect(detector.isFaceInsideOval(face: hugeFace, previewWidth: width, previewHeight: height), isFalse);
     });

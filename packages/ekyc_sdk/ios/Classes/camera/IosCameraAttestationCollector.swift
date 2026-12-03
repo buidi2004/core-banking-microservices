@@ -88,18 +88,22 @@ internal final class IosCameraAttestationCollector {
         let exposureNs: Int64? = (expSeconds != nil && expSeconds!.isFinite && expSeconds! > 0)
             ? Int64(expSeconds! * 1_000_000_000.0)
             : nil
-        let isoVal = device.map { Int($0.iso.rounded()) }
+        let rawIso = device.map { Int($0.iso.rounded()) }
+        let isoVal: Int? = (rawIso != nil && rawIso! > 0) ? rawIso : nil
 
         lock.lock()
-        recordedFrames.append(
-            IosFrameSensorSample(
-                timestampNs: timestampNs,
-                exposureTimeNs: exposureNs,
-                iso: isoVal,
-                width: width,
-                height: height
+        let lastTs = recordedFrames.last?.timestampNs
+        if lastTs == nil || timestampNs > lastTs! {
+            recordedFrames.append(
+                IosFrameSensorSample(
+                    timestampNs: timestampNs,
+                    exposureTimeNs: exposureNs,
+                    iso: isoVal,
+                    width: width,
+                    height: height
+                )
             )
-        )
+        }
         lock.unlock()
     }
 

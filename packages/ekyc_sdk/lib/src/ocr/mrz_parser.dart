@@ -1,12 +1,10 @@
 // packages/ekyc_sdk/lib/src/ocr/mrz_parser.dart
 
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:flutter/services.dart';
 
 import '../models/ekyc_models.dart';
 import '../nfc/dg13_parser.dart';
+import '../platform/ekyc_sdk_channels.dart';
 
 /// Kết quả bóc tách thông tin mặt trước thẻ CCCD / Căn cước Việt Nam
 class FrontCccdResult {
@@ -51,6 +49,34 @@ class FrontCccdResult {
       'FrontCccdResult(cccd: $cccdNumber, doc: $documentNumber, dob: $birthDateYYMMDD, '
       'exp: $expiryDateYYMMDD, name: $fullName, gender: $gender, nationality: $nationality, '
       'origin: $placeOfOrigin, residence: $placeOfResidence, hasBacKeys: $hasBacKeys)';
+}
+
+/// Kết quả bóc tách trực tiếp từ mã QR mặt trước thẻ CCCD / Căn cước Việt Nam.
+/// Định dạng chuẩn Bộ Công an: `12 số CCCD|CMND cũ|Họ tên|DDMMYYYY|Giới tính|Thường trú|Ngày cấp`.
+class CardQrResult {
+  final String cccdNumber;
+  final String documentNumber; // 9 số cuối BAC
+  final String? oldDocumentNumber;
+  final String? fullName;
+  final String? birthDateDDMMYYYY;
+  final String? birthDateYYMMDD;
+  final String? gender;
+  final String? placeOfResidence;
+  final String? issueDateDDMMYYYY;
+  final String rawPayload;
+
+  const CardQrResult({
+    required this.cccdNumber,
+    required this.documentNumber,
+    this.oldDocumentNumber,
+    this.fullName,
+    this.birthDateDDMMYYYY,
+    this.birthDateYYMMDD,
+    this.gender,
+    this.placeOfResidence,
+    this.issueDateDDMMYYYY,
+    required this.rawPayload,
+  });
 }
 
 /// Kết quả bóc tách và tự sửa lỗi chuỗi MRZ thẻ CCCD Việt Nam (Chuẩn ICAO 9303 TD1)
@@ -499,8 +525,135 @@ class MrzParser {
   }
 }
 
-/// Bộ quét OCR nhận dạng tự động chuỗi MRZ và thông tin thẻ CCCD
+/// Bộ quét OCR & QR nhận dạng tự động chuỗi MRZ và thông tin thẻ CCCD
 class MrzScanner {
+  static const MethodChannel _nativeCardChannel =
+      MethodChannel(EkycSdkChannels.cardScannerMethod);
+
+  /// Bóc tách chuẩn mã QR mặt trước CCCD Việt Nam:
+  /// `079099000123|024567891|NGUYỄN VĂN AN|01011999|Nam|...|15052021`
+  static CardQrResult? parseFrontQrCode(String raw) {
+    final cleaned = raw.trim();
+    if (cleaned.isEmpty || !cleaned.contains('|')) return null;
+    final parts = cleaned.split('|').map((e) => e.trim()).toList(growable: false);
+    if (parts.length < 6) return null;
+
+    final cccdDigits = parts[0].replaceAll(RegExp(r'\D'), '');
+    if (cccdDigits.length != 12) return null;
+
+    final oldDoc = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+    final name = parts.length > 2 && parts[2].isNotEmpty ? parts[2] : null;
+    final rawDob = parts.length > 3 ? parts[3].replaceAll(RegExp(r'\D'), '') : '';
+
+    String? dobDdMmYyyy;
+    String? dobYyMmDd;
+    if (rawDob.length == 8) {
+      final dd = int.tryParse(rawDob.substring(0, 2)) ?? 0;
+      final mm = int.tryParse(rawDob.substring(2, 4)) ?? 0;
+      final yyyy = int.tryParse(rawDob.substring(4, 8)) ?? 0;
+      if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12 && yyyy >= 1900 && yyyy <= 2100) {
+        dobDdMmYyyy =
+            '${dd.toString().padLeft(2, '0')}/${mm.toString().padLeft(2, '0')}/$yyyy';
+        dobYyMmDd =
+            '${(yyyy % 100).toString().padLeft(2, '0')}${mm.toString().padLeft(2, '0')}${dd.toString().padLeft(2, '0')}';
+      }
+    }
+
+    String? gender;
+    if (parts.length > 4 && parts[4].isNotEmpty) {
+      final g = parts[4].toLowerCase();
+      if (g.contains('nam') || g == 'm') {
+        gender = 'Nam';
+      } else if (g.contains('nữ') || g.contains('nu') || g == 'f') {
+        gender = 'Nữ';
+      }
+    }
+
+    final residence = parts.length > 5 && parts[5].isNotEmpty ? parts[5] : null;
+
+    String? issueDateDdMmYyyy;
+    final rawIssue = parts.length > 6 ? parts[6].replaceAll(RegExp(r'\D'), '') : '';
+    if (rawIssue.length == 8) {
+      final dd = int.tryParse(rawIssue.substring(0, 2)) ?? 0;
+      final mm = int.tryParse(rawIssue.substring(2, 4)) ?? 0;
+      final yyyy = int.tryParse(rawIssue.substring(4, 8)) ?? 0;
+      if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12 && yyyy >= 1990 && yyyy <= 2100) {
+        issueDateDdMmYyyy =
+            '${dd.toString().padLeft(2, '0')}/${mm.toString().padLeft(2, '0')}/$yyyy';
+      }
+    }
+
+    return CardQrResult(
+      cccdNumber: cccdDigits,
+      documentNumber: cccdDigits.substring(3),
+      oldDocumentNumber: oldDoc,
+      fullName: name,
+      birthDateDDMMYYYY: dobDdMmYyyy,
+      birthDateYYMMDD: dobYyMmDd,
+      gender: gender,
+      placeOfResidence: residence,
+      issueDateDDMMYYYY: issueDateDdMmYyyy,
+      rawPayload: cleaned,
+    );
+  }
+
+  /// Hợp nhất thông tin chính xác cao từ QR (nếu có) với văn bản OCR mặt trước.
+  static FrontCccdResult mergeFrontQrAndOcr({
+    CardQrResult? qr,
+    FrontCccdResult? ocr,
+  }) {
+    if (qr == null && ocr == null) {
+      return const FrontCccdResult();
+    }
+    if (qr == null) return ocr!;
+
+    final cccd = qr.cccdNumber;
+    final doc9 = qr.documentNumber;
+    final dobYyMmDd = qr.birthDateYYMMDD ?? ocr?.birthDateYYMMDD;
+    final expYyMmDd = ocr?.expiryDateYYMMDD ??
+        MrzParser.inferVietnameseCccdExpiryYYMMDD(dobYyMmDd);
+
+    return FrontCccdResult(
+      cccdNumber: cccd,
+      documentNumber: doc9,
+      birthDateYYMMDD: dobYyMmDd,
+      expiryDateYYMMDD: expYyMmDd,
+      fullName: (qr.fullName != null && qr.fullName!.isNotEmpty)
+          ? qr.fullName
+          : ocr?.fullName,
+      gender: qr.gender ?? ocr?.gender,
+      nationality: ocr?.nationality ?? 'Việt Nam',
+      placeOfOrigin: ocr?.placeOfOrigin,
+      placeOfResidence: (qr.placeOfResidence != null && qr.placeOfResidence!.isNotEmpty)
+          ? qr.placeOfResidence
+          : ocr?.placeOfResidence,
+      rawText: ocr?.rawText ?? qr.rawPayload,
+    );
+  }
+
+  static Future<({List<String> lines, String? qrRaw})?> _tryNativeScanBytes(
+    Uint8List bytes,
+    String side,
+  ) async {
+    try {
+      final raw = await _nativeCardChannel.invokeMapMethod<Object?, Object?>(
+        'scanCardImageBytes',
+        <String, dynamic>{'bytes': bytes, 'side': side},
+      );
+      if (raw == null) return null;
+      final linesRaw = raw['orderedLines'];
+      final lines = linesRaw is List
+          ? linesRaw.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList()
+          : <String>[];
+      final qr = raw['qrRawValue']?.toString().trim();
+      if (lines.isEmpty && (qr == null || qr.isEmpty)) return null;
+      return (lines: lines, qrRaw: (qr != null && qr.isNotEmpty) ? qr : null);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
   /// Quét tự động từ dữ liệu bytes ảnh mặt sau thẻ (JPEG/PNG) — trả về [MrzResult].
   /// Giữ tương thích ngược; nội bộ dùng [parseBackTextLines] để trích đủ ngày cấp & MRZ.
   static Future<MrzResult?> scanFromImageBytes(
@@ -539,61 +692,28 @@ class MrzScanner {
     FrontCccdResult? frontData,
     String? knownCccd12,
   }) async {
-    final tempDir = Directory.systemTemp;
-    final tempFile = File(
-        '${tempDir.path}/back_card_${DateTime.now().millisecondsSinceEpoch}.jpg');
-    try {
-      await tempFile.writeAsBytes(bytes);
-      final inputImage = InputImage.fromFilePath(tempFile.path);
-      final textRecognizer =
-          TextRecognizer(script: TextRecognitionScript.latin);
-      final recognizedText = await textRecognizer.processImage(inputImage);
-      await textRecognizer.close();
-
-      final allLines = <TextLine>[];
-      for (final block in recognizedText.blocks) {
-        allLines.addAll(block.lines);
-      }
-      allLines.sort((a, b) => a.boundingBox.top.compareTo(b.boundingBox.top));
-
-      final lines = <String>[];
-      for (final line in allLines) {
-        final t = line.text.trim();
-        if (t.isNotEmpty) lines.add(t);
-      }
-
-      // ignore: avoid_print
-      print('[SEN HỒNG OCR BACK] ML Kit nhận diện ${lines.length} dòng từ ảnh mặt sau');
-
+    final nativeScan = await _tryNativeScanBytes(bytes, 'back');
+    if (nativeScan != null && nativeScan.lines.isNotEmpty) {
       return parseBackTextLines(
-        lines,
+        nativeScan.lines,
         frontData: frontData,
         knownCccd12: knownCccd12,
       );
-    } catch (e) {
-      // ignore: avoid_print
-      print('[SEN HỒNG OCR BACK] Lỗi nhận diện mặt sau: $e');
-      if (frontData != null && frontData.hasBacKeys) {
-        return BackCccdResult(
-          mrzResult: MrzResult(
-            documentNumber: frontData.documentNumber!,
-            birthDateYYMMDD: frontData.birthDateYYMMDD!,
-            expiryDateYYMMDD: frontData.expiryDateYYMMDD!,
-            fullName: frontData.fullName ?? '',
-            isValidChecksum: true,
-            wasAutoCorrected: true,
-            fullCccdNumber: frontData.cccdNumber,
-          ),
-        );
-      }
-      return null;
-    } finally {
-      if (tempFile.existsSync()) {
-        try {
-          await tempFile.delete();
-        } catch (_) {}
-      }
     }
+    if (frontData != null && frontData.hasBacKeys) {
+      return BackCccdResult(
+        mrzResult: MrzResult(
+          documentNumber: frontData.documentNumber!,
+          birthDateYYMMDD: frontData.birthDateYYMMDD!,
+          expiryDateYYMMDD: frontData.expiryDateYYMMDD!,
+          fullName: frontData.fullName ?? '',
+          isValidChecksum: true,
+          wasAutoCorrected: true,
+          fullCccdNumber: frontData.cccdNumber,
+        ),
+      );
+    }
+    return null;
   }
 
   /// Hàm thuần (testable) bóc tách văn bản OCR mặt sau thẻ CCCD / Căn cước 2024.
@@ -762,41 +882,20 @@ class MrzScanner {
   /// Quét tự động từ dữ liệu bytes ảnh mặt trước thẻ (JPEG/PNG)
   /// Trích xuất: 12 số CCCD, 9 số cuối (BAC docNum), Ngày sinh, Ngày hết hạn, Họ tên, Giới tính, Quốc tịch, Quê quán, Nơi thường trú.
   static Future<FrontCccdResult?> scanFrontCard(Uint8List bytes) async {
-    final tempDir = Directory.systemTemp;
-    final tempFile = File(
-        '${tempDir.path}/front_card_${DateTime.now().millisecondsSinceEpoch}.jpg');
-    try {
-      await tempFile.writeAsBytes(bytes);
-      final inputImage = InputImage.fromFilePath(tempFile.path);
-      final textRecognizer =
-          TextRecognizer(script: TextRecognitionScript.latin);
-      final recognizedText = await textRecognizer.processImage(inputImage);
-      await textRecognizer.close();
-
-      final allLines = <TextLine>[];
-      for (final block in recognizedText.blocks) {
-        allLines.addAll(block.lines);
-      }
-      allLines.sort((a, b) => a.boundingBox.top.compareTo(b.boundingBox.top));
-      final orderedLines =
-          allLines.map((e) => e.text.trim()).where((e) => e.isNotEmpty).toList();
-
-      final result =
-          parseFrontText(recognizedText.text, orderedLines: orderedLines);
-      // ignore: avoid_print
-      print('[SEN HỒNG OCR FRONT] Kết quả bóc tách mặt trước: $result');
-      return result;
-    } catch (e) {
-      // ignore: avoid_print
-      print('[SEN HỒNG OCR FRONT] Lỗi nhận diện mặt trước: $e');
-      return null;
-    } finally {
-      if (tempFile.existsSync()) {
-        try {
-          await tempFile.delete();
-        } catch (_) {}
+    final nativeScan = await _tryNativeScanBytes(bytes, 'front');
+    if (nativeScan != null) {
+      final qr = nativeScan.qrRaw != null ? parseFrontQrCode(nativeScan.qrRaw!) : null;
+      final ocr = nativeScan.lines.isNotEmpty
+          ? parseFrontText(
+              nativeScan.lines.join('\n'),
+              orderedLines: nativeScan.lines,
+            )
+          : null;
+      if (qr != null || ocr != null) {
+        return mergeFrontQrAndOcr(qr: qr, ocr: ocr);
       }
     }
+    return null;
   }
 
   /// Hàm thuần (testable) bóc tách văn bản OCR mặt trước thẻ CCCD / Căn cước 2024.

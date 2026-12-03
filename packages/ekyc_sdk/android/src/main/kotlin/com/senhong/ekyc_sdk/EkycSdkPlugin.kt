@@ -2,6 +2,7 @@ package com.senhong.ekyc_sdk
 
 import androidx.annotation.VisibleForTesting
 import com.senhong.ekyc_sdk.camera.AndroidCameraModuleDelegate
+import com.senhong.ekyc_sdk.card.AndroidCardScannerDelegate
 import com.senhong.ekyc_sdk.nfc.AndroidNfcModuleDelegate
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -19,17 +20,21 @@ import io.flutter.plugin.common.PluginRegistry
 class EkycSdkPlugin @VisibleForTesting internal constructor(
     private val nfcDelegate: NfcModuleDelegate,
     private val cameraDelegate: CameraModuleDelegate,
+    private val cardScannerDelegate: CardScannerModuleDelegate = AndroidCardScannerDelegate(),
 ) : FlutterPlugin, ActivityAware {
 
     constructor() : this(
         nfcDelegate = AndroidNfcModuleDelegate(),
         cameraDelegate = AndroidCameraModuleDelegate(),
+        cardScannerDelegate = AndroidCardScannerDelegate(),
     )
 
     private var nfcMethodChannel: MethodChannel? = null
     private var nfcProgressChannel: EventChannel? = null
     private var cameraMethodChannel: MethodChannel? = null
     private var cameraEventChannel: EventChannel? = null
+    private var cardScannerMethodChannel: MethodChannel? = null
+    private var cardScannerEventChannel: EventChannel? = null
     private var activityBinding: ActivityPluginBinding? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -38,6 +43,7 @@ class EkycSdkPlugin @VisibleForTesting internal constructor(
 
         nfcDelegate.onAttachedToEngine(context, messenger)
         cameraDelegate.onAttachedToEngine(context, messenger, binding.textureRegistry)
+        cardScannerDelegate.onAttachedToEngine(context, messenger, binding.textureRegistry)
 
         nfcMethodChannel = MethodChannel(messenger, EkycSdkChannels.NFC_METHOD_CHANNEL).apply {
             setMethodCallHandler { call, result ->
@@ -72,6 +78,23 @@ class EkycSdkPlugin @VisibleForTesting internal constructor(
                 }
             })
         }
+
+        cardScannerMethodChannel = MethodChannel(messenger, EkycSdkChannels.CARD_SCANNER_METHOD_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                cardScannerDelegate.onMethodCall(call, result)
+            }
+        }
+        cardScannerEventChannel = EventChannel(messenger, EkycSdkChannels.CARD_SCANNER_EVENT_CHANNEL).apply {
+            setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    cardScannerDelegate.onEventsListen(arguments, events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    cardScannerDelegate.onEventsCancel(arguments)
+                }
+            })
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -79,14 +102,19 @@ class EkycSdkPlugin @VisibleForTesting internal constructor(
         nfcProgressChannel?.setStreamHandler(null)
         cameraMethodChannel?.setMethodCallHandler(null)
         cameraEventChannel?.setStreamHandler(null)
+        cardScannerMethodChannel?.setMethodCallHandler(null)
+        cardScannerEventChannel?.setStreamHandler(null)
 
         nfcMethodChannel = null
         nfcProgressChannel = null
         cameraMethodChannel = null
         cameraEventChannel = null
+        cardScannerMethodChannel = null
+        cardScannerEventChannel = null
 
         nfcDelegate.onDetachedFromEngine()
         cameraDelegate.onDetachedFromEngine()
+        cardScannerDelegate.onDetachedFromEngine()
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
@@ -118,9 +146,13 @@ class EkycSdkPlugin @VisibleForTesting internal constructor(
         if (cameraDelegate is PluginRegistry.RequestPermissionsResultListener) {
             binding.addRequestPermissionsResultListener(cameraDelegate)
         }
+        if (cardScannerDelegate is PluginRegistry.RequestPermissionsResultListener) {
+            binding.addRequestPermissionsResultListener(cardScannerDelegate)
+        }
 
         nfcDelegate.onAttachedToActivity(binding.activity)
         cameraDelegate.onAttachedToActivity(binding.activity)
+        cardScannerDelegate.onAttachedToActivity(binding.activity)
     }
 
     private fun detachActivityBinding() {
@@ -134,9 +166,13 @@ class EkycSdkPlugin @VisibleForTesting internal constructor(
         if (cameraDelegate is PluginRegistry.RequestPermissionsResultListener) {
             current.removeRequestPermissionsResultListener(cameraDelegate)
         }
+        if (cardScannerDelegate is PluginRegistry.RequestPermissionsResultListener) {
+            current.removeRequestPermissionsResultListener(cardScannerDelegate)
+        }
         activityBinding = null
 
         nfcDelegate.onDetachedFromActivity()
         cameraDelegate.onDetachedFromActivity()
+        cardScannerDelegate.onDetachedFromActivity()
     }
 }

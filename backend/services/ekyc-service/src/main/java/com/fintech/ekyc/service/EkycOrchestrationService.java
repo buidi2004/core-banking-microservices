@@ -263,7 +263,7 @@ public class EkycOrchestrationService {
                 String backKey = backBytes != null ? storeMedia(userId, body.getSessionId(), "back", backBytes) : null;
 
                 EkycApplicationEntity app = persistOnboardingApplication(
-                        userId, body.getSessionId(), decision, realDocNum, nfcData,
+                        userId, body.getSessionId(), decision, realDocNum, nfcData, paRes,
                         livenessRes.livenessScore(), matchRes.similarity(),
                         errorMessage, chipKey, frontKey, backKey, selfieKey);
 
@@ -675,6 +675,7 @@ public class EkycOrchestrationService {
             String decision,
             String realDocNum,
             Map<String, Object> nfcData,
+            PassiveAuthenticationPort.PassiveAuthResult paRes,
             double livenessScore,
             Double similarity,
             String reason,
@@ -720,6 +721,20 @@ public class EkycOrchestrationService {
             } catch (Exception ignored) {
             }
         }
+        if (paRes != null) {
+            app.setPaStatus(paRes.status().name());
+            app.setPaDscSubject(paRes.dscSubject());
+            app.setPaCscaSubject(paRes.cscaSubject());
+            Object fp = paRes.diagnostics() != null ? paRes.diagnostics().get("dscFingerprintSha256") : null;
+            if (fp != null) {
+                app.setPaDscFingerprintSha256(fp.toString());
+            }
+            if (paRes.verifiedDataGroups() != null && !paRes.verifiedDataGroups().isEmpty()) {
+                app.setPaVerifiedDgs(String.join(",", paRes.verifiedDataGroups()));
+            }
+            app.setPaErrorCode(paRes.errorCode());
+            app.setPaVerifiedAt(Instant.now());
+        }
         return applicationRepository.save(app);
     }
 
@@ -749,8 +764,22 @@ public class EkycOrchestrationService {
     }
 
     private String storeMedia(String userId, String sessionId, String kind, byte[] bytes) {
-        String key = userId + "/" + sessionId + "/" + kind + ".jpg";
-        storagePort.putObject(key, bytes, "image/jpeg");
+        String ext = ".jpg";
+        String contentType = "image/jpeg";
+        if (bytes != null && bytes.length >= 8) {
+            if ((bytes[0] & 0xFF) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47) {
+                ext = ".png";
+                contentType = "image/png";
+            } else if ((bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0x00 && bytes[3] == 0x0C
+                    && bytes[4] == 0x6A && bytes[5] == 0x50 && bytes[6] == 0x20 && bytes[7] == 0x20)
+                    || ((bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0x4F
+                    && (bytes[2] & 0xFF) == 0xFF && (bytes[3] & 0xFF) == 0x51)) {
+                ext = ".jp2";
+                contentType = "image/jp2";
+            }
+        }
+        String key = userId + "/" + sessionId + "/" + kind + ext;
+        storagePort.putObject(key, bytes, contentType);
         return key;
     }
 

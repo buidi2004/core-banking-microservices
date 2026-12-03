@@ -142,6 +142,7 @@ void main() {
         ('AUTH_FAILED_CAN', ChipReadErrorCode.authFailedCan),
         ('NOT_ISODEP', ChipReadErrorCode.notIsoDepTag),
         ('INTEGRITY_FAILURE', ChipReadErrorCode.integrityFailure),
+        ('TIMEOUT', ChipReadErrorCode.timeout),
         ('CANCELLED', ChipReadErrorCode.cancelled),
       ]) {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -168,6 +169,59 @@ void main() {
           ),
         );
       }
+    });
+
+    test('readCccdChip skips isNfcAvailable check when skipAvailabilityCheck is true', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(methodChannel, (call) async {
+        recordedCalls.add(call);
+        if (call.method == 'readChip') {
+          return <String, dynamic>{
+            'authMethod': 'BAC (MRZ)',
+            'dataGroupsRead': ['DG1', 'DG2', 'DG13', 'SOD'],
+            'dg1Present': true,
+            'dg2Present': false,
+            'dg11Present': false,
+            'dg12Present': false,
+            'dg13Present': false,
+            'sodPresent': true,
+            'mrzDocumentNumber': '204001234',
+            'cccdNumber': '079204001234',
+            'fullName': 'NGUYEN VAN AN',
+            'dateOfBirth': '01/01/1999',
+            'expiryDate': '01/01/2035',
+            'gender': 'Nam',
+            'nationality': 'Việt Nam',
+            'readDurationMs': 840,
+            'paEvidence': <String, dynamic>{
+              'format': 'ICAO_9303_PA_V1',
+              'authMethod': 'BAC (MRZ)',
+              'cardAccessPresent': false,
+              'sodBytes': base64Encode([0x77, 0x02, 0x05, 0x00]),
+              'dataGroups': <String, dynamic>{
+                'DG1': base64Encode([0x61, 0x02, 0x00, 0x00]),
+                'DG2': base64Encode([0x75, 0x02, 0x00, 0x00]),
+              },
+            },
+          };
+        }
+        return null;
+      });
+
+      final service = ChipReaderService(
+        nativeClient: NativeNfcChannelClient(
+          methodChannel: methodChannel,
+          progressChannel: eventChannel,
+        ),
+      );
+      await service.readCccdChip(
+        documentNumber: '079204001234',
+        birthDateYYMMDD: '990101',
+        expiryDateYYMMDD: '350101',
+        skipAvailabilityCheck: true,
+      );
+
+      expect(recordedCalls.map((c) => c.method), ['readChip']);
     });
 
     test('cancelSession invokes cancelRead on native channel', () async {

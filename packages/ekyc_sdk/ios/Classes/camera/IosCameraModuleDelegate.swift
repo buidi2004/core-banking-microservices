@@ -20,8 +20,10 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
 
     private var captureSession: AVCaptureSession?
     private var activeDevice: AVCaptureDevice?
-    private let videoOutput = AVCaptureVideoDataOutput()
+    private var videoOutput: AVCaptureVideoDataOutput?
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private var currentSessionId: String?
+    private var activeEventSessionId: String?
 
     private var livenessAnalyzer = IosCameraLivenessAnalyzer(challenges: IosChallengeType.defaultList())
     private let attestationCollector = IosCameraAttestationCollector()
@@ -50,11 +52,17 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
     }
 
     public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+        activeEventSessionId = arguments as? String
         eventSink = events
         return nil
     }
 
     public func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        let cancelId = arguments as? String
+        if cancelId != nil && activeEventSessionId != nil && cancelId != activeEventSessionId {
+            return nil
+        }
+        activeEventSessionId = nil
         eventSink = nil
         return nil
     }
@@ -79,10 +87,16 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
             result(true)
         case "captureVerificationBundle":
             handleCaptureVerificationBundle(result: result)
+        case "normalizeJpeg":
+            handleNormalizeJpeg(call, result: result)
         case "setTorch":
             handleSetTorch(call, result: result)
         case "dispose":
-            releaseCameraResources()
+            let args = call.arguments as? [String: Any]
+            let reqId = args?["sessionId"] as? String
+            if reqId == nil || currentSessionId == nil || reqId == currentSessionId {
+                releaseCameraResources()
+            }
             result(true)
         default:
             result(FlutterMethodNotImplemented)
@@ -126,12 +140,19 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
         let challenges = parseChallenges(args["challenges"] as? [Any])
 
         releaseCameraResources()
+        cleanupStaleTempSelfies()
+        let reqSessionId = args["sessionId"] as? String
 
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
+            self.currentSessionId = reqSessionId
 
+            var deviceTypes: [AVCaptureDevice.DeviceType] = [.builtInTrueDepthCamera, .builtInWideAngleCamera]
+            if #available(iOS 17.0, *) {
+                deviceTypes.append(contentsOf: [.external, .continuityCamera])
+            }
             let discovery = AVCaptureDevice.DiscoverySession(
-                deviceTypes: [.builtInTrueDepthCamera, .builtInWideAngleCamera],
+                deviceTypes: deviceTypes,
                 mediaType: .video,
                 position: position
             )
@@ -162,19 +183,21 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
                 return
             }
 
-            self.videoOutput.alwaysDiscardsLateVideoFrames = true
-            self.videoOutput.videoSettings = [
+            let output = AVCaptureVideoDataOutput()
+            output.alwaysDiscardsLateVideoFrames = true
+            output.videoSettings = [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             ]
-            self.videoOutput.setSampleBufferDelegate(self, queue: self.sessionQueue)
-            if session.canAddOutput(self.videoOutput) {
-                session.addOutput(self.videoOutput)
+            output.setSampleBufferDelegate(self, queue: self.sessionQueue)
+            if session.canAddOutput(output) {
+                session.addOutput(output)
             }
-            if let connection = self.videoOutput.connection(with: .video), connection.isVideoOrientationSupported {
+            if let connection = output.connection(with: .video), connection.isVideoOrientationSupported {
                 connection.videoOrientation = .portrait
             }
             session.commitConfiguration()
 
+            self.videoOutput = output
             self.captureSession = session
             self.activeDevice = selectedDevice
             self.livenessAnalyzer = IosCameraLivenessAnalyzer(challenges: challenges)
@@ -203,7 +226,42 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
                     "cameraId": selectedDevice.uniqueID,
                     "lensFacing": lensStr,
                     "hardwareLevel": "AVFOUNDATION",
+                    "isMirrored": false,
                 ])
+            }
+        }
+    }
+
+    private func handleNormalizeJpeg(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        let args = call.arguments as? [String: Any] ?? [:]
+        guard let typed = args["bytes"] as? FlutterStandardTypedData, !typed.data.isEmpty else {
+            result(nil)
+            return
+        }
+        let maxWidth = min(max((args["maxWidth"] as? Int) ?? 1080, 240), 2160)
+        let qualityVal = Double(min(max((args["quality"] as? Int) ?? 88, 75), 95)) / 100.0
+        sessionQueue.async { [weak self] in
+            guard let self = self,
+                  let ci = CIImage(data: typed.data, options: [.applyOrientationProperty: true]) else {
+                DispatchQueue.main.async { result(nil) }
+                return
+            }
+            let srcW = ci.extent.width
+            let target: CIImage
+            if srcW > CGFloat(maxWidth), srcW > 0 {
+                let scale = CGFloat(maxWidth) / srcW
+                target = ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            } else {
+                target = ci
+            }
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let jpeg = self.ciContext.jpegRepresentation(
+                of: target,
+                colorSpace: colorSpace,
+                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: qualityVal]
+            )
+            DispatchQueue.main.async {
+                result(jpeg.map { FlutterStandardTypedData(bytes: $0) })
             }
         }
     }
@@ -250,6 +308,17 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
             if let ready = self.pendingBundle {
                 DispatchQueue.main.async { result(ready) }
                 return
+            }
+            guard self.captureSession != nil else {
+                DispatchQueue.main.async {
+                    result(FlutterError(code: "camera_not_initialized", message: "Camera chưa sẵn sàng để chụp ảnh xác thực", details: nil))
+                }
+                return
+            }
+            if let previous = self.pendingCaptureResult {
+                DispatchQueue.main.async {
+                    previous(FlutterError(code: "cancelled_by_new_request", message: "Đã thay thế bởi yêu cầu thu ảnh mới", details: nil))
+                }
             }
             self.pendingCaptureResult = result
             self.capturingBest = true
@@ -320,13 +389,17 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
         if evaluation.shouldCaptureBestFrame {
             streamActive = false
             capturingBest = true
+            var recordedAuxSample = false
             if auxFramesJpeg.isEmpty, let aux = encodeJpeg(from: pixelBuffer, maxWidth: targetAuxMaxWidth, quality: 0.86) {
                 auxFramesJpeg.append(aux.data)
                 attestationCollector.recordSample(sampleBuffer: sampleBuffer, device: activeDevice, width: aux.width, height: aux.height)
+                recordedAuxSample = true
             }
             emitEvaluationEvent(evaluation)
             if let bestJpeg = encodeJpeg(from: pixelBuffer, maxWidth: targetBestMaxWidth, quality: 0.92) {
-                attestationCollector.recordSample(sampleBuffer: sampleBuffer, device: activeDevice, width: bestJpeg.width, height: bestJpeg.height)
+                if !recordedAuxSample {
+                    attestationCollector.recordSample(sampleBuffer: sampleBuffer, device: activeDevice, width: bestJpeg.width, height: bestJpeg.height)
+                }
                 finalizeBundle(bestJpeg: bestJpeg.data)
             } else {
                 capturingBest = false
@@ -454,16 +527,43 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
         }
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
+            self.currentSessionId = nil
             self.streamActive = false
             self.capturingBest = false
             self.captureSession?.stopRunning()
+            if let session = self.captureSession, let output = self.videoOutput {
+                session.beginConfiguration()
+                session.removeOutput(output)
+                session.commitConfiguration()
+            }
+            self.videoOutput?.setSampleBufferDelegate(nil, queue: nil)
+            self.videoOutput = nil
             self.captureSession = nil
             self.activeDevice = nil
             self.pendingBundle = nil
-            self.pendingCaptureResult = nil
+            if let pendingCb = self.pendingCaptureResult {
+                self.pendingCaptureResult = nil
+                DispatchQueue.main.async {
+                    pendingCb(FlutterError(code: "camera_disposed", message: "Camera đã đóng trước khi hoàn tất chụp ảnh", details: nil))
+                }
+            }
             self.pixelBufferLock.lock()
             self.latestPixelBuffer = nil
             self.pixelBufferLock.unlock()
+        }
+    }
+
+    private func cleanupStaleTempSelfies() {
+        let tmpDir = FileManager.default.temporaryDirectory
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: tmpDir, includingPropertiesForKeys: [.contentModificationDateKey]) else {
+            return
+        }
+        let cutoff = Date().addingTimeInterval(-30)
+        for url in urls where url.lastPathComponent.hasPrefix("ekyc_best_") && url.pathExtension == "jpg" {
+            let modDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            if modDate < cutoff {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
     }
 }

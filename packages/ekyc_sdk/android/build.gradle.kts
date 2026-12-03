@@ -67,8 +67,10 @@ dependencies {
     implementation("androidx.concurrent:concurrent-futures:1.2.0")
     implementation("com.google.guava:guava:33.5.0-android")
 
-    // Native ML Kit Face Detection (AI-2)
+    // Native ML Kit Face + Text OCR + QR Barcode Scanning (pinned to :app resolved versions)
     implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     // Native NFC ISO-DEP + ICAO 9303 PACE/BAC + BouncyCastle (AI-1)
     implementation("org.jmrtd:jmrtd:0.8.11")

@@ -59,6 +59,7 @@ dist/
 .pub-cache/
 .pub/
 build/
+.gradle/
 mobile/.dart_tool/
 mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies

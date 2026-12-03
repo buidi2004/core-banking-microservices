@@ -233,76 +233,69 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildFeaturedServiceCard(Map<String, dynamic> item, int index) {
+  static const BorderRadius _quickServiceCardRadius =
+      BorderRadius.all(Radius.circular(28));
+
+  Widget _buildQuickServiceCardShell({
+    required Map<String, dynamic> item,
+    required int entranceIndex,
+    required double pressedScale,
+    required double shadowBlur,
+    required double shadowOffsetY,
+    required Widget child,
+    double? height,
+  }) {
     final tokens = SenThemeTokens.of(context);
     final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
-    return Expanded(
-      child: SoftStaggerEntrance(
-        index: index,
-        slideOffset: 10.0,
-        child: SoftPressScale(
-          pressedScale: 0.965,
+    final borderColor = isDefaultTheme
+        ? Colors.white.withValues(alpha: 0.95)
+        : Color.lerp(
+            Colors.white,
+            tokens.buttonOutlinedBorder,
+            0.25,
+          )!;
+    final shadowColor = isDefaultTheme
+        ? const Color(0xFF17324D).withValues(alpha: 0.10)
+        : tokens.brandPrimaryDark.withValues(alpha: 0.12);
+
+    // Đặt boxShadow trên Container ngoài thay vì Ink để tránh _RenderInkFeatures
+    // cắt vuông shadow (clipRect), đồng thời đồng bộ borderRadius 28 cho Material/InkWell.
+    return SoftStaggerEntrance(
+      index: entranceIndex,
+      slideOffset: 10.0,
+      child: SoftPressScale(
+        pressedScale: pressedScale,
+        child: Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: _serviceSurface(item, tokens),
+            borderRadius: _quickServiceCardRadius,
+            boxShadow: [
+              BoxShadow(
+                color: shadowColor,
+                blurRadius: shadowBlur,
+                offset: Offset(0, shadowOffsetY),
+              ),
+            ],
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: _quickServiceCardRadius,
+            border: Border.all(
+              color: borderColor,
+              width: 1.2,
+            ),
+          ),
           child: Material(
-            color: Colors.transparent,
+            type: MaterialType.transparency,
+            borderRadius: _quickServiceCardRadius,
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () {
                 HapticFeedback.lightImpact();
                 _pushRoute(_serviceRoute(item));
               },
-              borderRadius: BorderRadius.circular(22),
-              child: Ink(
-                height: 116,
-                decoration: BoxDecoration(
-                  color: _serviceSurface(item, tokens),
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(
-                    color: isDefaultTheme
-                        ? Colors.white.withOpacity(0.95)
-                        : Color.lerp(
-                            Colors.white,
-                            tokens.buttonOutlinedBorder,
-                            0.25,
-                          )!,
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDefaultTheme
-                          ? const Color(0xFF17324D).withOpacity(0.10)
-                          : tokens.brandPrimaryDark.withValues(alpha: 0.12),
-                      blurRadius: 16,
-                      offset: const Offset(0, 7),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: 14,
-                      top: 14,
-                      right: 68,
-                      child: Text(
-                        _serviceLabel(item),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.titleSmall(
-                          color: AppColors.textPrimaryLight,
-                        ).copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    Positioned(
-                      right: 6,
-                      bottom: 1,
-                      child: _serviceArtwork(
-                        item,
-                        88,
-                        entranceGleam: true,
-                        gleamDelayMs: index * 110,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              borderRadius: _quickServiceCardRadius,
+              child: child,
             ),
           ),
         ),
@@ -310,70 +303,73 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildServiceTile(Map<String, dynamic> item, int index) {
-    final tokens = SenThemeTokens.of(context);
-    final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
-    return SoftStaggerEntrance(
-      index: index + 2,
-      slideOffset: 10.0,
-      child: SoftPressScale(
-        pressedScale: 0.955,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              _pushRoute(_serviceRoute(item));
-            },
-            borderRadius: BorderRadius.circular(20),
-            child: Ink(
-              decoration: BoxDecoration(
-                color: _serviceSurface(item, tokens),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: isDefaultTheme
-                      ? Colors.white.withOpacity(0.95)
-                      : Color.lerp(
-                          Colors.white,
-                          tokens.buttonOutlinedBorder,
-                          0.25,
-                        )!,
-                  width: 1.2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: isDefaultTheme
-                        ? const Color(0xFF17324D).withOpacity(0.10)
-                        : tokens.brandPrimaryDark.withValues(alpha: 0.12),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _serviceArtwork(
-                      item,
-                      48,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _serviceLabel(item),
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodySmall(
-                        color: const Color(0xFF061F42),
-                      ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
+  Widget _buildFeaturedServiceCard(Map<String, dynamic> item, int index) {
+    return Expanded(
+      child: _buildQuickServiceCardShell(
+        item: item,
+        entranceIndex: index,
+        pressedScale: 0.965,
+        shadowBlur: 16,
+        shadowOffsetY: 7,
+        height: 116,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 14,
+              top: 14,
+              right: 68,
+              child: Text(
+                _serviceLabel(item),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.titleSmall(
+                  color: AppColors.textPrimaryLight,
+                ).copyWith(fontWeight: FontWeight.w600),
               ),
             ),
-          ),
+            Positioned(
+              right: 6,
+              bottom: 1,
+              child: _serviceArtwork(
+                item,
+                88,
+                entranceGleam: true,
+                gleamDelayMs: index * 110,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildServiceTile(Map<String, dynamic> item, int index) {
+    return _buildQuickServiceCardShell(
+      item: item,
+      entranceIndex: index + 2,
+      pressedScale: 0.955,
+      shadowBlur: 14,
+      shadowOffsetY: 6,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _serviceArtwork(
+              item,
+              48,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              _serviceLabel(item),
+              textAlign: TextAlign.center,
+              style: AppTypography.bodySmall(
+                color: const Color(0xFF061F42),
+              ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
     );
@@ -856,7 +852,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   16,
                                   (heroHeight - 24).clamp(0.0, double.infinity),
                                   16,
-                                  8,
+                                  10,
                                 ),
                                 child: RepaintBoundary(
                                   child: Column(
@@ -874,6 +870,7 @@ class _HomeScreenState extends State<HomeScreen>
                                       const SizedBox(height: 10),
                                       GridView.builder(
                                         shrinkWrap: true,
+                                        clipBehavior: Clip.none,
                                         padding: EdgeInsets.zero,
                                         physics:
                                             const NeverScrollableScrollPhysics(),
@@ -904,7 +901,7 @@ class _HomeScreenState extends State<HomeScreen>
                     const SliverToBoxAdapter(
                       child: RepaintBoundary(
                         child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
+                          padding: EdgeInsets.fromLTRB(0, 8, 0, 2),
                           child: CurvedPromoBanner(),
                         ),
                       ),

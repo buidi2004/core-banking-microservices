@@ -46,21 +46,21 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest());
       await tester.pumpAndSettle();
 
-      // Step 1: Front ID
+      // Step 1: Auto-Scan CCCD (2 sides)
       expect(find.text('Xác Thực eKYC (Bước 1/3)'), findsOneWidget);
-      expect(find.text('Chụp mặt trước CCCD gắn chip'), findsOneWidget);
+      expect(find.text('Quét CCCD gắn chip (2 mặt tự động)'), findsOneWidget);
 
-      // Advance to Step 2: Back ID
-      await tester.tap(find.text('Chụp ảnh & Tiếp tục'));
+      // Advance to Step 2: NFC Chip Reading
+      await tester.tap(find.text('Bắt đầu quét CCCD'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
 
       expect(find.text('Xác Thực eKYC (Bước 2/3)'), findsOneWidget);
-      expect(find.text('Chụp mặt sau CCCD gắn chip'), findsOneWidget);
+      expect(find.text('Đọc Chip CCCD qua sóng NFC'), findsOneWidget);
 
       // Advance to Step 3: Face Liveness
-      await tester.tap(find.text('Chụp ảnh & Tiếp tục'));
+      await tester.tap(find.text('Quét Chip NFC & Tiếp tục'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pump(const Duration(milliseconds: 300));
@@ -89,7 +89,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Advance to Step 2
-      await tester.tap(find.text('Chụp ảnh & Tiếp tục'));
+      await tester.tap(find.text('Bắt đầu quét CCCD'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
@@ -120,6 +120,25 @@ void main() {
 
       // Navigates to NFC reader
       expect(find.text('NFC Reader Screen'), findsOneWidget);
+    });
+
+    testWidgets('EKycScreen Step 1-3 renders cleanly without overflow on compact 320x568 viewport', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(createWidgetUnderTest());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bắt đầu quét CCCD'), findsOneWidget);
+      await tester.tap(find.text('Bắt đầu quét CCCD'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Xác Thực eKYC (Bước 2/3)'), findsOneWidget);
+      expect(find.text('Bỏ qua NFC, sang quét khuôn mặt →'), findsOneWidget);
     });
   });
 }

@@ -36,6 +36,7 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.senhong.ekyc_sdk.CameraModuleDelegate
+import com.senhong.ekyc_sdk.internal.SafeTaskExecutor
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -46,6 +47,7 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 private data class VerificationBundle(
     val bestFrameJpegBytes: ByteArray,
@@ -78,7 +80,7 @@ class AndroidCameraModuleDelegate :
     private var activity: Activity? = null
 
     private var eventSink: EventChannel.EventSink? = null
-    private var analysisExecutor: ExecutorService? = null
+    private var analysisExecutor: ExecutorService = SafeTaskExecutor.newDaemonSingleThreadExecutor("ekyc-face-analysis")
     private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var imageAnalysis: ImageAnalysis? = null
@@ -97,6 +99,14 @@ class AndroidCameraModuleDelegate :
     private val streamActive = AtomicBoolean(false)
     private val processingFrame = AtomicBoolean(false)
     private val capturingBest = AtomicBoolean(false)
+    private val sessionGeneration = AtomicLong(0L)
+    private var imageHelperExecutor: ExecutorService = SafeTaskExecutor.newDaemonSingleThreadExecutor("ekyc-face-helper")
+
+    @Volatile
+    private var currentSessionId: String? = null
+
+    @Volatile
+    private var activeEventStreamSessionId: String? = null
 
     @Volatile
     private var lastProcessedAtMs = 0L
@@ -120,10 +130,18 @@ class AndroidCameraModuleDelegate :
         this.appContext = applicationContext
         this.textureRegistry = textureRegistry
         this.attestationCollector = CameraAttestationCollector(applicationContext)
+        if (analysisExecutor.isShutdown) {
+            analysisExecutor = SafeTaskExecutor.newDaemonSingleThreadExecutor("ekyc-face-analysis")
+        }
+        if (imageHelperExecutor.isShutdown) {
+            imageHelperExecutor = SafeTaskExecutor.newDaemonSingleThreadExecutor("ekyc-face-helper")
+        }
     }
 
     override fun onDetachedFromEngine() {
         releaseCameraResources()
+        runCatching { analysisExecutor.shutdown() }
+        runCatching { imageHelperExecutor.shutdown() }
         appContext = null
         textureRegistry = null
         attestationCollector = null
@@ -143,10 +161,19 @@ class AndroidCameraModuleDelegate :
     }
 
     override fun onEventsListen(arguments: Any?, events: EventChannel.EventSink?) {
+        activeEventStreamSessionId = arguments as? String
         eventSink = events
     }
 
     override fun onEventsCancel(arguments: Any?) {
+        val cancelSessionId = arguments as? String
+        if (cancelSessionId != null &&
+            activeEventStreamSessionId != null &&
+            cancelSessionId != activeEventStreamSessionId
+        ) {
+            return
+        }
+        activeEventStreamSessionId = null
         eventSink = null
     }
 
@@ -159,12 +186,38 @@ class AndroidCameraModuleDelegate :
                 result.success(true)
             }
             "captureVerificationBundle" -> handleCaptureVerificationBundle(result)
+            "normalizeJpeg" -> handleNormalizeJpeg(call, result)
             "setTorch" -> handleSetTorch(call, result)
             "dispose" -> {
-                releaseCameraResources()
+                val reqSessionId = call.argument<String>("sessionId")
+                val activeId = currentSessionId
+                if (reqSessionId == null || activeId == null || reqSessionId == activeId) {
+                    releaseCameraResources()
+                }
                 result.success(true)
             }
             else -> result.notImplemented()
+        }
+    }
+
+    private fun handleNormalizeJpeg(call: MethodCall, result: MethodChannel.Result) {
+        val raw = call.argument<ByteArray>("bytes")
+        if (raw == null || raw.isEmpty()) {
+            result.success(null)
+            return
+        }
+        val maxWidth = (call.argument<Number>("maxWidth")?.toInt() ?: DEFAULT_BEST_MAX_WIDTH).coerceIn(240, 2160)
+        val quality = (call.argument<Number>("quality")?.toInt() ?: 88).coerceIn(75, 95)
+        imageHelperExecutor.execute {
+            val normalized = runCatching {
+                YuvToJpegConverter.normalizeJpegBytes(
+                    rawJpeg = raw,
+                    maxWidth = maxWidth,
+                    fallbackRotation = 0,
+                    quality = quality,
+                ).jpegBytes
+            }.getOrNull()
+            mainHandler.post { result.success(normalized) }
         }
     }
 
@@ -225,6 +278,9 @@ class AndroidCameraModuleDelegate :
             }
 
         releaseCameraResources()
+        cleanupStaleTempSelfies(ctx)
+        currentSessionId = call.argument<String>("sessionId")
+        val generation = sessionGeneration.incrementAndGet()
 
         val lensArg = call.argument<String>("lensDirection")?.lowercase() ?: "front"
         preferredLensDirection = if (lensArg == "back") {
@@ -248,7 +304,9 @@ class AndroidCameraModuleDelegate :
         val collector = attestationCollector ?: CameraAttestationCollector(ctx).also { attestationCollector = it }
         collector.resetSession()
 
-        analysisExecutor = Executors.newSingleThreadExecutor()
+        if (analysisExecutor.isShutdown) {
+            analysisExecutor = SafeTaskExecutor.newDaemonSingleThreadExecutor("ekyc-face-analysis")
+        }
         faceDetector = FaceDetection.getClient(
             FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -260,8 +318,18 @@ class AndroidCameraModuleDelegate :
         val providerFuture = ProcessCameraProvider.getInstance(ctx)
         providerFuture.addListener(
             {
+                if (generation != sessionGeneration.get()) {
+                    mainHandler.post {
+                        result.error("camera_disposed", "Phiên camera đã bị hủy trước khi hoàn tất khởi tạo", null)
+                    }
+                    return@addListener
+                }
                 try {
                     val provider = providerFuture.get()
+                    if (generation != sessionGeneration.get()) {
+                        result.error("camera_disposed", "Phiên camera đã bị hủy trước khi bind", null)
+                        return@addListener
+                    }
                     cameraProvider = provider
 
                     val selector = resolveCameraSelector(provider, preferredLensDirection)
@@ -317,8 +385,8 @@ class AndroidCameraModuleDelegate :
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                         .build()
-                    analysis.setAnalyzer(analysisExecutor!!) { imageProxy ->
-                        handleAnalyzedFrame(imageProxy)
+                    analysis.setAnalyzer(SafeTaskExecutor.wrap(analysisExecutor)) { imageProxy ->
+                        handleAnalyzedFrame(imageProxy, generation)
                     }
                     imageAnalysis = analysis
 
@@ -334,22 +402,35 @@ class AndroidCameraModuleDelegate :
                         .setResolutionSelector(captureResSelector)
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                         .build()
-                    imageCapture = capture
 
                     provider.unbindAll()
-                    val boundCamera = provider.bindToLifecycle(
-                        lifecycleOwner,
-                        selector,
-                        preview,
-                        analysis,
-                        capture,
-                    )
+                    val boundCamera = try {
+                        imageCapture = capture
+                        provider.bindToLifecycle(
+                            lifecycleOwner,
+                            selector,
+                            preview,
+                            analysis,
+                            capture,
+                        )
+                    } catch (_: IllegalArgumentException) {
+                        // Thiết bị Camera2 LEGACY/LIMITED không hỗ trợ đồng thời Preview + Analysis + ImageCapture:
+                        // Fallback sang Preview + Analysis; ảnh bestFrame lấy từ snapshot phân giải cao của ImageAnalysis.
+                        imageCapture = null
+                        provider.unbindAll()
+                        provider.bindToLifecycle(
+                            lifecycleOwner,
+                            selector,
+                            preview,
+                            analysis,
+                        )
+                    }
                     camera = boundCamera
 
                     val cameraId = runCatching { Camera2CameraInfo.from(boundCamera.cameraInfo).cameraId }.getOrNull()
                     val profile = collector.inspectSelectedCamera(cameraId)
                     val sensorRotation = boundCamera.cameraInfo.sensorRotationDegrees
-                    val resolutionInfo = analysis.resolutionInfo?.resolution
+                    val resolutionInfo = preview.resolutionInfo?.resolution ?: analysis.resolutionInfo?.resolution
                     val rawW = resolutionInfo?.width ?: 960
                     val rawH = resolutionInfo?.height ?: 720
                     val portrait = sensorRotation == 90 || sensorRotation == 270
@@ -365,6 +446,7 @@ class AndroidCameraModuleDelegate :
                             "cameraId" to profile.cameraId,
                             "lensFacing" to profile.lensFacing,
                             "hardwareLevel" to profile.hardwareLevel,
+                            "isMirrored" to false,
                         ),
                     )
                 } catch (e: Exception) {
@@ -422,22 +504,28 @@ class AndroidCameraModuleDelegate :
             return
         }
         if (capturingBest.get()) {
+            pendingBundleCallback?.error("cancelled_by_new_request", "Đã thay thế bởi yêu cầu thu ảnh mới", null)
             pendingBundleCallback = result
             return
         }
         val capture = imageCapture
-        if (capture == null) {
+        if (capture == null && camera == null) {
             result.error("camera_not_initialized", "Camera chưa sẵn sàng để chụp ảnh xác thực", null)
             return
         }
+        if (capture == null) {
+            result.error("capture_pending", "Vui lòng giữ yên khuôn mặt trong khung bầu dục để hoàn tất chụp ảnh", null)
+            return
+        }
+        pendingBundleCallback?.error("cancelled_by_new_request", "Đã thay thế bởi yêu cầu thu ảnh mới", null)
         pendingBundleCallback = result
         capturingBest.set(true)
-        triggerBestFrameCapture(fallbackImageProxy = null)
+        triggerBestFrameCapture(fallbackImageProxy = null, generation = sessionGeneration.get())
     }
 
     @OptIn(androidx.camera.core.ExperimentalGetImage::class)
-    private fun handleAnalyzedFrame(imageProxy: ImageProxy) {
-        if (!streamActive.get() || capturingBest.get()) {
+    private fun handleAnalyzedFrame(imageProxy: ImageProxy, generation: Long) {
+        if (!streamActive.get() || capturingBest.get() || generation != sessionGeneration.get()) {
             imageProxy.close()
             return
         }
@@ -450,86 +538,137 @@ class AndroidCameraModuleDelegate :
 
         val mediaImage = imageProxy.image
         val detector = faceDetector
-        if (mediaImage == null || detector == null) {
+        val bgExecutor = analysisExecutor
+        if (mediaImage == null || detector == null || bgExecutor.isShutdown) {
             processingFrame.set(false)
             imageProxy.close()
             return
         }
 
+        val frameClosed = AtomicBoolean(false)
+        fun releaseProxyOnce() {
+            if (frameClosed.compareAndSet(false, true)) {
+                processingFrame.set(false)
+                runCatching { imageProxy.close() }
+            }
+        }
+        val safeBgExecutor = SafeTaskExecutor.wrap(bgExecutor) { releaseProxyOnce() }
+
         val rotation = imageProxy.imageInfo.rotationDegrees
         val isRotated = rotation == 90 || rotation == 270
         val previewW = if (isRotated) imageProxy.height else imageProxy.width
         val previewH = if (isRotated) imageProxy.width else imageProxy.height
-        val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+        val inputImage = try {
+            InputImage.fromMediaImage(mediaImage, rotation)
+        } catch (_: Exception) {
+            releaseProxyOnce()
+            return
+        }
 
-        detector.process(inputImage)
-            .addOnSuccessListener { faces ->
-                try {
-                    val primary = LivenessAnalyzer.selectPrimaryFace(faces, previewW, previewH)
-                    val metrics = primary?.let {
-                        LivenessAnalyzer.toMetrics(it, previewW, previewH, System.currentTimeMillis())
-                    }
-                    val evaluation = livenessAnalyzer.evaluate(metrics)
+        try {
+            detector.process(inputImage)
+                .addOnSuccessListener(safeBgExecutor) { faces ->
+                    try {
+                        if (generation != sessionGeneration.get()) return@addOnSuccessListener
+                        val primary = LivenessAnalyzer.selectPrimaryFace(faces, previewW, previewH)
+                        val hasCompeting = LivenessAnalyzer.hasCompetingFace(faces, primary)
+                        val metrics = primary?.let {
+                            LivenessAnalyzer.toMetrics(it, previewW, previewH, System.currentTimeMillis())
+                        }
+                        val evaluation = livenessAnalyzer.evaluate(metrics, hasCompetingFace = hasCompeting)
 
-                    if (evaluation.stepJustPassed) {
-                        captureAuxFrameIfNeeded(imageProxy)
-                    }
-
-                    if (evaluation.shouldCaptureBestFrame && capturingBest.compareAndSet(false, true)) {
-                        streamActive.set(false)
-                        if (synchronized(auxFramesJpeg) { auxFramesJpeg.isEmpty() }) {
+                        if (evaluation.stepJustPassed) {
                             captureAuxFrameIfNeeded(imageProxy)
                         }
-                        emitEvaluationEvent(evaluation)
-                        val fallbackSnapshot = runCatching {
-                            YuvToJpegConverter.imageProxyToJpeg(imageProxy, maxWidth = targetBestMaxWidth, quality = 92)
-                        }.getOrNull()
-                        triggerBestFrameCapture(fallbackSnapshot)
-                        return@addOnSuccessListener
-                    }
 
-                    emitEvaluationEvent(evaluation)
-                } finally {
-                    processingFrame.set(false)
-                    imageProxy.close()
+                        if (evaluation.shouldCaptureBestFrame && capturingBest.compareAndSet(false, true)) {
+                            streamActive.set(false)
+                            val capturedNewAux = if (synchronized(auxFramesJpeg) { auxFramesJpeg.isEmpty() }) {
+                                captureAuxFrameIfNeeded(imageProxy)
+                            } else {
+                                false
+                            }
+                            emitEvaluationEvent(evaluation)
+                            val fallbackSnapshot = runCatching {
+                                YuvToJpegConverter.imageProxyToJpeg(imageProxy, maxWidth = targetBestMaxWidth, quality = 92)
+                            }.getOrNull()
+                            releaseProxyOnce()
+                            triggerBestFrameCapture(
+                                fallbackImageProxy = fallbackSnapshot,
+                                generation = generation,
+                                fallbackReusedCurrentAuxFrame = capturedNewAux,
+                            )
+                            return@addOnSuccessListener
+                        }
+
+                        emitEvaluationEvent(evaluation)
+                    } finally {
+                        releaseProxyOnce()
+                    }
                 }
-            }
-            .addOnFailureListener {
-                processingFrame.set(false)
-                imageProxy.close()
-            }
+                .addOnFailureListener(safeBgExecutor) {
+                    releaseProxyOnce()
+                }
+                .addOnCanceledListener(safeBgExecutor) {
+                    releaseProxyOnce()
+                }
+        } catch (_: Exception) {
+            releaseProxyOnce()
+        }
     }
 
-    private fun captureAuxFrameIfNeeded(imageProxy: ImageProxy) {
+    private fun captureAuxFrameIfNeeded(imageProxy: ImageProxy): Boolean {
         synchronized(auxFramesJpeg) {
-            if (auxFramesJpeg.size >= 3) return
+            if (auxFramesJpeg.size >= 3) return false
         }
         val encoded = runCatching {
             YuvToJpegConverter.imageProxyToJpeg(imageProxy, maxWidth = targetAuxMaxWidth, quality = 86)
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return false
 
         synchronized(auxFramesJpeg) {
             if (auxFramesJpeg.size < 3) {
                 auxFramesJpeg.add(encoded.jpegBytes)
                 attestationCollector?.recordCapturedFrame(encoded.width, encoded.height)
+                return true
             }
         }
+        return false
     }
 
-    private fun triggerBestFrameCapture(fallbackImageProxy: EncodedJpegResult?) {
+    private fun triggerBestFrameCapture(
+        fallbackImageProxy: EncodedJpegResult?,
+        generation: Long,
+        fallbackReusedCurrentAuxFrame: Boolean = false,
+    ) {
+        if (generation != sessionGeneration.get()) return
         val capture = imageCapture
         val executor = analysisExecutor
-        if (capture == null || executor == null) {
+        if (capture == null || executor.isShutdown) {
             if (fallbackImageProxy != null) {
-                finalizeBundle(fallbackImageProxy)
+                finalizeBundle(
+                    bestEncoded = fallbackImageProxy,
+                    generation = generation,
+                    skipDuplicateTimestamp = fallbackReusedCurrentAuxFrame,
+                )
             } else {
                 handleBestCaptureFailure()
             }
             return
         }
 
+        val safeCaptureExecutor = SafeTaskExecutor.wrap(executor) {
+            if (fallbackImageProxy != null) {
+                finalizeBundle(
+                    bestEncoded = fallbackImageProxy,
+                    generation = generation,
+                    skipDuplicateTimestamp = fallbackReusedCurrentAuxFrame,
+                )
+            } else {
+                handleBestCaptureFailure()
+            }
+        }
         capture.takePicture(
-            executor,
+            safeCaptureExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
                     val encoded = try {
@@ -544,9 +683,13 @@ class AndroidCameraModuleDelegate :
                         image.close()
                     }
                     if (encoded != null) {
-                        finalizeBundle(encoded)
+                        finalizeBundle(encoded, generation = generation, skipDuplicateTimestamp = false)
                     } else if (fallbackImageProxy != null) {
-                        finalizeBundle(fallbackImageProxy)
+                        finalizeBundle(
+                            fallbackImageProxy,
+                            generation = generation,
+                            skipDuplicateTimestamp = fallbackReusedCurrentAuxFrame,
+                        )
                     } else {
                         handleBestCaptureFailure()
                     }
@@ -554,7 +697,11 @@ class AndroidCameraModuleDelegate :
 
                 override fun onError(exception: ImageCaptureException) {
                     if (fallbackImageProxy != null) {
-                        finalizeBundle(fallbackImageProxy)
+                        finalizeBundle(
+                            fallbackImageProxy,
+                            generation = generation,
+                            skipDuplicateTimestamp = fallbackReusedCurrentAuxFrame,
+                        )
                     } else {
                         handleBestCaptureFailure()
                     }
@@ -563,7 +710,12 @@ class AndroidCameraModuleDelegate :
         )
     }
 
-    private fun finalizeBundle(bestEncoded: EncodedJpegResult) {
+    private fun finalizeBundle(
+        bestEncoded: EncodedJpegResult,
+        generation: Long,
+        skipDuplicateTimestamp: Boolean,
+    ) {
+        if (generation != sessionGeneration.get()) return
         val ctx = appContext
         val bestFile = if (ctx != null) {
             File(ctx.cacheDir, "ekyc_best_${System.currentTimeMillis()}.jpg").apply {
@@ -573,7 +725,9 @@ class AndroidCameraModuleDelegate :
             null
         }
         val collector = attestationCollector
-        collector?.recordCapturedFrame(bestEncoded.width, bestEncoded.height)
+        if (!skipDuplicateTimestamp) {
+            collector?.recordCapturedFrame(bestEncoded.width, bestEncoded.height)
+        }
         val attestation = collector?.buildAttestationPayload(captureMode = "CAMERA2_CAMERAX") ?: emptyMap()
 
         val auxCopy = synchronized(auxFramesJpeg) { auxFramesJpeg.toList() }
@@ -677,10 +831,28 @@ class AndroidCameraModuleDelegate :
     }
 
     private fun releaseCameraResources() {
+        sessionGeneration.incrementAndGet()
+        currentSessionId = null
         streamActive.set(false)
         capturingBest.set(false)
         processingFrame.set(false)
+        val pendingBundleCb = pendingBundleCallback
+        pendingBundleCallback = null
+        val pendingPermCb = pendingPermissionCall
+        pendingPermissionCall = null
+        mainHandler.post {
+            runCatching {
+                pendingBundleCb?.error("camera_disposed", "Camera đã đóng trước khi hoàn tất chụp ảnh", null)
+            }
+            runCatching {
+                pendingPermCb?.second?.error("camera_disposed", "Camera đã đóng trong khi xin quyền", null)
+            }
+        }
+        val oldDetector = faceDetector
+        faceDetector = null
+
         val unbindBlock = Runnable {
+            runCatching { imageAnalysis?.clearAnalyzer() }
             runCatching { cameraProvider?.unbindAll() }
             camera = null
             imageAnalysis = null
@@ -696,12 +868,19 @@ class AndroidCameraModuleDelegate :
         } else {
             mainHandler.post(unbindBlock)
         }
-        runCatching { faceDetector?.close() }
-        faceDetector = null
-        runCatching { analysisExecutor?.shutdownNow() }
-        analysisExecutor = null
+        SafeTaskExecutor.wrap(analysisExecutor).execute {
+            runCatching { oldDetector?.close() }
+        }
         pendingBundle = null
-        pendingBundleCallback = null
+    }
+
+    private fun cleanupStaleTempSelfies(ctx: Context) {
+        runCatching {
+            val cutoff = System.currentTimeMillis() - 30_000L
+            ctx.cacheDir.listFiles { f ->
+                f.name.startsWith("ekyc_best_") && f.name.endsWith(".jpg") && f.lastModified() < cutoff
+            }?.forEach { it.delete() }
+        }
     }
 
     private class InternalLifecycleOwner : LifecycleOwner {

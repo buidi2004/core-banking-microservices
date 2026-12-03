@@ -14,9 +14,11 @@ import CoreNFC
 /// Note (macOS Gate): compiles against CoreNFC + OpenSSL-Universal on macOS/Xcode.
 final class CoreNfcPassportReader: NSObject {
 
+    private let stateLock = NSLock()
     private var onProgress: ((Double, String, String) -> Void)?
     private var completion: ((Result<[String: Any?], NfcChipFailure>) -> Void)?
     private var requestParams: ReadParams?
+    private var timeoutWorkItem: DispatchWorkItem?
 
     #if canImport(CoreNFC)
     private var session: NFCTagReaderSession?
@@ -56,9 +58,13 @@ final class CoreNfcPassportReader: NSObject {
         onProgress: @escaping (Double, String, String) -> Void,
         completion: @escaping (Result<[String: Any?], NfcChipFailure>) -> Void
     ) {
+        cancelPreviousSessionOnly()
+
+        stateLock.lock()
         self.requestParams = params
         self.onProgress = onProgress
         self.completion = completion
+        stateLock.unlock()
 
         #if canImport(CoreNFC)
         guard #available(iOS 13.0, *), NFCTagReaderSession.readingAvailable else {
@@ -70,14 +76,39 @@ final class CoreNfcPassportReader: NSObject {
             return
         }
 
-        onProgress(0.05, "Đang chờ áp thẻ CCCD vào đỉnh mặt lưng iPhone...", "WAITING")
+        emitProgress(0.05, "Đang chờ áp thẻ CCCD vào đỉnh mặt lưng iPhone...", "WAITING")
         let readerSession = NFCTagReaderSession(
             pollingOption: [.iso14443],
             delegate: self,
             queue: DispatchQueue(label: "com.senhong.ekyc.corenfc", qos: .userInitiated)
         )
         readerSession?.alertMessage = "Đưa đỉnh iPhone áp sát mặt sau thẻ CCCD gắn chip và giữ yên..."
+        stateLock.lock()
         self.session = readerSession
+        let timeoutMs = max(3_000, min(60_000, params.timeoutMs))
+        let work = DispatchWorkItem { [weak self, weak readerSession] in
+            guard let self = self else { return }
+            self.stateLock.lock()
+            let matchesCurrent = (self.session === readerSession)
+            if matchesCurrent {
+                self.session = nil
+            }
+            self.stateLock.unlock()
+            guard matchesCurrent else { return }
+            readerSession?.invalidate(errorMessage: "Hết thời gian chờ thẻ CCCD.")
+            self.finish(.failure(NfcChipFailure(
+                code: "TIMEOUT",
+                message: "Hết thời gian chờ kết nối thẻ CCCD. Vui lòng áp thẻ sát đỉnh iPhone và thử lại.",
+                detail: nil
+            )))
+        }
+        self.timeoutWorkItem = work
+        stateLock.unlock()
+
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(
+            deadline: .now() + .milliseconds(timeoutMs),
+            execute: work
+        )
         readerSession?.begin()
         #else
         finish(.failure(NfcChipFailure(
@@ -89,10 +120,7 @@ final class CoreNfcPassportReader: NSObject {
     }
 
     func cancel() {
-        #if canImport(CoreNFC)
-        session?.invalidate()
-        session = nil
-        #endif
+        cancelPreviousSessionOnly()
         finish(.failure(NfcChipFailure(
             code: "CANCELLED",
             message: "Phiên đọc NFC đã bị hủy.",
@@ -100,17 +128,47 @@ final class CoreNfcPassportReader: NSObject {
         )))
     }
 
-    private func finish(_ result: Result<[String: Any?], NfcChipFailure>) {
-        guard let cb = completion else { return }
+    private func cancelPreviousSessionOnly() {
+        stateLock.lock()
+        timeoutWorkItem?.cancel()
+        timeoutWorkItem = nil
+        #if canImport(CoreNFC)
+        let oldSession = session
+        session = nil
+        #endif
+        stateLock.unlock()
+        #if canImport(CoreNFC)
+        oldSession?.invalidate()
+        #endif
+    }
+
+    private func finish(_ result: Result<[String: Any?], NfcChipFailure>, forSession targetSession: AnyObject? = nil) {
+        stateLock.lock()
+        if let target = targetSession, let current = session as AnyObject?, target !== current {
+            stateLock.unlock()
+            return
+        }
+        timeoutWorkItem?.cancel()
+        timeoutWorkItem = nil
+        #if canImport(CoreNFC)
+        session = nil
+        #endif
+        guard let cb = completion else {
+            stateLock.unlock()
+            return
+        }
         completion = nil
         onProgress = nil
+        stateLock.unlock()
         DispatchQueue.main.async {
             cb(result)
         }
     }
 
     private func emitProgress(_ value: Double, _ message: String, _ stage: String) {
+        stateLock.lock()
         let cb = onProgress
+        stateLock.unlock()
         DispatchQueue.main.async {
             cb?(value, message, stage)
         }
@@ -125,6 +183,11 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
     }
 
     func tagReaderSession(_ session: NFCTagReaderSession, didInvalidateWithError error: Error) {
+        stateLock.lock()
+        let isCurrent = (self.session === session)
+        stateLock.unlock()
+        guard isCurrent else { return }
+
         let nsErr = error as NSError
         if nsErr.domain == NFCErrorDomain &&
             nsErr.code == NFCReaderError.readerSessionInvalidationErrorUserCanceled.rawValue {
@@ -132,17 +195,22 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
                 code: "CANCELLED",
                 message: "Bạn đã hủy quét thẻ NFC.",
                 detail: error.localizedDescription
-            )))
+            )), forSession: session)
             return
         }
         finish(.failure(NfcChipFailure(
             code: "READ_FAILED",
             message: "Phiên NFC đã đóng: \(error.localizedDescription)",
             detail: error.localizedDescription
-        )))
+        )), forSession: session)
     }
 
     func tagReaderSession(_ session: NFCTagReaderSession, didDetect tags: [NFCTag]) {
+        stateLock.lock()
+        let isCurrent = (self.session === session)
+        stateLock.unlock()
+        guard isCurrent else { return }
+
         guard let first = tags.first else { return }
         guard case let .iso7816(isoTag) = first else {
             session.invalidate(errorMessage: "Thẻ không phải thẻ CCCD chuẩn ISO 7816.")
@@ -150,7 +218,7 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
                 code: "NOT_ISODEP",
                 message: "Thẻ không phải thẻ CCCD gắn chip (ISO 7816).",
                 detail: nil
-            )))
+            )), forSession: session)
             return
         }
 
@@ -158,14 +226,19 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
         session.alertMessage = "Đang đọc chip CCCD... Vui lòng giữ yên thẻ!"
 
         session.connect(to: first) { [weak self] error in
-            guard let self = self, let params = self.requestParams else { return }
+            guard let self = self else { return }
+            self.stateLock.lock()
+            let params = self.requestParams
+            let stillCurrent = (self.session === session)
+            self.stateLock.unlock()
+            guard stillCurrent, let params = params else { return }
             if let error = error {
                 session.invalidate(errorMessage: "Mất kết nối với thẻ CCCD.")
                 self.finish(.failure(NfcChipFailure(
                     code: "TAG_LOST",
                     message: "Kết nối với thẻ bị ngắt. Hãy đặt lại thẻ sát đỉnh iPhone.",
                     detail: error.localizedDescription
-                )))
+                )), forSession: session)
                 return
             }
 
@@ -178,17 +251,17 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
                     )
                     session.alertMessage = "Đọc chip CCCD thành công!"
                     session.invalidate()
-                    self.finish(.success(payload))
+                    self.finish(.success(payload), forSession: session)
                 } catch let failure as NfcChipFailure {
                     session.invalidate(errorMessage: failure.message)
-                    self.finish(.failure(failure))
+                    self.finish(.failure(failure), forSession: session)
                 } catch {
                     session.invalidate(errorMessage: "Lỗi đọc chip CCCD.")
                     self.finish(.failure(NfcChipFailure(
                         code: "READ_FAILED",
                         message: error.localizedDescription,
                         detail: "\(error)"
-                    )))
+                    )), forSession: session)
                 }
             }
         }
@@ -199,23 +272,41 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
         session: NFCTagReaderSession,
         params: ReadParams
     ) async throws -> [String: Any?] {
+        let sessionStartNs = DispatchTime.now().uptimeNanoseconds
         let transport = Iso7816CoreNfcTransport(tag: isoTag)
-        emitProgress(0.20, "Đang đọc EF.CardAccess từ chip...", "CARD_ACCESS")
+        let preferPace = params.authMode.uppercased() == "PACE"
+        let hasBacCreds = (params.documentNumber?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) &&
+            (params.dateOfBirth?.trimmingCharacters(in: .whitespacesAndNewlines).count == 6) &&
+            (params.dateOfExpiry?.trimmingCharacters(in: .whitespacesAndNewlines).count == 6)
 
-        let cardAccessBytes = try? await transport.readElementaryFile(fid: [0x01, 0x1C], sm: nil)
-        let cardAccessPresent = (cardAccessBytes?.isEmpty == false)
-        let paceParams = cardAccessBytes.flatMap { parseFirstPaceOidAndParam($0) }
+        var cardAccessPresent = false
+        var paceParams: PaceOidAndParam? = nil
+        var cardAccessChecked = false
+
+        func resolvePaceInfo() async -> PaceOidAndParam? {
+            if !cardAccessChecked {
+                cardAccessChecked = true
+                emitProgress(0.20, "Đang đọc EF.CardAccess từ chip...", "CARD_ACCESS")
+                let cardAccessBytes = try? await transport.readElementaryFile(fid: [0x01, 0x1C], sfi: 28, sm: nil)
+                cardAccessPresent = (cardAccessBytes?.isEmpty == false)
+                paceParams = cardAccessBytes.flatMap { parseFirstPaceOidAndParam($0) }
+            }
+            return paceParams
+        }
+
+        if preferPace || !hasBacCreds {
+            _ = await resolvePaceInfo()
+        }
 
         var sm: SecureMessagingContext? = nil
         var authMethod = "BAC (MRZ)"
 
-        let preferPace = params.authMode.uppercased() == "PACE"
         if preferPace {
             guard let can = params.can?.trimmingCharacters(in: .whitespacesAndNewlines),
                   can.count == 6, can.allSatisfy(\.isNumber) else {
                 throw NfcChipFailure(code: "AUTH_FAILED_CAN", message: "Số CAN phải gồm đúng 6 chữ số", detail: nil)
             }
-            if let pace = paceParams {
+            if let pace = await resolvePaceInfo() {
                 emitProgress(0.26, "Đang thiết lập kênh bảo mật PACE (CAN)...", "AUTH")
                 do {
                     sm = try await performPaceCan(transport: transport, can: can, paceInfo: pace)
@@ -245,90 +336,132 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
             if let bac = try await tryBacOnly(transport: transport, params: params) {
                 sm = bac
                 authMethod = "BAC (MRZ)"
-            } else if let fbCan = params.fallbackCan?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      fbCan.count == 6,
-                      let pace = paceParams {
-                emitProgress(0.30, "BAC từ chối — chuyển sang PACE (CAN)...", "AUTH")
-                try? await selectMasterFile(transport: transport)
-                sm = try await performPaceCan(transport: transport, can: fbCan, paceInfo: pace)
-                try await selectMrtdApplet(transport: transport, sm: sm)
-                authMethod = "PACE (CAN)"
-            } else if paceParams != nil {
-                throw NfcChipFailure(
-                    code: "PACE_REQUIRED",
-                    message: "Thẻ yêu cầu xác thực PACE — cần nhập 6 số CAN in trên thẻ.",
-                    detail: nil
-                )
             } else {
-                throw NfcChipFailure(
-                    code: "AUTH_FAILED_BAC",
-                    message: "Thông tin mở khóa chip (CCCD, Ngày sinh, Hạn thẻ) chưa khớp.",
-                    detail: nil
-                )
+                try? await selectMasterFile(transport: transport)
+                let resolvedPace = await resolvePaceInfo()
+                if let fbCan = params.fallbackCan?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   fbCan.count == 6,
+                   let pace = resolvedPace {
+                    emitProgress(0.30, "BAC từ chối — chuyển sang PACE (CAN)...", "AUTH")
+                    do {
+                        sm = try await performPaceCan(transport: transport, can: fbCan, paceInfo: pace)
+                        try await selectMrtdApplet(transport: transport, sm: sm)
+                        authMethod = "PACE (CAN)"
+                    } catch let failure as NfcChipFailure {
+                        if failure.code == "TAG_LOST" || failure.code == "TIMEOUT" || failure.code == "CANCELLED" {
+                            throw failure
+                        }
+                        throw NfcChipFailure(
+                            code: "AUTH_FAILED_CAN",
+                            message: "BAC từ chối và xác thực PACE (CAN dự phòng) cũng thất bại.",
+                            detail: failure.detail ?? failure.message
+                        )
+                    } catch {
+                        throw NfcChipFailure(
+                            code: "AUTH_FAILED_CAN",
+                            message: "BAC từ chối và xác thực PACE (CAN dự phòng) cũng thất bại.",
+                            detail: "\(error)"
+                        )
+                    }
+                } else if resolvedPace != nil {
+                    throw NfcChipFailure(
+                        code: "PACE_REQUIRED",
+                        message: "Thẻ yêu cầu xác thực PACE — cần nhập 6 số CAN in trên thẻ.",
+                        detail: nil
+                    )
+                } else {
+                    throw NfcChipFailure(
+                        code: "AUTH_FAILED_BAC",
+                        message: "Thông tin mở khóa chip (CCCD, Ngày sinh, Hạn thẻ) chưa khớp.",
+                        detail: nil
+                    )
+                }
             }
         }
 
         var dataGroups: [String: String] = [:]
         var dataGroupsRead: [String] = []
 
-        emitProgress(0.38, "Đang đọc dữ liệu nhân thân (EF.DG1)...", "DG1")
-        let dg1Bytes = try await transport.readElementaryFile(fid: [0x01, 0x01], sm: sm)
-        dataGroups["DG1"] = dg1Bytes.base64EncodedString()
-        dataGroupsRead.append("DG1")
-        let parsedMrz = parseDg1Mrz(dg1Bytes)
+        emitProgress(0.32, "Đang đọc dữ liệu nhân thân (EF.DG1)...", "DG1")
+        let dg1Bytes = try await transport.readElementaryFile(fid: [0x01, 0x01], sfi: 1, sm: sm)
+        guard !dg1Bytes.isEmpty else {
+            throw NfcChipFailure(code: "READ_FAILED", message: "Không đọc được dữ liệu nhân thân EF.DG1 từ chip.", detail: nil)
+        }
 
-        emitProgress(0.46, "Đang đọc mục lục dữ liệu (EF.COM)...", "COM")
-        let comBytes = try? await transport.readElementaryFile(fid: [0x01, 0x1E], sm: sm)
-        let comTags = comBytes.map(parseComTagList) ?? []
-
-        var facePhotoBytes: Data? = nil
-        var facePhotoMime: String? = nil
-        if comTags.isEmpty || comTags.contains(0x75) {
-            emitProgress(0.60, "Đang đọc ảnh chân dung chip (EF.DG2)...", "DG2")
-            if let dg2Bytes = try? await transport.readElementaryFile(fid: [0x01, 0x02], sm: sm), !dg2Bytes.isEmpty {
-                dataGroups["DG2"] = dg2Bytes.base64EncodedString()
-                dataGroupsRead.append("DG2")
-                let extracted = extractPortraitFromDg2(dg2Bytes)
-                facePhotoBytes = extracted?.0
-                facePhotoMime = extracted?.1
+        emitProgress(0.42, "Đang tải ảnh chân dung chip (EF.DG2)...", "DG2")
+        var lastDg2Bucket = -1
+        let dg2Bytes = try? await transport.readElementaryFile(fid: [0x01, 0x02], sfi: 2, sm: sm) { bytesRead, totalExpected in
+            guard totalExpected > 0 else { return }
+            let frac = min(1.0, max(0.0, Double(bytesRead) / Double(totalExpected)))
+            let bucket = Int(frac * 8.0)
+            if bucket > lastDg2Bucket && frac < 1.0 {
+                lastDg2Bucket = bucket
+                self.emitProgress(
+                    0.42 + (0.40 * frac),
+                    "Đang tải ảnh chân dung chip (\(Int(frac * 100))%)...",
+                    "DG2"
+                )
             }
         }
 
-        var dg13Bytes: Data? = nil
-        if comTags.isEmpty || comTags.contains(0x6D) {
-            emitProgress(0.76, "Đang đọc dữ liệu chi tiết công dân (EF.DG13)...", "DG13")
-            if let bytes = try? await transport.readElementaryFile(fid: [0x01, 0x0D], sm: sm), !bytes.isEmpty {
-                dg13Bytes = bytes
-                dataGroups["DG13"] = bytes.base64EncodedString()
-                dataGroupsRead.append("DG13")
-            }
-        }
+        emitProgress(0.84, "Đang đọc thông tin cư trú & chi tiết (EF.DG13)...", "DG13")
+        let dg13Bytes = try? await transport.readElementaryFile(fid: [0x01, 0x0D], sfi: 13, sm: sm)
 
-        if comTags.contains(0x6B) {
-            emitProgress(0.83, "Đang đọc dữ liệu cư trú (EF.DG11)...", "DG11")
-            if let dg11Bytes = try? await transport.readElementaryFile(fid: [0x01, 0x0B], sm: sm), !dg11Bytes.isEmpty {
-                dataGroups["DG11"] = dg11Bytes.base64EncodedString()
-                dataGroupsRead.append("DG11")
+        var comBytes: Data? = nil
+        var dg11Bytes: Data? = nil
+        var dg12Bytes: Data? = nil
+        if dg13Bytes == nil || dg13Bytes?.isEmpty == true {
+            comBytes = try? await transport.readElementaryFile(fid: [0x01, 0x1E], sfi: 30, sm: sm)
+            let comTags = comBytes.map(parseComTagList) ?? []
+            if comTags.isEmpty || comTags.contains(0x6B) {
+                dg11Bytes = try? await transport.readElementaryFile(fid: [0x01, 0x0B], sfi: 11, sm: sm)
             }
-        }
-
-        if comTags.contains(0x6C) {
-            emitProgress(0.87, "Đang đọc thông tin cấp thẻ (EF.DG12)...", "DG12")
-            if let dg12Bytes = try? await transport.readElementaryFile(fid: [0x01, 0x0C], sm: sm), !dg12Bytes.isEmpty {
-                dataGroups["DG12"] = dg12Bytes.base64EncodedString()
-                dataGroupsRead.append("DG12")
+            if comTags.isEmpty || comTags.contains(0x6C) {
+                dg12Bytes = try? await transport.readElementaryFile(fid: [0x01, 0x0C], sfi: 12, sm: sm)
             }
         }
 
         var sodBytes: Data? = nil
         if params.includeSod {
-            emitProgress(0.93, "Đang đọc chứng thư số EF.SOD...", "SOD")
-            if let bytes = try? await transport.readElementaryFile(fid: [0x01, 0x1D], sm: sm), !bytes.isEmpty {
+            emitProgress(0.92, "Đang đọc chữ ký số xác thực EF.SOD...", "SOD")
+            if let bytes = try? await transport.readElementaryFile(fid: [0x01, 0x1D], sfi: 29, sm: sm), !bytes.isEmpty {
                 sodBytes = bytes
                 dataGroupsRead.append("SOD")
             }
         }
 
+        // Giải phóng CoreNFC sheet & RF ngay lập tức trước khi Base64 + giải mã ảnh chân dung
+        emitProgress(0.97, "Đã đọc xong chip — đang hoàn tất dữ liệu...", "PROCESSING")
+        session.alertMessage = "Đọc chip CCCD thành công!"
+        session.invalidate()
+
+        dataGroups["DG1"] = dg1Bytes.base64EncodedString()
+        dataGroupsRead.append("DG1")
+        let parsedMrz = parseDg1Mrz(dg1Bytes)
+
+        var facePhotoBytes: Data? = nil
+        var facePhotoMime: String? = nil
+        if let dg2 = dg2Bytes, !dg2.isEmpty {
+            dataGroups["DG2"] = dg2.base64EncodedString()
+            dataGroupsRead.append("DG2")
+            let extracted = extractPortraitFromDg2(dg2)
+            facePhotoBytes = extracted?.0
+            facePhotoMime = extracted?.1
+        }
+        if let dg13 = dg13Bytes, !dg13.isEmpty {
+            dataGroups["DG13"] = dg13.base64EncodedString()
+            dataGroupsRead.append("DG13")
+        }
+        if let dg11 = dg11Bytes, !dg11.isEmpty {
+            dataGroups["DG11"] = dg11.base64EncodedString()
+            dataGroupsRead.append("DG11")
+        }
+        if let dg12 = dg12Bytes, !dg12.isEmpty {
+            dataGroups["DG12"] = dg12.base64EncodedString()
+            dataGroupsRead.append("DG12")
+        }
+
+        let totalMs = Int((DispatchTime.now().uptimeNanoseconds - sessionStartNs) / 1_000_000)
         emitProgress(1.0, "Đọc chip thành công", "DONE")
 
         var paEvidence: [String: Any?] = [
@@ -367,6 +500,7 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
             "dg12": nil,
             "dg13Bytes": dg13Bytes.map { FlutterStandardTypedData(bytes: $0) },
             "paEvidence": paEvidence,
+            "readDurationMs": totalMs,
         ]
     }
 
@@ -378,13 +512,20 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
         let cipher: OpenSslCryptoBridge.CipherKind
     }
 
-    private struct SecureMessagingContext {
+    private final class SecureMessagingContext {
         let cipher: OpenSslCryptoBridge.CipherKind
         let ksEnc: Data
         let ksMac: Data
         var ssc: UInt64
 
-        mutating func wrap(cla: UInt8, ins: UInt8, p1: UInt8, p2: UInt8, data: Data?, le: UInt8?) throws -> NFCISO7816APDU {
+        init(cipher: OpenSslCryptoBridge.CipherKind, ksEnc: Data, ksMac: Data, ssc: UInt64) {
+            self.cipher = cipher
+            self.ksEnc = ksEnc
+            self.ksMac = ksMac
+            self.ssc = ssc
+        }
+
+        func wrap(cla: UInt8, ins: UInt8, p1: UInt8, p2: UInt8, data: Data?, le: UInt8?) throws -> NFCISO7816APDU {
             ssc &+= 1
             let sscBytes = sscData(ssc, blockSize: cipher.blockSize)
             let maskedCla = cla | 0x0C
@@ -406,7 +547,7 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
                 }
                 var inner = Data([0x01])
                 inner.append(enc)
-                do87 = buildTlv(tag: 0x87, value: inner)
+                do87 = CoreNfcPassportReader.buildTlvStatic(tag: 0x87, value: inner)
                 macInput.append(do87)
             }
 
@@ -423,7 +564,7 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
             case .aes128, .aes192, .aes256:
                 mac = try OpenSslCryptoBridge.aesCmac(key: ksMac, message: macInput, outputLength: 8)
             }
-            let do8E = buildTlv(tag: 0x8E, value: mac)
+            let do8E = CoreNfcPassportReader.buildTlvStatic(tag: 0x8E, value: mac)
 
             var body = Data()
             body.append(do87)
@@ -432,15 +573,63 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
             return NFCISO7816APDU(instructionClass: maskedCla, instructionCode: ins, p1Parameter: p1, p2Parameter: p2, data: body, expectedResponseLength: 256)
         }
 
-        mutating func unwrap(response: Data) throws -> Data {
+        func unwrap(response: Data) throws -> Data {
             ssc &+= 1
-            // Parse DO 0x87 (optional) + DO 0x99 + DO 0x8E from response TLV
-            let tlvs = parseTopLevelTlvs(response)
-            guard let encNode = tlvs.first(where: { $0.tag == 0x87 }), encNode.value.count > 1 else {
+            let sscBytes = sscData(ssc, blockSize: cipher.blockSize)
+            let tlvs = CoreNfcPassportReader.parseTopLevelTlvsStatic(response)
+            let encNode = tlvs.first(where: { $0.tag == 0x87 })
+            guard let swNode = tlvs.first(where: { $0.tag == 0x99 }), swNode.value.count >= 2 else {
+                throw NfcChipFailure(
+                    code: "INTEGRITY_FAILURE",
+                    message: "Phản hồi Secure Messaging thiếu DO 0x99 (Status Word).",
+                    detail: nil
+                )
+            }
+            guard let macNode = tlvs.first(where: { $0.tag == 0x8E }), !macNode.value.isEmpty else {
+                throw NfcChipFailure(
+                    code: "INTEGRITY_FAILURE",
+                    message: "Phản hồi Secure Messaging thiếu DO 0x8E (Response MAC).",
+                    detail: nil
+                )
+            }
+
+            // Xác minh Response MAC theo chuẩn ICAO 9303: MAC(SSC || [DO87] || DO99)
+            var macInput = Data(sscBytes)
+            if let encRaw = encNode?.raw {
+                macInput.append(encRaw)
+            }
+            macInput.append(swNode.raw)
+            let expectedMac: Data
+            switch cipher {
+            case .desEde:
+                expectedMac = try OpenSslCryptoBridge.retailMacDes(key16: ksMac, message: macInput)
+            case .aes128, .aes192, .aes256:
+                expectedMac = try OpenSslCryptoBridge.aesCmac(key: ksMac, message: macInput, outputLength: 8)
+            }
+            guard expectedMac == macNode.value else {
+                throw NfcChipFailure(
+                    code: "INTEGRITY_FAILURE",
+                    message: "Response MAC Secure Messaging không khớp — phiên đọc chip không toàn vẹn.",
+                    detail: nil
+                )
+            }
+
+            let sw1 = swNode.value[0]
+            let sw2 = swNode.value[1]
+            let swOk = (sw1 == 0x90) || (sw1 == 0x62 && sw2 == 0x82)
+            if !swOk {
+                let swHex = String(format: "%02X%02X", sw1, sw2)
+                throw NfcChipFailure(
+                    code: (sw1 == 0x69 && (sw2 == 0x82 || sw2 == 0x88)) ? "INTEGRITY_FAILURE" : "READ_FAILED",
+                    message: "Chip trả mã lỗi dưới Secure Messaging: SW=\(swHex)",
+                    detail: swHex
+                )
+            }
+
+            guard let enc = encNode, enc.value.count > 1 else {
                 return Data()
             }
-            let encryptedPayload = encNode.value.dropFirst()
-            let sscBytes = sscData(ssc, blockSize: cipher.blockSize)
+            let encryptedPayload = enc.value.dropFirst()
             let decrypted: Data
             switch cipher {
             case .desEde:
@@ -478,52 +667,115 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
             }
         }
 
-        func readElementaryFile(fid: [UInt8], sm: SecureMessagingContext?) async throws -> Data {
-            var mutableSm = sm
-            // SELECT FILE (P1=0x02, P2=0x0C)
-            let selApdu: NFCISO7816APDU
-            if var ctx = mutableSm {
-                selApdu = try ctx.wrap(cla: 0x00, ins: 0xA4, p1: 0x02, p2: 0x0C, data: Data(fid), le: nil)
-                mutableSm = ctx
-            } else {
-                selApdu = NFCISO7816APDU(instructionClass: 0x00, instructionCode: 0xA4, p1Parameter: 0x02, p2Parameter: 0x0C, data: Data(fid), expectedResponseLength: -1)
-            }
-            let selRes = try await transceive(apdu: selApdu)
-            if var ctx = mutableSm {
-                _ = try ctx.unwrap(response: selRes.data)
-                mutableSm = ctx
-            } else if selRes.sw1 != 0x90 {
-                throw NfcChipFailure(code: "READ_FAILED", message: "SELECT FILE failed SW=\(String(format: "%02X%02X", selRes.sw1, selRes.sw2))", detail: nil)
+        func readElementaryFile(
+            fid: [UInt8],
+            sfi: UInt8? = nil,
+            sm: SecureMessagingContext?,
+            onChunkProgress: ((Int, Int) -> Void)? = nil
+        ) async throws -> Data {
+            let maxChunk = (sm?.cipher == .desEde) ? 231 : (sm != nil ? 223 : 256)
+            var out = Data()
+            var usedSfi = false
+
+            if let sfiVal = sfi, sfiVal >= 1, sfiVal <= 30 {
+                do {
+                    let firstChunk = try await readBinarySfi(sfi: sfiVal, length: maxChunk, sm: sm)
+                    if !firstChunk.isEmpty {
+                        out = firstChunk
+                        usedSfi = true
+                    }
+                } catch let failure as NfcChipFailure where failure.code == "READ_FAILED" {
+                    // Only fall back on clean card SW rejection (e.g., SFI unsupported); never swallow INTEGRITY_FAILURE or TAG_LOST.
+                }
             }
 
-            // Read header (first 8 bytes) to compute total BER-TLV length
-            let headerChunk = try await readBinary(offset: 0, length: 8, sm: &mutableSm)
-            let totalLen = parseBerTlvTotalLength(headerChunk)
-            var out = Data(headerChunk)
-            let maxChunk = (mutableSm?.cipher == .desEde) ? 231 : (mutableSm != nil ? 223 : 256)
-            while out.count < totalLen {
+            if !usedSfi {
+                try await selectElementaryFile(fid: fid, sm: sm)
+                out = try await readBinary(offset: 0, length: maxChunk, sm: sm)
+            }
+
+            let totalLen = CoreNfcPassportReader.parseBerTlvTotalLengthStatic(out)
+            onChunkProgress?(min(totalLen, out.count), totalLen)
+            out.reserveCapacity(totalLen)
+            var selectedFallback = !usedSfi
+            while out.count < totalLen && out.count <= 32767 {
                 let remaining = totalLen - out.count
                 let toRead = min(maxChunk, remaining)
-                let chunk = try await readBinary(offset: out.count, length: toRead, sm: &mutableSm)
-                if chunk.isEmpty { break }
-                out.append(chunk)
+                do {
+                    let chunk = try await readBinary(offset: out.count, length: toRead, sm: sm)
+                    if chunk.isEmpty { break }
+                    out.append(chunk)
+                    onChunkProgress?(min(totalLen, out.count), totalLen)
+                } catch let failure as NfcChipFailure where failure.code == "READ_FAILED" {
+                    if !selectedFallback {
+                        try await selectElementaryFile(fid: fid, sm: sm)
+                        selectedFallback = true
+                        let retryChunk = try await readBinary(offset: out.count, length: toRead, sm: sm)
+                        if retryChunk.isEmpty { break }
+                        out.append(retryChunk)
+                        onChunkProgress?(min(totalLen, out.count), totalLen)
+                    } else {
+                        throw failure
+                    }
+                }
             }
             return out.prefix(totalLen)
         }
 
-        private func readBinary(offset: Int, length: Int, sm: inout SecureMessagingContext?) async throws -> Data {
+        private func selectElementaryFile(fid: [UInt8], sm: SecureMessagingContext?) async throws {
+            let selApdu: NFCISO7816APDU
+            if let ctx = sm {
+                selApdu = try ctx.wrap(cla: 0x00, ins: 0xA4, p1: 0x02, p2: 0x0C, data: Data(fid), le: nil)
+            } else {
+                selApdu = NFCISO7816APDU(instructionClass: 0x00, instructionCode: 0xA4, p1Parameter: 0x02, p2Parameter: 0x0C, data: Data(fid), expectedResponseLength: -1)
+            }
+            let selRes = try await transceive(apdu: selApdu)
+            if let ctx = sm {
+                _ = try ctx.unwrap(response: selRes.data)
+            } else if selRes.sw1 != 0x90 {
+                throw NfcChipFailure(code: "READ_FAILED", message: "SELECT FILE failed SW=\(String(format: "%02X%02X", selRes.sw1, selRes.sw2))", detail: nil)
+            }
+        }
+
+        private func readBinarySfi(sfi: UInt8, length: Int, sm: SecureMessagingContext?) async throws -> Data {
+            let p1 = UInt8(0x80 | (sfi & 0x1F))
+            let le = UInt8(min(255, max(1, length)))
+            if let ctx = sm {
+                let apdu = try ctx.wrap(cla: 0x00, ins: 0xB0, p1: p1, p2: 0x00, data: nil, le: le)
+                let res = try await transceive(apdu: apdu)
+                return try ctx.unwrap(response: res.data)
+            } else {
+                let apdu = NFCISO7816APDU(instructionClass: 0x00, instructionCode: 0xB0, p1Parameter: p1, p2Parameter: 0x00, data: Data(), expectedResponseLength: length)
+                let res = try await transceive(apdu: apdu)
+                guard res.sw1 == 0x90 || (res.sw1 == 0x62 && res.sw2 == 0x82) else {
+                    throw NfcChipFailure(
+                        code: "READ_FAILED",
+                        message: "READ BINARY SFI failed SW=\(String(format: "%02X%02X", res.sw1, res.sw2))",
+                        detail: nil
+                    )
+                }
+                return res.data
+            }
+        }
+
+        private func readBinary(offset: Int, length: Int, sm: SecureMessagingContext?) async throws -> Data {
             let p1 = UInt8((offset >> 8) & 0x7F)
             let p2 = UInt8(offset & 0xFF)
             let le = UInt8(min(255, max(1, length)))
-            if var ctx = sm {
+            if let ctx = sm {
                 let apdu = try ctx.wrap(cla: 0x00, ins: 0xB0, p1: p1, p2: p2, data: nil, le: le)
                 let res = try await transceive(apdu: apdu)
-                let plain = try ctx.unwrap(response: res.data)
-                sm = ctx
-                return plain
+                return try ctx.unwrap(response: res.data)
             } else {
                 let apdu = NFCISO7816APDU(instructionClass: 0x00, instructionCode: 0xB0, p1Parameter: p1, p2Parameter: p2, data: Data(), expectedResponseLength: length)
                 let res = try await transceive(apdu: apdu)
+                guard res.sw1 == 0x90 || (res.sw1 == 0x62 && res.sw2 == 0x82) else {
+                    throw NfcChipFailure(
+                        code: "READ_FAILED",
+                        message: "READ BINARY failed SW=\(String(format: "%02X%02X", res.sw1, res.sw2))",
+                        detail: nil
+                    )
+                }
                 return res.data
             }
         }
@@ -536,7 +788,7 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
 
     private func selectMrtdApplet(transport: Iso7816CoreNfcTransport, sm: SecureMessagingContext?) async throws {
         let aid = Data([0xA0, 0x00, 0x00, 0x02, 0x47, 0x10, 0x01])
-        if var ctx = sm {
+        if let ctx = sm {
             let apdu = try ctx.wrap(cla: 0x00, ins: 0xA4, p1: 0x04, p2: 0x0C, data: aid, le: nil)
             let res = try await transport.transceive(apdu: apdu)
             _ = try ctx.unwrap(response: res.data)
@@ -560,21 +812,31 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
     }
 
     private func tryBacOnly(transport: Iso7816CoreNfcTransport, params: ReadParams) async throws -> SecureMessagingContext? {
-        guard let rawDoc = params.documentNumber?.trimmingCharacters(in: .whitespacesAndNewlines),
-              rawDoc.count >= 9,
+        guard let rawDocInput = params.documentNumber?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+              !rawDocInput.isEmpty,
               let dob = params.dateOfBirth?.trimmingCharacters(in: .whitespacesAndNewlines), dob.count == 6,
-              let primaryExp = params.dateOfExpiry?.trimmingCharacters(in: .whitespacesAndNewlines), primaryExp.count == 6 else {
+              let primaryExp = params.dateOfBirth?.count == 6 ? params.dateOfExpiry?.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
+              let validExp = primaryExp, validExp.count == 6 else {
             return nil
         }
-        let bacDoc = rawDoc.count == 12 ? String(rawDoc.suffix(9)) : rawDoc
-        var expCandidates = [primaryExp]
+        let bacDoc: String
+        if rawDocInput.count == 12 {
+            bacDoc = String(rawDocInput.suffix(9))
+        } else if rawDocInput.count < 9 {
+            bacDoc = rawDocInput.padding(toLength: 9, withPad: "<", startingAt: 0)
+        } else {
+            bacDoc = rawDocInput
+        }
+        var expCandidates = [validExp]
         for fb in params.fallbackExpiryDates where fb.count == 6 && !expCandidates.contains(fb) {
             expCandidates.append(fb)
         }
 
         for exp in expCandidates {
-            if let ctx = try? await performBac(transport: transport, doc9: bacDoc, dob: dob, exp: exp) {
-                return ctx
+            do {
+                return try await performBac(transport: transport, doc9: bacDoc, dob: dob, exp: exp)
+            } catch let failure as NfcChipFailure where failure.code == "AUTH_FAILED_BAC" {
+                continue
             }
         }
         return nil
@@ -685,9 +947,14 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
     private struct BerTlvNode {
         let tag: Int
         let value: Data
+        let raw: Data
     }
 
     private func buildTlv(tag: Int, value: Data) -> Data {
+        CoreNfcPassportReader.buildTlvStatic(tag: tag, value: value)
+    }
+
+    private static func buildTlvStatic(tag: Int, value: Data) -> Data {
         var out = Data()
         if tag > 0xFF {
             out.append(UInt8((tag >> 8) & 0xFF))
@@ -710,7 +977,7 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
         return out
     }
 
-    private func parseBerTlvTotalLength(_ header: Data) -> Int {
+    private static func parseBerTlvTotalLengthStatic(_ header: Data) -> Int {
         guard header.count >= 2 else { return header.count }
         var idx = 1
         if (header[0] & 0x1F) == 0x1F {
@@ -733,9 +1000,14 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
     }
 
     private func parseTopLevelTlvs(_ data: Data) -> [BerTlvNode] {
+        CoreNfcPassportReader.parseTopLevelTlvsStatic(data)
+    }
+
+    private static func parseTopLevelTlvsStatic(_ data: Data) -> [BerTlvNode] {
         var nodes: [BerTlvNode] = []
         var idx = 0
         while idx < data.count {
+            let nodeStart = idx
             var tag = Int(data[idx])
             idx += 1
             if (tag & 0x1F) == 0x1F && idx < data.count {
@@ -757,7 +1029,13 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
                 len = v
             }
             guard idx + len <= data.count else { break }
-            nodes.append(BerTlvNode(tag: tag, value: data.subdata(in: idx..<(idx + len))))
+            nodes.append(
+                BerTlvNode(
+                    tag: tag,
+                    value: data.subdata(in: idx..<(idx + len)),
+                    raw: data.subdata(in: nodeStart..<(idx + len))
+                )
+            )
             idx += len
         }
         return nodes
@@ -771,17 +1049,38 @@ extension CoreNfcPassportReader: NFCTagReaderSessionDelegate {
     }
 
     private func parseFirstPaceOidAndParam(_ cardAccess: Data) -> PaceOidAndParam? {
-        // Scan for standard ICAO PACE OID prefix 0.4.0.127.0.7.2.2.4 (bytes: 04 00 7F 00 07 02 02 04)
+        // Parse EF.CardAccess (tag 0x31 SET OF SecurityInfos -> 0x30 SEQUENCE { 0x06 OID, 0x02 version, 0x02 paramId })
         let prefix: [UInt8] = [0x04, 0x00, 0x7F, 0x00, 0x07, 0x02, 0x02, 0x04]
+        let setTlvs = parseTopLevelTlvs(cardAccess)
+        let securityInfosData = setTlvs.first(where: { $0.tag == 0x31 })?.value ?? cardAccess
+        for seq in parseTopLevelTlvs(securityInfosData) where seq.tag == 0x30 {
+            let children = parseTopLevelTlvs(seq.value)
+            if let oidNode = children.first(where: { $0.tag == 0x06 }),
+               oidNode.value.count >= prefix.count + 2,
+               Array(oidNode.value.prefix(prefix.count)) == prefix {
+                let suffix = oidNode.value.last ?? 0x04
+                let cipher: OpenSslCryptoBridge.CipherKind
+                switch suffix {
+                case 0x01: cipher = .desEde
+                case 0x02: cipher = .aes128
+                case 0x03: cipher = .aes192
+                default: cipher = .aes256
+                }
+                let ints = children.filter { $0.tag == 0x02 }
+                let parsedParam = ints.count >= 2 ? Int(ints[1].value.last ?? 13) : 13
+                return PaceOidAndParam(oidBytes: oidNode.value, paramId: parsedParam, cipher: cipher)
+            }
+        }
+        // Raw prefix fallback if BER container framing is non-standard
         let bytes = [UInt8](cardAccess)
         guard bytes.count > prefix.count + 4 else { return nil }
         for i in 0..<(bytes.count - prefix.count - 2) {
             if Array(bytes[i..<(i + prefix.count)]) == prefix {
                 let oidEnd = min(bytes.count, i + 10)
                 let oid = Data(bytes[i..<oidEnd])
-                let cipher: OpenSslCryptoBridge.CipherKind = (oid.last == 0x04) ? .aes256 : .aes128
-                let paramId = 13 // Default Brainpool P256r1 on VN CCCD; refined from trailing ASN.1 INTEGER if present
-                return PaceOidAndParam(oidBytes: oid, paramId: paramId, cipher: cipher)
+                let suffix = oid.last ?? 0x04
+                let cipher: OpenSslCryptoBridge.CipherKind = (suffix == 0x01) ? .desEde : ((suffix == 0x02) ? .aes128 : ((suffix == 0x03) ? .aes192 : .aes256))
+                return PaceOidAndParam(oidBytes: oid, paramId: 13, cipher: cipher)
             }
         }
         return nil

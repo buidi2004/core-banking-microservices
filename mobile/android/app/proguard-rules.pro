@@ -15,6 +15,10 @@
 -keep interface androidx.camera.** { *; }
 -dontwarn androidx.camera.**
 
+# 2.5 Native Sen Hong eKYC SDK (NFC + CameraX + Attestation)
+-keep class com.senhong.ekyc_sdk.** { *; }
+-dontwarn com.senhong.ekyc_sdk.**
+
 # 3. NFC & ICAO 9303 — flutter_nfc_kit (ReaderMode/ISO-DEP) + flutter_cccd_vn
 #    (Dart-side dmrtd fork, phần native chỉ là bridge: giữ nguyên plugin class)
 -keep class im.nfc.flutter_nfc_kit.** { *; }

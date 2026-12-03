@@ -12,4 +12,7 @@ object EkycSdkChannels {
 
     const val CAMERA_METHOD_CHANNEL = "com.senhong.ekyc/camera"
     const val CAMERA_EVENT_CHANNEL = "com.senhong.ekyc/camera_events"
+
+    const val CARD_SCANNER_METHOD_CHANNEL = "com.senhong.ekyc/card_scanner"
+    const val CARD_SCANNER_EVENT_CHANNEL = "com.senhong.ekyc/card_scanner_events"
 }

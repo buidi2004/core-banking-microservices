@@ -8,6 +8,17 @@ public enum EkycSdkChannels {
 
     public static let cameraMethod = "com.senhong.ekyc/camera"
     public static let cameraEvent = "com.senhong.ekyc/camera_events"
+
+    public static let cardScannerMethod = "com.senhong.ekyc/card_scanner"
+    public static let cardScannerEvent = "com.senhong.ekyc/card_scanner_events"
+}
+
+public protocol CardScannerModuleDelegate: AnyObject {
+    func attach(messenger: FlutterBinaryMessenger, textureRegistry: FlutterTextureRegistry)
+    func detach()
+    func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult)
+    func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError?
+    func onCancel(withArguments arguments: Any?) -> FlutterError?
 }
 
 /// Delegate contract for native CoreNFC + OpenSSL reading (owned by AI-1 in `Classes/nfc/`).
@@ -35,25 +46,35 @@ public protocol CameraModuleDelegate: AnyObject {
 @objc public final class EkycSdkPlugin: NSObject, FlutterPlugin {
     private let nfcDelegate: NfcModuleDelegate
     private let cameraDelegate: CameraModuleDelegate
+    private let cardScannerDelegate: CardScannerModuleDelegate
 
     private var nfcMethodChannel: FlutterMethodChannel?
     private var nfcProgressChannel: FlutterEventChannel?
     private var cameraMethodChannel: FlutterMethodChannel?
     private var cameraEventChannel: FlutterEventChannel?
+    private var cardScannerMethodChannel: FlutterMethodChannel?
+    private var cardScannerEventChannel: FlutterEventChannel?
 
     private var nfcProgressHandler: NfcProgressStreamHandler?
     private var cameraEventHandler: CameraEventsStreamHandler?
+    private var cardScannerEventHandler: CardScannerEventsStreamHandler?
 
     public override convenience init() {
         self.init(
             nfcDelegate: IosNfcModuleDelegate(),
-            cameraDelegate: IosCameraModuleDelegate()
+            cameraDelegate: IosCameraModuleDelegate(),
+            cardScannerDelegate: IosCardScannerDelegate()
         )
     }
 
-    public init(nfcDelegate: NfcModuleDelegate, cameraDelegate: CameraModuleDelegate) {
+    public init(
+        nfcDelegate: NfcModuleDelegate,
+        cameraDelegate: CameraModuleDelegate,
+        cardScannerDelegate: CardScannerModuleDelegate = IosCardScannerDelegate()
+    ) {
         self.nfcDelegate = nfcDelegate
         self.cameraDelegate = cameraDelegate
+        self.cardScannerDelegate = cardScannerDelegate
         super.init()
     }
 
@@ -64,6 +85,7 @@ public protocol CameraModuleDelegate: AnyObject {
 
         instance.nfcDelegate.attach(messenger: messenger)
         instance.cameraDelegate.attach(messenger: messenger, textureRegistry: textures)
+        instance.cardScannerDelegate.attach(messenger: messenger, textureRegistry: textures)
 
         let nfcMethod = FlutterMethodChannel(
             name: EkycSdkChannels.nfcMethod,
@@ -101,6 +123,24 @@ public protocol CameraModuleDelegate: AnyObject {
         instance.cameraEventHandler = cameraHandler
         instance.cameraEventChannel = cameraEvents
 
+        let cardScannerMethod = FlutterMethodChannel(
+            name: EkycSdkChannels.cardScannerMethod,
+            binaryMessenger: messenger
+        )
+        cardScannerMethod.setMethodCallHandler { [weak instance] call, result in
+            instance?.cardScannerDelegate.handle(call, result: result)
+        }
+        instance.cardScannerMethodChannel = cardScannerMethod
+
+        let cardScannerEvents = FlutterEventChannel(
+            name: EkycSdkChannels.cardScannerEvent,
+            binaryMessenger: messenger
+        )
+        let cardScannerHandler = CardScannerEventsStreamHandler(delegate: instance.cardScannerDelegate)
+        cardScannerEvents.setStreamHandler(cardScannerHandler)
+        instance.cardScannerEventHandler = cardScannerHandler
+        instance.cardScannerEventChannel = cardScannerEvents
+
         registrar.publish(instance)
     }
 
@@ -109,16 +149,22 @@ public protocol CameraModuleDelegate: AnyObject {
         nfcProgressChannel?.setStreamHandler(nil)
         cameraMethodChannel?.setMethodCallHandler(nil)
         cameraEventChannel?.setStreamHandler(nil)
+        cardScannerMethodChannel?.setMethodCallHandler(nil)
+        cardScannerEventChannel?.setStreamHandler(nil)
 
         nfcMethodChannel = nil
         nfcProgressChannel = nil
         cameraMethodChannel = nil
         cameraEventChannel = nil
+        cardScannerMethodChannel = nil
+        cardScannerEventChannel = nil
         nfcProgressHandler = nil
         cameraEventHandler = nil
+        cardScannerEventHandler = nil
 
         nfcDelegate.detach()
         cameraDelegate.detach()
+        cardScannerDelegate.detach()
     }
 }
 
@@ -138,10 +184,42 @@ private final class NfcProgressStreamHandler: NSObject, FlutterStreamHandler {
     }
 }
 
+private final class CardScannerEventsStreamHandler: NSObject, FlutterStreamHandler {
+    private weak var delegate: CardScannerModuleDelegate?
+
+    init(delegate: CardScannerModuleDelegate) {
+        self.delegate = delegate
+    }
+
+    func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+        delegate?.onListen(withArguments: arguments, eventSink: events)
+    }
+
+    func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        delegate?.onCancel(withArguments: arguments)
+    }
+}
+
 private final class CameraEventsStreamHandler: NSObject, FlutterStreamHandler {
     private weak var delegate: CameraModuleDelegate?
 
     init(delegate: CameraModuleDelegate) {
+        self.delegate = delegate
+    }
+
+    func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+        delegate?.onListen(withArguments: arguments, eventSink: events)
+    }
+
+    func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        delegate?.onCancel(withArguments: arguments)
+    }
+}
+
+private final class CardScannerEventsStreamHandler: NSObject, FlutterStreamHandler {
+    private weak var delegate: CardScannerModuleDelegate?
+
+    init(delegate: CardScannerModuleDelegate) {
         self.delegate = delegate
     }
 

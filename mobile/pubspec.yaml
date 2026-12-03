@@ -98,6 +98,3 @@ flutter_launcher_icons:
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/icons/senbank_app_icon.png"
 
-dependency_overrides:
-  camera_android_camerax: ^0.7.6+1
-

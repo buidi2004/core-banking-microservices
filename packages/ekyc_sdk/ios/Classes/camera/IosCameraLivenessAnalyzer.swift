@@ -91,12 +91,27 @@ internal final class IosCameraLivenessAnalyzer {
             )
         }
 
+        let imgSize = CGSize(width: max(1, previewWidth), height: max(1, previewHeight))
+        if hasCompetingFace(observations, primary: face) {
+            return makeState(
+                faceDetected: true,
+                inOval: false,
+                hintCode: "MULTIPLE_FACES",
+                hintMessage: "Phát hiện nhiều khuôn mặt — chỉ giữ 1 người trong khung hình",
+                pitch: nil,
+                roll: nil,
+                yaw: nil,
+                stepJustPassed: false,
+                shouldCaptureBestFrame: false
+            )
+        }
+
         // Vision boundingBox is normalized [0,1] in bottom-left coordinates.
         let box = face.boundingBox
         let faceWidthRatio = Double(box.width)
         let centerX = Double(box.midX)
         let centerY = 1.0 - Double(box.midY)
-        let inOval = abs(centerX - 0.5) < 0.22 && abs(centerY - 0.5) < 0.22 && faceWidthRatio > 0.28 && faceWidthRatio < 0.85
+        let inOval = abs(centerX - 0.5) < 0.22 && abs(centerY - 0.45) < 0.22 && faceWidthRatio > 0.28 && faceWidthRatio < 0.85
 
         let radToDeg = 180.0 / Double.pi
         let pitchDeg = (face.pitch?.doubleValue ?? 0.0) * radToDeg
@@ -189,12 +204,13 @@ internal final class IosCameraLivenessAnalyzer {
             )
         }
 
-        let eyeAspectRatio = averageEyeAspectRatio(landmarks)
-        let mouthRatio = mouthAspectRatio(landmarks)
+        let eyeAspectRatio = averageEyeAspectRatio(landmarks, imageSize: imgSize)
+        let smileWidthRatio = mouthSmileWidthRatio(landmarks, imageSize: imgSize)
+        let noseOffsetRatio = geometricNoseOffsetRatio(landmarks, imageSize: imgSize)
 
         if livenessStepsDone && !finalized {
             let eyesOpen = eyeAspectRatio >= 0.16
-            let notSmilingWide = mouthRatio <= 0.48
+            let notSmilingWide = smileWidthRatio <= 0.68
             let isFrontalNeutral = abs(yawDeg) <= 10.0 && abs(pitchDeg) <= 12.0 && abs(rollDeg) <= 10.0 && eyesOpen && notSmilingWide
             let waitStart = neutralWaitStartedAtMs ?? nowMs
             neutralWaitStartedAtMs = waitStart
@@ -233,11 +249,16 @@ internal final class IosCameraLivenessAnalyzer {
             case .blink:
                 satisfied = eyeAspectRatio > 0.0 && eyeAspectRatio < 0.14
             case .turnLeft:
-                satisfied = yawDeg < -18.0
+                // Trên frame chưa mirror, quay đầu sang trái người dùng khiến mũi dịch sang phải (+X) của ảnh.
+                let yawMagnitudeOk = abs(yawDeg) > 18.0
+                satisfied = (yawMagnitudeOk && (noseOffsetRatio.map { $0 > 0.06 } ?? (yawDeg > 18.0)))
+                    || ((noseOffsetRatio ?? 0.0) > 0.14)
             case .turnRight:
-                satisfied = yawDeg > 18.0
+                let yawMagnitudeOk = abs(yawDeg) > 18.0
+                satisfied = (yawMagnitudeOk && (noseOffsetRatio.map { $0 < -0.06 } ?? (yawDeg < -18.0)))
+                    || ((noseOffsetRatio ?? 0.0) < -0.14)
             case .smile:
-                satisfied = mouthRatio > 0.36
+                satisfied = smileWidthRatio >= 0.54
             }
             if satisfied {
                 stepPassed = true
@@ -313,15 +334,16 @@ internal final class IosCameraLivenessAnalyzer {
         return area * (1.0 - 0.5 * dist)
     }
 
-    private func averageEyeAspectRatio(_ landmarks: VNFaceLandmarks2D?) -> Double {
-        let left = eyeOpeningRatio(landmarks?.leftEye)
-        let right = eyeOpeningRatio(landmarks?.rightEye)
+    private func averageEyeAspectRatio(_ landmarks: VNFaceLandmarks2D?, imageSize: CGSize) -> Double {
+        let left = eyeOpeningRatio(landmarks?.leftEye, imageSize: imageSize)
+        let right = eyeOpeningRatio(landmarks?.rightEye, imageSize: imageSize)
         if let l = left, let r = right { return (l + r) / 2.0 }
         return left ?? right ?? 0.25
     }
 
-    private func eyeOpeningRatio(_ region: VNFaceLandmarkRegion2D?) -> Double? {
-        let pts = region?.normalizedPoints ?? []
+    private func eyeOpeningRatio(_ region: VNFaceLandmarkRegion2D?, imageSize: CGSize) -> Double? {
+        guard let region = region else { return nil }
+        let pts = region.pointsInImage(imageSize: imageSize)
         guard pts.count >= 4 else { return nil }
         let xs = pts.map { Double($0.x) }
         let ys = pts.map { Double($0.y) }
@@ -332,15 +354,49 @@ internal final class IosCameraLivenessAnalyzer {
         return (maxY - minY) / width
     }
 
-    private func mouthAspectRatio(_ landmarks: VNFaceLandmarks2D?) -> Double {
-        let pts = landmarks?.outerLips?.normalizedPoints ?? []
-        guard pts.count >= 4 else { return 0.2 }
-        let xs = pts.map { Double($0.x) }
-        let ys = pts.map { Double($0.y) }
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else {
-            return 0.2
+    private func mouthSmileWidthRatio(_ landmarks: VNFaceLandmarks2D?, imageSize: CGSize) -> Double {
+        guard let outer = landmarks?.outerLips,
+              let leftEye = landmarks?.leftEye,
+              let rightEye = landmarks?.rightEye else { return 0.45 }
+        let lipPts = outer.pointsInImage(imageSize: imageSize)
+        let lPts = leftEye.pointsInImage(imageSize: imageSize)
+        let rPts = rightEye.pointsInImage(imageSize: imageSize)
+        guard !lipPts.isEmpty, !lPts.isEmpty, !rPts.isEmpty,
+              let minLipX = lipPts.map({ Double($0.x) }).min(),
+              let maxLipX = lipPts.map({ Double($0.x) }).max() else {
+            return 0.45
         }
-        let width = max(maxX - minX, 1e-4)
-        return (maxY - minY) / width
+        let lx = lPts.map { Double($0.x) }.reduce(0, +) / Double(lPts.count)
+        let ly = lPts.map { Double($0.y) }.reduce(0, +) / Double(lPts.count)
+        let rx = rPts.map { Double($0.x) }.reduce(0, +) / Double(rPts.count)
+        let ry = rPts.map { Double($0.y) }.reduce(0, +) / Double(rPts.count)
+        let interOcular = max(hypot(rx - lx, ry - ly), 1.0)
+        return (maxLipX - minLipX) / interOcular
+    }
+
+    private func geometricNoseOffsetRatio(_ landmarks: VNFaceLandmarks2D?, imageSize: CGSize) -> Double? {
+        guard let leftEye = landmarks?.leftEye,
+              let rightEye = landmarks?.rightEye,
+              let nose = landmarks?.nose else { return nil }
+        let lPts = leftEye.pointsInImage(imageSize: imageSize)
+        let rPts = rightEye.pointsInImage(imageSize: imageSize)
+        let nPts = nose.pointsInImage(imageSize: imageSize)
+        guard !lPts.isEmpty, !rPts.isEmpty, !nPts.isEmpty else { return nil }
+        let lx = lPts.map { Double($0.x) }.reduce(0, +) / Double(lPts.count)
+        let rx = rPts.map { Double($0.x) }.reduce(0, +) / Double(rPts.count)
+        let interOcular = max(abs(rx - lx), 1.0)
+        let eyeMidX = (lx + rx) / 2.0
+        let noseMidX = nPts.map { Double($0.x) }.reduce(0, +) / Double(nPts.count)
+        return (noseMidX - eyeMidX) / interOcular
+    }
+
+    private func hasCompetingFace(_ observations: [VNFaceObservation], primary: VNFaceObservation) -> Bool {
+        guard observations.count >= 2 else { return false }
+        let pArea = max(Double(primary.boundingBox.width * primary.boundingBox.height), 1e-6)
+        return observations.contains { obs in
+            guard obs !== primary else { return false }
+            let area = Double(obs.boundingBox.width * obs.boundingBox.height)
+            return area >= pArea * 0.25
+        }
     }
 }

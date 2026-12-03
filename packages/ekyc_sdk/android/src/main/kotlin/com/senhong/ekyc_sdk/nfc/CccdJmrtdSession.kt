@@ -3,26 +3,31 @@ package com.senhong.ekyc_sdk.nfc
 import android.util.Base64
 import net.sf.scuba.smartcards.CardService
 import net.sf.scuba.smartcards.CardServiceException
+import net.sf.scuba.smartcards.CommandAPDU
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.jmrtd.BACKey
 import org.jmrtd.PACEKeySpec
 import org.jmrtd.PassportService
 import org.jmrtd.lds.CardAccessFile
 import org.jmrtd.lds.PACEInfo
-import org.jmrtd.lds.SODFile
 import org.jmrtd.lds.icao.COMFile
 import org.jmrtd.lds.icao.DG11File
 import org.jmrtd.lds.icao.DG12File
 import org.jmrtd.lds.icao.DG1File
 import org.jmrtd.lds.icao.DG2File
 import org.jmrtd.lds.iso19794.FaceImageInfo
+import org.jmrtd.protocol.DESedeSecureMessagingWrapper
+import org.jmrtd.protocol.ReadBinaryAPDUSender
+import org.jmrtd.protocol.SecureMessagingWrapper
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.security.KeyFactory
+import java.security.MessageDigest
 import java.security.Security
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
+import javax.crypto.Cipher
 
 data class NfcReadRequest(
     val authMode: String,
@@ -46,8 +51,18 @@ class CccdJmrtdSession(
     private val base64Encoder: (ByteArray) -> String = { bytes ->
         Base64.encodeToString(bytes, Base64.NO_WRAP)
     },
+    private val perfLogger: (String) -> Unit = { _ -> },
 ) {
     companion object {
+        internal const val BLOCKSIZE_PLAIN = 256
+        internal const val BLOCKSIZE_BAC_DESEDE = 231
+        internal const val BLOCKSIZE_PACE_AES = PassportService.DEFAULT_MAX_BLOCKSIZE
+        internal const val BLOCKSIZE_EXTENDED_INITIAL = 2048
+        internal const val BLOCKSIZE_EXTENDED_STEPDOWN = 1024
+
+        @Volatile
+        private var cryptoWarmedUp = false
+
         private val COM_TAG_MAP = mapOf(
             0x61 to "DG1",
             0x75 to "DG2",
@@ -62,10 +77,65 @@ class CccdJmrtdSession(
 
         fun ensureBouncyCastleRegistered() {
             val existing = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME)
-            if (existing == null || existing.javaClass.name != BouncyCastleProvider::class.java.name) {
+            val providers = Security.getProviders()
+            val index = if (existing != null) providers.indexOf(existing) else -1
+            if (existing == null ||
+                existing.javaClass.name != BouncyCastleProvider::class.java.name ||
+                index > 1
+            ) {
                 Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
-                Security.addProvider(BouncyCastleProvider())
+                Security.insertProviderAt(BouncyCastleProvider(), 1)
             }
+        }
+
+        /**
+         * Pre-initializes JCE/BouncyCastle crypto primitives before tag contact
+         * so cold provider resolution does not stall BAC/PACE handshake while holding the card.
+         */
+        fun warmUpCrypto() {
+            if (cryptoWarmedUp) return
+            ensureBouncyCastleRegistered()
+            runCatching {
+                MessageDigest.getInstance("SHA-1")
+                MessageDigest.getInstance("SHA-256")
+                Cipher.getInstance("DESede/CBC/NoPadding")
+                KeyFactory.getInstance("ECDH", BouncyCastleProvider.PROVIDER_NAME)
+            }
+            cryptoWarmedUp = true
+        }
+
+        internal fun parseBerTlvExpectedLength(bytes: ByteArray): Int? {
+            if (bytes.size < 2) return null
+            var idx = 0
+            val firstTagByte = bytes[idx++].toInt() and 0xFF
+            if ((firstTagByte and 0x1F) == 0x1F) {
+                while (idx < bytes.size && (bytes[idx].toInt() and 0x80) != 0) {
+                    idx++
+                }
+                if (idx >= bytes.size) return null
+                idx++
+            }
+            if (idx >= bytes.size) return null
+            val firstLenByte = bytes[idx++].toInt() and 0xFF
+            if (firstLenByte < 0x80) {
+                return idx + firstLenByte
+            }
+            val numLenBytes = firstLenByte and 0x7F
+            if (numLenBytes == 0 || numLenBytes > 3 || idx + numLenBytes > bytes.size) {
+                return null
+            }
+            var contentLen = 0
+            for (i in 0 until numLenBytes) {
+                contentLen = (contentLen shl 8) or (bytes[idx + i].toInt() and 0xFF)
+            }
+            idx += numLenBytes
+            return if (contentLen >= 0) idx + contentLen else null
+        }
+
+        internal fun isValidSodEnvelope(sodBytes: ByteArray): Boolean {
+            if (sodBytes.size < 4 || sodBytes[0] != 0x77.toByte()) return false
+            val expectedLen = parseBerTlvExpectedLength(sodBytes) ?: return false
+            return sodBytes.size >= expectedLen
         }
 
         internal fun normalizeBacDocumentNumber(raw: String?): String? {
@@ -229,15 +299,51 @@ class CccdJmrtdSession(
         }
     }
 
+    internal class SessionTransportCaps(
+        var extendedChunkSize: Int = 0,
+    )
+
+    private class ExtendedSmDesyncException(cause: Throwable) : RuntimeException(cause)
+
     fun read(
         cardService: CardService,
         request: NfcReadRequest,
         onProgress: (Double, String, String) -> Unit,
     ): Map<String, Any?> {
-        ensureBouncyCastleRegistered()
+        return try {
+            readInternal(
+                cardService = cardService,
+                request = request,
+                allowExtendedApdu = cardService.isExtendedAPDULengthSupported,
+                onProgress = onProgress,
+            )
+        } catch (_: ExtendedSmDesyncException) {
+            // Rare card batch rejected extended SM unwrapped (non-6700): re-run immediately in safe short-APDU mode.
+            perfLogger("NFC_PERF extended SM probe desync — cleanly retrying in short-APDU mode")
+            readInternal(
+                cardService = cardService,
+                request = request,
+                allowExtendedApdu = false,
+                onProgress = onProgress,
+            )
+        }
+    }
+
+    private fun readInternal(
+        cardService: CardService,
+        request: NfcReadRequest,
+        allowExtendedApdu: Boolean,
+        onProgress: (Double, String, String) -> Unit,
+    ): Map<String, Any?> {
+        val sessionStartNs = System.nanoTime()
+        warmUpCrypto()
+        val transportCaps = SessionTransportCaps(
+            extendedChunkSize = if (allowExtendedApdu) BLOCKSIZE_EXTENDED_INITIAL else 0,
+        )
         val service = PassportService(
             cardService,
             PassportService.NORMAL_MAX_TRANCEIVE_LENGTH,
+            PassportService.EXTENDED_MAX_TRANCEIVE_LENGTH,
             PassportService.DEFAULT_MAX_BLOCKSIZE,
             false,
             true,
@@ -245,24 +351,156 @@ class CccdJmrtdSession(
 
         try {
             service.open()
-            onProgress(0.15, "Đang đọc EF.CardAccess từ chip...", "CARD_ACCESS")
 
-            val paceInfo = readFirstPaceInfo(service)
-            val cardAccessPresent = paceInfo != null
+            val preferPace = request.authMode.equals("PACE", ignoreCase = true)
+            val bacDocCheck = normalizeBacDocumentNumber(request.documentNumber)
+            val dobCheck = request.dateOfBirth?.trim()
+            val expCheck = request.dateOfExpiry?.trim()
+            val hasBacCreds = !bacDocCheck.isNullOrEmpty() &&
+                !dobCheck.isNullOrEmpty() && Regex("^\\d{6}$").matches(dobCheck) &&
+                !expCheck.isNullOrEmpty() && Regex("^\\d{6}$").matches(expCheck)
 
+            // Fast-path: khi mở khóa bằng BAC (MRZ đã có đủ), bỏ qua đọc EF.CardAccess trước
+            // (tiết kiệm 3-4 APDU ~150ms) và chỉ đọc lazy nếu BAC từ chối cần fallback PACE.
+            var cardAccessMs = 0L
+            var paceInfo: PACEInfo? = null
+            var cardAccessChecked = false
+            val resolvePaceInfo: () -> PACEInfo? = {
+                if (!cardAccessChecked) {
+                    cardAccessChecked = true
+                    onProgress(0.16, "Đang đọc EF.CardAccess từ chip...", "CARD_ACCESS")
+                    val t0 = System.nanoTime()
+                    paceInfo = readFirstPaceInfo(service)
+                    cardAccessMs += (System.nanoTime() - t0) / 1_000_000
+                }
+                paceInfo
+            }
+            if (preferPace || !hasBacCreds) {
+                resolvePaceInfo()
+            }
+
+            val authStartNs = System.nanoTime()
             val authMethod = authenticateWithFallback(
                 service = service,
                 request = request,
-                paceInfo = paceInfo,
+                resolvePaceInfo = resolvePaceInfo,
                 onProgress = onProgress,
             )
+            val authMs = (System.nanoTime() - authStartNs) / 1_000_000
+            val cardAccessPresent = (paceInfo != null)
 
+            // Phase 1 — RF Burst (chỉ truyền APDU liên tục, hoãn giải mã DG2/Base64 sang sau khi đóng RF):
+            // 1. EF.DG1 (1 APDU qua SFI 0x81)
+            onProgress(0.32, "Đang đọc dữ liệu nhân thân (EF.DG1)...", "DG1")
+            val dg1StartNs = System.nanoTime()
+            val dg1Bytes = readRawFile(service, PassportService.EF_DG1, PassportService.SFI_DG1.toInt(), transportCaps)
+            val dg1Ms = (System.nanoTime() - dg1StartNs) / 1_000_000
+
+            // 2. EF.DG2 (ảnh chân dung JPEG / JP2 — Extended 2048B/1024B hoặc fallback 231B/223B + progress theo chunk)
+            var dg2Bytes: ByteArray? = null
+            var dg2Ms = 0L
+            onProgress(0.42, "Đang tải ảnh chân dung chip (EF.DG2)...", "DG2")
+            val dg2StartNs = System.nanoTime()
+            var lastDg2Bucket = -1
+            try {
+                dg2Bytes = readRawFile(
+                    service = service,
+                    fid = PassportService.EF_DG2,
+                    sfi = PassportService.SFI_DG2.toInt(),
+                    caps = transportCaps,
+                ) { bytesRead, totalExpected ->
+                    if (totalExpected > 0) {
+                        val frac = (bytesRead.toDouble() / totalExpected).coerceIn(0.0, 1.0)
+                        val bucket = (frac * 8).toInt() // mượt ~5% mỗi nhịp
+                        if (bucket > lastDg2Bucket && frac < 1.0) {
+                            lastDg2Bucket = bucket
+                            onProgress(
+                                0.42 + (0.40 * frac),
+                                "Đang tải ảnh chân dung chip (${(frac * 100).toInt()}%)...",
+                                "DG2",
+                            )
+                        }
+                    }
+                }
+            } catch (e: CardServiceException) {
+                if (isConnectionOrTimeoutError(e)) throw e
+            }
+            dg2Ms = (System.nanoTime() - dg2StartNs) / 1_000_000
+
+            // 3. EF.DG13 (UTF-8 dữ liệu công dân C06 Việt Nam)
+            var dg13Bytes: ByteArray? = null
+            var dg13Ms = 0L
+            onProgress(0.84, "Đang đọc thông tin cư trú & chi tiết (EF.DG13)...", "DG13")
+            val dg13StartNs = System.nanoTime()
+            try {
+                dg13Bytes = readRawFile(service, PassportService.EF_DG13, PassportService.SFI_DG13.toInt(), transportCaps)
+            } catch (e: CardServiceException) {
+                if (isConnectionOrTimeoutError(e)) throw e
+            }
+            dg13Ms = (System.nanoTime() - dg13StartNs) / 1_000_000
+
+            // Chỉ đọc EF.COM + DG11/DG12 khi EF.DG13 không tồn tại (hộ chiếu/phôi thẻ non-VN),
+            // tiết kiệm ~60ms EF.COM + ~120ms thăm dò trên mọi CCCD Việt Nam.
+            var comBytes: ByteArray? = null
+            var comMs = 0L
+            var dg11Bytes: ByteArray? = null
+            var dg12Bytes: ByteArray? = null
+            if (dg13Bytes == null || dg13Bytes.isEmpty()) {
+                val comStartNs = System.nanoTime()
+                val comTags = mutableSetOf<Int>()
+                try {
+                    comBytes = readRawFile(service, PassportService.EF_COM, PassportService.SFI_COM.toInt(), transportCaps)
+                    COMFile(ByteArrayInputStream(comBytes)).tagList?.forEach { comTags.add(it) }
+                } catch (_: Exception) {
+                }
+                comMs = (System.nanoTime() - comStartNs) / 1_000_000
+
+                if (comTags.isEmpty() || comTags.contains(0x6B)) {
+                    try {
+                        dg11Bytes = readRawFile(service, PassportService.EF_DG11, PassportService.SFI_DG11.toInt(), transportCaps)
+                    } catch (e: CardServiceException) {
+                        if (isConnectionOrTimeoutError(e)) throw e
+                    } catch (_: Exception) {
+                    }
+                }
+                if (comTags.isEmpty() || comTags.contains(0x6C)) {
+                    try {
+                        dg12Bytes = readRawFile(service, PassportService.EF_DG12, PassportService.SFI_DG12.toInt(), transportCaps)
+                    } catch (e: CardServiceException) {
+                        if (isConnectionOrTimeoutError(e)) throw e
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
+            // 4. Full EF.SOD cho Passive Authentication trên backend
+            var sodBytes: ByteArray? = null
+            var sodMs = 0L
+            if (request.includeSod) {
+                onProgress(0.92, "Đang đọc chữ ký số xác thực EF.SOD...", "SOD")
+                val sodStartNs = System.nanoTime()
+                try {
+                    sodBytes = readRawFile(service, PassportService.EF_SOD, PassportService.SFI_SOD.toInt(), transportCaps)
+                } catch (e: CardServiceException) {
+                    if (isConnectionOrTimeoutError(e)) throw e
+                } catch (_: Exception) {
+                }
+                sodMs = (System.nanoTime() - sodStartNs) / 1_000_000
+            }
+
+            val rfEndNs = System.nanoTime()
+            val rfMs = (rfEndNs - sessionStartNs) / 1_000_000
+            // Đóng kênh RF ngay lập tức trước khi decode BER-TLV & Base64 để không giữ thẻ chờ CPU!
+            try {
+                service.close()
+            } catch (_: Exception) {
+            }
+            onProgress(0.97, "Đã đọc xong chip — đang hoàn tất dữ liệu...", "PROCESSING")
+
+            // Phase 2 — Decode & Base64 offline sau khi RF đã giải phóng
             val dataGroupsMap = linkedMapOf<String, String>()
             val dataGroupsRead = mutableListOf<String>()
 
-            // 1. EF.DG1 (bắt buộc)
-            onProgress(0.35, "Đang đọc dữ liệu nhân thân (EF.DG1)...", "DG1")
-            val dg1Bytes = readRawFile(service, PassportService.EF_DG1)
             dataGroupsMap["DG1"] = base64Encoder(dg1Bytes)
             dataGroupsRead.add("DG1")
             val dg1File = DG1File(ByteArrayInputStream(dg1Bytes))
@@ -271,123 +509,74 @@ class CccdJmrtdSession(
             val mrzLines = formatMrzLines(mrzRawString)
             val dg1Cccd12 = extractCccd12FromOptionalData(mrz.optionalData1)
 
-            // 2. EF.COM (mục lục Data Groups có trên thẻ)
-            onProgress(0.45, "Đang đọc mục lục dữ liệu (EF.COM)...", "COM")
-            var comBytes: ByteArray? = null
-            val comTags = mutableSetOf<Int>()
-            try {
-                comBytes = readRawFile(service, PassportService.EF_COM)
-                val comFile = COMFile(ByteArrayInputStream(comBytes))
-                comFile.tagList?.forEach { comTags.add(it) }
-            } catch (_: Exception) {
-                // Một số phôi thẻ có thể thiếu hoặc lỗi EF.COM — fallback đọc trực tiếp từng DG
-            }
-
-            // 3. EF.DG2 (ảnh chân dung JPEG / JP2)
-            var dg2Bytes: ByteArray? = null
             var facePhotoBytes: ByteArray? = null
             var facePhotoMime: String? = null
-            if (comTags.isEmpty() || comTags.contains(0x75)) {
-                onProgress(0.58, "Đang đọc ảnh chân dung chip (EF.DG2)...", "DG2")
-                try {
-                    dg2Bytes = readRawFile(service, PassportService.EF_DG2)
-                    if (dg2Bytes.isNotEmpty()) {
-                        dataGroupsMap["DG2"] = base64Encoder(dg2Bytes)
-                        dataGroupsRead.add("DG2")
-                        val extracted = extractDg2Portrait(dg2Bytes)
-                        facePhotoBytes = extracted?.first
-                        facePhotoMime = extracted?.second
-                    }
-                } catch (e: CardServiceException) {
-                    if (isConnectionOrTimeoutError(e)) throw e
-                }
+            if (dg2Bytes != null && dg2Bytes.isNotEmpty()) {
+                dataGroupsMap["DG2"] = base64Encoder(dg2Bytes)
+                dataGroupsRead.add("DG2")
+                val extracted = extractDg2Portrait(dg2Bytes)
+                facePhotoBytes = extracted?.first
+                facePhotoMime = extracted?.second
             }
 
-            // 4. EF.DG13 (UTF-8 dữ liệu công dân C06 Việt Nam)
-            var dg13Bytes: ByteArray? = null
-            if (comTags.isEmpty() || comTags.contains(0x6D)) {
-                onProgress(0.75, "Đang đọc dữ liệu chi tiết công dân (EF.DG13)...", "DG13")
-                try {
-                    dg13Bytes = readRawFile(service, PassportService.EF_DG13)
-                    if (dg13Bytes.isNotEmpty()) {
-                        dataGroupsMap["DG13"] = base64Encoder(dg13Bytes)
-                        dataGroupsRead.add("DG13")
-                    }
-                } catch (e: CardServiceException) {
-                    if (isConnectionOrTimeoutError(e)) throw e
-                }
+            if (dg13Bytes != null && dg13Bytes.isNotEmpty()) {
+                dataGroupsMap["DG13"] = base64Encoder(dg13Bytes)
+                dataGroupsRead.add("DG13")
             }
 
-            // 5. Best-effort EF.DG11 & EF.DG12
             var dg11Map: Map<String, Any?>? = null
-            if (comTags.contains(0x6B)) {
-                onProgress(0.82, "Đang đọc dữ liệu cư trú (EF.DG11)...", "DG11")
+            if (dg11Bytes != null && dg11Bytes.isNotEmpty()) {
                 try {
-                    val dg11Bytes = readRawFile(service, PassportService.EF_DG11)
-                    if (dg11Bytes.isNotEmpty()) {
-                        dataGroupsMap["DG11"] = base64Encoder(dg11Bytes)
-                        dataGroupsRead.add("DG11")
-                        val dg11 = DG11File(ByteArrayInputStream(dg11Bytes))
-                        dg11Map = mapOf(
-                            "nameOfHolder" to dg11.nameOfHolder?.trim(),
-                            "personalNumber" to dg11.personalNumber?.trim(),
-                            "permanentAddress" to dg11.permanentAddress
-                                ?.map { it.replace("<", " ").trim() }
-                                ?.filter { it.isNotEmpty() }
-                                ?.joinToString(", ")
-                                ?.takeIf { it.isNotEmpty() },
-                            "placeOfBirth" to dg11.placeOfBirth
-                                ?.map { it.replace("<", " ").trim() }
-                                ?.filter { it.isNotEmpty() }
-                                ?.joinToString(", ")
-                                ?.takeIf { it.isNotEmpty() },
-                        )
-                    }
-                } catch (e: CardServiceException) {
-                    if (isConnectionOrTimeoutError(e)) throw e
+                    dataGroupsMap["DG11"] = base64Encoder(dg11Bytes)
+                    dataGroupsRead.add("DG11")
+                    val dg11 = DG11File(ByteArrayInputStream(dg11Bytes))
+                    dg11Map = mapOf(
+                        "nameOfHolder" to dg11.nameOfHolder
+                            ?.replace("<", " ")
+                            ?.replace(Regex("\\s+"), " ")
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() },
+                        "personalNumber" to dg11.personalNumber?.trim(),
+                        "permanentAddress" to dg11.permanentAddress
+                            ?.map { it.replace("<", " ").trim() }
+                            ?.filter { it.isNotEmpty() }
+                            ?.joinToString(", ")
+                            ?.takeIf { it.isNotEmpty() },
+                        "placeOfBirth" to dg11.placeOfBirth
+                            ?.map { it.replace("<", " ").trim() }
+                            ?.filter { it.isNotEmpty() }
+                            ?.joinToString(", ")
+                            ?.takeIf { it.isNotEmpty() },
+                    )
                 } catch (_: Exception) {
-                    // Best-effort
                 }
             }
 
             var dg12Map: Map<String, Any?>? = null
-            if (comTags.contains(0x6C)) {
-                onProgress(0.86, "Đang đọc thông tin cấp thẻ (EF.DG12)...", "DG12")
+            if (dg12Bytes != null && dg12Bytes.isNotEmpty()) {
                 try {
-                    val dg12Bytes = readRawFile(service, PassportService.EF_DG12)
-                    if (dg12Bytes.isNotEmpty()) {
-                        dataGroupsMap["DG12"] = base64Encoder(dg12Bytes)
-                        dataGroupsRead.add("DG12")
-                        val dg12 = DG12File(ByteArrayInputStream(dg12Bytes))
-                        dg12Map = mapOf(
-                            "issueDate" to dg12.dateOfIssue?.trim(),
-                            "issuingAuthority" to dg12.issuingAuthority?.trim(),
-                        )
-                    }
-                } catch (e: CardServiceException) {
-                    if (isConnectionOrTimeoutError(e)) throw e
+                    dataGroupsMap["DG12"] = base64Encoder(dg12Bytes)
+                    dataGroupsRead.add("DG12")
+                    val dg12 = DG12File(ByteArrayInputStream(dg12Bytes))
+                    dg12Map = mapOf(
+                        "issueDate" to dg12.dateOfIssue?.trim(),
+                        "issuingAuthority" to dg12.issuingAuthority?.trim(),
+                    )
                 } catch (_: Exception) {
-                    // Best-effort
                 }
             }
 
-            // 6. Full EF.SOD cho Passive Authentication trên backend
-            var sodBytes: ByteArray? = null
-            if (request.includeSod) {
-                onProgress(0.92, "Đang đọc chứng thư số EF.SOD cho Passive Authentication...", "SOD")
-                try {
-                    sodBytes = readRawFile(service, PassportService.EF_SOD)
-                    if (sodBytes.isNotEmpty()) {
-                        // Sanity parse để bảo đảm EF.SOD nguyên vẹn đường truyền
-                        SODFile(ByteArrayInputStream(sodBytes))
-                        dataGroupsRead.add("SOD")
-                    }
-                } catch (e: CardServiceException) {
-                    if (isConnectionOrTimeoutError(e)) throw e
-                } catch (_: Exception) {
-                    // Giữ raw sodBytes nếu vẫn đọc được để backend kiểm định & báo lỗi chính xác
-                }
+            if (sodBytes != null && isValidSodEnvelope(sodBytes)) {
+                dataGroupsRead.add("SOD")
             }
+
+            val totalMs = (System.nanoTime() - sessionStartNs) / 1_000_000
+            val parseMs = totalMs - rfMs
+            perfLogger(
+                "NFC_PERF mode=$authMethod extChunk=${transportCaps.extendedChunkSize} rf=${rfMs}ms parse=${parseMs}ms total=${totalMs}ms " +
+                    "cardAccess=${cardAccessMs}ms auth=${authMs}ms dg1=${dg1Ms}ms com=${comMs}ms " +
+                    "dg2=${dg2Ms}ms(${dg2Bytes?.size ?: 0}B) dg13=${dg13Ms}ms(${dg13Bytes?.size ?: 0}B) sod=${sodMs}ms(${sodBytes?.size ?: 0}B)",
+            )
 
             onProgress(1.0, "Đọc chip thành công", "DONE")
 
@@ -432,7 +621,10 @@ class CccdJmrtdSession(
                 "dg12" to dg12Map,
                 "dg13Bytes" to dg13Bytes,
                 "paEvidence" to paEvidence,
+                "readDurationMs" to totalMs,
             )
+        } catch (e: ExtendedSmDesyncException) {
+            throw e
         } catch (e: NfcChipException) {
             throw e
         } catch (e: CardServiceException) {
@@ -465,7 +657,7 @@ class CccdJmrtdSession(
     private fun authenticateWithFallback(
         service: PassportService,
         request: NfcReadRequest,
-        paceInfo: PACEInfo?,
+        resolvePaceInfo: () -> PACEInfo?,
         onProgress: (Double, String, String) -> Unit,
     ): String {
         val preferPace = request.authMode.equals("PACE", ignoreCase = true)
@@ -485,6 +677,7 @@ class CccdJmrtdSession(
                     "Số CAN phải gồm đúng 6 chữ số",
                 )
             }
+            val paceInfo = resolvePaceInfo()
             if (paceInfo != null) {
                 onProgress(0.24, "Đang thiết lập kênh bảo mật PACE (CAN)...", "AUTH")
                 try {
@@ -525,17 +718,30 @@ class CccdJmrtdSession(
 
         // BAC primary path
         if (!hasBacCreds) {
+            val paceInfo = resolvePaceInfo()
             if (fallbackCan != null && paceInfo != null) {
                 onProgress(0.24, "Đang thiết lập kênh bảo mật PACE (CAN)...", "AUTH")
-                val paramSpec = PACEInfo.toParameterSpec(paceInfo.parameterId)
-                service.doPACE(
-                    PACEKeySpec.createCANKey(fallbackCan),
-                    paceInfo.objectIdentifier,
-                    paramSpec,
-                    null,
-                )
-                service.sendSelectApplet(true)
-                return "PACE (CAN)"
+                try {
+                    val paramSpec = PACEInfo.toParameterSpec(paceInfo.parameterId)
+                    service.doPACE(
+                        PACEKeySpec.createCANKey(fallbackCan),
+                        paceInfo.objectIdentifier,
+                        paramSpec,
+                        null,
+                    )
+                    service.sendSelectApplet(true)
+                    return "PACE (CAN)"
+                } catch (e: Exception) {
+                    if (e is CardServiceException && isConnectionOrTimeoutError(e)) {
+                        throw mapCardServiceException(e, "PACE")
+                    }
+                    throw NfcChipException(
+                        NfcChipException.CODE_AUTH_FAILED_CAN,
+                        "Không xác thực được PACE bằng 6 số CAN dự phòng: ${e.message}",
+                        detail = e.toString(),
+                        cause = e,
+                    )
+                }
             }
             throw NfcChipException(
                 NfcChipException.CODE_AUTH_FAILED_BAC,
@@ -553,13 +759,14 @@ class CccdJmrtdSession(
             ) {
                 throw bacEx
             }
+            try {
+                service.sendSelectMF()
+            } catch (_: Exception) {
+            }
+            val paceInfo = resolvePaceInfo()
             if (fallbackCan != null && paceInfo != null) {
                 onProgress(0.28, "BAC từ chối — tự động chuyển sang PACE (CAN)...", "AUTH")
                 try {
-                    try {
-                        service.sendSelectMF()
-                    } catch (_: Exception) {
-                    }
                     val paramSpec = PACEInfo.toParameterSpec(paceInfo.parameterId)
                     service.doPACE(
                         PACEKeySpec.createCANKey(fallbackCan),
@@ -619,11 +826,177 @@ class CccdJmrtdSession(
         throw mapCardServiceException(lastError ?: CardServiceException("BAC failed"), "BAC")
     }
 
-    private fun readRawFile(service: PassportService, fid: Short): ByteArray {
-        val stream = service.getInputStream(fid, PassportService.DEFAULT_MAX_BLOCKSIZE)
+    internal fun optimalBlockSize(wrapper: SecureMessagingWrapper?): Int {
+        return when (wrapper) {
+            null -> BLOCKSIZE_PLAIN
+            is DESedeSecureMessagingWrapper -> BLOCKSIZE_BAC_DESEDE
+            else -> BLOCKSIZE_PACE_AES
+        }
+    }
+
+    /**
+     * Đọc EF nhanh bằng SFI (Short File Identifier) + chunk full-size (231B BAC / 223B PACE / 256B plain):
+     * - Bỏ qua APDU `SELECT FILE` và micro-probe 8 byte của JMRTD `DefaultFileSystem`.
+     * - Các file nhỏ (EF.DG1, EF.COM, EF.CardAccess) đọc xong trong đúng 1 APDU duy nhất.
+     * - Tự động fallback sang `service.getInputStream` chuẩn nếu phôi thẻ không hỗ trợ SFI.
+     */
+    internal fun readRawFile(
+        service: PassportService,
+        fid: Short,
+        sfi: Int? = null,
+        caps: SessionTransportCaps? = null,
+        onChunkProgress: ((Int, Int) -> Unit)? = null,
+    ): ByteArray {
+        val initialBlockSize = optimalBlockSize(service.wrapper)
+        if (sfi != null && sfi in 1..30) {
+            try {
+                return readRawFileFastSfi(service, fid, sfi, initialBlockSize, caps, onChunkProgress)
+            } catch (e: ExtendedSmDesyncException) {
+                throw e
+            } catch (e: CardServiceException) {
+                if (isConnectionOrTimeoutError(e)) throw e
+                // Card/batch does not support SFI short read — fall back transparently to standard JMRTD stream.
+            } catch (_: Exception) {
+                // Fall back to standard JMRTD stream cleanly.
+            }
+        }
+        return readRawFileStandard(service, fid, initialBlockSize)
+    }
+
+    private fun readRawFileFastSfi(
+        service: PassportService,
+        fid: Short,
+        sfi: Int,
+        initialBlockSize: Int,
+        caps: SessionTransportCaps? = null,
+        onChunkProgress: ((Int, Int) -> Unit)? = null,
+    ): ByteArray {
+        val sender = ReadBinaryAPDUSender(service.secureMessagingAPDUSender)
+        val sfiParam = 0x80 or (sfi and 0x1F)
+        var blockSize = initialBlockSize
+        var firstChunk: ByteArray? = null
+        var firstAttempt = 0
+        while (firstChunk == null && firstAttempt < 2) {
+            firstAttempt++
+            try {
+                firstChunk = sender.sendReadBinary(service.wrapper, sfiParam, 0, blockSize, true, false)
+            } catch (e: CardServiceException) {
+                if (isConnectionOrTimeoutError(e)) throw e
+                val sw = e.sw and 0xFFFF
+                if ((sw and 0xFF00) == 0x6C00) {
+                    val exact = if ((sw and 0xFF) == 0) 256 else (sw and 0xFF)
+                    blockSize = minOf(blockSize, exact)
+                } else if (sw == 0x6700 && blockSize > BLOCKSIZE_PACE_AES) {
+                    blockSize = BLOCKSIZE_PACE_AES
+                } else {
+                    throw e
+                }
+            }
+        }
+        val first = firstChunk ?: throw CardServiceException("Empty SFI chunk for fid=0x${fid.toString(16)}")
+        val expectedLen = parseBerTlvExpectedLength(first)
+            ?: throw CardServiceException("Unrecognized BER-TLV header for fid=0x${fid.toString(16)}")
+        onChunkProgress?.invoke(minOf(first.size, expectedLen), expectedLen)
+        if (expectedLen <= first.size) {
+            return if (first.size == expectedLen) first else first.copyOfRange(0, expectedLen)
+        }
+
+        val out = ByteArray(expectedLen)
+        System.arraycopy(first, 0, out, 0, first.size)
+        var offset = first.size
+        var selectedAfterSfi = false
+
+        while (offset < expectedLen) {
+            val remaining = expectedLen - offset
+            val extendedSize = caps?.extendedChunkSize ?: 0
+            if (extendedSize > 256 && remaining >= 400 && offset <= 0x7FFF) {
+                val extRead = minOf(extendedSize, minOf(remaining, 0x7FFF - offset + 1))
+                val p1 = (offset shr 8) and 0x7F
+                val p2 = offset and 0xFF
+                val cmd = CommandAPDU(0x00, 0xB0, p1, p2, extRead)
+                val extResp = try {
+                    service.secureMessagingAPDUSender.transmit(service.wrapper, cmd)
+                } catch (e: CardServiceException) {
+                    if (isConnectionOrTimeoutError(e)) throw e
+                    val msg = e.message?.lowercase(Locale.ROOT) ?: ""
+                    if (msg.contains("transmission of wrapped apdu")) {
+                        // Card returned unwrapped non-6700 SW on extended SM probe, incrementing card SSC inconsistently.
+                        throw ExtendedSmDesyncException(e)
+                    }
+                    caps?.extendedChunkSize = 0
+                    null
+                }
+                if (extResp != null) {
+                    val sw = extResp.sw and 0xFFFF
+                    val data = extResp.data
+                    if ((sw == 0x9000 || (sw == 0x6282 && data.isNotEmpty())) && data.isNotEmpty()) {
+                        val copyLen = minOf(data.size, remaining)
+                        System.arraycopy(data, 0, out, offset, copyLen)
+                        offset += copyLen
+                        onChunkProgress?.invoke(offset, expectedLen)
+                        if (data.size < extRead && offset < expectedLen) {
+                            if (data.size <= 256) {
+                                caps?.extendedChunkSize = 0
+                                blockSize = minOf(blockSize, data.size)
+                            } else {
+                                caps?.extendedChunkSize = data.size
+                            }
+                        }
+                        continue
+                    } else if (sw == 0x6700) {
+                        caps?.extendedChunkSize = if (extRead > BLOCKSIZE_EXTENDED_STEPDOWN) BLOCKSIZE_EXTENDED_STEPDOWN else 0
+                        continue
+                    } else if (!selectedAfterSfi && (sw == 0x6986 || sw == 0x6A86)) {
+                        sender.sendSelectFile(service.wrapper, fid)
+                        selectedAfterSfi = true
+                        continue
+                    } else {
+                        caps?.extendedChunkSize = 0
+                    }
+                }
+            }
+
+            val toRead = minOf(blockSize, remaining)
+            val isExtendedOffset = offset > 0x7FFF
+            val chunk = try {
+                sender.sendReadBinary(service.wrapper, 0, offset, toRead, false, isExtendedOffset)
+            } catch (e: CardServiceException) {
+                if (isConnectionOrTimeoutError(e)) throw e
+                val sw = e.sw and 0xFFFF
+                if (!selectedAfterSfi && (sw == 0x6986 || sw == 0x6A86 || sw == 0x6A81)) {
+                    sender.sendSelectFile(service.wrapper, fid)
+                    selectedAfterSfi = true
+                    continue
+                } else if ((sw and 0xFF00) == 0x6C00) {
+                    val exact = if ((sw and 0xFF) == 0) 256 else (sw and 0xFF)
+                    blockSize = minOf(blockSize, exact)
+                    continue
+                } else if (sw == 0x6700 && blockSize > BLOCKSIZE_PACE_AES) {
+                    blockSize = BLOCKSIZE_PACE_AES
+                    continue
+                } else {
+                    throw e
+                }
+            }
+            if (chunk == null || chunk.isEmpty()) {
+                throw CardServiceException("Unexpected EOF at offset=$offset/$expectedLen")
+            }
+            val copyLen = minOf(chunk.size, expectedLen - offset)
+            System.arraycopy(chunk, 0, out, offset, copyLen)
+            offset += copyLen
+            onChunkProgress?.invoke(offset, expectedLen)
+            if (chunk.size in 1 until toRead && offset < expectedLen) {
+                blockSize = minOf(blockSize, chunk.size)
+            }
+        }
+        return out
+    }
+
+    private fun readRawFileStandard(service: PassportService, fid: Short, blockSize: Int): ByteArray {
+        val stream = service.getInputStream(fid, blockSize)
         stream.use { input ->
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(1024)
+            val out = ByteArrayOutputStream(if (fid == PassportService.EF_DG2) 16 * 1024 else 2048)
+            val buf = ByteArray(2048)
             while (true) {
                 val read = input.read(buf)
                 if (read <= 0) break

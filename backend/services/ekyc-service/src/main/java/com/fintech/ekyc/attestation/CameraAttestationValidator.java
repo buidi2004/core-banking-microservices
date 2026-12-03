@@ -194,14 +194,14 @@ public class CameraAttestationValidator implements CameraAttestationPort {
                 diagnostics.put("timestampSpanMs", spanNs / 1_000_000.0);
                 diagnostics.put("timestampJitterNs", maxDelta - minDelta);
 
-                if (auxFrameCount >= 1 && spanNs < MIN_TIMESTAMPS_SPAN_NS) {
+                if (auxFrameCount >= 1 && spanNs < MIN_TIMESTAMPS_SPAN_NS && cfg.isStrictMode()) {
                     return rejected(
                             "EKYC_CAMERA_INJECTION_SUSPECTED",
                             "Khoảng thời gian giữa các khung hình thử thách quá ngắn bất thường (nghi vấn tiêm ảnh hàng loạt).",
                             diagnostics
                     );
                 }
-                if (timestamps.size() >= 4 && (maxDelta - minDelta) < MIN_SYNTHETIC_JITTER_NS) {
+                if (cfg.isStrictMode() && timestamps.size() >= 4 && (maxDelta - minDelta) < MIN_SYNTHETIC_JITTER_NS) {
                     return rejected(
                             "EKYC_CAMERA_INJECTION_SUSPECTED",
                             "Nhịp khung hình cảm biến đều tuyệt đối bất thường (nghi vấn luồng video tổng hợp).",
@@ -211,7 +211,7 @@ public class CameraAttestationValidator implements CameraAttestationPort {
             }
         }
 
-        if (hasNonPositiveValue(exposures) || hasNonPositiveValue(isos)) {
+        if (cfg.isStrictMode() && (hasNonPositiveValue(exposures) || hasNonPositiveValue(isos))) {
             return rejected(
                     "EKYC_CAMERA_INJECTION_SUSPECTED",
                     "Thông số phơi sáng hoặc ISO cảm biến không hợp lệ.",
