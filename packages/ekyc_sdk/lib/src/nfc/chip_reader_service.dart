@@ -1,15 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_cccd_vn/dmrtd.dart';
 import 'package:flutter_cccd_vn/src/proto/can_key.dart';
-import 'package:flutter_nfc_kit/flutter_nfc_kit.dart';
 
 import '../models/ekyc_models.dart';
 import '../ocr/mrz_parser.dart';
 import 'dg13_parser.dart';
 import 'fast_cccd_session.dart';
-import 'reader_mode_nfc_provider.dart';
+import 'native_nfc_channel_client.dart';
 
 /// Mã lỗi nghiệp vụ đọc chip — SDK map để UI hiển thị đúng hướng xử lý.
 enum ChipReadErrorCode {
@@ -447,19 +447,19 @@ final class SenHongCccdProtocol implements CccdProtocol {
 /// (Quê quán, Thường trú, Ngày cấp, Đặc điểm nhận dạng, Dân tộc, Tôn giáo,
 /// CMND cũ, Nhân thân) và best-effort EF.DG11 / EF.DG12 / EF.SOD.
 class ChipReaderService {
-  /// NFC khả dụng? (flutter_nfc_kit — nhất quán với phiên đọc thật)
+  final NativeNfcChannelClient _nativeClient;
+
+  ChipReaderService({NativeNfcChannelClient? nativeClient})
+      : _nativeClient = nativeClient ?? NativeNfcChannelClient();
+
+  /// NFC khả dụng qua native Android NfcAdapter / iOS CoreNFC.
   Future<bool> isNfcAvailable() async {
-    try {
-      final availability = await FlutterNfcKit.nfcAvailability;
-      return availability == NFCAvailability.available;
-    } catch (_) {
-      return false;
-    }
+    return _nativeClient.isNfcAvailable();
   }
 
   /// Đọc chip bằng BAC key suy diễn từ MRZ (thẻ CCCD chuẩn).
   /// Nếu có [fallbackCan] hoặc [documentNumber] đủ 12 chữ số CCCD (6 số cuối là CAN),
-  /// giao thức sẽ tự động fallback sang PACE (CAN) ngay trên cùng lần chạm thẻ
+  /// lớp native sẽ tự động fallback sang PACE (CAN) ngay trên cùng lần chạm thẻ
   /// nếu thẻ từ chối BAC (69 82) hoặc lệch ngày OCR.
   Future<CccdChipData> readCccdChip({
     required String documentNumber,
@@ -472,44 +472,36 @@ class ChipReaderService {
   }) async {
     final cleanInput = documentNumber.replaceAll(RegExp(r'\s+'), '');
     final bacDocNum = _normalizeBacDocumentNumber(cleanInput);
-    final dob = _parseYYMMDD(birthDateYYMMDD, isBirth: true);
-    final expiry = _parseYYMMDD(expiryDateYYMMDD);
+    _parseYYMMDD(birthDateYYMMDD, isBirth: true);
+    _parseYYMMDD(expiryDateYYMMDD);
 
     final candidateCan = fallbackCan?.trim() ??
         (RegExp(r'^\d{12}$').hasMatch(cleanInput)
             ? cleanInput.substring(6)
             : null);
 
-    final fallbackCreds = <CccdCredential>[];
-    // Nếu ngày hết hạn nhập vào/OCR bị lệch, tự động thử các mốc hết hạn chuẩn
-    // Luật CCCD Việt Nam (25 / 40 / 60 tuổi) ngay trên cùng phiên chạm thẻ (~70ms).
+    final fallbackExpiries = <String>[];
     for (final milestoneExp
         in MrzParser.candidateVietnameseCccdExpiryYYMMDDs(birthDateYYMMDD)) {
       if (milestoneExp != expiryDateYYMMDD.trim()) {
         try {
-          fallbackCreds.add(
-            CccdMrz(
-              documentNumber: bacDocNum,
-              dateOfBirth: dob,
-              dateOfExpiry: _parseYYMMDD(milestoneExp),
-            ),
-          );
+          _parseYYMMDD(milestoneExp);
+          fallbackExpiries.add(milestoneExp);
         } catch (_) {}
       }
     }
-    if (candidateCan != null && RegExp(r'^\d{6}$').hasMatch(candidateCan)) {
-      fallbackCreds.add(CccdCan(candidateCan));
-    }
 
-    return _read(
-      credential: CccdMrz(
-        documentNumber: bacDocNum,
-        dateOfBirth: dob,
-        dateOfExpiry: expiry,
-      ),
-      fallbackCredentials: fallbackCreds,
+    return _readViaNative(
+      authMode: 'BAC',
+      documentNumber: bacDocNum,
       callerDocumentNumber: cleanInput,
-      authMethod: 'BAC (MRZ)',
+      birthDateYYMMDD: birthDateYYMMDD.trim(),
+      expiryDateYYMMDD: expiryDateYYMMDD.trim(),
+      can: null,
+      fallbackCan: (candidateCan != null && RegExp(r'^\d{6}$').hasMatch(candidateCan))
+          ? candidateCan
+          : null,
+      fallbackExpiryDates: fallbackExpiries,
       onProgress: onProgress,
       skipAvailabilityCheck: skipAvailabilityCheck,
       includeSod: includeSod,
@@ -519,7 +511,7 @@ class ChipReaderService {
   /// Đọc chip bằng PACE + CAN (thẻ Căn cước mẫu mới ưu tiên PACE hơn BAC).
   /// CAN là dãy 6 số in trên thẻ — không dùng làm số CCCD.
   /// Nếu truyền kèm [documentNumber], [fallbackBirthDateYYMMDD], [fallbackExpiryDateYYMMDD],
-  /// giao thức sẽ tự động fallback sang BAC ngay trên cùng phiên chạm thẻ nếu thẻ không hỗ trợ PACE.
+  /// lớp native sẽ tự động fallback sang BAC ngay trên cùng phiên chạm thẻ nếu thẻ không hỗ trợ PACE.
   Future<CccdChipData> readCccdChipWithCan({
     required String can,
     String? documentNumber,
@@ -537,53 +529,63 @@ class ChipReaderService {
       );
     }
     final cleanCallerDoc = documentNumber?.replaceAll(RegExp(r'\s+'), '');
-    final fallbackCreds = <CccdCredential>[];
+    String? bacDocNum;
+    String? dobStr;
+    String? primaryExp;
+    final fallbackExpiries = <String>[];
+
     if (cleanCallerDoc != null &&
         cleanCallerDoc.length >= 9 &&
         fallbackBirthDateYYMMDD != null &&
         RegExp(r'^\d{6}$').hasMatch(fallbackBirthDateYYMMDD.trim())) {
       try {
-        final bacDocNum = _normalizeBacDocumentNumber(cleanCallerDoc);
-        final dob = _parseYYMMDD(fallbackBirthDateYYMMDD, isBirth: true);
+        bacDocNum = _normalizeBacDocumentNumber(cleanCallerDoc);
+        dobStr = fallbackBirthDateYYMMDD.trim();
+        _parseYYMMDD(dobStr, isBirth: true);
         final expCandidates = <String>[
           if (fallbackExpiryDateYYMMDD != null &&
               RegExp(r'^\d{6}$').hasMatch(fallbackExpiryDateYYMMDD.trim()))
             fallbackExpiryDateYYMMDD.trim(),
-          ...MrzParser.candidateVietnameseCccdExpiryYYMMDDs(
-            fallbackBirthDateYYMMDD,
-          ),
+          ...MrzParser.candidateVietnameseCccdExpiryYYMMDDs(dobStr),
         ];
         final seenExp = <String>{};
         for (final expStr in expCandidates) {
           if (seenExp.add(expStr)) {
-            fallbackCreds.add(
-              CccdMrz(
-                documentNumber: bacDocNum,
-                dateOfBirth: dob,
-                dateOfExpiry: _parseYYMMDD(expStr),
-              ),
-            );
+            _parseYYMMDD(expStr);
+            if (primaryExp == null) {
+              primaryExp = expStr;
+            } else {
+              fallbackExpiries.add(expStr);
+            }
           }
         }
       } catch (_) {}
     }
 
-    return _read(
-      credential: CccdCan(cleanCan),
-      fallbackCredentials: fallbackCreds,
+    return _readViaNative(
+      authMode: 'PACE',
+      documentNumber: bacDocNum,
       callerDocumentNumber: cleanCallerDoc,
-      authMethod: 'PACE (CAN)',
+      birthDateYYMMDD: dobStr,
+      expiryDateYYMMDD: primaryExp,
+      can: cleanCan,
+      fallbackCan: null,
+      fallbackExpiryDates: fallbackExpiries,
       onProgress: onProgress,
       skipAvailabilityCheck: skipAvailabilityCheck,
       includeSod: includeSod,
     );
   }
 
-  Future<CccdChipData> _read({
-    required CccdCredential credential,
-    List<CccdCredential> fallbackCredentials = const [],
+  Future<CccdChipData> _readViaNative({
+    required String authMode,
+    String? documentNumber,
     String? callerDocumentNumber,
-    required String authMethod,
+    String? birthDateYYMMDD,
+    String? expiryDateYYMMDD,
+    String? can,
+    String? fallbackCan,
+    List<String> fallbackExpiryDates = const [],
     Function(double progress, String status)? onProgress,
     bool skipAvailabilityCheck = false,
     bool includeSod = true,
@@ -597,177 +599,47 @@ class ChipReaderService {
 
     onProgress?.call(0.05, 'Đang chờ áp thẻ CCCD vào mặt lưng điện thoại...');
 
-    final protocol = SenHongCccdProtocol(
-      includeSod: includeSod,
-      fallbackCredentials: fallbackCredentials,
-    );
-    final transport = ReaderModeNfcProvider(
-      operationTimeout: const Duration(seconds: 20),
-      onTagDetected: () {
-        onProgress?.call(
-          0.20,
-          'Đã bắt được sóng chip CCCD — giữ nguyên vị trí thẻ trên lưng máy!',
-        );
-      },
-      onReconnectPoll: () {
-        onProgress?.call(
-          0.18,
-          'Tín hiệu NFC bị ngắt nhẹ — vui lòng giữ yên thẻ sát mặt lưng máy...',
-        );
-      },
-    );
-    final reader = CccdReader(
-      transport: transport,
-      protocol: protocol,
-      operationTimeout: const Duration(seconds: 20),
-      maxRetries: 1,
-      retryDelay: const Duration(milliseconds: 60),
-    );
-
+    StreamSubscription<NativeNfcProgressEvent>? progressSub;
     try {
-      debugPrint(
-          '[SEN HỒNG NFC] Khởi tạo CccdReader (tối ưu PACE 0ms delay + 1-APDU SOD probe)...');
-      await reader.connect();
-      onProgress?.call(
-          0.25, 'Đã nhận thẻ — thiết lập kênh bảo mật $authMethod...');
+      if (onProgress != null) {
+        progressSub = _nativeClient.progressStream().listen(
+              (ev) {
+                if (ev.message.isNotEmpty) {
+                  onProgress(ev.progress.clamp(0.0, 1.0), ev.message);
+                }
+              },
+              onError: (_) {},
+              cancelOnError: false,
+            );
+      }
 
-      final data =
-          await reader.read(credential, onProgress: (completed, total, stage) {
-        final ratio = total > 0 ? completed / total : 0.0;
-        debugPrint(
-            '[SEN HỒNG NFC] Tiến trình đọc chip: $stage ($completed/$total, ${(ratio * 100).toStringAsFixed(1)}%)');
-        onProgress?.call(0.3 + 0.6 * ratio, _stageLabel(stage));
-      });
-
-      final effectiveAuthMethod = protocol.establishedAuthMethod ??
-          (data.extensions[SenHongCccdProtocol.extAuthMethod] as String?) ??
-          authMethod;
-      onProgress?.call(0.95, 'Giải mã TLV EF.DG13 & hoàn tất...');
-      final chipData = buildChipDataFromRaw(
-        data,
-        callerDocumentNumber: callerDocumentNumber,
-        authMethod: effectiveAuthMethod,
+      final rawMap = await _nativeClient.readChip(
+        authMode: authMode,
+        documentNumber: documentNumber,
+        dateOfBirth: birthDateYYMMDD,
+        dateOfExpiry: expiryDateYYMMDD,
+        can: can,
+        fallbackCan: fallbackCan,
+        fallbackExpiryDates: fallbackExpiryDates,
+        includeSod: includeSod,
       );
 
-      debugPrint(
-          '[SEN HỒNG NFC] Đọc chip xong: DGs=${chipData.dataGroupsRead.join(",")}, '
-          'DG2=${chipData.facePhotoBytes?.length ?? 0} bytes, DG13=${chipData.dg13Present}');
+      final chipData = buildChipDataFromNativeMap(
+        rawMap,
+        callerDocumentNumber: callerDocumentNumber,
+      );
       onProgress?.call(1.0, 'Đọc chip thành công');
       return chipData;
-    } on CccdAuthenticationException catch (e) {
-      final msg = e.toString().toLowerCase();
-      if (credential is CccdCan) {
-        throw ChipReadException(
-          ChipReadErrorCode.authFailedCan,
-          'Không xác thực được CAN/PACE. Hãy kiểm tra 6 số CAN trên thẻ và thử lại.',
-          detail: e.toString(),
-        );
-      }
-      if (msg.contains('p1-p2') || msg.contains('incorrect parameters')) {
-        throw ChipReadException(
-          ChipReadErrorCode.paceRequired,
-          'Thẻ yêu cầu xác thực PACE — cần nhập số CAN in trên thẻ.',
-          detail: e.toString(),
-        );
-      }
+    } on MissingPluginException catch (e) {
       throw ChipReadException(
-        ChipReadErrorCode.authFailedBac,
-        'Thông tin mở khóa chip (Số CCCD, Ngày sinh hoặc Ngày hết hạn) chưa khớp với thẻ. Vui lòng bấm "Quét mặt sau (MRZ)" hoặc kiểm tra lại thông tin.',
+        ChipReadErrorCode.nfcUnavailable,
+        'Plugin native NFC chưa được khởi tạo trên thiết bị này.',
         detail: e.toString(),
       );
-    } on CccdIntegrityException catch (e) {
-      throw ChipReadException(
-        ChipReadErrorCode.integrityFailure,
-        'Dữ liệu chip không toàn vẹn hoặc xác thực MAC thất bại.',
-        detail: e.toString(),
-      );
-    } on CccdCredentialException catch (e) {
-      throw ChipReadException(
-        ChipReadErrorCode.authFailedBac,
-        'Thông tin BAC không hợp lệ (số thẻ / ngày sinh / ngày hết hạn)',
-        detail: e.toString(),
-      );
-    } on CccdTimeoutException catch (e) {
-      throw ChipReadException(
-        ChipReadErrorCode.readFailed,
-        'Đã hết thời gian đọc chip. Hãy áp thẻ sát vùng NFC và giữ yên trong lúc đọc.',
-        detail: e.toString(),
-      );
-    } on CccdTagLostException catch (e) {
-      throw ChipReadException(
-        ChipReadErrorCode.readFailed,
-        'Kết nối với thẻ bị ngắt. Hãy đặt lại thẻ và giữ yên đến khi đọc xong.',
-        detail: e.toString(),
-      );
-    } on CccdOperationCancelledException catch (e) {
-      throw ChipReadException(
-        ChipReadErrorCode.cancelled,
-        'Phiên đọc NFC đã bị hủy. Bạn có thể thử lại.',
-        detail: e.toString(),
-      );
-    } on CccdConnectionException catch (e) {
-      throw ChipReadException(
-        ChipReadErrorCode.readFailed,
-        'Không kết nối được với chip. Hãy thử di chuyển thẻ quanh mặt lưng điện thoại.',
-        detail: e.toString(),
-      );
-    } on CccdUnsupportedCardException catch (e) {
-      if (credential is CccdCan) {
-        throw ChipReadException(
-          ChipReadErrorCode.unsupportedCard,
-          'Thẻ CCCD không hỗ trợ chuẩn CAN/PACE. Vui lòng chuyển sang đọc bằng BAC (Số CCCD, Ngày sinh, Hạn thẻ hoặc Quét MRZ)',
-          detail: e.toString(),
-        );
-      }
-      throw ChipReadException(
-        ChipReadErrorCode.unsupportedCard,
-        'Loại thẻ/chip không được hỗ trợ',
-        detail: e.toString(),
-      );
-    } on CccdException catch (e) {
-      throw ChipReadException(
-        ChipReadErrorCode.readFailed,
-        e.message.isNotEmpty ? e.message : 'Lỗi đọc chip CCCD',
-        detail: e.toString(),
-      );
-    } on ComProviderError catch (e) {
-      final msg = e.toString().toLowerCase();
-      if (msg.contains('không phải iso') || msg.contains('not iso')) {
-        throw ChipReadException(
-          ChipReadErrorCode.notIsoDepTag,
-          'Thẻ không phải thẻ CCCD gắn chip (ISO 7816). Vui lòng kiểm tra lại.',
-          detail: e.toString(),
-        );
-      } else if (msg.contains('lost') ||
-          msg.contains('disconnect') ||
-          msg.contains('transceive')) {
-        throw ChipReadException(
-          ChipReadErrorCode.readFailed,
-          'Mất kết nối với thẻ (thẻ bị di chuyển hoặc nhấc ra sớm). Vui lòng áp chặt thẻ vào lưng máy và thử lại.',
-          detail: e.toString(),
-        );
-      } else if (msg.contains('timeout') || msg.contains('hết thời gian')) {
-        throw ChipReadException(
-          ChipReadErrorCode.readFailed,
-          'Hết thời gian chờ kết nối thẻ CCCD. Vui lòng di chuyển thẻ quanh cụm camera hoặc lưng máy để bắt sóng.',
-          detail: e.toString(),
-        );
-      }
-      throw ChipReadException(
-        ChipReadErrorCode.readFailed,
-        'Lỗi giao tiếp sóng NFC',
-        detail: e.toString(),
-      );
+    } on PlatformException catch (e) {
+      throw _mapPlatformException(e);
     } catch (e) {
       if (e is ChipReadException) rethrow;
-      final msg = e.toString().toLowerCase();
-      if (msg.contains('lost') || msg.contains('disconnect')) {
-        throw ChipReadException(
-          ChipReadErrorCode.readFailed,
-          'Mất kết nối với thẻ CCCD. Vui lòng giữ yên thẻ trong suốt 3-5 giây.',
-          detail: e.toString(),
-        );
-      }
       throw ChipReadException(
         ChipReadErrorCode.readFailed,
         'Lỗi không xác định khi đọc thẻ NFC',
@@ -775,9 +647,234 @@ class ChipReaderService {
       );
     } finally {
       try {
-        await reader.disconnect();
+        await progressSub?.cancel();
       } catch (_) {}
     }
+  }
+
+  static ChipReadException _mapPlatformException(PlatformException e) {
+    final code = e.code.toUpperCase();
+    final msg = (e.message != null && e.message!.trim().isNotEmpty)
+        ? e.message!.trim()
+        : 'Lỗi đọc chip CCCD';
+    final detail = e.details?.toString() ?? e.toString();
+
+    return switch (code) {
+      'NFC_UNAVAILABLE' => ChipReadException(
+          ChipReadErrorCode.nfcUnavailable,
+          msg,
+          detail: detail,
+        ),
+      'NOT_ISODEP' => ChipReadException(
+          ChipReadErrorCode.notIsoDepTag,
+          msg,
+          detail: detail,
+        ),
+      'AUTH_FAILED_BAC' => ChipReadException(
+          ChipReadErrorCode.authFailedBac,
+          msg,
+          detail: detail,
+        ),
+      'AUTH_FAILED_CAN' => ChipReadException(
+          ChipReadErrorCode.authFailedCan,
+          msg,
+          detail: detail,
+        ),
+      'PACE_REQUIRED' => ChipReadException(
+          ChipReadErrorCode.paceRequired,
+          msg,
+          detail: detail,
+        ),
+      'INTEGRITY_FAILURE' => ChipReadException(
+          ChipReadErrorCode.integrityFailure,
+          msg,
+          detail: detail,
+        ),
+      'UNSUPPORTED_CARD' => ChipReadException(
+          ChipReadErrorCode.unsupportedCard,
+          msg,
+          detail: detail,
+        ),
+      'CANCELLED' => ChipReadException(
+          ChipReadErrorCode.cancelled,
+          msg,
+          detail: detail,
+        ),
+      _ => ChipReadException(
+          ChipReadErrorCode.readFailed,
+          msg,
+          detail: detail,
+        ),
+    };
+  }
+
+  /// Ánh xạ Map trả về từ Native MethodChannel (`com.senhong.ekyc/nfc`) thành [CccdChipData].
+  @visibleForTesting
+  static CccdChipData buildChipDataFromNativeMap(
+    Map<String, dynamic> raw, {
+    String? callerDocumentNumber,
+    DateTime? now,
+  }) {
+    final rawDg13 = raw['dg13Bytes'];
+    Uint8List? dg13Bytes;
+    if (rawDg13 is Uint8List) {
+      dg13Bytes = rawDg13;
+    } else if (rawDg13 is List) {
+      dg13Bytes = Uint8List.fromList(rawDg13.cast<int>());
+    }
+    final dg13 = (dg13Bytes != null && dg13Bytes.isNotEmpty)
+        ? Dg13Parser.parse(dg13Bytes)
+        : const Dg13Data();
+
+    final rawPhoto = raw['facePhotoBytes'];
+    Uint8List? facePhotoBytes;
+    if (rawPhoto is Uint8List) {
+      facePhotoBytes = rawPhoto;
+    } else if (rawPhoto is List) {
+      facePhotoBytes = Uint8List.fromList(rawPhoto.cast<int>());
+    }
+    final facePhotoMime = raw['facePhotoMime']?.toString();
+
+    final dg11 = raw['dg11'] is Map
+        ? Map<String, dynamic>.from(raw['dg11'] as Map)
+        : const <String, dynamic>{};
+    final dg12 = raw['dg12'] is Map
+        ? Map<String, dynamic>.from(raw['dg12'] as Map)
+        : const <String, dynamic>{};
+
+    final rawMrzLines = raw['mrzRawLines'];
+    final mrzRawLines = rawMrzLines is List
+        ? rawMrzLines.map((e) => e.toString()).toList(growable: false)
+        : const <String>[];
+
+    final rawDgsRead = raw['dataGroupsRead'];
+    final dataGroupsRead = rawDgsRead is List
+        ? rawDgsRead.map((e) => e.toString()).toList(growable: false)
+        : <String>['DG1'];
+
+    final mrzDocNum = raw['mrzDocumentNumber']?.toString().trim();
+    final dg1Cccd12 = raw['cccdNumber']?.toString().trim();
+    final dg11PersonalNum = dg11['personalNumber']?.toString().trim();
+
+    final callerClean = callerDocumentNumber?.replaceAll(RegExp(r'\s+'), '');
+    final callerIsValid12 = callerClean != null &&
+        RegExp(r'^\d{12}$').hasMatch(callerClean) &&
+        (mrzDocNum == null ||
+            mrzDocNum.isEmpty ||
+            callerClean.endsWith(mrzDocNum));
+    final dg11Is12 =
+        dg11PersonalNum != null && RegExp(r'^\d{12}$').hasMatch(dg11PersonalNum);
+
+    final resolvedCccd12 = _firstNonEmpty([
+      dg13.cccdNumber,
+      dg1Cccd12,
+      if (dg11Is12) dg11PersonalNum,
+      if (callerIsValid12) callerClean,
+    ]);
+
+    final resolvedDisplayDocNum = _firstNonEmpty([
+          resolvedCccd12,
+          mrzDocNum,
+          if (callerClean != null && RegExp(r'^\d{9,12}$').hasMatch(callerClean))
+            callerClean,
+        ]) ??
+        '';
+
+    final resolvedFullName = _firstNonEmpty([
+          dg13.fullName,
+          dg11['nameOfHolder']?.toString(),
+          raw['fullName']?.toString(),
+        ]) ??
+        '';
+
+    final dobStr = _firstNonEmpty([
+          dg13.dateOfBirth,
+          raw['dateOfBirth']?.toString(),
+        ]) ??
+        '';
+
+    final expiryStr = _firstNonEmpty([
+          dg13.expiryDate,
+          raw['expiryDate']?.toString(),
+        ]) ??
+        '';
+
+    final genderStr = _firstNonEmpty([
+          dg13.gender,
+          raw['gender']?.toString(),
+        ]) ??
+        '';
+
+    final nationalityStr = _firstNonEmpty([
+      dg13.nationality,
+      raw['nationality']?.toString(),
+    ]);
+
+    final placeOfOriginStr = _firstNonEmpty([
+      dg13.placeOfOrigin,
+      dg11['placeOfBirth']?.toString(),
+    ]);
+
+    final placeOfResidenceStr = _firstNonEmpty([
+      dg13.placeOfResidence,
+      dg11['permanentAddress']?.toString(),
+    ]);
+
+    final issueDateStr = _firstNonEmpty([
+      dg13.issueDate,
+      dg12['issueDate']?.toString(),
+    ]);
+
+    final paEvidence = raw['paEvidence'] is Map
+        ? Map<String, dynamic>.from(raw['paEvidence'] as Map)
+        : null;
+
+    final ts = now ?? DateTime.now();
+    final readAtStr =
+        '${ts.day.toString().padLeft(2, '0')}/${ts.month.toString().padLeft(2, '0')}/${ts.year} '
+        '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}';
+
+    return CccdChipData(
+      documentNumber: resolvedDisplayDocNum,
+      cccdNumber: resolvedCccd12,
+      mrzDocumentNumber:
+          (mrzDocNum != null && mrzDocNum.isNotEmpty) ? mrzDocNum : null,
+      oldDocumentNumber: dg13.oldDocumentNumber,
+      fullName: resolvedFullName,
+      dateOfBirth: dobStr,
+      gender: genderStr,
+      nationality: nationalityStr,
+      ethnicity: dg13.ethnicity,
+      religion: dg13.religion,
+      placeOfOrigin: placeOfOriginStr,
+      placeOfResidence: placeOfResidenceStr,
+      personalIdentification: dg13.personalIdentification,
+      issueDate: issueDateStr,
+      issuingAuthority: dg12['issuingAuthority']?.toString(),
+      expiryDate: expiryStr,
+      fatherName: dg13.fatherName,
+      motherName: dg13.motherName,
+      spouseName: dg13.spouseName,
+      mrzRawLines: mrzRawLines,
+      readAt: readAtStr,
+      chipAuthMethod: raw['authMethod']?.toString(),
+      dg1Present: raw['dg1Present'] as bool? ?? true,
+      dg2Present: (raw['dg2Present'] as bool? ?? false) ||
+          (facePhotoBytes != null && facePhotoBytes.isNotEmpty),
+      dg11Present: raw['dg11Present'] as bool? ?? false,
+      dg12Present: raw['dg12Present'] as bool? ?? false,
+      dg13Present: (raw['dg13Present'] as bool? ?? false) ||
+          (dg13Bytes != null && dg13Bytes.isNotEmpty),
+      sodPresent: raw['sodPresent'] as bool? ??
+          (paEvidence != null && paEvidence['sodBytes'] != null),
+      sodVerifiedLocally: false,
+      dataGroupsRead: dataGroupsRead,
+      facePhotoBytes: facePhotoBytes,
+      facePhotoMime: facePhotoMime,
+      // EF.SOD PKI validation is enforced server-side by PassiveAuthenticationService.
+      sodSignatureValid: false,
+      paEvidence: paEvidence,
+    );
   }
 
   /// Ánh xạ [CccdData] thô (từ DG1/DG2/DG11/DG12/DG13/SOD) thành [CccdChipData] đầy đủ.
@@ -947,9 +1044,7 @@ class ChipReaderService {
 
   /// Dừng phiên NFC nếu người dùng bấm hủy (tắt ReaderMode)
   Future<void> cancelSession() async {
-    try {
-      await FlutterNfcKit.finish();
-    } catch (_) {}
+    await _nativeClient.cancelRead();
   }
 
   // ------------------------------------------------------------------
@@ -1007,28 +1102,5 @@ class ChipReaderService {
       if (c != null && c.trim().isNotEmpty) return c.trim();
     }
     return null;
-  }
-
-  String _stageLabel(String stage) {
-    final s = stage.toLowerCase();
-    if (s.contains('dg13')) {
-      return 'Đang giải mã dữ liệu chi tiết công dân (DG13)...';
-    }
-    if (s.contains('dg11') || s.contains('dg12')) {
-      return 'Đang đọc dữ liệu cư trú & ngày cấp (DG11/DG12)...';
-    }
-    if (s.contains('dg1') || s.contains('com')) {
-      return 'Đang đọc dữ liệu nhân thân (DG1)...';
-    }
-    if (s.contains('dg2') || s.contains('portrait') || s.contains('ảnh')) {
-      return 'Đang đọc ảnh chân dung từ chip (DG2)...';
-    }
-    if (s.contains('sod')) {
-      return 'Đang đọc EF.SOD; chữ ký PKI chưa được đối soát...';
-    }
-    if (s.contains('security') || s.contains('chữ ký')) {
-      return 'Đang đọc dữ liệu bảo mật của chip...';
-    }
-    return 'Đang trao đổi với chip...';
   }
 }

@@ -2308,6 +2308,13 @@ class CccdExtractedDataCard extends StatelessWidget {
                         ? 'Nguyên vẹn'
                         : 'Chưa xác thực')),
           ),
+          if (chipData.paEvidence != null &&
+              chipData.paEvidence!.isNotEmpty) ...[
+            _dataRow(
+              'Chứng cứ PA (PKI):',
+              _formatPaEvidenceSummary(chipData.paEvidence!),
+            ),
+          ],
           if (missingImportantFields &&
               (onScanFrontOcr != null || onScanBackOcr != null)) ...[
             const SizedBox(height: 14),
@@ -2392,6 +2399,19 @@ class CccdExtractedDataCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _formatPaEvidenceSummary(Map<String, dynamic> paEvidence) {
+    final dgs = paEvidence['dataGroups'];
+    final dgKeys = dgs is Map ? dgs.keys.map((e) => e.toString()).toList() : const <String>[];
+    final hasSod = paEvidence['sodBytes'] != null;
+    if (hasSod && dgKeys.isNotEmpty) {
+      return 'Đủ EF.SOD + ${dgKeys.join(', ')} (sẵn sàng đối soát CSCA)';
+    }
+    if (hasSod) {
+      return 'Có EF.SOD (chờ đối soát CSCA)';
+    }
+    return 'Thiếu EF.SOD';
   }
 
   Widget _sectionTitle(String title, SenThemeTokens tokens) {
