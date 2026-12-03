@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
@@ -116,7 +117,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                       // Transaction Types Breakdown Matrix
                       Text('Chi Tiết Hạn Mức Từng Loại Giao Dịch',
                           style: AppTypography.titleMedium(
-                              color: AppColors.primaryDark)),
+                              color: SenThemeTokens.of(context).brandPrimaryText)),
                       const SizedBox(height: 12),
                       _buildLimitBreakdownCard(),
                       const SizedBox(height: 24),
@@ -124,7 +125,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                       // KYC Tiers
                       Text('Các Cấp Độ Định Danh Khách Hàng',
                           style: AppTypography.titleMedium(
-                              color: AppColors.primaryDark)),
+                              color: SenThemeTokens.of(context).brandPrimaryText)),
                       const SizedBox(height: 12),
 
                       _buildTierCard(
@@ -187,11 +188,15 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                       // Secondary Actions
                       OutlinedButton.icon(
                         onPressed: () => context.push('/profile/ekyc'),
-                        icon: const Icon(CupertinoIcons.camera_viewfinder,
-                            color: AppColors.primary),
+                        icon: Icon(CupertinoIcons.camera_viewfinder,
+                            color: SenThemeTokens.of(context).buttonOutlinedFg),
                         label: const Text('Cập nhật lại eKYC CCCD & Khuôn mặt'),
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.borderLight),
+                          foregroundColor:
+                              SenThemeTokens.of(context).buttonOutlinedFg,
+                          side: BorderSide(
+                              color:
+                                  SenThemeTokens.of(context).buttonOutlinedBorder),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16)),
@@ -224,8 +229,8 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                             .copyWith(letterSpacing: 0.5)),
                     const SizedBox(height: 4),
                     Text(CurrencyFormatter.formatVND(_customDailyLimit),
-                        style: const TextStyle(
-                            color: AppColors.primaryDark,
+                        style: TextStyle(
+                            color: SenThemeTokens.of(context).brandPrimaryText,
                             fontSize: 24,
                             fontWeight: FontWeight.bold)),
                   ],
@@ -255,7 +260,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                 valueColor: AlwaysStoppedAnimation<Color>(
                   usagePercent > 0.8
                       ? AppColors.error
-                      : AppColors.bottomBarCyan,
+                      : SenThemeTokens.of(context).brandPrimary,
                 ),
                 minHeight: 10,
               ),
@@ -290,12 +295,12 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
           children: [
             Row(
               children: [
-                const Icon(CupertinoIcons.slider_horizontal_3,
-                    color: AppColors.bottomBarCyan, size: 20),
+                Icon(CupertinoIcons.slider_horizontal_3,
+                    color: SenThemeTokens.of(context).brandPrimary, size: 20),
                 const SizedBox(width: 8),
                 Text('Tự Điều Chỉnh Hạn Mức An Toàn',
-                    style:
-                        AppTypography.titleSmall(color: AppColors.primaryDark)),
+                    style: AppTypography.titleSmall(
+                        color: SenThemeTokens.of(context).brandPrimaryText)),
               ],
             ),
             const SizedBox(height: 4),
@@ -311,7 +316,6 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
               min: 5000000,
               max: _maxDailyLimit > 5000000.0 ? _maxDailyLimit : 50000000.0,
               divisions: 99,
-              activeColor: AppColors.bottomBarCyan,
               inactiveColor: AppColors.dividerLight,
               label: CurrencyFormatter.formatVND(_customDailyLimit),
               onChanged: (val) => setState(() => _customDailyLimit = val),
@@ -319,10 +323,10 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
             Center(
               child: Text(
                 'Hạn mức thiết lập: ${CurrencyFormatter.formatVND(_customDailyLimit)} / ngày',
-                style: const TextStyle(
+                style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
-                    color: AppColors.primaryDark),
+                    color: SenThemeTokens.of(context).brandPrimaryText),
               ),
             ),
             const SizedBox(height: 12),
@@ -330,16 +334,19 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                  foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: _savingLimit ? null : _saveCustomDailyLimit,
                 child: _savingLimit
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color:
+                                SenThemeTokens.of(context).resolvedElevatedFg),
                       )
                     : const Text('Lưu Hạn Mức Ngày'),
               ),
@@ -435,10 +442,10 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
               Text(perDay,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.primaryDark)),
+                      color: SenThemeTokens.of(context).brandPrimaryText)),
             ],
           ),
         ),
@@ -501,7 +508,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
             Text(limit,
                 style: AppTypography.displaySmall(
                     color: isCurrent
-                        ? AppColors.primary
+                        ? SenThemeTokens.of(context).brandPrimaryText
                         : AppColors.textPrimaryLight)),
             const SizedBox(height: 4),
             Text(desc,
@@ -539,6 +546,10 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                    foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+                  ),
                   onPressed: onUpgrade,
                   child: const Text('Nâng cấp lên Cấp 3 ngay'),
                 ),
@@ -551,6 +562,7 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
   }
 
   Widget _buildPremierVipBanner() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -558,15 +570,18 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
         gradient: LinearGradient(
           colors: [
             Colors.white.withValues(alpha: 0.96),
-            AppColors.infoBg,
+            tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: AppColors.infoBorder, width: 1.0),
+        border: Border.all(
+          color: tokens.brandPrimary.withValues(alpha: 0.25),
+          width: 1.0,
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.08),
+            color: tokens.brandPrimary.withValues(alpha: 0.08),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -581,19 +596,19 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: tokens.brandPrimary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.35)),
+                      color: tokens.brandPrimary.withValues(alpha: 0.35)),
                 ),
-                child: const Text('SEN PREMIER BANKING',
+                child: Text('SEN PREMIER BANKING',
                     style: TextStyle(
-                        color: AppColors.primary,
+                        color: tokens.brandPrimaryText,
                         fontSize: 10,
                         fontWeight: FontWeight.bold)),
               ),
-              const Icon(CupertinoIcons.suit_diamond_fill,
-                  color: AppColors.primary, size: 22),
+              Icon(CupertinoIcons.suit_diamond_fill,
+                  color: tokens.brandPrimary, size: 22),
             ],
           ),
           const SizedBox(height: 10),
@@ -615,8 +630,8 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
           const SizedBox(height: 12),
           OutlinedButton(
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppColors.primary),
-              foregroundColor: AppColors.primary,
+              side: BorderSide(color: tokens.buttonOutlinedBorder),
+              foregroundColor: tokens.buttonOutlinedFg,
               backgroundColor: Colors.white.withValues(alpha: 0.8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             ),

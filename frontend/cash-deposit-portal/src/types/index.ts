@@ -595,6 +595,108 @@ export interface RiskDecisionRecord {
   evaluatedAt: string;
 }
 
+// --- Promotional Banner CMS (Notification Service :8085) ---
+export type BannerPlacement = 'ALL' | 'HOME_CAROUSEL' | 'HOME_SLANTED' | 'PROMO_HUB';
+
+export type BannerTextTone = 'AUTO' | 'DARK' | 'LIGHT';
+
+export type BannerStatusFilter = 'NON_DELETED' | 'ALL' | 'ACTIVE' | 'INACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'DELETED';
+
+export interface PromoBannerCampaign {
+  id: string;
+  name: string;
+  description?: string;
+  type: string;
+  category?: string;
+  placement: BannerPlacement | string;
+  displayOrder: number;
+  badgeText?: string;
+  highlightText?: string;
+  buttonText?: string;
+  targetRoute?: string;
+  imageUrl?: string;
+  overlayOpacity?: number;
+  overlayColor?: string | null;
+  textTone?: BannerTextTone | string;
+  targetAmount: number;
+  rewardAmount: number;
+  maxRewardPerUser: number;
+  totalRewardBudget: number;
+  rewardClaimed: number;
+  participantLimit: number;
+  participantsCount: number;
+  startDate: string;
+  endDate: string;
+  active: boolean;
+  deleted?: boolean;
+  deletedAt?: string | null;
+  rulesJson?: string;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PromoBannerPayload {
+  name?: string;
+  description?: string;
+  type?: string;
+  category?: string;
+  placement: BannerPlacement | string;
+  displayOrder?: number;
+  badgeText?: string;
+  highlightText?: string;
+  buttonText?: string;
+  targetRoute: string;
+  imageUrl: string;
+  cardImageUrl?: string;
+  overlayOpacity?: number;
+  overlayColor?: string;
+  textTone?: BannerTextTone | string;
+  targetAmount?: number;
+  rewardAmount?: number;
+  maxRewardPerUser?: number;
+  totalRewardBudget?: number;
+  participantLimit?: number;
+  startDate: string;
+  endDate: string;
+  active: boolean;
+}
+
+export interface BannerImagePreset {
+  id: string;
+  label: string;
+  mobileAssetPath: string;
+  webPreviewPath: string;
+}
+
+export interface BannerRouteOption {
+  route: string;
+  label: string;
+}
+
+export interface BannerOptionItem {
+  value: string;
+  label: string;
+}
+
+export interface BannerPresetsResponse {
+  imagePresets: BannerImagePreset[];
+  routeOptions: BannerRouteOption[];
+  placementOptions: BannerOptionItem[];
+  categoryOptions: BannerOptionItem[];
+}
+
+export interface BannerMediaUploadResult {
+  id: string;
+  url: string;
+  fileName: string;
+  contentType: string;
+  byteSize: number;
+  sha256: string;
+  createdAt: string;
+}
+
 
 
 

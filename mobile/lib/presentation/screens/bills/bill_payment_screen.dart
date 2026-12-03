@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
@@ -243,6 +244,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: const Color(0xFFFFFDF9),
       appBar: AppBar(
@@ -269,7 +271,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadBillData,
-          color: AppColors.primary,
+          color: tokens.brandPrimary,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
@@ -277,23 +279,23 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 1. Promo Cashback Minimalist Banner
-                _buildCashbackBanner(),
+                _buildCashbackBanner(tokens),
                 const SizedBox(height: 22),
 
                 // 2. Saved Bill Templates with 1-Tap Pay
-                _buildSavedBillsSection(),
+                _buildSavedBillsSection(tokens),
                 const SizedBox(height: 22),
 
                 // 3. Auto-Debit Switch Card
-                _buildAutoDebitCard(),
+                _buildAutoDebitCard(tokens),
                 const SizedBox(height: 24),
 
                 // 4. Categorized Service Grid with 3 Tabs
-                _buildCategoryTabsSection(),
+                _buildCategoryTabsSection(tokens),
                 const SizedBox(height: 24),
 
                 // 5. Monthly Bill Spending Analysis Chart
-                _buildSpendingAnalysisSection(),
+                _buildSpendingAnalysisSection(tokens),
                 const SizedBox(height: 22),
 
                 // 6. Smart Bill Reminder Calendar
@@ -301,7 +303,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                 const SizedBox(height: 22),
 
                 // 7. Recent Paid Bills Log
-                _buildRecentPaidBillsLog(),
+                _buildRecentPaidBillsLog(tokens),
                 const SizedBox(height: 20),
 
                 // 8. Zero-Fee Commitment Footer
@@ -314,26 +316,40 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildCashbackBanner() {
+  Widget _buildCashbackBanner(SenThemeTokens tokens) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1F2937),
+        gradient: LinearGradient(
+          colors: [
+            tokens.balanceCardColors[0],
+            tokens.balanceCardColors[1],
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: tokens.buttonShadow.withValues(alpha: 0.22),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(
+          const Icon(
             LucideIcons.sparkles,
             color: Colors.white,
             size: 24,
           ),
-          SizedBox(width: 14),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'HOÀN TIỀN 5% HÓA ĐƠN GIA ĐÌNH',
                   style: TextStyle(
                     color: Colors.white,
@@ -342,11 +358,11 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                     letterSpacing: 0.3,
                   ),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
                   'Nhập mã SENHONG5 nhận hoàn tiền ngay 50.000đ khi thanh toán tiền điện, nước & internet.',
                   style: TextStyle(
-                    color: Color(0xFFD1D5DB),
+                    color: Colors.white.withValues(alpha: 0.88),
                     fontSize: 11.5,
                     height: 1.3,
                   ),
@@ -359,7 +375,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildSavedBillsSection() {
+  Widget _buildSavedBillsSection(SenThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -439,10 +455,10 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                             const SizedBox(height: 2),
                             Text(
                               'Hạn cước: ${bill['dueDate']}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
-                                color: AppColors.primary,
+                                color: tokens.brandPrimaryText,
                               ),
                             ),
                           ],
@@ -467,17 +483,18 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF3F4F6),
+                              color: tokens.buttonSecondaryBg,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: Colors.black.withOpacity(0.06),
-                                width: 0.5,
+                                color: tokens.brandPrimary
+                                    .withValues(alpha: 0.22),
+                                width: 0.6,
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Thanh toán',
                               style: TextStyle(
-                                color: Color(0xFF1F2937),
+                                color: tokens.buttonSecondaryFg,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -496,14 +513,14 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildAutoDebitCard() {
+  Widget _buildAutoDebitCard(SenThemeTokens tokens) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.black.withOpacity(0.06),
+          color: Colors.black.withValues(alpha: 0.06),
           width: 0.5,
         ),
       ),
@@ -542,7 +559,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
           ),
           CupertinoSwitch(
             value: _autoDebitEnabled,
-            activeTrackColor: AppColors.primary,
+            activeTrackColor: tokens.brandPrimary,
             onChanged: (v) {
               HapticFeedback.selectionClick();
               setState(() => _autoDebitEnabled = v);
@@ -561,7 +578,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildCategoryTabsSection() {
+  Widget _buildCategoryTabsSection(SenThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -588,17 +605,21 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
               setState(() => _selectedTabIdx = idx);
             },
             indicator: BoxDecoration(
-              color: Colors.white,
+              color: tokens.chipSelectedBg,
               borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: tokens.chipSelectedBorder.withValues(alpha: 0.45),
+                width: 0.8,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.06),
+                  color: tokens.buttonShadow.withValues(alpha: 0.16),
                   blurRadius: 4,
                   offset: const Offset(0, 1),
                 ),
               ],
             ),
-            labelColor: const Color(0xFF111827),
+            labelColor: tokens.chipSelectedFg,
             unselectedLabelColor: AppColors.textSecondaryLight,
             labelStyle:
                 const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
@@ -716,12 +737,18 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildSpendingAnalysisSection() {
+  Widget _buildSpendingAnalysisSection(SenThemeTokens tokens) {
+    final darkCardBg =
+        Color.lerp(const Color(0xFF0F172A), tokens.brandPrimaryDark, 0.32)!;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1F2937),
+        color: darkCardBg,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: tokens.accentGlow.withValues(alpha: 0.25),
+          width: 0.8,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -752,22 +779,27 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
               SizedBox(width: 8),
               Text(
                 'TB: 1.450.000 đ/tháng',
-                style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11),
+                style: TextStyle(color: Color(0xFFD1D5DB), fontSize: 11),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          _buildMonthSpendingBar('Tháng 06/2026', 1250000, 0.72),
+          _buildMonthSpendingBar('Tháng 06/2026', 1250000, 0.72, tokens),
           const SizedBox(height: 8),
-          _buildMonthSpendingBar('Tháng 07/2026', 1680000, 0.95),
+          _buildMonthSpendingBar('Tháng 07/2026', 1680000, 0.95, tokens),
           const SizedBox(height: 8),
-          _buildMonthSpendingBar('Tháng 08/2026', 1420000, 0.82),
+          _buildMonthSpendingBar('Tháng 08/2026', 1420000, 0.82, tokens),
         ],
       ),
     );
   }
 
-  Widget _buildMonthSpendingBar(String month, double amount, double progress) {
+  Widget _buildMonthSpendingBar(
+    String month,
+    double amount,
+    double progress,
+    SenThemeTokens tokens,
+  ) {
     return Row(
       children: [
         SizedBox(
@@ -782,9 +814,8 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
               value: progress,
-              backgroundColor: Colors.white.withOpacity(0.12),
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(Color(0xFF38BDF8)),
+              backgroundColor: Colors.white.withValues(alpha: 0.14),
+              valueColor: AlwaysStoppedAnimation<Color>(tokens.accentGlow),
               minHeight: 6,
             ),
           ),
@@ -905,7 +936,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildRecentPaidBillsLog() {
+  Widget _buildRecentPaidBillsLog(SenThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -920,12 +951,12 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
         ),
         const SizedBox(height: 10),
         if (_isLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
             child: Center(
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Color(0xFF616161),
+                color: tokens.brandPrimary,
               ),
             ),
           )

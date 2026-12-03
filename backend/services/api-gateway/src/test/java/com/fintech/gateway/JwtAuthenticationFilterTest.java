@@ -332,4 +332,34 @@ class JwtAuthenticationFilterTest {
                     "Endpoint " + protectedPath + " bắt buộc JWT");
         }
     }
+
+    @Test
+    @DisplayName("12. Chỉ cho phép GET /api/v1/promotions/media/{id} không cần JWT; mọi thao tác admin/POST vẫn bắt buộc JWT")
+    void shouldAllowGetBannerMediaWithoutJwtButProtectAdminAndPost() {
+        MockServerHttpRequest mediaGet = MockServerHttpRequest
+                .get("/api/v1/promotions/media/11111111-1111-1111-1111-111111111111")
+                .build();
+        MockServerWebExchange mediaEx = MockServerWebExchange.from(mediaGet);
+        when(filterChain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
+
+        StepVerifier.create(filter.filter(mediaEx, filterChain))
+                .verifyComplete();
+        verify(filterChain, times(1)).filter(any());
+
+        MockServerHttpRequest adminReq = MockServerHttpRequest
+                .post("/api/v1/promotions/admin/campaigns")
+                .build();
+        MockServerWebExchange adminEx = MockServerWebExchange.from(adminReq);
+        StepVerifier.create(filter.filter(adminEx, filterChain))
+                .verifyComplete();
+        assertEquals(HttpStatus.UNAUTHORIZED, adminEx.getResponse().getStatusCode());
+
+        MockServerHttpRequest mediaPost = MockServerHttpRequest
+                .post("/api/v1/promotions/media/11111111-1111-1111-1111-111111111111")
+                .build();
+        MockServerWebExchange mediaPostEx = MockServerWebExchange.from(mediaPost);
+        StepVerifier.create(filter.filter(mediaPostEx, filterChain))
+                .verifyComplete();
+        assertEquals(HttpStatus.UNAUTHORIZED, mediaPostEx.getResponse().getStatusCode());
+    }
 }

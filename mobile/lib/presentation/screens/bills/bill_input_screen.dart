@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bill_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
@@ -145,6 +146,7 @@ class _BillInputScreenState extends State<BillInputScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final service = widget.serviceType ?? 'Hóa đơn dịch vụ';
 
     return Scaffold(
@@ -188,9 +190,9 @@ class _BillInputScreenState extends State<BillInputScreen> {
                                 setState(() => _selectedProviderIdx = idx),
                             leading: CircleAvatar(
                               backgroundColor:
-                                  AppColors.primary.withOpacity(0.12),
+                                  tokens.brandPrimary.withValues(alpha: 0.12),
                               child: Icon(_getProviderIcon(p['name']!),
-                                  color: AppColors.primaryText, size: 18),
+                                  color: tokens.brandPrimaryText, size: 18),
                             ),
                             title: Text(p['name']!,
                                 style: AppTypography.titleSmall(
@@ -239,9 +241,9 @@ class _BillInputScreenState extends State<BillInputScreen> {
                             fontWeight: FontWeight.bold),
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
-                          prefixIcon: const Icon(
+                          prefixIcon: Icon(
                               CupertinoIcons.barcode_viewfinder,
-                              color: AppColors.primaryLight),
+                              color: tokens.brandPrimaryText),
                           suffixIcon: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -257,9 +259,9 @@ class _BillInputScreenState extends State<BillInputScreen> {
                                   },
                                 ),
                               IconButton(
-                                icon: const Icon(
+                                icon: Icon(
                                     CupertinoIcons.qrcode_viewfinder,
-                                    color: AppColors.primaryLight),
+                                    color: tokens.brandPrimaryText),
                                 tooltip: 'Quét mã trên giấy báo cước',
                                 onPressed: () => context.push('/scan-qr'),
                               ),
@@ -280,15 +282,15 @@ class _BillInputScreenState extends State<BillInputScreen> {
                                   color: AppColors.borderLight)),
                           focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                  color: AppColors.primary, width: 1.5)),
+                              borderSide: BorderSide(
+                                  color: tokens.brandPrimary, width: 1.5)),
                         ),
                       ),
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          const Icon(CupertinoIcons.lightbulb_fill,
-                              color: AppColors.primaryDark, size: 14),
+                          Icon(CupertinoIcons.lightbulb_fill,
+                              color: tokens.brandPrimaryText, size: 14),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -305,13 +307,18 @@ class _BillInputScreenState extends State<BillInputScreen> {
                         width: double.infinity,
                         height: 50,
                         child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: tokens.resolvedElevatedBg,
+                            foregroundColor: tokens.resolvedElevatedFg,
+                          ),
                           onPressed: _isLoading ? null : _handleLookup,
                           child: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 22,
                                   height: 22,
                                   child: CircularProgressIndicator(
-                                      color: Colors.white, strokeWidth: 2))
+                                      color: tokens.resolvedElevatedFg,
+                                      strokeWidth: 2))
                               : const Text('Tra cứu nợ cước kỳ này'),
                         ),
                       ),
@@ -325,11 +332,10 @@ class _BillInputScreenState extends State<BillInputScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     colors: [
-                      AppColors.primaryDark,
-                      AppColors.brandBlue,
-                      AppColors.tealNavy
+                      tokens.balanceCardColors[0],
+                      tokens.balanceCardColors[1],
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -337,7 +343,7 @@ class _BillInputScreenState extends State<BillInputScreen> {
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.bottomBarGlow.withOpacity(0.25),
+                      color: tokens.buttonShadow.withValues(alpha: 0.25),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -349,12 +355,12 @@ class _BillInputScreenState extends State<BillInputScreen> {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
+                        color: Colors.white.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
                           CupertinoIcons.arrow_2_circlepath_circle_fill,
-                          color: AppColors.textPrimaryLight,
+                          color: Colors.white,
                           size: 26),
                     ),
                     const SizedBox(width: 14),
@@ -409,9 +415,9 @@ class _BillInputScreenState extends State<BillInputScreen> {
                           },
                           leading: CircleAvatar(
                             backgroundColor:
-                                AppColors.primary.withOpacity(0.12),
-                            child: const Icon(CupertinoIcons.bookmark_fill,
-                                color: AppColors.primaryText, size: 16),
+                                tokens.brandPrimary.withValues(alpha: 0.12),
+                            child: Icon(CupertinoIcons.bookmark_fill,
+                                color: tokens.brandPrimaryText, size: 16),
                           ),
                           title: Text(saved['label']!,
                               style: AppTypography.titleSmall(
@@ -506,18 +512,18 @@ class _BillInputScreenState extends State<BillInputScreen> {
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Icon(CupertinoIcons.question_circle,
-                      color: AppColors.primaryDark, size: 16),
+                  Icon(CupertinoIcons.question_circle,
+                      color: tokens.brandPrimaryText, size: 16),
                   const SizedBox(width: 6),
                   Text('Cần hỗ trợ tra cước? ',
                       style: AppTypography.bodySmall(
                           color: AppColors.textSecondaryLight)),
                   InkWell(
                     onTap: () => context.push('/support/live-chat'),
-                    child: const Text(
+                    child: Text(
                       'Chat với CSKH 24/7',
                       style: TextStyle(
-                          color: AppColors.primaryDark,
+                          color: tokens.brandPrimaryText,
                           fontWeight: FontWeight.bold,
                           fontSize: 12),
                     ),
@@ -535,11 +541,12 @@ class _BillInputScreenState extends State<BillInputScreen> {
   }
 
   Widget _buildFaqItem({required String q, required String a}) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(CupertinoIcons.chat_bubble_2_fill,
-            color: AppColors.primaryText, size: 18),
+        Icon(CupertinoIcons.chat_bubble_2_fill,
+            color: tokens.brandPrimaryText, size: 18),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -562,11 +569,12 @@ class _BillInputScreenState extends State<BillInputScreen> {
   }
 
   Widget _buildGuideRow({required String title, required String desc}) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(CupertinoIcons.info_circle_fill,
-            color: AppColors.primaryText, size: 18),
+        Icon(CupertinoIcons.info_circle_fill,
+            color: tokens.brandPrimaryText, size: 18),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

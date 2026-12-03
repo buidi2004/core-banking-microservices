@@ -8,6 +8,10 @@ server:
 spring:
   application:
     name: notification-service
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5437}/ewallet_notification_db
     username: ${DB_USER:notification_db_user}

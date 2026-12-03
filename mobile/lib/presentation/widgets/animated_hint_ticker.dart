@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 
 /// Widget văn bản xoay vòng mượt mà với hiệu ứng trượt dọc (Vertical Slide) kết hợp mờ dần (Fade).
 /// Thường dùng cho placeholder thanh tìm kiếm thông minh trong ứng dụng ngân hàng.
@@ -59,7 +60,8 @@ class AnimatedHintTickerState extends State<AnimatedHintTicker> {
   @override
   void didUpdateWidget(covariant AnimatedHintTicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.hints != widget.hints || oldWidget.interval != widget.interval) {
+    if (oldWidget.hints != widget.hints ||
+        oldWidget.interval != widget.interval) {
       _startTimer();
     }
   }
@@ -75,10 +77,14 @@ class AnimatedHintTickerState extends State<AnimatedHintTicker> {
     if (widget.hints.isEmpty) return const SizedBox.shrink();
 
     final currentText = widget.hints[_currentIndex];
+    final disable = AppMotion.isDisableAnimations(context);
+    final reduce = AppMotion.isReduceMotion(context);
 
     return ClipRect(
       child: AnimatedSwitcher(
-        duration: widget.animationDuration,
+        duration: disable
+            ? Duration.zero
+            : (reduce ? AppMotion.fadeDuration : widget.animationDuration),
         layoutBuilder: (currentChild, previousChildren) {
           return Stack(
             alignment: Alignment.centerLeft,
@@ -89,6 +95,9 @@ class AnimatedHintTickerState extends State<AnimatedHintTicker> {
           );
         },
         transitionBuilder: (child, animation) {
+          if (reduce) {
+            return FadeTransition(opacity: animation, child: child);
+          }
           final isCurrent = child.key == ValueKey<int>(_currentIndex);
           return FadeTransition(
             opacity: animation,
@@ -99,14 +108,14 @@ class AnimatedHintTickerState extends State<AnimatedHintTicker> {
                       end: Offset.zero,
                     ).animate(CurvedAnimation(
                       parent: animation,
-                      curve: Curves.easeOutCubic,
+                      curve: AppMotion.enterCurve,
                     ))
                   : Tween<Offset>(
                       begin: const Offset(0.0, -0.6),
                       end: Offset.zero,
                     ).animate(CurvedAnimation(
                       parent: animation,
-                      curve: Curves.easeInCubic,
+                      curve: AppMotion.exitCurve,
                     )),
               child: child,
             ),

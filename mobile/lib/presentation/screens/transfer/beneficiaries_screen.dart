@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
@@ -94,6 +95,7 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
+        final modalTokens = SenThemeTokens.of(ctx);
         bool isSubmitting = false;
         return StatefulBuilder(
           builder: (ctx, setModalState) => Padding(
@@ -189,8 +191,8 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                     enabled: !isSubmitting,
                     style: const TextStyle(color: AppColors.textPrimaryLight),
                     decoration: InputDecoration(
-                      prefixIcon: const Icon(CupertinoIcons.creditcard,
-                          color: AppColors.primary),
+                      prefixIcon: Icon(CupertinoIcons.creditcard,
+                          color: modalTokens.brandPrimaryText),
                       hintText: 'Nhập số tài khoản hoặc SĐT ví',
                       hintStyle:
                           const TextStyle(color: AppColors.textMutedLight),
@@ -204,6 +206,10 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                           borderRadius: BorderRadius.circular(14),
                           borderSide:
                               const BorderSide(color: AppColors.borderLight)),
+                      focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                              color: modalTokens.brandPrimary, width: 1.5)),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -264,6 +270,10 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                     width: double.infinity,
                     height: 48,
                     child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: modalTokens.resolvedElevatedBg,
+                        foregroundColor: modalTokens.resolvedElevatedFg,
+                      ),
                       onPressed: isSubmitting
                           ? null
                           : () async {
@@ -322,11 +332,12 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                               }
                             },
                       child: isSubmitting
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
-                                  color: Colors.white, strokeWidth: 2))
+                                  color: modalTokens.resolvedElevatedFg,
+                                  strokeWidth: 2))
                           : const Text('Lưu người thụ hưởng'),
                     ),
                   ),
@@ -412,6 +423,7 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -421,8 +433,8 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
         flexibleSpace: const AppBarSeamFade(),
         actions: [
           IconButton(
-            icon: const Icon(CupertinoIcons.person_badge_plus_fill,
-                color: AppColors.primary),
+            icon: Icon(CupertinoIcons.person_badge_plus_fill,
+                color: tokens.brandPrimaryText),
             tooltip: 'Thêm người thụ hưởng',
             onPressed: _showAddBeneficiaryModal,
           ),
@@ -440,8 +452,8 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                     onChanged: (val) => setState(() => _keyword = val),
                     style: const TextStyle(color: AppColors.textPrimaryLight),
                     decoration: InputDecoration(
-                      prefixIcon: const Icon(CupertinoIcons.search,
-                          color: AppColors.primary),
+                      prefixIcon: Icon(CupertinoIcons.search,
+                          color: tokens.brandPrimaryText),
                       suffixIcon: _keyword.isNotEmpty
                           ? IconButton(
                               icon: const Icon(CupertinoIcons.xmark_circle_fill,
@@ -465,6 +477,10 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                           borderRadius: BorderRadius.circular(16),
                           borderSide:
                               const BorderSide(color: AppColors.borderLight)),
+                      focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(
+                              color: tokens.brandPrimary, width: 1.5)),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -472,6 +488,10 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                     width: double.infinity,
                     height: 50,
                     child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: tokens.resolvedElevatedBg,
+                        foregroundColor: tokens.resolvedElevatedFg,
+                      ),
                       onPressed: _showAddBeneficiaryModal,
                       icon: const Icon(CupertinoIcons.plus_circle_fill),
                       label: const Text('Thêm người thụ hưởng mới'),
@@ -482,7 +502,9 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? Center(
+                      child:
+                          CircularProgressIndicator(color: tokens.brandPrimary))
                   : _error != null
                       ? Center(
                           child: Text(_error!,
@@ -537,11 +559,14 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                           padding: const EdgeInsets.all(2),
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
-                                            gradient: AppColors.primaryGradient,
+                                            gradient: SenThemeTokens.of(context)
+                                                .primaryGradient,
                                             boxShadow: [
                                               BoxShadow(
-                                                color: AppColors.bottomBarGlow
-                                                    .withOpacity(0.35),
+                                                color:
+                                                    SenThemeTokens.of(context)
+                                                        .buttonShadow
+                                                        .withOpacity(0.35),
                                                 blurRadius: 6,
                                               ),
                                             ],
@@ -561,8 +586,8 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                                       .last[0]
                                                       .toUpperCase()
                                                   : 'S',
-                                              style: const TextStyle(
-                                                  color: AppColors.primary,
+                                              style: TextStyle(
+                                                  color: tokens.brandPrimaryText,
                                                   fontWeight: FontWeight.bold),
                                             ),
                                           ),
@@ -575,10 +600,10 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                                         .titleMedium(
                                                             color: AppColors
                                                                 .textPrimaryLight))),
-                                            const Icon(
+                                            Icon(
                                                 CupertinoIcons.paperplane_fill,
                                                 size: 16,
-                                                color: AppColors.primary),
+                                                color: tokens.brandPrimaryText),
                                           ],
                                         ),
                                         subtitle: Column(
@@ -587,8 +612,8 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                           children: [
                                             const SizedBox(height: 2),
                                             Text(b['nickname']!,
-                                                style: const TextStyle(
-                                                    color: AppColors.primary,
+                                                style: TextStyle(
+                                                    color: tokens.brandPrimaryText,
                                                     fontSize: 12,
                                                     fontWeight:
                                                         FontWeight.w600)),

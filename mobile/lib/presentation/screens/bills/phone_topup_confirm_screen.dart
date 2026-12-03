@@ -7,6 +7,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bill_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
@@ -206,7 +207,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
     }
   }
 
-  Color _getTelcoColor() {
+  Color _getTelcoColor(SenThemeTokens tokens) {
     switch (widget.telco.toLowerCase()) {
       case 'viettel':
         return const Color(0xFFE50019);
@@ -219,12 +220,13 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
       case 'wintel':
         return const Color(0xFFED1C24);
       default:
-        return AppColors.primary;
+        return tokens.brandPrimaryText;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final hasEnoughBalance = _walletBalance >= _finalAmount;
 
     return Scaffold(
@@ -247,11 +249,10 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     colors: [
-                      AppColors.primaryDark,
-                      AppColors.brandBlue,
-                      AppColors.tealNavy
+                      tokens.balanceCardColors[0],
+                      tokens.balanceCardColors[1],
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -259,7 +260,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.bottomBarGlow.withOpacity(0.3),
+                      color: tokens.buttonShadow.withValues(alpha: 0.3),
                       blurRadius: 16,
                       offset: const Offset(0, 6),
                     ),
@@ -275,7 +276,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
+                            color: Colors.black.withValues(alpha: 0.1),
                             blurRadius: 8,
                             offset: const Offset(0, 3),
                           ),
@@ -284,7 +285,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                       child: Center(
                         child: Icon(
                           CupertinoIcons.device_phone_portrait,
-                          color: _getTelcoColor(),
+                          color: _getTelcoColor(tokens),
                           size: 28,
                         ),
                       ),
@@ -314,10 +315,11 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: AppColors.deepNavy.withOpacity(0.48),
+                                  color: Colors.black.withValues(alpha: 0.32),
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                      color: Colors.white.withOpacity(0.45),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.45),
                                       width: 0.8),
                                 ),
                                 child: const Text(
@@ -409,7 +411,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.displayMedium(
-                                      color: AppColors.primaryDark)
+                                      color: tokens.brandPrimaryText)
                                   .copyWith(fontWeight: FontWeight.w900),
                             ),
                           ),
@@ -423,7 +425,7 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                           child: Text(
                             'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(_finalAmount)} đồng',
                             style: AppTypography.bodySmall(
-                                    color: AppColors.primaryDark)
+                                    color: tokens.brandPrimaryText)
                                 .copyWith(
                               fontStyle: FontStyle.italic,
                               fontWeight: FontWeight.w600,
@@ -450,11 +452,11 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.12),
+                          color: tokens.brandPrimary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(CupertinoIcons.creditcard_fill,
-                            color: AppColors.primary, size: 22),
+                        child: Icon(CupertinoIcons.creditcard_fill,
+                            color: tokens.brandPrimaryText, size: 22),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -488,7 +490,8 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                       if (!hasEnoughBalance && !_isLoadingBalance)
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: tokens.resolvedElevatedBg,
+                            foregroundColor: tokens.resolvedElevatedFg,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 6),
                             minimumSize: const Size(0, 44),
@@ -497,8 +500,8 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
                           ),
                           onPressed: () => context.push('/deposit'),
                           child: const Text('Nạp thêm',
-                              style:
-                                  TextStyle(fontSize: 11, color: Colors.white)),
+                              style: TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.w700)),
                         )
                       else
                         const Icon(CupertinoIcons.checkmark_circle_fill,
@@ -534,11 +537,11 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
               const SizedBox(height: 16),
 
               if (_loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
                   child: Center(
-                      child:
-                          CircularProgressIndicator(color: AppColors.primary)),
+                      child: CircularProgressIndicator(
+                          color: tokens.brandPrimary)),
                 )
               else
                 CustomPinNumpad(
@@ -558,17 +561,17 @@ class _PhoneTopupConfirmScreenState extends State<PhoneTopupConfirmScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.06),
+                  color: tokens.brandPrimary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(12),
-                  border:
-                      Border.all(color: AppColors.primary.withOpacity(0.15)),
+                  border: Border.all(
+                      color: tokens.brandPrimary.withValues(alpha: 0.15)),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(CupertinoIcons.lock_circle_fill,
-                        color: AppColors.primary, size: 18),
-                    SizedBox(width: 10),
-                    Expanded(
+                        color: tokens.brandPrimaryText, size: 18),
+                    const SizedBox(width: 10),
+                    const Expanded(
                       child: Text(
                         'Giao dịch nạp tiền điện thoại được mã hóa đầu cuối và bảo vệ bởi Liên minh Napas 247 & SenBank.',
                         style: TextStyle(

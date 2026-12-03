@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -11,30 +12,42 @@ import 'core/network/push_notification_service.dart';
 import 'core/storage/app_secure_storage.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/app_theme_notifier.dart';
 import 'core/theme/hero_banner_notifier.dart';
 import 'core/theme/login_background_notifier.dart';
 import 'presentation/routes/app_router.dart';
+import 'presentation/screens/splash/splash_screen.dart';
 import 'presentation/widgets/floating_notification_hud.dart';
+import 'presentation/widgets/theme_mesh_background.dart';
 import 'presentation/widgets/user_avatar_widget.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Khôi phục cấu hình Gateway cục bộ + nạp avatar, hero banner, nền đăng nhập và access token vào L1 RAM cache song song
+  // Khởi tạo toàn bộ cấu hình, L1 RAM cache và pre-warm toàn bộ fragment shaders
+  // song song trong 1 nhịp trước khi render Splash Screen ngọc trai sáng (0 nền đen).
   await Future.wait([
     DioClient.initSavedGateway(),
     UserAvatarNotifier.init(),
     HeroBannerNotifier.init(),
     LoginBackgroundNotifier.init(),
-    AppSecureStorage.safeRead(
+    AppThemeNotifier.init(),
+    AppSecureStorage.safeReadMany(
       AppSecureStorage.instance,
-      key: AppConstants.keyAccessToken,
+      const [
+        AppConstants.keyAccessToken,
+        AppConstants.keyPhoneNumber,
+        AppConstants.keyFullName,
+        'biometric_saved_password',
+        AppConstants.keyUserId,
+        AppConstants.keyWalletId,
+        'device_id',
+      ],
     ),
+    LiquidGlassWidgets.initialize(enablePerformanceMonitor: false),
+    SplashScreen.prewarmShader(),
+    ThemeMeshBackground.prewarmShader(),
   ]);
-
-  // Pre-warm fragment shader để tránh hiện tượng nháy trắng (warmup jank) lần đầu
-  // Bỏ frame timings monitor debug để tránh callback overhead khi test/chạy mượt.
-  await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
 
   // Khởi chạy ứng dụng ngay lập tức để render Splash Screen hoa sen nở không độ trễ
   runApp(
@@ -74,48 +87,84 @@ class SenHongApp extends StatefulWidget {
 }
 
 class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
-  bool _isBackgrounded = false;
+  final ValueNotifier<bool> _isBackgroundedNotifier =
+      ValueNotifier<bool>(false);
   bool? _lastLightSurface;
+  late final ValueNotifier<String> _routePathNotifier;
+  bool _routeSyncScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    _routePathNotifier = ValueNotifier<String>(
+        appRouter.routeInformationProvider.value.uri.path);
+    appRouter.routerDelegate.addListener(_onRouteChanged);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Giải mã sẵn ảnh nền kính, logo sen 3D và banner trang chủ để chuyển màn không bị khựng khung hình
+      // Giải mã sẵn ảnh nền kính, logo sen 3D và banner với đúng ResizeImage key
+      // khớp cacheWidth/cacheHeight của widget đích để chuyển màn không bị khựng.
       precacheImage(
-        ResizeImage.resizeIfNeeded(
-          720,
-          null,
-          const AssetImage('assets/images/glass_background_pattern.png'),
+        const ResizeImage(
+          AssetImage('assets/images/glass_background_pattern.png'),
+          width: 720,
         ),
         context,
       );
       precacheImage(
-        const AssetImage('assets/icons/senbank_lotus_isolated.png'),
+        const ResizeImage(
+          AssetImage('assets/icons/senbank_lotus_isolated.png'),
+          width: 384,
+          height: 384,
+        ),
         context,
       );
       final heroSource = HeroBannerNotifier.bannerNotifier.value.source;
       if (heroSource.startsWith('assets/')) {
         precacheImage(
-          ResizeImage.resizeIfNeeded(1080, null, AssetImage(heroSource)),
+          ResizeImage(AssetImage(heroSource), width: 1080),
           context,
         );
       }
-      // Nền đăng nhập khác nền kính mặc định: nạp sẵn asset để mở Màn Đăng nhập không khựng
+      // Nền đăng nhập khác nền kính mặc định: nạp sẵn đúng cacheWidth: 1280
       final loginBgSource =
           LoginBackgroundNotifier.backgroundNotifier.value.source;
       if (loginBgSource.startsWith('assets/') &&
           loginBgSource != LoginBackgroundNotifier.defaultAssetPath) {
-        precacheImage(AssetImage(loginBgSource), context);
+        precacheImage(
+          ResizeImage(AssetImage(loginBgSource), width: 1280),
+          context,
+        );
       }
     });
   }
 
+  void _onRouteChanged() {
+    final nextPath = appRouter.routeInformationProvider.value.uri.path;
+    if (nextPath == _routePathNotifier.value || !mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_routeSyncScheduled) return;
+      _routeSyncScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _routeSyncScheduled = false;
+        if (!mounted) return;
+        final resolved = appRouter.routeInformationProvider.value.uri.path;
+        if (resolved != _routePathNotifier.value) {
+          _routePathNotifier.value = resolved;
+        }
+      });
+    } else {
+      _routePathNotifier.value = nextPath;
+    }
+  }
+
   @override
   void dispose() {
+    appRouter.routerDelegate.removeListener(_onRouteChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _routePathNotifier.dispose();
+    _isBackgroundedNotifier.dispose();
     super.dispose();
   }
 
@@ -125,115 +174,162 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
     // tự động che mờ (Privacy Blur) toàn bộ nội dung số dư và giao dịch tài chính.
     final shouldBlur = state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused;
-    if (shouldBlur != _isBackgrounded && mounted) {
-      setState(() => _isBackgrounded = shouldBlur);
+    if (shouldBlur != _isBackgroundedNotifier.value && mounted) {
+      _isBackgroundedNotifier.value = shouldBlur;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'Sen Hồng Bank',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      // App dựng trên nền ảnh sáng cố định (Liquid Glass) nên chốt giao diện Sáng,
-      // tránh hệ thống tự đổi Dark Mode làm mất tương phản toàn bộ màn hình.
-      themeMode: ThemeMode.light,
-      locale: const Locale('vi', 'VN'),
-      supportedLocales: const [Locale('vi', 'VN')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      routerConfig: appRouter,
-      scrollBehavior: const SmoothFintechScrollBehavior(),
-      builder: (context, child) {
-        final routePath = appRouter.routeInformationProvider.value.uri.path;
-        final lightSurface = routePath != '/' && routePath != '/scan-qr';
-        final overlayStyle = SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness:
-              lightSurface ? Brightness.dark : Brightness.light,
-          statusBarBrightness:
-              lightSurface ? Brightness.light : Brightness.dark,
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarIconBrightness: Brightness.dark,
-          systemNavigationBarDividerColor: Colors.transparent,
-          systemNavigationBarContrastEnforced: false,
-        );
-        if (_lastLightSurface != lightSurface) {
-          _lastLightSurface = lightSurface;
-          SystemChrome.setSystemUIOverlayStyle(overlayStyle);
-        }
-
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: overlayStyle,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Ảnh nền tách thành const widget riêng bọc RepaintBoundary — không bao giờ vẽ lại khi chuyển route
-              const RepaintBoundary(child: _AppBackground()),
-              // Các màn hình hiển thị đè lên trên ảnh nền kèm Thông báo nổi toàn app
-              GlobalFloatingNotificationOverlay(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: child ?? const SizedBox.shrink(),
-                ),
+    return ValueListenableBuilder<AppThemeState>(
+      valueListenable: AppThemeNotifier.themeNotifier,
+      builder: (context, themeState, _) {
+        final tokens = themeState.tokens;
+        return MaterialApp.router(
+          title: 'Sen Hồng Bank',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.buildLightTheme(tokens),
+          themeAnimationDuration: const Duration(milliseconds: 420),
+          themeAnimationCurve: Curves.easeInOutCubic,
+          // App dựng trên nền sáng Liquid Glass nên chốt Brightness.light,
+          // đổi màu nút & điểm nhấn động thông qua AppThemeNotifier.
+          themeMode: ThemeMode.light,
+          locale: const Locale('vi', 'VN'),
+          supportedLocales: const [Locale('vi', 'VN')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          routerConfig: appRouter,
+          scrollBehavior: const SmoothFintechScrollBehavior(),
+          builder: (context, child) {
+            final appOverlay = GlobalFloatingNotificationOverlay(
+              child: Material(
+                type: MaterialType.transparency,
+                child: child ?? const SizedBox.shrink(),
               ),
-              // Apple Privacy Protection Blur Screen (App Switcher)
-              if (_isBackgrounded)
-                Positioned.fill(
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                      child: Container(
-                        color: Colors.white.withOpacity(0.88),
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 72,
-                                height: 72,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withOpacity(0.1),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  CupertinoIcons.lock_fill,
-                                  size: 40,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              const Text(
-                                'Bảo Mật Ngân Hàng Số',
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primaryDark,
-                                  decoration: TextDecoration.none,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              const Text(
-                                'Dữ liệu giao dịch được mã hóa an toàn',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.textSecondaryLight,
-                                  decoration: TextDecoration.none,
-                                ),
-                              ),
-                            ],
-                          ),
+            );
+            return ValueListenableBuilder<String>(
+              valueListenable: _routePathNotifier,
+              child: appOverlay,
+              builder: (context, routePath, overlayChild) {
+                final isLoginRoute = routePath.startsWith('/auth/login');
+                final isSplashRoute = routePath == '/splash';
+                final lightSurface = routePath != '/' &&
+                    routePath != '/scan-qr' &&
+                    !isLoginRoute;
+                // SplashScreen, LoginScreen, ScanQR và MainTabsScreen đều tự
+                // vẽ nền toàn màn hình (shader/gradient/mesh/camera riêng) nên
+                // tạm dừng ticker & ẩn nền gốc để tránh chạy trùng GPU layer/shader.
+                final hasOwnFullBackground = isSplashRoute ||
+                    isLoginRoute ||
+                    routePath == '/scan-qr' ||
+                    routePath == '/' ||
+                    routePath == '/cards' ||
+                    routePath.startsWith('/promotions') ||
+                    routePath == '/more';
+                final overlayStyle = SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness:
+                      lightSurface ? Brightness.dark : Brightness.light,
+                  statusBarBrightness:
+                      lightSurface ? Brightness.light : Brightness.dark,
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarIconBrightness:
+                      isLoginRoute ? Brightness.light : Brightness.dark,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarContrastEnforced: false,
+                );
+                if (_lastLightSurface != lightSurface) {
+                  _lastLightSurface = lightSurface;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) {
+                      SystemChrome.setSystemUIOverlayStyle(overlayStyle);
+                    }
+                  });
+                }
+
+                return AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: overlayStyle,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Ảnh nền tách thành const widget riêng bọc RepaintBoundary —
+                      // chỉ hiện và chạy ticker ở các route cần nền chung.
+                      Offstage(
+                        offstage: hasOwnFullBackground,
+                        child: TickerMode(
+                          enabled: !hasOwnFullBackground,
+                          child: const RepaintBoundary(child: _AppBackground()),
                         ),
                       ),
-                    ),
+                      // Các màn hình hiển thị đè lên trên ảnh nền kèm Thông báo nổi toàn app
+                      overlayChild!,
+                      // Apple Privacy Protection Blur Screen (App Switcher)
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _isBackgroundedNotifier,
+                        builder: (context, isBackgrounded, _) {
+                          if (!isBackgrounded) return const SizedBox.shrink();
+                          return RepaintBoundary(
+                            child: ClipRect(
+                              child: BackdropFilter(
+                                filter:
+                                    ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                                child: Container(
+                                  color: Colors.white.withOpacity(0.88),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 72,
+                                          height: 72,
+                                          decoration: BoxDecoration(
+                                            color: tokens.brandPrimary
+                                                .withOpacity(0.1),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            CupertinoIcons.lock_fill,
+                                            size: 40,
+                                            color: tokens.brandPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 16),
+                                        Text(
+                                          'Bảo Mật Ngân Hàng Số',
+                                          style: TextStyle(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.bold,
+                                            color: tokens.brandPrimaryDark,
+                                            decoration: TextDecoration.none,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        const Text(
+                                          'Dữ liệu giao dịch được mã hóa an toàn',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: AppColors.textSecondaryLight,
+                                            decoration: TextDecoration.none,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ),
-            ],
-          ),
+                );
+              },
+            );
+          },
         );
       },
     );
@@ -247,13 +343,7 @@ class _AppBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/images/glass_background_pattern.png',
-      fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      cacheWidth: 720,
-    );
+    return const ThemeMeshBackground();
   }
 }
 

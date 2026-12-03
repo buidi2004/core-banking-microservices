@@ -2,8 +2,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bill_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
@@ -253,7 +254,7 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
         changePolicy: 'Đổi vé: miễn phí 1 lần, sau đó 300.000đ',
         refundPolicy: 'Hoàn 70% trước 24h khởi hành',
         mileage: 'Tích 80% dặm',
-        accent: const Color(0xFF1D4ED8),
+        accent: SenThemeTokens.of(context).brandPrimary,
         recommended: true,
       ),
       _FareOption(
@@ -453,11 +454,12 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
                   icon: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: SenThemeTokens.of(context).buttonSecondaryBg,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(CupertinoIcons.arrow_right_arrow_left,
-                        size: 18, color: Color(0xFF1D4ED8)),
+                    child: Icon(CupertinoIcons.arrow_right_arrow_left,
+                        size: 18,
+                        color: SenThemeTokens.of(context).brandPrimary),
                   ),
                   onPressed: _swapAirports,
                 ),
@@ -737,6 +739,12 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
               ),
               const SizedBox(height: 14),
               OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: SenThemeTokens.of(context).buttonOutlinedFg,
+                  side: BorderSide(
+                    color: SenThemeTokens.of(context).buttonOutlinedBorder,
+                  ),
+                ),
                 onPressed: () => setState(() {
                   _airlineFilter = 0;
                   _cabinFilter = 0;
@@ -792,7 +800,7 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
                 decoration: BoxDecoration(
                   color: business
                       ? const Color(0xFFF3E8FF)
-                      : const Color(0xFFEFF6FF),
+                      : SenThemeTokens.of(context).buttonSecondaryBg,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -801,7 +809,7 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
                     fontSize: 10.5,
                     color: business
                         ? const Color(0xFF6B21A8)
-                        : const Color(0xFF1D4ED8),
+                        : SenThemeTokens.of(context).brandPrimaryText,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -909,8 +917,10 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
               const SizedBox(width: 8),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
+                  backgroundColor:
+                      SenThemeTokens.of(context).resolvedElevatedBg,
+                  foregroundColor:
+                      SenThemeTokens.of(context).resolvedElevatedFg,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                   padding:
@@ -1351,14 +1361,19 @@ class _BookingReviewSheetState extends State<_BookingReviewSheet> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: SenThemeTokens.of(context).buttonSecondaryBg,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                        border: Border.all(
+                          color: SenThemeTokens.of(context)
+                              .buttonOutlinedBorder
+                              .withValues(alpha: 0.30),
+                        ),
                       ),
                       child: Row(
                         children: [
-                          const Icon(CupertinoIcons.creditcard_fill,
-                              color: Color(0xFF1D4ED8), size: 22),
+                          Icon(CupertinoIcons.creditcard_fill,
+                              color: SenThemeTokens.of(context).brandPrimary,
+                              size: 22),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -1390,12 +1405,12 @@ class _BookingReviewSheetState extends State<_BookingReviewSheet> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
+                    const Row(
                       children: [
-                        const Icon(CupertinoIcons.info_circle,
+                        Icon(CupertinoIcons.info_circle,
                             size: 13, color: Color(0xFF64748B)),
-                        const SizedBox(width: 6),
-                        const Expanded(
+                        SizedBox(width: 6),
+                        Expanded(
                           child: Text(
                             'Thẻ liên kết & QR Napas sẽ sớm được hỗ trợ. Giao dịch được xác thực 2 lớp và bảo vệ theo QĐ 2345/QĐ-NHNN.',
                             style: TextStyle(
@@ -1474,24 +1489,12 @@ class _BookingReviewSheetState extends State<_BookingReviewSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
+            SenPrimaryButton(
+              label: 'Xác nhận & thanh toán',
               height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F766E),
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: const Color(0xFFCBD5E1),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-                onPressed:
-                    canPay ? () => Navigator.pop(context, _insurance) : null,
-                child: const Text(
-                  'Xác nhận & thanh toán',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                ),
-              ),
+              borderRadius: 14,
+              onPressed:
+                  canPay ? () => Navigator.pop(context, _insurance) : null,
             ),
             const SizedBox(height: 6),
             const Center(
@@ -1857,22 +1860,13 @@ class _PassengerSheetState extends State<_PassengerSheet> {
               onChanged: (v) => setState(() => _infants = v),
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
+            SenPrimaryButton(
+              label: 'Áp dụng',
               height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: () => Navigator.pop(
-                  context,
-                  _PaxSelection(_adults, _children, _infants),
-                ),
-                child: const Text('Áp dụng',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
+              borderRadius: 12,
+              onPressed: () => Navigator.pop(
+                context,
+                _PaxSelection(_adults, _children, _infants),
               ),
             ),
           ],
@@ -1912,7 +1906,7 @@ class _PassengerSheetState extends State<_PassengerSheet> {
             tooltip: 'Giảm $title',
             onPressed: value > min ? () => onChanged(value - 1) : null,
             icon: const Icon(CupertinoIcons.minus_circle),
-            color: const Color(0xFF1D4ED8),
+            color: SenThemeTokens.of(context).brandPrimary,
             disabledColor: const Color(0xFFCBD5E1),
           ),
           SizedBox(
@@ -1930,7 +1924,7 @@ class _PassengerSheetState extends State<_PassengerSheet> {
             tooltip: 'Tăng $title',
             onPressed: value < max ? () => onChanged(value + 1) : null,
             icon: const Icon(CupertinoIcons.plus_circle),
-            color: const Color(0xFF1D4ED8),
+            color: SenThemeTokens.of(context).brandPrimary,
             disabledColor: const Color(0xFFCBD5E1),
           ),
         ],

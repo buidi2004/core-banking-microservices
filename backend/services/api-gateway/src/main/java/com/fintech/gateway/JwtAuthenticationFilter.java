@@ -13,6 +13,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
@@ -126,7 +127,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             return forbidden(exchange, "Internal endpoint cannot be accessed via API Gateway");
         }
 
-        if (isPublicPath(path)) {
+        if (isPublicRequest(request, path)) {
             return chain.filter(exchange.mutate().request(sanitizedRequest).build());
         }
 
@@ -245,6 +246,15 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         ServerHttpRequest authenticatedRequest = requestMutator.build();
         log.debug("Gateway authenticated user={} path={} -> injecting trusted headers", userId, path);
         return chain.filter(exchange.mutate().request(authenticatedRequest).build());
+    }
+
+    private boolean isPublicRequest(ServerHttpRequest request, String path) {
+        if (isPublicPath(path)) {
+            return true;
+        }
+        return HttpMethod.GET.equals(request.getMethod())
+                && path != null
+                && path.startsWith("/api/v1/promotions/media/");
     }
 
     private boolean isPublicPath(String rawPath) {

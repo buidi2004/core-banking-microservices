@@ -13,7 +13,8 @@ export type TabId =
   | 'AML'
   | 'RISK_LIMIT'
   | 'RECONCILIATION'
-  | 'AUDIT';
+  | 'AUDIT'
+  | 'BANNERS';
 
 export type NavCategory = 'OPERATIONS' | 'LENDING' | 'CUSTOMERS' | 'LEDGER_GOVERNANCE';
 

@@ -6,6 +6,7 @@ import 'package:stomp_dart_client/stomp_dart_client.dart';
 import '../constants/api_constants.dart';
 import '../constants/app_constants.dart';
 import '../storage/app_secure_storage.dart';
+import '../../data/datasources/remote/promotion_remote_datasource.dart';
 import 'dio_client.dart';
 
 class RealtimeNotificationService {
@@ -147,6 +148,9 @@ class RealtimeNotificationService {
       final userTopic = '/topic/users/$_currentUserId/notifications';
       _subscribeTopic(userTopic);
     }
+
+    // 3. Subscribe kênh cập nhật Banner CMS công khai để làm mới ngay khi Web Admin chỉnh sửa
+    _subscribeTopic('/topic/public/promotions');
   }
 
   void _subscribeTopic(String destination) {
@@ -161,6 +165,11 @@ class RealtimeNotificationService {
           try {
             final payload = jsonDecode(frame.body!) as Map<String, dynamic>;
             debugPrint('[WebSocket STOMP] Nhận thông báo từ [$destination]: $payload');
+            if (destination == '/topic/public/promotions' ||
+                payload['type'] == 'PROMOTIONS_UPDATED') {
+              PromotionRemoteDataSource.invalidateCampaignsCache();
+              return;
+            }
             _emit(payload);
           } catch (e) {
             debugPrint('[WebSocket STOMP] Lỗi giải mã tin nhắn từ [$destination]: $e');

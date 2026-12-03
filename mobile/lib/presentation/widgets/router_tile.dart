@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 /// Tile điều hướng dùng chung cho các Router Hub Card (GlassCard kính mờ)
 /// xuất hiện ở cuối màn đăng nhập, xác nhận chuyển tiền, kết quả giao dịch,
@@ -29,7 +30,7 @@ class RouterTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primary, size: 18),
+            Icon(icon, color: SenThemeTokens.of(context).brandPrimary, size: 18),
             const SizedBox(width: 12),
             Expanded(
               child: Text(

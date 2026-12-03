@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/biometric_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
@@ -120,14 +121,17 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     bool isSendingOtp = false;
     bool isSubmitting = false;
 
+    final sheetTokens = SenThemeTokens.of(context);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D1B2A),
+      backgroundColor: Color.lerp(
+          const Color(0xFF0D1B2A), sheetTokens.brandPrimaryDark, 0.20)!,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final tokens = SenThemeTokens.of(ctx);
           Future<void> sendOtp() async {
             setSheetState(() => isSendingOtp = true);
             try {
@@ -283,8 +287,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     decoration: InputDecoration(
                       labelText: 'Mật khẩu hiện tại',
                       labelStyle: const TextStyle(color: Colors.white70),
-                      prefixIcon: const Icon(CupertinoIcons.lock_fill,
-                          color: AppColors.bottomBarCyan),
+                      prefixIcon: Icon(CupertinoIcons.lock_fill,
+                          color: tokens.accentGlow),
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.05),
                       border: OutlineInputBorder(
@@ -302,8 +306,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     decoration: InputDecoration(
                       labelText: 'Mật khẩu mới (tối thiểu 6 ký tự)',
                       labelStyle: const TextStyle(color: Colors.white70),
-                      prefixIcon: const Icon(CupertinoIcons.lock_fill,
-                          color: AppColors.bottomBarCyan),
+                      prefixIcon: Icon(CupertinoIcons.lock_fill,
+                          color: tokens.accentGlow),
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.05),
                       border: OutlineInputBorder(
@@ -321,9 +325,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     decoration: InputDecoration(
                       labelText: 'Xác nhận mật khẩu mới',
                       labelStyle: const TextStyle(color: Colors.white70),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                           CupertinoIcons.checkmark_seal_fill,
-                          color: AppColors.bottomBarCyan),
+                          color: tokens.accentGlow),
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.05),
                       border: OutlineInputBorder(
@@ -339,12 +343,19 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     width: double.infinity,
                     height: 50,
                     child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: tokens.accentGlow,
+                        side: BorderSide(
+                          color: tokens.accentGlow.withValues(alpha: 0.65),
+                        ),
+                      ),
                       onPressed: isSendingOtp ? null : sendOtp,
                       icon: isSendingOtp
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: tokens.accentGlow),
                             )
                           : const Icon(CupertinoIcons.mail_solid, size: 18),
                       label: Text(
@@ -397,9 +408,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                         counterText: '',
                         labelText: 'Mã OTP (6 số)',
                         labelStyle: const TextStyle(color: Colors.white70),
-                        prefixIcon: const Icon(
+                        prefixIcon: Icon(
                             CupertinoIcons.number_circle_fill,
-                            color: AppColors.bottomBarCyan),
+                            color: tokens.accentGlow),
                         filled: true,
                         fillColor: Colors.white.withValues(alpha: 0.05),
                         border: OutlineInputBorder(
@@ -416,18 +427,19 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
+                        backgroundColor: tokens.resolvedElevatedBg,
+                        foregroundColor: tokens.resolvedElevatedFg,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                       ),
                       onPressed: isSubmitting ? null : submit,
                       child: isSubmitting
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
-                                  color: Colors.white, strokeWidth: 2),
+                                  color: tokens.resolvedElevatedFg,
+                                  strokeWidth: 2),
                             )
                           : const Text('Xác Nhận OTP & Lưu Mật Khẩu Mới',
                               style: TextStyle(
@@ -440,14 +452,14 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                       Navigator.pop(ctx);
                       context.push('/auth/forgot-password');
                     },
-                    icon: const Icon(
+                    icon: Icon(
                         CupertinoIcons.arrow_counterclockwise_circle_fill,
                         size: 16,
-                        color: AppColors.bottomBarCyan),
-                    label: const Text(
+                        color: tokens.accentGlow),
+                    label: Text(
                       'Quên mật khẩu? Khôi phục qua Gmail',
                       style: TextStyle(
-                          color: AppColors.bottomBarCyan,
+                          color: tokens.accentGlow,
                           fontSize: 13,
                           fontWeight: FontWeight.w600),
                     ),
@@ -559,8 +571,15 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       ),
       body: SafeArea(
         child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 40),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            10,
+            20,
+            MediaQuery.paddingOf(context).bottom + 32,
+          ),
           children: [
             // 1. Security Health Score Card (95/100)
             _buildSecurityScoreCard(),
@@ -616,12 +635,13 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   }
 
   Widget _buildSectionHeader(String title) {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.primary,
+        style: TextStyle(
+          color: tokens.brandPrimaryText,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.1,
           fontSize: 12,
@@ -694,7 +714,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     ),
                     SizedBox(width: 6),
                     Icon(CupertinoIcons.checkmark_seal_fill,
-                        color: AppColors.emeraldGreen, size: 14),
+                        color: AppColors.successText, size: 14),
                   ],
                 ),
                 SizedBox(height: 3),
@@ -714,6 +734,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   }
 
   Widget _buildSmartOtpHubCard() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -721,15 +742,18 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
         gradient: LinearGradient(
           colors: [
             Colors.white.withValues(alpha: 0.96),
-            AppColors.infoBg,
+            tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: AppColors.infoBorder, width: 1.0),
+        border: Border.all(
+          color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
+          width: 1.0,
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.08),
+            color: tokens.buttonShadow.withValues(alpha: 0.08),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -747,11 +771,15 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.1),
+                        color: tokens.buttonSecondaryBg,
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: tokens.buttonOutlinedBorder
+                              .withValues(alpha: 0.30),
+                        ),
                       ),
-                      child: const Icon(CupertinoIcons.device_phone_portrait,
-                          color: AppColors.primary, size: 20),
+                      child: Icon(CupertinoIcons.device_phone_portrait,
+                          color: tokens.brandPrimary, size: 20),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
@@ -816,8 +844,12 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               Expanded(
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.infoBorder),
+                    foregroundColor:
+                        SenThemeTokens.of(context).buttonOutlinedFg,
+                    side: BorderSide(
+                        color: SenThemeTokens.of(context)
+                            .buttonOutlinedBorder
+                            .withValues(alpha: 0.45)),
                     backgroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                   ),
@@ -830,8 +862,10 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
+                    backgroundColor:
+                        SenThemeTokens.of(context).resolvedElevatedBg,
+                    foregroundColor:
+                        SenThemeTokens.of(context).resolvedElevatedFg,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                   ),
                   onPressed: () {
@@ -862,7 +896,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
         children: [
           SwitchListTile.adaptive(
             value: _faceMatchQd2345,
-            activeTrackColor: AppColors.bottomBarCyan,
+            activeTrackColor: SenThemeTokens.of(context).brandPrimary,
             title: const Text(
               'Xác thực FaceMatch khi GD > 10 triệu',
               style: TextStyle(
@@ -883,7 +917,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
           _buildDivider(),
           SwitchListTile.adaptive(
             value: _biometricLogin,
-            activeTrackColor: AppColors.bottomBarCyan,
+            activeTrackColor: SenThemeTokens.of(context).brandPrimary,
             title: const Text(
               'Đăng nhập nhanh bằng FaceID / Vân tay',
               style: TextStyle(
@@ -906,8 +940,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
             type: MaterialType.transparency,
             child: ListTile(
               onTap: () => context.push('/profile/ekyc'),
-              leading: const Icon(CupertinoIcons.camera_viewfinder,
-                  color: AppColors.primaryText, size: 22),
+              leading: Icon(CupertinoIcons.camera_viewfinder,
+                  color: SenThemeTokens.of(context).brandPrimaryText, size: 22),
               title: const Text(
                 'Cập nhật lại khuôn mặt & chip CCCD (eKYC)',
                 style: TextStyle(
@@ -930,6 +964,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   }
 
   Widget _buildThresholdSelectorCard() {
+    final tokens = SenThemeTokens.of(context);
     return GlassCard(
       quality: GlassQuality.standard,
       child: Column(
@@ -948,7 +983,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     _thresholdLabels[idx],
                     style: TextStyle(
                       color: isSelected
-                          ? AppColors.primary
+                          ? tokens.brandPrimaryText
                           : AppColors.textPrimaryLight,
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.normal,
@@ -960,7 +995,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                         ? CupertinoIcons.checkmark_circle_fill
                         : CupertinoIcons.circle,
                     color: isSelected
-                        ? AppColors.primary
+                        ? tokens.brandPrimary
                         : AppColors.textSecondaryLight,
                     size: 18,
                   ),
@@ -1008,7 +1043,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 ),
                 CupertinoSwitch(
                   value: _geoFencingProtection,
-                  activeTrackColor: AppColors.bottomBarCyan,
+                  activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                   onChanged: (v) {
                     HapticFeedback.selectionClick();
                     setState(() => _geoFencingProtection = v);
@@ -1029,7 +1064,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
         children: [
           SwitchListTile.adaptive(
             value: _twoFactorAuth,
-            activeTrackColor: AppColors.primary,
+            activeTrackColor: SenThemeTokens.of(context).brandPrimary,
             title: const Text(
               'Xác thực 2 lớp (2FA)',
               style: TextStyle(
@@ -1051,7 +1086,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
           _buildDivider(),
           SwitchListTile.adaptive(
             value: _pinLockApp,
-            activeTrackColor: AppColors.primary,
+            activeTrackColor: SenThemeTokens.of(context).brandPrimary,
             title: const Text(
               'Tự động khóa app khi rời màn hình',
               style: TextStyle(
@@ -1075,8 +1110,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
             type: MaterialType.transparency,
             child: ListTile(
               onTap: () => context.push('/settings/devices'),
-              leading: const Icon(CupertinoIcons.device_phone_portrait,
-                  color: AppColors.primary, size: 22),
+              leading: Icon(CupertinoIcons.device_phone_portrait,
+                  color: SenThemeTokens.of(context).brandPrimaryText, size: 22),
               title: const Text(
                 'Quản lý thiết bị đăng nhập',
                 style: TextStyle(
@@ -1151,12 +1186,12 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
           Material(
             type: MaterialType.transparency,
             child: ListTile(
-              title: const Text(
+              title: Text(
                 'Quên mã PIN giao dịch?',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 16,
-                  color: AppColors.primary,
+                  color: SenThemeTokens.of(context).brandPrimaryText,
                 ),
               ),
               subtitle: const Text(
@@ -1215,64 +1250,74 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       },
     ];
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.8),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: Column(
-        children: auditLogs.map((log) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return GlassCard(
+      quality: GlassQuality.standard,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          children: List.generate(auditLogs.length, (idx) {
+            final log = auditLogs[idx];
+            return Column(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        log['title']!,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              log['title']!,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textPrimaryLight,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              log['time']!,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textSecondaryLight,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      Text(
-                        log['time']!,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white70, fontSize: 12),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.successBg,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: AppColors.successBorder,
+                            width: 0.6,
+                          ),
+                        ),
+                        child: Text(
+                          log['status']!,
+                          style: const TextStyle(
+                            color: AppColors.successText,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppColors.emeraldGreen.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.emeraldGreen.withValues(alpha: 0.3),
-                      width: 0.5,
-                    ),
-                  ),
-                  child: Text(
-                    log['status']!,
-                    style: const TextStyle(
-                      color: AppColors.emeraldGreenLight,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                if (idx < auditLogs.length - 1) _buildDivider(),
               ],
-            ),
-          );
-        }).toList(),
+            );
+          }),
+        ),
       ),
     );
   }

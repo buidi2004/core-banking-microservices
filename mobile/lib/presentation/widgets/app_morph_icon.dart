@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:morphnext/morphnext.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 
 /// Widget hỗ trợ chuyển đổi icon dạng vector (Vector Morphing) mượt mà bằng thư viện morphnext.
 /// Tự động sinh hiệu ứng biến đổi hình học (morphing animation) giữa hai icon bất kỳ khi icon thay đổi.
@@ -17,12 +18,15 @@ class AppMorphIcon extends StatelessWidget {
     required this.icon,
     this.size,
     this.color,
-    this.spring = MorphSprings.snappy,
+    this.spring = AppMotion.silkSpring,
     this.onEnd,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (AppMotion.isDisableAnimations(context)) {
+      return Icon(icon, size: size, color: color);
+    }
     return AnimatedMorphIcon(
       icon: icon,
       size: size,
@@ -56,11 +60,12 @@ class MorphEyeButton extends StatelessWidget {
     return IconButton(
       padding: padding,
       constraints: const BoxConstraints(),
-      icon: AnimatedMorphIcon(
-        icon: isHidden ? CupertinoIcons.eye_slash_fill : CupertinoIcons.eye_fill,
+      icon: AppMorphIcon(
+        icon:
+            isHidden ? CupertinoIcons.eye_slash_fill : CupertinoIcons.eye_fill,
         size: size,
         color: color,
-        spring: MorphSprings.snappy,
+        spring: AppMotion.silkSpring,
       ),
       onPressed: () {
         HapticFeedback.selectionClick();

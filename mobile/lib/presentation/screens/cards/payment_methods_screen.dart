@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
@@ -69,6 +70,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -80,7 +82,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadData,
-          color: AppColors.primary,
+          color: tokens.brandPrimary,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
@@ -97,18 +99,18 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                   groupValue: _selectedSegment,
                   backgroundColor: Colors.transparent,
                   thumbColor: Colors.white,
-                  children: const {
+                  children: {
                     0: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(CupertinoIcons.creditcard_fill,
-                                size: 16, color: AppColors.primary),
-                            SizedBox(width: 6),
-                            Text('Thẻ Sen Hồng',
+                                size: 16, color: tokens.brandPrimaryText),
+                            const SizedBox(width: 6),
+                            const Text('Thẻ Sen Hồng',
                                 style: TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 13)),
                           ],
@@ -116,16 +118,16 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                       ),
                     ),
                     1: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(CupertinoIcons.building_2_fill,
-                                size: 16, color: AppColors.primary),
-                            SizedBox(width: 6),
-                            Text('Ngân Hàng Liên Kết',
+                                size: 16, color: tokens.brandPrimaryText),
+                            const SizedBox(width: 6),
+                            const Text('Ngân Hàng Liên Kết',
                                 style: TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 13)),
                           ],
@@ -157,6 +159,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
   }
 
   Widget _buildCardsSegment(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -182,13 +185,13 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                 HapticFeedback.selectionClick();
                 context.push('/cards');
               },
-              icon: const Icon(CupertinoIcons.arrow_up_right_square,
-                  size: 14, color: AppColors.primary),
-              label: const Text('Xem tất cả',
+              icon: Icon(CupertinoIcons.arrow_up_right_square,
+                  size: 14, color: tokens.brandPrimaryText),
+              label: Text('Xem tất cả',
                   style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.primary)),
+                      color: tokens.brandPrimaryText)),
             ),
           ],
         ),
@@ -227,10 +230,10 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                      color: const Color(0xFFE0F7FA),
+                      color: tokens.buttonSecondaryBg,
                       borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(CupertinoIcons.creditcard,
-                      color: AppColors.brandBlue, size: 18),
+                  child: Icon(CupertinoIcons.creditcard,
+                      color: tokens.brandPrimaryText, size: 18),
                 ),
                 title: const Text('Quản lý chi tiết & Khóa/mở thẻ',
                     style: TextStyle(
@@ -283,6 +286,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
   }
 
   Widget _buildBanksSegment(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -303,23 +307,23 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                 HapticFeedback.selectionClick();
                 context.push('/bank-cards');
               },
-              icon: const Icon(CupertinoIcons.plus_circle_fill,
-                  size: 14, color: AppColors.primary),
-              label: const Text('Liên kết mới',
+              icon: Icon(CupertinoIcons.plus_circle_fill,
+                  size: 14, color: tokens.brandPrimaryText),
+              label: Text('Liên kết mới',
                   style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.primary)),
+                      color: tokens.brandPrimaryText)),
             ),
           ],
         ),
         const SizedBox(height: 6),
 
         if (_loading) ...[
-          const Center(
+          Center(
               child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(color: AppColors.primary))),
+                  padding: const EdgeInsets.all(24),
+                  child: CircularProgressIndicator(color: tokens.brandPrimary))),
         ] else if (_bankAccounts.isEmpty) ...[
           // Dữ liệu thật từ Backend — trạng thái rỗng trung thực, mời liên kết thẻ
           Container(
@@ -328,19 +332,20 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
             decoration: BoxDecoration(
               color: AppColors.bgSurfaceLight,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+              border: Border.all(
+                  color: tokens.brandPrimary.withValues(alpha: 0.25)),
             ),
             child: Column(
               children: [
                 const Icon(CupertinoIcons.creditcard,
                     size: 32, color: AppColors.textMutedLight),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Chưa liên kết thẻ / tài khoản ngân hàng nào',
                   style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.primaryText),
+                      color: tokens.brandPrimaryText),
                 ),
                 const SizedBox(height: 4),
                 const Text(
@@ -350,13 +355,13 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                 const SizedBox(height: 12),
                 TextButton.icon(
                   onPressed: () => context.push('/bank-cards'),
-                  icon: const Icon(CupertinoIcons.plus_circle_fill,
-                      size: 15, color: AppColors.primary),
-                  label: const Text('Liên kết thẻ ngay',
+                  icon: Icon(CupertinoIcons.plus_circle_fill,
+                      size: 15, color: tokens.brandPrimaryText),
+                  label: Text('Liên kết thẻ ngay',
                       style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.primary)),
+                          color: tokens.brandPrimaryText)),
                 ),
               ],
             ),

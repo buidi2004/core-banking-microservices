@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/core/utils/smart_transfer_parser.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
@@ -488,8 +487,8 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
+              backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+              foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10)),
             ),

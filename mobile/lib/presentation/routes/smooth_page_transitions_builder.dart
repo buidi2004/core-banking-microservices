@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 
 /// Bộ chuyển trang chuẩn Apple Fintech (Apple Fluid Deceleration + Spatial Parallax):
 /// - Màn hình mới trượt vào mượt mà trên nền ảnh kính đồng nhất, không đè chữ/glass 2 màn lúc trượt
@@ -11,7 +12,7 @@ import 'package:go_router/go_router.dart';
 class SmoothFintechPageTransitionsBuilder extends PageTransitionsBuilder {
   const SmoothFintechPageTransitionsBuilder();
 
-  static const Curve _fluidCurve = Cubic(0.16, 1.0, 0.3, 1.0);
+  static const Curve _fluidCurve = Cubic(0.22, 0.96, 0.36, 1.0);
 
   @override
   Widget buildTransitions<T>(
@@ -66,7 +67,8 @@ class _TransitionGlassBacking extends StatelessWidget {
         width: double.infinity,
         height: double.infinity,
         cacheWidth: 720,
-        errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFE0E2E1)),
+        errorBuilder: (_, __, ___) =>
+            const ColoredBox(color: Color(0xFFE0E2E1)),
       ),
     );
   }
@@ -153,12 +155,12 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
     _primaryCurve = CurvedAnimation(
       parent: widget.animation,
       curve: SmoothFintechPageTransitionsBuilder._fluidCurve,
-      reverseCurve: Curves.easeInCubic,
+      reverseCurve: const Cubic(0.36, 0.0, 0.66, 1.0),
     );
     _secondaryCurve = CurvedAnimation(
       parent: widget.secondaryAnimation,
       curve: SmoothFintechPageTransitionsBuilder._fluidCurve,
-      reverseCurve: Curves.easeInCubic,
+      reverseCurve: const Cubic(0.36, 0.0, 0.66, 1.0),
     );
     _shadowCurve = CurvedAnimation(
       parent: widget.animation,
@@ -167,7 +169,7 @@ class _SmoothFintechTransitionState extends State<_SmoothFintechTransition> {
     );
 
     _slideIn = Tween<Offset>(
-      begin: const Offset(0.30, 0.0),
+      begin: const Offset(0.24, 0.0),
       end: Offset.zero,
     ).animate(_primaryCurve!);
 
@@ -399,10 +401,180 @@ class _CachedModalTransitionState extends State<_CachedModalTransition> {
   }
 }
 
+/// Chuyển cảnh vào app kiểu Feathered Silk Mist Reveal (Sương sáng tan mềm):
+/// - Màn hình đích (`LiquidGlass`) giữ nguyên `opacity = 1.0` và tỷ lệ `1:1`
+///   (0 `FadeTransition`, 0 `ScaleTransition` để không gây `saveLayer`/resample).
+/// - Lớp sương Sapphire + ánh Sen Hồng/Băng Lam tán rộng với biên gradient mờ êm
+///   (không cắt mép cứng `evenOdd`, không viền kẻ cứng), tan mượt như nước.
+class _CachedAppEntryTransition extends StatefulWidget {
+  const _CachedAppEntryTransition({
+    required this.animation,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_CachedAppEntryTransition> createState() =>
+      _CachedAppEntryTransitionState();
+}
+
+class _CachedAppEntryTransitionState extends State<_CachedAppEntryTransition> {
+  CurvedAnimation? _mistCurve;
+  final ValueNotifier<bool> _animatingNotifier = ValueNotifier<bool>(false);
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureAnimations();
+    _attachListener();
+  }
+
+  void _onStatusChanged(AnimationStatus status) {
+    final active =
+        status == AnimationStatus.forward || status == AnimationStatus.reverse;
+    if (active != _animatingNotifier.value && mounted) {
+      _animatingNotifier.value = active;
+    }
+  }
+
+  void _attachListener() {
+    widget.animation.addStatusListener(_onStatusChanged);
+    final st = widget.animation.status;
+    _animatingNotifier.value =
+        st == AnimationStatus.forward || st == AnimationStatus.reverse;
+  }
+
+  void _detachListener([_CachedAppEntryTransition? target]) {
+    (target ?? widget).animation.removeStatusListener(_onStatusChanged);
+  }
+
+  void _ensureAnimations() {
+    if (_mistCurve != null) return;
+    _mistCurve = CurvedAnimation(
+      parent: widget.animation,
+      curve: const Cubic(0.25, 0.85, 0.35, 1.0),
+      reverseCurve: Curves.easeInOutSine,
+    );
+  }
+
+  @override
+  void didUpdateWidget(_CachedAppEntryTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animation != oldWidget.animation) {
+      _detachListener(oldWidget);
+      _mistCurve?.dispose();
+      _mistCurve = null;
+      _attachListener();
+    }
+    _ensureAnimations();
+  }
+
+  @override
+  void dispose() {
+    _detachListener();
+    _mistCurve?.dispose();
+    _animatingNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (AppMotion.isReduceMotion(context)) {
+      return widget.child;
+    }
+    _ensureAnimations();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(child: widget.child),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _animatingNotifier,
+              builder: (context, active, _) {
+                if (!active) return const SizedBox.shrink();
+                return CustomPaint(
+                  painter: _SilkenMistRevealPainter(progress: _mistCurve!),
+                  size: Size.infinite,
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SilkenMistRevealPainter extends CustomPainter {
+  const _SilkenMistRevealPainter({required this.progress})
+      : super(repaint: progress);
+
+  final Animation<double> progress;
+
+  static final Paint _mistPaint = Paint()..style = PaintingStyle.fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = progress.value.clamp(0.0, 1.0);
+    if (t >= 0.995 || size.isEmpty) return;
+
+    final rect = Offset.zero & size;
+    final outerOpacity = (1.0 - Curves.easeInOutSine.transform(t)) * 0.92;
+    if (outerOpacity <= 0.004) return;
+
+    // Biên trong suốt nở rộng kèm dải sương chuyển tiếp rất rộng (~38% bán kính)
+    final clearStop = (t * 1.18 - 0.32).clamp(0.0, 0.95);
+    final softStop = (clearStop + 0.16).clamp(clearStop, 0.98);
+    final bloomStop = (softStop + 0.22).clamp(softStop, 1.0);
+
+    _mistPaint.shader = RadialGradient(
+      center: const Alignment(0.0, -0.12),
+      radius: 0.95 + (1.15 * t),
+      colors: [
+        const Color(0x00F4F8FF),
+        const Color(0xFFE0F2FE).withValues(alpha: 0.45 * outerOpacity),
+        const Color(0xFFFCE7F3).withValues(alpha: 0.55 * outerOpacity),
+        const Color(0xFFF4F8FF).withValues(alpha: outerOpacity),
+      ],
+      stops: [clearStop, softStop, bloomStop, 1.0],
+    ).createShader(rect);
+
+    canvas.drawRect(rect, _mistPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SilkenMistRevealPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
 /// Các kiểu chuyển trang tùy biến chuyên sâu cho các tác vụ đặc biệt (Bottom Sheet, QR, Tìm kiếm, Hoàn tất)
 abstract final class AppPageTransitions {
   // Đường cong chuyển động êm dịu đồng nhất cho toàn app
-  static const Curve fluidCurve = Cubic(0.16, 1.0, 0.3, 1.0);
+  static const Curve fluidCurve = Cubic(0.22, 0.96, 0.36, 1.0);
+
+  /// Hiệu ứng tan sương mềm mại từ Splash vào màn Đăng nhập hoặc Trang chủ
+  /// mà không bọc `Opacity` hay `ScaleTransition` lên cây `LiquidGlass`.
+  static Page<T> appEntryReveal<T>({
+    required Widget child,
+    required LocalKey key,
+    Duration duration = const Duration(milliseconds: 500),
+  }) {
+    return CustomTransitionPage<T>(
+      key: key,
+      child: child,
+      transitionDuration: duration,
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        return _CachedAppEntryTransition(
+          animation: animation,
+          child: child,
+        );
+      },
+    );
+  }
 
   /// Trên iOS luôn trả về [CupertinoPage] để giữ gesture vuốt-mép-trái quay lại.
   /// Các hiệu ứng tùy biến chỉ áp dụng cho nền tảng khác.
@@ -482,8 +654,8 @@ abstract final class AppPageTransitions {
         return _CachedModalTransition(
           animation: animation,
           slideBegin: Offset.zero,
-          scaleBegin: 0.90,
-          curve: Curves.easeOutBack,
+          scaleBegin: 0.94,
+          curve: AppPageTransitions.fluidCurve,
           useFade: true,
           child: child,
         );

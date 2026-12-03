@@ -4,12 +4,58 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
+
+class _MoreCatalogItem {
+  const _MoreCatalogItem({
+    required this.id,
+    required this.title,
+    required this.sub,
+    required this.icon,
+    required this.category,
+    required this.keywords,
+    required this.route,
+  });
+
+  final String id;
+  final String title;
+  final String sub;
+  final IconData icon;
+  final String category;
+  final List<String> keywords;
+  final String route;
+
+  bool matches(String query) {
+    if (title.toLowerCase().contains(query) ||
+        sub.toLowerCase().contains(query)) {
+      return true;
+    }
+    return keywords.any((k) => k.contains(query));
+  }
+}
+
+class _MoreQuickAction {
+  const _MoreQuickAction({
+    required this.label,
+    required this.icon,
+    required this.motion,
+    required this.route,
+  });
+
+  final String label;
+  final IconData icon;
+  final ServiceIconMotion motion;
+  final String route;
+}
 
 class MoreScreen extends StatefulWidget {
   const MoreScreen({super.key});
@@ -20,479 +66,496 @@ class MoreScreen extends StatefulWidget {
 
 class _MoreScreenState extends State<MoreScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  String _searchQuery = '';
+  final ValueNotifier<String> _searchQueryNotifier = ValueNotifier<String>('');
   int _easterEggTapCount = 0;
 
   @override
   void dispose() {
+    _searchQueryNotifier.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  List<Map<String, dynamic>> _getAllCatalogItems(BuildContext context) {
-    const Color defaultIconBg = Colors.transparent;
-    const Color defaultIconColor = Color(0xFF616161);
+  static const List<_MoreCatalogItem> _catalog = [
+    // 1. Quản lý thẻ
+    _MoreCatalogItem(
+      id: 'cards',
+      title: 'Quản lý thẻ Sen Hồng (Visa / Napas)',
+      sub: 'Khóa/mở thẻ, hạn mức thanh toán, đổi PIN thẻ',
+      icon: LucideIcons.creditCard,
+      category: 'Tài chính & Nguồn tiền',
+      keywords: [
+        'the',
+        'thẻ',
+        'visa',
+        'napas',
+        'khoa the',
+        'pin the',
+        'the tin dung',
+        'the ghi no'
+      ],
+      route: '/cards',
+    ),
+    // 2. Tiết kiệm
+    _MoreCatalogItem(
+      id: 'savings',
+      title: 'Tiết kiệm Sen Lộc Phát Online',
+      sub: 'Lãi suất dẫn đầu tới 7.4%/năm, tất toán 24/7',
+      icon: LucideIcons.landmark,
+      category: 'Tài chính & Nguồn tiền',
+      keywords: [
+        'tiet kiem',
+        'tiết kiệm',
+        'lai suat',
+        'lãi suất',
+        'sen loc phat',
+        'gui tien',
+        'so tiet kiem'
+      ],
+      route: '/bills/savings',
+    ),
+    // 3. Hạn mức & KYC
+    _MoreCatalogItem(
+      id: 'kyc-level',
+      title: 'Hạn mức giao dịch & Cấp độ eKYC',
+      sub: '100 triệu/ngày • Nâng cấp Cấp 3 không giới hạn',
+      icon: LucideIcons.barChart2,
+      category: 'Tài chính & Nguồn tiền',
+      keywords: [
+        'han muc',
+        'hạn mức',
+        'kyc',
+        'cap do',
+        'nang cap',
+        'dinh danh',
+        'level'
+      ],
+      route: '/profile/kyc-level',
+    ),
+    // 4. Hồ sơ CCCD
+    _MoreCatalogItem(
+      id: 'identity',
+      title: 'Hồ sơ CCCD & Sinh trắc học',
+      sub: 'Đối soát chip C06 Quyết định 2345/QĐ-NHNN',
+      icon: LucideIcons.fileText,
+      category: 'Tài chính & Nguồn tiền',
+      keywords: [
+        'cccd',
+        'can cuoc',
+        'sinh trac hoc',
+        'c06',
+        'qd 2345',
+        'khuon mat',
+        'khuôn mặt'
+      ],
+      route: '/profile/identity-document',
+    ),
+    // 5. Vay tiêu dùng
+    _MoreCatalogItem(
+      id: 'quick-loan',
+      title: 'Vay tiêu dùng siêu tốc',
+      sub: 'Hạn mức duyệt sẵn đến 50 triệu giải ngân 5 phút',
+      icon: LucideIcons.zap,
+      category: 'Tài chính & Nguồn tiền',
+      keywords: [
+        'vay',
+        'vay tieu dung',
+        'tin chap',
+        'tin chấp',
+        'lai suat',
+        'muon tien',
+        'loan'
+      ],
+      route: '/bills/quick-loan',
+    ),
+    // 6. Ngân hàng liên kết
+    _MoreCatalogItem(
+      id: 'bank-cards',
+      title: 'Tài khoản ngân hàng liên kết',
+      sub: 'Nạp rút tiền nhanh 24/7 qua Napas & VietQR',
+      icon: LucideIcons.building2,
+      category: 'Tài chính & Nguồn tiền',
+      keywords: [
+        'ngan hang',
+        'ngân hàng',
+        'lien ket',
+        'nap',
+        'rut',
+        'tai khoan',
+        'napas',
+        'vietqr'
+      ],
+      route: '/bank-cards',
+    ),
+    // 7. Danh bạ thụ hưởng
+    _MoreCatalogItem(
+      id: 'beneficiaries',
+      title: 'Danh bạ người thụ hưởng',
+      sub: 'Quản lý tài khoản chuyển tiền đã lưu',
+      icon: LucideIcons.users,
+      category: 'Tài chính & Nguồn tiền',
+      keywords: [
+        'danh ba',
+        'danh bạ',
+        'thu huong',
+        'thụ hưởng',
+        'nguoi quen',
+        'so tai khoan'
+      ],
+      route: '/beneficiaries',
+    ),
+    // 8. Vé số Vietlott
+    _MoreCatalogItem(
+      id: 'lottery',
+      title: 'Vé số Vietlott Online',
+      sub: 'Mega 6/45, Power 6/55, Keno trúng thưởng tự động',
+      icon: LucideIcons.ticket,
+      category: 'Dịch vụ & Tiện ích đời sống',
+      keywords: [
+        've so',
+        'vé số',
+        'vietlott',
+        'mega',
+        'power',
+        'keno',
+        'so so',
+        'xổ số'
+      ],
+      route: '/bills/lottery',
+    ),
+    // 9. Nạp tiền điện thoại
+    _MoreCatalogItem(
+      id: 'phone-recharge',
+      title: 'Nạp tiền điện thoại (Top-up)',
+      sub: 'Chiết khấu tới 3% cho Viettel, VinaPhone, MobiFone',
+      icon: LucideIcons.smartphone,
+      category: 'Dịch vụ & Tiện ích đời sống',
+      keywords: [
+        'nap tien dien thoai',
+        'nạp tiền',
+        'the cao',
+        'topup',
+        'viettel',
+        'vinaphone',
+        'mobifone',
+        'data 4g'
+      ],
+      route: '/bills/phone-recharge',
+    ),
+    // 10. Thanh toán hóa đơn
+    _MoreCatalogItem(
+      id: 'bills',
+      title: 'Thanh toán hóa đơn thiết yếu',
+      sub: 'Điện EVN, Nước sinh hoạt, Internet, Truyền hình cáp',
+      icon: LucideIcons.receipt,
+      category: 'Dịch vụ & Tiện ích đời sống',
+      keywords: [
+        'hoa don',
+        'hóa đơn',
+        'dien',
+        'điện',
+        'nuoc',
+        'nước',
+        'internet',
+        'evn',
+        'truyen hinh'
+      ],
+      route: '/bills',
+    ),
+    // 11. Giới thiệu bạn bè
+    _MoreCatalogItem(
+      id: 'referral',
+      title: 'Giới thiệu bạn bè nhận thưởng',
+      sub: 'Nhận 50.000đ khi mời bạn mới đăng ký thành công',
+      icon: LucideIcons.gift,
+      category: 'Dịch vụ & Tiện ích đời sống',
+      keywords: [
+        'gioi thieu',
+        'giới thiệu',
+        'ban be',
+        'hoa hong',
+        'thuong',
+        'qua tang',
+        'referral'
+      ],
+      route: '/referral',
+    ),
+    // 12. Cài đặt bảo mật & Smart OTP
+    _MoreCatalogItem(
+      id: 'security',
+      title: 'Cài đặt bảo mật & Smart OTP',
+      sub: 'Xác thực sinh trắc học FaceID, PIN 6 số, PKI',
+      icon: LucideIcons.badgeCheck,
+      category: 'Bảo mật & Cấu hình ứng dụng',
+      keywords: [
+        'bao mat',
+        'bảo mật',
+        'smart otp',
+        'faceid',
+        'biometric',
+        'pki',
+        'chu ky so'
+      ],
+      route: '/settings/security',
+    ),
+    // 13. Đổi mã PIN giao dịch
+    _MoreCatalogItem(
+      id: 'change-pin',
+      title: 'Đổi mã PIN giao dịch bảo mật',
+      sub: 'Cập nhật mã PIN 6 số với bàn phím số xáo trộn',
+      icon: LucideIcons.keyRound,
+      category: 'Bảo mật & Cấu hình ứng dụng',
+      keywords: [
+        'doi pin',
+        'đổi pin',
+        'ma pin',
+        'mat khau',
+        'giao dich',
+        'passcode'
+      ],
+      route: '/settings/change-pin',
+    ),
+    // 14. Xác thực Chip CCCD qua NFC
+    _MoreCatalogItem(
+      id: 'nfc',
+      title: 'Xác thực Chip CCCD (NFC)',
+      sub: 'Quét chip đối soát căn cước chuẩn QĐ 2345/QĐ-NHNN',
+      icon: LucideIcons.nfc,
+      category: 'Bảo mật & Cấu hình ứng dụng',
+      keywords: ['nfc', 'quet chip', 'cccd gắn chip', 'xac thuc chip', 'c06'],
+      route: '/profile/nfc-reader',
+    ),
+    // 15. Cài đặt thông báo
+    _MoreCatalogItem(
+      id: 'notifications-settings',
+      title: 'Cài đặt thông báo & Chuông Ting Ting',
+      sub: 'Quản lý thông báo OTT, SMS biến động số dư',
+      icon: LucideIcons.bell,
+      category: 'Bảo mật & Cấu hình ứng dụng',
+      keywords: [
+        'thong bao',
+        'thông báo',
+        'ting ting',
+        'sms',
+        'ott',
+        'bien dong so du'
+      ],
+      route: '/notifications/settings',
+    ),
+    // 16. Quản lý thiết bị đăng nhập
+    _MoreCatalogItem(
+      id: 'devices',
+      title: 'Quản lý phiên & Thiết bị đăng nhập',
+      sub: 'Kiểm soát các điện thoại đăng nhập, đăng xuất từ xa',
+      icon: LucideIcons.smartphone,
+      category: 'Bảo mật & Cấu hình ứng dụng',
+      keywords: [
+        'thiet bi',
+        'thiết bị',
+        'dang nhap',
+        'dang xuat tu xa',
+        'phien',
+        'device'
+      ],
+      route: '/settings/devices',
+    ),
+    // 17. Tùy biến giao diện Liquid Glass
+    _MoreCatalogItem(
+      id: 'theme',
+      title: 'Giao diện Liquid Glass & Hiệu ứng',
+      sub: 'Tùy biến bảng màu đại dương và độ mờ kính thủy tinh',
+      icon: LucideIcons.palette,
+      category: 'Bảo mật & Cấu hình ứng dụng',
+      keywords: [
+        'giao dien',
+        'giao diện',
+        'hinh nen',
+        'hero',
+        'banner',
+        'anh bia',
+        'ảnh bìa',
+        'liquid glass',
+        'dark mode',
+        'theme',
+        'mau sac'
+      ],
+      route: '/settings',
+    ),
+    // 18. Hotline & Help Center
+    _MoreCatalogItem(
+      id: 'help-center',
+      title: 'Trung tâm trợ giúp & Hotline 24/7',
+      sub: 'Tổng đài 1900 6688 • Khóa thẻ và tài khoản khẩn cấp',
+      icon: LucideIcons.phoneCall,
+      category: 'Trợ giúp & Pháp lý ngân hàng',
+      keywords: [
+        'tro giup',
+        'trợ giúp',
+        'hotline',
+        'tong dai',
+        'khoa the',
+        'khẩn cấp',
+        'support',
+        'cskh'
+      ],
+      route: '/support/help-center',
+    ),
+    // 19. Live Chat & Trợ lý AI
+    _MoreCatalogItem(
+      id: 'live-chat',
+      title: 'Trợ lý AI & Hỗ trợ trực tuyến',
+      sub: 'Tư vấn tài chính 24/7, tra cứu số dư & biểu phí tức thì',
+      icon: LucideIcons.bot,
+      category: 'Trợ giúp & Pháp lý ngân hàng',
+      keywords: [
+        'ai',
+        'tro ly',
+        'live chat',
+        'chat',
+        'tu van',
+        'chuyen vien',
+        'ho tro',
+        'tin nhan'
+      ],
+      route: '/support/live-chat',
+    ),
+    // 20. Điều khoản dịch vụ
+    _MoreCatalogItem(
+      id: 'terms',
+      title: 'Điều khoản dịch vụ & Giấy phép NHNN',
+      sub: 'Quy chế sử dụng dịch vụ ngân hàng số và quyền riêng tư',
+      icon: LucideIcons.fileText,
+      category: 'Trợ giúp & Pháp lý ngân hàng',
+      keywords: [
+        'dieu khoan',
+        'điều khoản',
+        'phap ly',
+        'giay phep',
+        'nhnn',
+        'chinh sach',
+        'nghi dinh 13'
+      ],
+      route: '/auth/terms',
+    ),
+  ];
 
-    return [
-      // 1. Quản lý thẻ
-      {
-        'id': 'cards',
-        'title': 'Quản lý thẻ Sen Hồng (Visa / Napas)',
-        'sub': 'Khóa/mở thẻ, hạn mức thanh toán, đổi PIN thẻ',
-        'icon': LucideIcons.creditCard,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Tài chính & Nguồn tiền',
-        'keywords': [
-          'the',
-          'thẻ',
-          'visa',
-          'napas',
-          'khoa the',
-          'pin the',
-          'the tin dung',
-          'the ghi no'
-        ],
-        'onTap': () => context.push('/cards'),
-      },
-      // 2. Tiết kiệm
-      {
-        'id': 'savings',
-        'title': 'Tiết kiệm Sen Lộc Phát Online',
-        'sub': 'Lãi suất dẫn đầu tới 7.4%/năm, tất toán 24/7',
-        'icon': LucideIcons.landmark,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Tài chính & Nguồn tiền',
-        'keywords': [
-          'tiet kiem',
-          'tiết kiệm',
-          'lai suat',
-          'lãi suất',
-          'sen loc phat',
-          'gui tien',
-          'so tiet kiem'
-        ],
-        'onTap': () => context.push('/bills/savings'),
-      },
-      // 3. Hạn mức & KYC
-      {
-        'id': 'kyc-level',
-        'title': 'Hạn mức giao dịch & Cấp độ eKYC',
-        'sub': '100 triệu/ngày • Nâng cấp Cấp 3 không giới hạn',
-        'icon': LucideIcons.barChart2,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Tài chính & Nguồn tiền',
-        'keywords': [
-          'han muc',
-          'hạn mức',
-          'kyc',
-          'cap do',
-          'nang cap',
-          'dinh danh',
-          'level'
-        ],
-        'onTap': () => context.push('/profile/kyc-level'),
-      },
-      // 4. Hồ sơ CCCD
-      {
-        'id': 'identity',
-        'title': 'Hồ sơ CCCD & Sinh trắc học',
-        'sub': 'Đối soát chip C06 Quyết định 2345/QĐ-NHNN',
-        'icon': LucideIcons.fileText,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Tài chính & Nguồn tiền',
-        'keywords': [
-          'cccd',
-          'can cuoc',
-          'sinh trac hoc',
-          'c06',
-          'qd 2345',
-          'khuon mat',
-          'khuôn mặt'
-        ],
-        'onTap': () => context.push('/profile/identity-document'),
-      },
-      // 5. Vay tiêu dùng
-      {
-        'id': 'quick-loan',
-        'title': 'Vay tiêu dùng siêu tốc',
-        'sub': 'Hạn mức duyệt sẵn đến 50 triệu giải ngân 5 phút',
-        'icon': LucideIcons.zap,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Tài chính & Nguồn tiền',
-        'keywords': [
-          'vay',
-          'vay tieu dung',
-          'tin chap',
-          'tin chấp',
-          'lai suat',
-          'muon tien',
-          'loan'
-        ],
-        'onTap': () => context.push('/bills/quick-loan'),
-      },
-      // 6. Ngân hàng liên kết
-      {
-        'id': 'bank-cards',
-        'title': 'Tài khoản ngân hàng liên kết',
-        'sub': 'Nạp rút tiền nhanh 24/7 qua Napas & VietQR',
-        'icon': LucideIcons.building2,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Tài chính & Nguồn tiền',
-        'keywords': [
-          'ngan hang',
-          'ngân hàng',
-          'lien ket',
-          'nap',
-          'rut',
-          'tai khoan',
-          'napas',
-          'vietqr'
-        ],
-        'onTap': () => context.push('/bank-cards'),
-      },
-      // 7. Danh bạ thụ hưởng
-      {
-        'id': 'beneficiaries',
-        'title': 'Danh bạ người thụ hưởng',
-        'sub': 'Quản lý tài khoản chuyển tiền đã lưu',
-        'icon': LucideIcons.users,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Tài chính & Nguồn tiền',
-        'keywords': [
-          'danh ba',
-          'danh bạ',
-          'thu huong',
-          'thụ hưởng',
-          'nguoi quen',
-          'so tai khoan'
-        ],
-        'onTap': () => context.push('/beneficiaries'),
-      },
-      // 8. Vé số Vietlott
-      {
-        'id': 'lottery',
-        'title': 'Vé số Vietlott Online',
-        'sub': 'Mega 6/45, Power 6/55, Keno trúng thưởng tự động',
-        'icon': LucideIcons.ticket,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Dịch vụ & Tiện ích đời sống',
-        'keywords': [
-          've so',
-          'vé số',
-          'vietlott',
-          'mega',
-          'power',
-          'keno',
-          'so so',
-          'xổ số'
-        ],
-        'onTap': () => context.push('/bills/lottery'),
-      },
-      // 9. Nạp tiền điện thoại
-      {
-        'id': 'phone-recharge',
-        'title': 'Nạp tiền điện thoại (Top-up)',
-        'sub': 'Chiết khấu tới 3% cho Viettel, VinaPhone, MobiFone',
-        'icon': LucideIcons.smartphone,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Dịch vụ & Tiện ích đời sống',
-        'keywords': [
-          'nap tien dien thoai',
-          'nạp tiền',
-          'the cao',
-          'topup',
-          'viettel',
-          'vinaphone',
-          'mobifone',
-          'data 4g'
-        ],
-        'onTap': () => context.push('/bills/phone-recharge'),
-      },
-      // 10. Thanh toán hóa đơn
-      {
-        'id': 'bills',
-        'title': 'Thanh toán hóa đơn thiết yếu',
-        'sub': 'Điện EVN, Nước sinh hoạt, Internet, Truyền hình cáp',
-        'icon': LucideIcons.receipt,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Dịch vụ & Tiện ích đời sống',
-        'keywords': [
-          'hoa don',
-          'hóa đơn',
-          'dien',
-          'điện',
-          'nuoc',
-          'nước',
-          'internet',
-          'evn',
-          'truyen hinh'
-        ],
-        'onTap': () => context.push('/bills'),
-      },
-      // 11. Giới thiệu bạn bè
-      {
-        'id': 'referral',
-        'title': 'Giới thiệu bạn bè nhận thưởng',
-        'sub': 'Nhận 50.000đ khi mời bạn mới đăng ký thành công',
-        'icon': LucideIcons.gift,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Dịch vụ & Tiện ích đời sống',
-        'keywords': [
-          'gioi thieu',
-          'giới thiệu',
-          'ban be',
-          'hoa hong',
-          'thuong',
-          'qua tang',
-          'referral'
-        ],
-        'onTap': () => context.push('/referral'),
-      },
-      // 12. Cài đặt bảo mật & Smart OTP
-      {
-        'id': 'security',
-        'title': 'Cài đặt bảo mật & Smart OTP',
-        'sub': 'Xác thực sinh trắc học FaceID, PIN 6 số, PKI',
-        'icon': LucideIcons.badgeCheck,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Bảo mật & Cấu hình ứng dụng',
-        'keywords': [
-          'bao mat',
-          'bảo mật',
-          'smart otp',
-          'faceid',
-          'biometric',
-          'pki',
-          'chu ky so'
-        ],
-        'onTap': () => context.push('/settings/security'),
-      },
-      // 13. Đổi mã PIN giao dịch
-      {
-        'id': 'change-pin',
-        'title': 'Đổi mã PIN giao dịch bảo mật',
-        'sub': 'Cập nhật mã PIN 6 số với bàn phím số xáo trộn',
-        'icon': LucideIcons.keyRound,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Bảo mật & Cấu hình ứng dụng',
-        'keywords': [
-          'doi pin',
-          'đổi pin',
-          'ma pin',
-          'mat khau',
-          'giao dich',
-          'passcode'
-        ],
-        'onTap': () => context.push('/settings/change-pin'),
-      },
-      // 14. Xác thực Chip CCCD qua NFC
-      {
-        'id': 'nfc',
-        'title': 'Xác thực Chip CCCD (NFC)',
-        'sub': 'Quét chip đối soát căn cước chuẩn QĐ 2345/QĐ-NHNN',
-        'icon': LucideIcons.nfc,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Bảo mật & Cấu hình ứng dụng',
-        'keywords': [
-          'nfc',
-          'quet chip',
-          'cccd gắn chip',
-          'xac thuc chip',
-          'c06'
-        ],
-        'onTap': () => context.push('/profile/nfc-reader'),
-      },
-      // 15. Cài đặt thông báo
-      {
-        'id': 'notifications-settings',
-        'title': 'Cài đặt thông báo & Chuông Ting Ting',
-        'sub': 'Quản lý thông báo OTT, SMS biến động số dư',
-        'icon': LucideIcons.bell,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Bảo mật & Cấu hình ứng dụng',
-        'keywords': [
-          'thong bao',
-          'thông báo',
-          'ting ting',
-          'sms',
-          'ott',
-          'bien dong so du'
-        ],
-        'onTap': () => context.push('/notifications/settings'),
-      },
-      // 16. Quản lý thiết bị đăng nhập
-      {
-        'id': 'devices',
-        'title': 'Quản lý phiên & Thiết bị đăng nhập',
-        'sub': 'Kiểm soát các điện thoại đăng nhập, đăng xuất từ xa',
-        'icon': LucideIcons.smartphone,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Bảo mật & Cấu hình ứng dụng',
-        'keywords': [
-          'thiet bi',
-          'thiết bị',
-          'dang nhap',
-          'dang xuat tu xa',
-          'phien',
-          'device'
-        ],
-        'onTap': () => context.push('/settings/devices'),
-      },
-      // 17. Tùy biến giao diện Liquid Glass
-      {
-        'id': 'theme',
-        'title': 'Giao diện Liquid Glass & Hiệu ứng',
-        'sub': 'Tùy biến bảng màu đại dương và độ mờ kính thủy tinh',
-        'icon': LucideIcons.palette,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Bảo mật & Cấu hình ứng dụng',
-        'keywords': [
-          'giao dien',
-          'giao diện',
-          'hinh nen',
-          'hero',
-          'banner',
-          'anh bia',
-          'ảnh bìa',
-          'liquid glass',
-          'dark mode',
-          'theme',
-          'mau sac'
-        ],
-        'onTap': () => context.push('/settings'),
-      },
-      // 18. Hotline & Help Center
-      {
-        'id': 'help-center',
-        'title': 'Trung tâm trợ giúp & Hotline 24/7',
-        'sub': 'Tổng đài 1900 6688 • Khóa thẻ và tài khoản khẩn cấp',
-        'icon': LucideIcons.phoneCall,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Trợ giúp & Pháp lý ngân hàng',
-        'keywords': [
-          'tro giup',
-          'trợ giúp',
-          'hotline',
-          'tong dai',
-          'khoa the',
-          'khẩn cấp',
-          'support',
-          'cskh'
-        ],
-        'onTap': () => context.push('/support/help-center'),
-      },
-      // 19. Live Chat & Trợ lý AI
-      {
-        'id': 'live-chat',
-        'title': 'Trợ lý AI & Hỗ trợ trực tuyến',
-        'sub': 'Tư vấn tài chính 24/7, tra cứu số dư & biểu phí tức thì',
-        'iconAsset': 'assets/icons/ai_assistant_ghost.png',
-        'icon': LucideIcons.bot,
-        'iconBg': const Color(0xFFF0FDF4),
-        'iconColor': const Color(0xFF16A34A),
-        'category': 'Trợ giúp & Pháp lý ngân hàng',
-        'keywords': [
-          'ai',
-          'tro ly',
-          'live chat',
-          'chat',
-          'tu van',
-          'chuyen vien',
-          'ho tro',
-          'tin nhan'
-        ],
-        'onTap': () => context.push('/support/live-chat'),
-      },
-      // 20. Điều khoản dịch vụ
-      {
-        'id': 'terms',
-        'title': 'Điều khoản dịch vụ & Giấy phép NHNN',
-        'sub': 'Quy chế sử dụng dịch vụ ngân hàng số và quyền riêng tư',
-        'icon': LucideIcons.fileText,
-        'iconBg': defaultIconBg,
-        'iconColor': defaultIconColor,
-        'category': 'Trợ giúp & Pháp lý ngân hàng',
-        'keywords': [
-          'dieu khoan',
-          'điều khoản',
-          'phap ly',
-          'giay phep',
-          'nhnn',
-          'chinh sach',
-          'nghi dinh 13'
-        ],
-        'onTap': () => context.push('/auth/terms'),
-      },
-    ];
-  }
+  static final List<_MoreCatalogItem> _financeItems = List.unmodifiable(
+    _catalog.where((i) => i.category == 'Tài chính & Nguồn tiền'),
+  );
+  static final List<_MoreCatalogItem> _lifestyleItems = List.unmodifiable(
+    _catalog.where((i) => i.category == 'Dịch vụ & Tiện ích đời sống'),
+  );
+  static final List<_MoreCatalogItem> _securityItems = List.unmodifiable(
+    _catalog.where((i) => i.category == 'Bảo mật & Cấu hình ứng dụng'),
+  );
+  static final List<_MoreCatalogItem> _supportItems = List.unmodifiable(
+    _catalog.where((i) => i.category == 'Trợ giúp & Pháp lý ngân hàng'),
+  );
+
+  static const List<_MoreQuickAction> _quickActions = [
+    _MoreQuickAction(
+      label: 'Thẻ Sen Hồng',
+      icon: LucideIcons.creditCard,
+      motion: ServiceIconMotion.tiltRight,
+      route: '/cards',
+    ),
+    _MoreQuickAction(
+      label: 'Tiết Kiệm',
+      icon: LucideIcons.landmark,
+      motion: ServiceIconMotion.coinSpin,
+      route: '/bills/savings',
+    ),
+    _MoreQuickAction(
+      label: 'Vay Siêu Tốc',
+      icon: LucideIcons.zap,
+      motion: ServiceIconMotion.flightTakeoff,
+      route: '/bills/quick-loan',
+    ),
+    _MoreQuickAction(
+      label: 'Hóa Đơn',
+      icon: LucideIcons.receipt,
+      motion: ServiceIconMotion.bounceLift,
+      route: '/bills',
+    ),
+    _MoreQuickAction(
+      label: 'Nạp ĐT (Top-up)',
+      icon: LucideIcons.smartphone,
+      motion: ServiceIconMotion.pulsePop,
+      route: '/bills/phone-recharge',
+    ),
+    _MoreQuickAction(
+      label: 'Vé Vietlott',
+      icon: LucideIcons.ticket,
+      motion: ServiceIconMotion.coinSpin,
+      route: '/bills/lottery',
+    ),
+    _MoreQuickAction(
+      label: 'Liên Kết NH',
+      icon: LucideIcons.building2,
+      motion: ServiceIconMotion.bounceLift,
+      route: '/bank-cards',
+    ),
+    _MoreQuickAction(
+      label: 'Danh Bạ',
+      icon: LucideIcons.users,
+      motion: ServiceIconMotion.pulsePop,
+      route: '/beneficiaries',
+    ),
+  ];
 
   void _showDeveloperDiagnosticsModal() {
     showCupertinoModalPopup<void>(
       context: context,
-      builder: (BuildContext ctx) => CupertinoActionSheet(
-        title: const Text('Công Cụ Phát Triển & Chẩn Đoán Hệ Thống',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        message: const Text(
-            'Các tùy chọn dành cho kiểm thử viên và kỹ sư hệ thống Sen Hồng'),
-        actions: <CupertinoActionSheetAction>[
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.pop(ctx);
-              context.push('/splash');
-            },
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(CupertinoIcons.sparkles,
-                    color: AppColors.primary, size: 20),
-                SizedBox(width: 8),
-                Text('Trải nghiệm màn mở đầu Hoa Sen Nở (/splash)'),
-              ],
+      builder: (BuildContext ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return CupertinoActionSheet(
+          title: const Text('Công Cụ Phát Triển & Chẩn Đoán Hệ Thống',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          message: const Text(
+              'Các tùy chọn dành cho kiểm thử viên và kỹ sư hệ thống Sen Hồng'),
+          actions: <CupertinoActionSheetAction>[
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(ctx);
+                context.push('/splash');
+              },
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(CupertinoIcons.sparkles,
+                      color: tokens.brandPrimaryText, size: 20),
+                  const SizedBox(width: 8),
+                  const Text('Trải nghiệm màn mở đầu Hoa Sen Nở (/splash)'),
+                ],
+              ),
             ),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.pop(ctx);
-              context.push('/settings/config');
-            },
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(CupertinoIcons.antenna_radiowaves_left_right,
-                    color: AppColors.primary, size: 20),
-                SizedBox(width: 8),
-                Text('Cấu hình Gateway & Server Backend (/settings/config)'),
-              ],
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(ctx);
+                context.push('/settings/config');
+              },
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(CupertinoIcons.antenna_radiowaves_left_right,
+                      color: tokens.brandPrimaryText, size: 20),
+                  const SizedBox(width: 8),
+                  const Text(
+                      'Cấu hình Gateway & Server Backend (/settings/config)'),
+                ],
+              ),
             ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Đóng',
+                style: TextStyle(
+                    color: AppColors.textPrimaryLight,
+                    fontWeight: FontWeight.bold)),
           ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Đóng',
-              style: TextStyle(
-                  color: AppColors.textPrimaryLight,
-                  fontWeight: FontWeight.bold)),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -500,64 +563,107 @@ class _MoreScreenState extends State<MoreScreen> {
     HapticFeedback.mediumImpact();
     showCupertinoModalPopup<void>(
       context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: const Text(
-          'Đăng Xuất Tài Khoản?',
-          style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimaryLight),
-        ),
-        message: const Text(
-          'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Sen Hồng Bank trên thiết bị này?',
-          style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
-        ),
-        actions: [
-          CupertinoActionSheetAction(
-            isDestructiveAction: true,
-            onPressed: () async {
-              HapticFeedback.mediumImpact();
-              Navigator.pop(ctx);
-              AppSession.unlocked = false;
-              try {
-                final prefs = await SharedPreferences.getInstance();
-                final localAuth = AuthLocalDataSourceImpl(prefs: prefs);
-                final authRemote = AuthRemoteDataSource(local: localAuth);
-                await authRemote.logoutImmediate();
-              } catch (e) {
-                debugPrint('[MoreScreen] Logout error: $e');
-              }
-              if (mounted) {
-                context.go('/auth/login');
-              }
-            },
-            child: const Text('Đăng Xuất',
-                style: TextStyle(fontWeight: FontWeight.bold)),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return CupertinoActionSheet(
+          title: const Text(
+            'Đăng Xuất Tài Khoản?',
+            style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimaryLight),
           ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Hủy', style: TextStyle(color: AppColors.primary)),
-        ),
-      ),
+          message: const Text(
+            'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Sen Hồng Bank trên thiết bị này?',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
+          ),
+          actions: [
+            CupertinoActionSheetAction(
+              isDestructiveAction: true,
+              onPressed: () async {
+                HapticFeedback.mediumImpact();
+                Navigator.pop(ctx);
+                AppSession.unlocked = false;
+                try {
+                  final prefs = await SharedPreferences.getInstance();
+                  final localAuth = AuthLocalDataSourceImpl(prefs: prefs);
+                  final authRemote = AuthRemoteDataSource(local: localAuth);
+                  await authRemote.logoutImmediate();
+                } catch (e) {
+                  debugPrint('[MoreScreen] Logout error: $e');
+                }
+                if (mounted) {
+                  context.go('/auth/login');
+                }
+              },
+              child: const Text('Đăng Xuất',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child:
+                Text('Hủy', style: TextStyle(color: tokens.brandPrimaryText)),
+          ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final catalog = _getAllCatalogItems(context);
-    final filtered = _searchQuery.isEmpty
-        ? <Map<String, dynamic>>[]
-        : catalog.where((item) {
-            final title = (item['title'] as String).toLowerCase();
-            final sub = (item['sub'] as String).toLowerCase();
-            final keywords = (item['keywords'] as List<String>);
-            if (title.contains(_searchQuery) || sub.contains(_searchQuery)) {
-              return true;
-            }
-            return keywords.any((k) => k.contains(_searchQuery));
-          }).toList();
+    final defaultSections = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Quick Actions Grid (8 Apple Squircles)
+        RepaintBoundary(child: _buildQuickActionsGrid(context)),
+        const SizedBox(height: 20),
+
+        // Group 1: Tài chính, Thẻ & Tiết kiệm
+        RepaintBoundary(
+          child: _buildGroupedSection(
+            sectionTitle: 'Tài chính & Nguồn tiền',
+            items: _financeItems,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Group 2: Dịch vụ & Đời sống
+        RepaintBoundary(
+          child: _buildGroupedSection(
+            sectionTitle: 'Tiện ích đời sống',
+            items: _lifestyleItems,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Group 3: Bảo mật & Cài đặt
+        RepaintBoundary(
+          child: _buildGroupedSection(
+            sectionTitle: 'Cài đặt chung',
+            items: _securityItems,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Group 4: Chăm sóc khách hàng & Pháp lý
+        RepaintBoundary(
+          child: _buildGroupedSection(
+            sectionTitle: 'Hỗ trợ & Hợp tác',
+            items: _supportItems,
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        // Logout Button
+        _buildLogoutButton(),
+        const SizedBox(height: 24),
+
+        // Footer with version & 5-tap developer modal
+        _buildBankingFooter(),
+      ],
+    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -588,71 +694,22 @@ class _MoreScreenState extends State<MoreScreen> {
               // Cupertino-style Search Bar
               _buildSearchBar(),
 
-              // Search Results Mode
-              if (_searchQuery.isNotEmpty) ...[
-                _buildSearchResults(filtered),
-              ] else ...[
-                // Quick Actions Grid (8 Apple Squircles)
-                RepaintBoundary(child: _buildQuickActionsGrid(context)),
-                const SizedBox(height: 20),
-
-                  // Group 1: Tài chính, Thẻ & Tiết kiệm
-                  RepaintBoundary(
-                    child: _buildGroupedSection(
-                      sectionTitle: 'Tài chính & Nguồn tiền',
-                      items: catalog
-                          .where(
-                              (i) => i['category'] == 'Tài chính & Nguồn tiền')
-                          .toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Group 2: Dịch vụ & Đời sống
-                  RepaintBoundary(
-                    child: _buildGroupedSection(
-                      sectionTitle: 'Tiện ích đời sống',
-                      items: catalog
-                          .where((i) =>
-                              i['category'] == 'Dịch vụ & Tiện ích đời sống')
-                          .toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Group 3: Bảo mật & Cài đặt
-                  RepaintBoundary(
-                    child: _buildGroupedSection(
-                      sectionTitle: 'Cài đặt chung',
-                      items: catalog
-                          .where((i) =>
-                              i['category'] == 'Bảo mật & Cấu hình ứng dụng')
-                          .toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Group 4: Chăm sóc khách hàng & Pháp lý
-                  RepaintBoundary(
-                    child: _buildGroupedSection(
-                      sectionTitle: 'Hỗ trợ & Hợp tác',
-                      items: catalog
-                          .where((i) =>
-                              i['category'] == 'Trợ giúp & Pháp lý ngân hàng')
-                          .toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Logout Button
-                  _buildLogoutButton(),
-                  const SizedBox(height: 24),
-
-                  // Footer with version & 5-tap developer modal
-                  _buildBankingFooter(),
-                ],
-              ],
-            ),
+              // Only rebuild results body on search keystrokes (keeps AppBar & input stable)
+              ValueListenableBuilder<String>(
+                valueListenable: _searchQueryNotifier,
+                child: defaultSections,
+                builder: (context, query, defaultChild) {
+                  if (query.isEmpty) {
+                    return defaultChild!;
+                  }
+                  final filtered = _catalog
+                      .where((item) => item.matches(query))
+                      .toList(growable: false);
+                  return _buildSearchResults(filtered, query);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -681,22 +738,23 @@ class _MoreScreenState extends State<MoreScreen> {
         backgroundColor: Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         onChanged: (val) {
-          setState(() {
-            _searchQuery = val.trim().toLowerCase();
-          });
+          final normalized = val.trim().toLowerCase();
+          if (normalized != _searchQueryNotifier.value) {
+            _searchQueryNotifier.value = normalized;
+          }
         },
         onSuffixTap: () {
           HapticFeedback.lightImpact();
           _searchCtrl.clear();
-          setState(() {
-            _searchQuery = '';
-          });
+          _searchQueryNotifier.value = '';
         },
       ),
     );
   }
 
-  Widget _buildSearchResults(List<Map<String, dynamic>> filtered) {
+  Widget _buildSearchResults(
+      List<_MoreCatalogItem> filtered, String searchQuery) {
+    final tokens = SenThemeTokens.of(context);
     if (filtered.isEmpty) {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
@@ -706,11 +764,14 @@ class _MoreScreenState extends State<MoreScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.1),
+                color: tokens.buttonSecondaryBg,
                 shape: BoxShape.circle,
+                border: Border.all(
+                  color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
+                ),
               ),
-              child: const Icon(LucideIcons.search,
-                  size: 36, color: AppColors.primary),
+              child: Icon(LucideIcons.search,
+                  size: 36, color: tokens.brandPrimary),
             ),
             const SizedBox(height: 14),
             Text(
@@ -721,7 +782,7 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Không có dịch vụ nào khớp với từ khóa "$_searchQuery". Hãy thử tìm: thẻ, tiết kiệm, vay, hóa đơn, pin...',
+              'Không có dịch vụ nào khớp với từ khóa "$searchQuery". Hãy thử tìm: thẻ, tiết kiệm, vay, hóa đơn, pin...',
               textAlign: TextAlign.center,
               style: const TextStyle(
                   fontSize: 12,
@@ -759,15 +820,16 @@ class _MoreScreenState extends State<MoreScreen> {
               child: InkWell(
                 onTap: () {
                   HapticFeedback.selectionClick();
-                  (item['onTap'] as VoidCallback)();
+                  context.push(item.route);
                 },
                 borderRadius: BorderRadius.circular(12),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                   child: Row(
                     children: [
                       Icon(
-                        item['icon'] as IconData,
+                        item.icon,
                         size: 22,
                         color: const Color(0xFF616161),
                       ),
@@ -778,7 +840,7 @@ class _MoreScreenState extends State<MoreScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              item['title'] as String,
+                              item.title,
                               style: const TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w600,
@@ -787,11 +849,10 @@ class _MoreScreenState extends State<MoreScreen> {
                                 height: 1.3,
                               ),
                             ),
-                            if (item['sub'] != null &&
-                                (item['sub'] as String).isNotEmpty) ...[
+                            if (item.sub.isNotEmpty) ...[
                               const SizedBox(height: 3),
                               Text(
-                                item['sub'] as String,
+                                item.sub,
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w400,
@@ -821,49 +882,6 @@ class _MoreScreenState extends State<MoreScreen> {
   }
 
   Widget _buildQuickActionsGrid(BuildContext context) {
-    final quickActions = [
-      {
-        'label': 'Thẻ Sen Hồng',
-        'icon': LucideIcons.creditCard,
-        'onTap': () => context.push('/cards'),
-      },
-      {
-        'label': 'Tiết Kiệm',
-        'icon': LucideIcons.landmark,
-        'onTap': () => context.push('/bills/savings'),
-      },
-      {
-        'label': 'Vay Siêu Tốc',
-        'icon': LucideIcons.zap,
-        'onTap': () => context.push('/bills/quick-loan'),
-      },
-      {
-        'label': 'Hóa Đơn',
-        'icon': LucideIcons.receipt,
-        'onTap': () => context.push('/bills'),
-      },
-      {
-        'label': 'Nạp ĐT (Top-up)',
-        'icon': LucideIcons.smartphone,
-        'onTap': () => context.push('/bills/phone-recharge'),
-      },
-      {
-        'label': 'Vé Vietlott',
-        'icon': LucideIcons.ticket,
-        'onTap': () => context.push('/bills/lottery'),
-      },
-      {
-        'label': 'Liên Kết NH',
-        'icon': LucideIcons.building2,
-        'onTap': () => context.push('/bank-cards'),
-      },
-      {
-        'label': 'Danh Bạ',
-        'icon': LucideIcons.users,
-        'onTap': () => context.push('/beneficiaries'),
-      },
-    ];
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -882,7 +900,7 @@ class _MoreScreenState extends State<MoreScreen> {
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: quickActions.length,
+          itemCount: _quickActions.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 4,
             mainAxisSpacing: 12,
@@ -890,34 +908,41 @@ class _MoreScreenState extends State<MoreScreen> {
             childAspectRatio: 0.95,
           ),
           itemBuilder: (ctx, index) {
-            final item = quickActions[index];
-            return InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                (item['onTap'] as VoidCallback)();
-              },
-              borderRadius: BorderRadius.circular(12),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    item['icon'] as IconData,
-                    color: const Color(0xFF616161),
-                    size: 24,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    item['label'] as String,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF1F2937),
+            final item = _quickActions[index];
+            return SoftPressScale(
+              pressedScale: 0.94,
+              spring: AppMotion.bouncySpring,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  context.push(item.route);
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedServiceIcon(
+                      motion: item.motion,
+                      child: Icon(
+                        item.icon,
+                        color: const Color(0xFF616161),
+                        size: 24,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Text(
+                      item.label,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF1F2937),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -927,8 +952,7 @@ class _MoreScreenState extends State<MoreScreen> {
   }
 
   Widget _buildGroupedSection(
-      {required String sectionTitle,
-      required List<Map<String, dynamic>> items}) {
+      {required String sectionTitle, required List<_MoreCatalogItem> items}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -950,66 +974,71 @@ class _MoreScreenState extends State<MoreScreen> {
           itemCount: items.length,
           itemBuilder: (context, idx) {
             final item = items[idx];
-            return Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  (item['onTap'] as VoidCallback)();
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-                  child: Row(
-                    children: [
-                      // Icon nét đơn độc lập (Bare Icon) màu xám chì trung tính #616161
-                      Icon(
-                        item['icon'] as IconData,
-                        size: 22,
-                        color: const Color(0xFF616161),
-                      ),
-                      const SizedBox(width: 16),
-                      // Khối văn bản Tiêu đề & Chú thích chuẩn Typography
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              item['title'] as String,
-                              style: const TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1F2937),
-                                letterSpacing: -0.2,
-                                height: 1.3,
-                              ),
-                            ),
-                            if (item['sub'] != null &&
-                                (item['sub'] as String).isNotEmpty) ...[
-                              const SizedBox(height: 3),
+            return SoftPressScale(
+              pressedScale: 0.975,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    context.push(item.route);
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                    child: Row(
+                      children: [
+                        // Icon nét đơn độc lập (Bare Icon) màu xám chì trung tính #616161
+                        AnimatedServiceIcon(
+                          motion: ServiceIconMotion.bounceLift,
+                          child: Icon(
+                            item.icon,
+                            size: 22,
+                            color: const Color(0xFF616161),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        // Khối văn bản Tiêu đề & Chú thích chuẩn Typography
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                               Text(
-                                item['sub'] as String,
+                                item.title,
                                 style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w400,
-                                  color: AppColors.textSecondaryLight,
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF1F2937),
+                                  letterSpacing: -0.2,
                                   height: 1.3,
                                 ),
                               ),
+                              if (item.sub.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  item.sub,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w400,
+                                    color: AppColors.textSecondaryLight,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      // Mũi tên điều hướng mảnh #9E9E9E
-                      const Icon(
-                        LucideIcons.chevronRight,
-                        size: 16,
-                        color: Color(0xFF9E9E9E),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        // Mũi tên điều hướng mảnh #9E9E9E
+                        const Icon(
+                          LucideIcons.chevronRight,
+                          size: 16,
+                          color: Color(0xFF9E9E9E),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1044,15 +1073,16 @@ class _MoreScreenState extends State<MoreScreen> {
   }
 
   Widget _buildBankingFooter() {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       children: [
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(CupertinoIcons.suit_diamond_fill,
-                size: 13, color: AppColors.primary),
-            SizedBox(width: 6),
-            Text(
+                size: 13, color: tokens.brandPrimaryText),
+            const SizedBox(width: 6),
+            const Text(
               'SEN HỒNG DIGITAL BANK',
               style: TextStyle(
                   fontWeight: FontWeight.bold,

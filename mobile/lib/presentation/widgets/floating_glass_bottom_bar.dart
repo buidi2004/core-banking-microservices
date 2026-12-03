@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:morphnext/morphnext.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/sen_theme_tokens.dart';
 
 /// Icon thao tác nhanh chuẩn thư viện Cupertino (square_grid_2x2_fill)
 /// Màu sắc Oceanic Cyan chuẩn hệ thống nhận diện thương hiệu SenBank
@@ -23,7 +23,7 @@ class FourTileQuickActionIcon extends StatelessWidget {
     return Icon(
       CupertinoIcons.square_grid_2x2_fill,
       size: size,
-      color: color ?? AppColors.bottomBarCyan,
+      color: color ?? SenThemeTokens.of(context).brandPrimary,
     );
   }
 }
@@ -244,45 +244,48 @@ class FloatingGlassBottomBar extends StatelessWidget
       child: Container(
         color: Colors.transparent,
         alignment: Alignment.center,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutBack,
-          // Kích thước viên thuốc nhỏ gọn, cân đối, để lại khoảng thở 12px trên dưới
-          width: isSelected ? 56 : 42,
-          height: 42,
-          decoration: isSelected
-              ? BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [
-                      AppColors.bottomBarCyan,
-                      AppColors.bottomBarOcean,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(21),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.bottomBarOcean.withOpacity(0.42), // Use token
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                )
-              : null,
-          alignment: Alignment.center,
-          child: AnimatedScale(
-            scale: isSelected ? 1.14 : 1.0,
+        child: Builder(builder: (tabCtx) {
+          final tokens = SenThemeTokens.of(tabCtx);
+          return AnimatedContainer(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutBack,
-            child: AnimatedMorphIcon(
-              icon: isSelected ? tab.active : tab.inactive,
-              size: 22,
-              color: isSelected ? Colors.white : const Color(0xFF2D3748),
-              spring: MorphSprings.snappy,
+            // Kích thước viên thuốc nhỏ gọn, cân đối, để lại khoảng thở 12px trên dưới
+            width: isSelected ? 56 : 42,
+            height: 42,
+            decoration: isSelected
+                ? BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        tokens.brandPrimary,
+                        tokens.accentGlow,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(21),
+                    boxShadow: [
+                      BoxShadow(
+                        color: tokens.accentGlow.withValues(alpha: 0.42),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  )
+                : null,
+            alignment: Alignment.center,
+            child: AnimatedScale(
+              scale: isSelected ? 1.14 : 1.0,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutBack,
+              child: AnimatedMorphIcon(
+                icon: isSelected ? tab.active : tab.inactive,
+                size: 22,
+                color: isSelected ? Colors.white : const Color(0xFF2D3748),
+                spring: MorphSprings.snappy,
+              ),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }

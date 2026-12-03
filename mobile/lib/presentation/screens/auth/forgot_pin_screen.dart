@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
@@ -297,6 +298,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
   }
 
   Widget _buildOtpStep() {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -305,11 +307,14 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
             width: 72,
             height: 72,
             decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.12),
+              color: tokens.buttonSecondaryBg,
               shape: BoxShape.circle,
+              border: Border.all(
+                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
+              ),
             ),
-            child: const Icon(CupertinoIcons.lock_fill,
-                color: AppColors.primary, size: 36),
+            child: Icon(CupertinoIcons.lock_fill,
+                color: tokens.brandPrimary, size: 36),
           ),
         ),
         const SizedBox(height: 20),
@@ -335,8 +340,8 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
               _verifyOtp();
             }
           },
-          style: const TextStyle(
-              color: AppColors.primaryDark,
+          style: TextStyle(
+              color: tokens.brandPrimaryText,
               fontSize: 22,
               letterSpacing: 8,
               fontWeight: FontWeight.bold),
@@ -361,12 +366,16 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
           height: 50,
           child: ElevatedButton.icon(
             onPressed: _isLoading ? null : _verifyOtp,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: tokens.resolvedElevatedBg,
+              foregroundColor: tokens.resolvedElevatedFg,
+            ),
             icon: _isLoading
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
-                        color: Colors.white, strokeWidth: 2),
+                        color: tokens.resolvedElevatedFg, strokeWidth: 2),
                   )
                 : const Icon(CupertinoIcons.checkmark_seal_fill, size: 18),
             label: Text(_isLoading ? 'Đang xác thực...' : 'Xác thực mã OTP'),
@@ -377,6 +386,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
   }
 
   Widget _buildPinStep() {
+    final tokens = SenThemeTokens.of(context);
     final activeLength = _isConfirming ? _confirmPin.length : _pin.length;
     return Column(
       children: [
@@ -406,10 +416,11 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
               height: 18,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isFilled ? AppColors.primary : Colors.transparent,
+                color: isFilled ? tokens.brandPrimary : Colors.transparent,
                 border: Border.all(
-                  color:
-                      isFilled ? AppColors.primary : AppColors.textMutedLight,
+                  color: isFilled
+                      ? tokens.brandPrimary
+                      : AppColors.textMutedLight,
                   width: 2,
                 ),
               ),
@@ -472,7 +483,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
 
         if (_isLoading) ...[
           const SizedBox(height: 16),
-          const CircularProgressIndicator(),
+          CircularProgressIndicator(color: tokens.brandPrimary),
         ],
       ],
     );
@@ -482,13 +493,14 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
       {required IconData icon,
       required String label,
       required VoidCallback onTap}) {
+    final tokens = SenThemeTokens.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primary, size: 18),
+            Icon(icon, color: tokens.brandPrimaryText, size: 18),
             const SizedBox(width: 12),
             Expanded(
               child: Text(label,

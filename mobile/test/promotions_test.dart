@@ -94,6 +94,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+      'PromotionsScreen handles TickerMode and MediaQuery reduce-motion changes without InheritedWidget initState error',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          home: TickerMode(
+            enabled: false,
+            child: PromotionsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(disableAnimations: false),
+        child: MaterialApp(
+          home: TickerMode(
+            enabled: true,
+            child: PromotionsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('TicketCardClipper generates valid ticket path with notches', () {
     const clipper = TicketCardClipper(bottomBarHeight: 54.0, notchRadius: 9.0, cornerRadius: 18.0);
     final path = clipper.getClip(const Size(380, 200));

@@ -9,13 +9,20 @@ import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/app_theme_presets.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
+import 'package:sen_hong_bank/data/datasources/remote/promotion_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
 import 'package:flutter/rendering.dart';
 import 'package:sen_hong_bank/presentation/screens/home/notifications_screen.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/curved_promo_banner.dart';
+import 'package:sen_hong_bank/presentation/widgets/home_promo_popup.dart';
+import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_hong_smart_sliver_app_bar.dart';
 import 'package:sen_hong_bank/presentation/widgets/smart_search_modal_sheet.dart';
 import 'package:sen_hong_bank/presentation/widgets/vietnam_hero_header.dart';
@@ -30,7 +37,13 @@ import 'package:flutter/services.dart';
 /// - Loading skeleton states
 /// - Accessibility (WCAG AA contrast)
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    this.showPromoPopupOnEnter,
+  });
+
+  /// Tùy chọn ghi đè việc tự bật popup quảng bá khi vào Trang chủ (dùng cho test).
+  final bool? showPromoPopupOnEnter;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -38,22 +51,19 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
-  bool _hideBalance = false;
-  double _balance = 0;
-
-  /// Hạn mức thấu chi cấp cho ví (tính năng 4.1) — hiển thị chip dưới số dư
-  double _overdraftLimit = 0;
-  String _displayName = '';
-  String _accountNumber = '';
-  int _unreadNotifCount = 0;
+  final ValueNotifier<_HeroHeaderData> _heroDataNotifier =
+      ValueNotifier<_HeroHeaderData>(const _HeroHeaderData());
   StreamSubscription? _notifSub;
   Timer? _refreshTimer;
   Timer? _notifPrefetchTimer;
+  Timer? _promoPopupTimer;
+  bool _promoPopupTriggered = false;
   late ScrollController _scrollController;
   final ValueNotifier<bool> _showScrollToTopNotifier =
       ValueNotifier<bool>(false);
   final ValueNotifier<bool> _isFloatingBarDismissedNotifier =
       ValueNotifier<bool>(true);
+  final ValueNotifier<bool> _isScrollingNotifier = ValueNotifier<bool>(false);
 
   /// Animation trượt cho thanh công cụ thông minh (chỉ hiện khi vuốt ngón tay xuống)
   AnimationController? _floatingBarController;
@@ -86,36 +96,42 @@ class _HomeScreenState extends State<HomeScreen>
       'route': '/transfer',
       'surface': Color(0xFFDDF7FB),
       'art': 'assets/images/service-icons/transfer.png',
+      'motion': ServiceIconMotion.tiltRight,
     },
     {
       'label': 'Nạp ĐT',
       'route': '/bills/phone-recharge',
       'surface': Color(0xFFE0FAF5),
       'art': 'assets/images/service-icons/phone-topup.png',
+      'motion': ServiceIconMotion.pulsePop,
     },
     {
       'label': 'Điện nước',
       'route': '/bills',
       'surface': Color(0xFFDDF8F8),
       'art': 'assets/images/service-icons/bill-payment.png',
+      'motion': ServiceIconMotion.bounceLift,
     },
     {
       'label': 'Tiết kiệm',
       'route': '/bills/savings',
       'surface': Color(0xFFE9F1FF),
       'art': 'assets/images/service-icons/savings.png',
+      'motion': ServiceIconMotion.coinSpin,
     },
     {
       'label': 'Vay nhanh',
       'route': '/bills/quick-loan',
       'surface': Color(0xFFE0F9EE),
       'art': 'assets/images/service-icons/quick-loan.png',
+      'motion': ServiceIconMotion.flightTakeoff,
     },
     {
       'label': 'Vietlott',
       'route': '/bills/lottery',
       'surface': Color(0xFFEAF2FF),
       'art': 'assets/images/service-icons/vietlott.png',
+      'motion': ServiceIconMotion.coinSpin,
     },
   ];
 
@@ -124,41 +140,49 @@ class _HomeScreenState extends State<HomeScreen>
       'label': 'Vua xổ số',
       'route': '/vua-xo-so',
       'art': 'assets/images/service-icons/01_vua_xo_so.png',
+      'motion': ServiceIconMotion.coinSpin,
     },
     {
       'label': 'Vé số\nVietlott',
       'route': '/vietlott',
       'art': 'assets/images/service-icons/02_ve_so_vietlott.png',
+      'motion': ServiceIconMotion.coinSpin,
     },
     {
       'label': 'Data 4G\nNạp tiền',
       'route': '/data-topup',
       'art': 'assets/images/service-icons/03_data_4g_nap_tien.png',
+      'motion': ServiceIconMotion.pulsePop,
     },
     {
       'label': 'Vé máy bay\nSố',
       'route': '/digital-flight',
       'art': 'assets/images/service-icons/04_ve_may_bay_so.png',
+      'motion': ServiceIconMotion.flightTakeoff,
     },
     {
       'label': 'Vé máy bay',
       'route': '/imedia-flight',
       'art': 'assets/images/service-icons/05_ve_may_bay.png',
+      'motion': ServiceIconMotion.flightTakeoff,
     },
     {
       'label': 'Data 4G/Thẻ\ngame',
       'route': '/game-cards',
       'art': 'assets/images/service-icons/06_data_4g_the_game.png',
+      'motion': ServiceIconMotion.tiltRight,
     },
     {
       'label': 'Vận số',
       'route': '/van-so',
       'art': 'assets/images/service-icons/07_van_so.png',
+      'motion': ServiceIconMotion.coinSpin,
     },
     {
       'label': 'Xem thêm\ndịch vụ',
       'route': '/all-services',
       'art': 'assets/images/service-icons/08_xem_them_dich_vu.png',
+      'motion': ServiceIconMotion.bounceLift,
     },
   ];
 
@@ -168,126 +192,117 @@ class _HomeScreenState extends State<HomeScreen>
   String _serviceRoute(Map<String, dynamic> item) =>
       item['route'] as String? ?? '/more';
 
-  Color _serviceSurface(Map<String, dynamic> item) =>
-      item['surface'] as Color? ?? Colors.white;
+  Color _serviceSurface(Map<String, dynamic> item, SenThemeTokens tokens) {
+    final base = item['surface'] as Color? ?? Colors.white;
+    if (tokens.presetId == AppThemePresets.defaultPresetId) return base;
+    return Color.lerp(base, tokens.buttonSecondaryBg, 0.82)!;
+  }
 
-  Widget _serviceArtwork(Map<String, dynamic> item, double size) {
+  Widget _serviceArtwork(
+    Map<String, dynamic> item,
+    double size, {
+    bool entranceGleam = false,
+    int gleamDelayMs = 0,
+  }) {
+    final motion =
+        item['motion'] as ServiceIconMotion? ?? ServiceIconMotion.bounceLift;
     final artPath = item['art'] as String?;
+    final Widget rawArtwork;
     if (artPath == null || artPath.isEmpty) {
-      return Icon(
+      rawArtwork = Icon(
         item['icon'] as IconData? ?? CupertinoIcons.square_grid_2x2,
-        color: AppColors.primaryDark,
+        color: SenThemeTokens.of(context).brandPrimaryDark,
         size: size * 0.62,
       );
+    } else {
+      final cachedPx = (size * 3).round();
+      rawArtwork = Image.asset(
+        artPath,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        cacheWidth: cachedPx,
+        cacheHeight: cachedPx,
+      );
     }
-    final cachedPx = (size * 3).round();
-    return Image.asset(
-      artPath,
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      cacheWidth: cachedPx,
-      cacheHeight: cachedPx,
+    return AnimatedServiceIcon(
+      motion: motion,
+      entranceGleam: entranceGleam,
+      entranceGleamDelayMs: gleamDelayMs,
+      child: rawArtwork,
     );
   }
 
-  Widget _buildFeaturedServiceCard(Map<String, dynamic> item) {
+  Widget _buildFeaturedServiceCard(Map<String, dynamic> item, int index) {
+    final tokens = SenThemeTokens.of(context);
+    final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
     return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.lightImpact();
-            context.push(_serviceRoute(item));
-          },
-          borderRadius: BorderRadius.circular(22),
-          child: Ink(
-            height: 116,
-            decoration: BoxDecoration(
-              color: _serviceSurface(item),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.95),
-                width: 1.2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF17324D).withOpacity(0.10),
-                  blurRadius: 16,
-                  offset: const Offset(0, 7),
-                ),
-              ],
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  left: 14,
-                  top: 14,
-                  right: 68,
-                  child: Text(
-                    _serviceLabel(item),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.titleSmall(
-                      color: AppColors.textPrimaryLight,
-                    ).copyWith(fontWeight: FontWeight.w600),
+      child: SoftStaggerEntrance(
+        index: index,
+        slideOffset: 10.0,
+        child: SoftPressScale(
+          pressedScale: 0.965,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.lightImpact();
+                _pushRoute(_serviceRoute(item));
+              },
+              borderRadius: BorderRadius.circular(22),
+              child: Ink(
+                height: 116,
+                decoration: BoxDecoration(
+                  color: _serviceSurface(item, tokens),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: isDefaultTheme
+                        ? Colors.white.withOpacity(0.95)
+                        : Color.lerp(
+                            Colors.white,
+                            tokens.buttonOutlinedBorder,
+                            0.25,
+                          )!,
+                    width: 1.2,
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDefaultTheme
+                          ? const Color(0xFF17324D).withOpacity(0.10)
+                          : tokens.brandPrimaryDark.withValues(alpha: 0.12),
+                      blurRadius: 16,
+                      offset: const Offset(0, 7),
+                    ),
+                  ],
                 ),
-                Positioned(
-                  right: 6,
-                  bottom: 1,
-                  child: _serviceArtwork(item, 88),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      left: 14,
+                      top: 14,
+                      right: 68,
+                      child: Text(
+                        _serviceLabel(item),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.titleSmall(
+                          color: AppColors.textPrimaryLight,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Positioned(
+                      right: 6,
+                      bottom: 1,
+                      child: _serviceArtwork(
+                        item,
+                        88,
+                        entranceGleam: true,
+                        gleamDelayMs: index * 110,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildServiceTile(Map<String, dynamic> item) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          context.push(_serviceRoute(item));
-        },
-        borderRadius: BorderRadius.circular(20),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: _serviceSurface(item),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: Colors.white.withOpacity(0.95),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF17324D).withOpacity(0.10),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
               ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _serviceArtwork(item, 48),
-                const SizedBox(height: 2),
-                Text(
-                  _serviceLabel(item),
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall(
-                    color: const Color(0xFF061F42),
-                  ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
             ),
           ),
         ),
@@ -295,64 +310,163 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildLifestyleItem(Map<String, dynamic> item) {
+  Widget _buildServiceTile(Map<String, dynamic> item, int index) {
+    final tokens = SenThemeTokens.of(context);
+    final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
+    return SoftStaggerEntrance(
+      index: index + 2,
+      slideOffset: 10.0,
+      child: SoftPressScale(
+        pressedScale: 0.955,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              _pushRoute(_serviceRoute(item));
+            },
+            borderRadius: BorderRadius.circular(20),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: _serviceSurface(item, tokens),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: isDefaultTheme
+                      ? Colors.white.withOpacity(0.95)
+                      : Color.lerp(
+                          Colors.white,
+                          tokens.buttonOutlinedBorder,
+                          0.25,
+                        )!,
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isDefaultTheme
+                        ? const Color(0xFF17324D).withOpacity(0.10)
+                        : tokens.brandPrimaryDark.withValues(alpha: 0.12),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _serviceArtwork(
+                      item,
+                      48,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _serviceLabel(item),
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodySmall(
+                        color: const Color(0xFF061F42),
+                      ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLifestyleItem(Map<String, dynamic> item, int index) {
+    final tokens = SenThemeTokens.of(context);
+    final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
     final label = item['label'] as String;
     final art = item['art'] as String;
     final route = item['route'] as String;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          context.push(route);
-        },
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
-          child: Column(
-            mainAxisSize: MainAxisSize.max,
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 54,
-                height: 54,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF7F9FC),
-                    borderRadius: BorderRadius.circular(17),
-                    border: Border.all(color: const Color(0xFFE8EDF3)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: Image.asset(
-                      art,
-                      fit: BoxFit.contain,
-                      cacheWidth: 132,
-                      cacheHeight: 132,
+    final motion =
+        item['motion'] as ServiceIconMotion? ?? ServiceIconMotion.bounceLift;
+    return SoftStaggerEntrance(
+      index: index % 4,
+      slideOffset: 8.0,
+      child: SoftPressScale(
+        pressedScale: 0.93,
+        spring: AppMotion.bouncySpring,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              _pushRoute(route);
+            },
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
+              child: Column(
+                mainAxisSize: MainAxisSize.max,
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 54,
+                    height: 54,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: isDefaultTheme
+                            ? const Color(0xFFF7F9FC)
+                            : Color.lerp(
+                                const Color(0xFFF7F9FC),
+                                tokens.buttonSecondaryBg,
+                                0.50,
+                              )!,
+                        borderRadius: BorderRadius.circular(17),
+                        border: Border.all(
+                          color: isDefaultTheme
+                              ? const Color(0xFFE8EDF3)
+                              : Color.lerp(
+                                  const Color(0xFFE8EDF3),
+                                  tokens.buttonOutlinedBorder,
+                                  0.24,
+                                )!,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: AnimatedServiceIcon(
+                          motion: motion,
+                          entranceGleam: false,
+                          child: Image.asset(
+                            art,
+                            fit: BoxFit.contain,
+                            cacheWidth: 132,
+                            cacheHeight: 132,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 5),
-              SizedBox(
-                height: 28,
-                child: Center(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodySmall(
-                      color: const Color(0xFF1E293B),
-                    ).copyWith(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.16,
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    height: 28,
+                    child: Center(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall(
+                          color: const Color(0xFF1E293B),
+                        ).copyWith(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.16,
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -384,29 +498,36 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               const SizedBox(width: 8),
               GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () {
                   HapticFeedback.lightImpact();
-                  context.push('/all-services');
+                  _pushRoute('/all-services');
                 },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Xem tất cả',
-                      style: AppTypography.bodySmall(
-                        color: AppColors.primary,
-                      ).copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                      ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Xem tất cả',
+                          style: AppTypography.bodySmall(
+                            color: SenThemeTokens.of(context).brandPrimaryText,
+                          ).copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          CupertinoIcons.chevron_right,
+                          size: 12,
+                          color: SenThemeTokens.of(context).brandPrimaryText,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 2),
-                    const Icon(
-                      CupertinoIcons.chevron_right,
-                      size: 12,
-                      color: AppColors.primary,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -424,7 +545,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             itemCount: _lifestyleServices.length,
             itemBuilder: (context, index) =>
-                _buildLifestyleItem(_lifestyleServices[index]),
+                _buildLifestyleItem(_lifestyleServices[index], index),
           ),
         ],
       ),
@@ -478,6 +599,60 @@ class _HomeScreenState extends State<HomeScreen>
         unawaited(NotificationsScreen.prefetchBalanceNotifications());
       }
     });
+    _schedulePromoPopupIfNeeded();
+  }
+
+  bool get _shouldShowPromoPopup =>
+      !_promoPopupTriggered &&
+      (widget.showPromoPopupOnEnter ??
+          (AppSession.unlocked && !AppSession.homePromoPopupShown));
+
+  void _schedulePromoPopupIfNeeded() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_shouldShowPromoPopup || !TickerMode.of(context)) {
+        return;
+      }
+      if (AppMotion.isDisableAnimations(context)) {
+        _presentPromoPopup();
+        return;
+      }
+      _promoPopupTimer?.cancel();
+      _promoPopupTimer = Timer(const Duration(milliseconds: 350), () {
+        if (mounted) {
+          _presentPromoPopup();
+        }
+      });
+    });
+  }
+
+  void _presentPromoPopup() {
+    if (!mounted || !_shouldShowPromoPopup || !TickerMode.of(context)) {
+      return;
+    }
+    _promoPopupTriggered = true;
+    if (widget.showPromoPopupOnEnter == null) {
+      AppSession.homePromoPopupShown = true;
+    }
+    unawaited(
+      showHomePromoPopup(
+        context,
+        onActionTap: _onPromoPopupActionTap,
+      ),
+    );
+  }
+
+  void _onPromoPopupActionTap() {
+    if (!mounted) return;
+    GoRouter.maybeOf(context)?.push('/imedia-flight');
+  }
+
+  /// Điều hướng an toàn tránh push trùng lặp nếu màn hiện tại đang chuyển trang,
+  /// nhưng không nuốt cú chạm hợp lệ đầu tiên.
+  void _pushRoute(String route) {
+    if (!mounted) return;
+    final modalRoute = ModalRoute.of(context);
+    if (modalRoute != null && !modalRoute.isCurrent) return;
+    context.push(route);
   }
 
   /// Khi có biến động số dư realtime, làm mới số dư ví.
@@ -497,16 +672,25 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     _floatingBarController?.dispose();
+    _heroDataNotifier.dispose();
     _showScrollToTopNotifier.dispose();
     _isFloatingBarDismissedNotifier.dispose();
+    _isScrollingNotifier.dispose();
     _refreshTimer?.cancel();
     _notifPrefetchTimer?.cancel();
+    _promoPopupTimer?.cancel();
     _notifSub?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
 
+  bool _hasInitializedOnce = false;
+
   Future<void> _loadAllData() async {
+    if (_hasInitializedOnce) {
+      PromotionRemoteDataSource.invalidateCampaignsCache();
+    }
+    _hasInitializedOnce = true;
     await Future.wait([
       _loadProfile(),
       _loadWallet(),
@@ -518,7 +702,8 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final count = await NotificationRemoteDataSource().getUnreadCount();
       if (mounted) {
-        setState(() => _unreadNotifCount = count);
+        _heroDataNotifier.value =
+            _heroDataNotifier.value.copyWith(unreadNotifCount: count);
       }
     } catch (_) {}
   }
@@ -537,30 +722,23 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       );
       if (mounted && (savedPhone != null || savedName.isNotEmpty)) {
-        setState(() {
-          if (savedPhone != null && savedPhone.isNotEmpty) {
-            _accountNumber = savedPhone;
-          }
-          if (savedName.isNotEmpty) {
-            _displayName = savedName;
-          }
-        });
+        _heroDataNotifier.value = _heroDataNotifier.value.copyWith(
+          accountNumber:
+              (savedPhone != null && savedPhone.isNotEmpty) ? savedPhone : null,
+          displayName: savedName.isNotEmpty ? savedName : null,
+        );
       }
 
       final profile = await ProfileRemoteDataSource().getMe();
       if (!mounted) return;
-      setState(() {
-        final fullName = DisplayNameSanitizer.clean(
-          profile['fullName'] as String?,
-        );
-        if (fullName.isNotEmpty) {
-          _displayName = fullName;
-        }
-        final phone = profile['phoneNumber'] as String?;
-        if (phone != null && phone.isNotEmpty) {
-          _accountNumber = phone;
-        }
-      });
+      final fullName = DisplayNameSanitizer.clean(
+        profile['fullName'] as String?,
+      );
+      final phone = profile['phoneNumber'] as String?;
+      _heroDataNotifier.value = _heroDataNotifier.value.copyWith(
+        displayName: fullName.isNotEmpty ? fullName : null,
+        accountNumber: (phone != null && phone.isNotEmpty) ? phone : null,
+      );
     } catch (_) {}
   }
 
@@ -568,10 +746,10 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final wallet = await WalletRemoteDataSource().getMyWallet();
       if (mounted) {
-        setState(() {
-          _balance = wallet.balance;
-          _overdraftLimit = wallet.overdraftLimit;
-        });
+        _heroDataNotifier.value = _heroDataNotifier.value.copyWith(
+          balance: wallet.balance,
+          overdraftLimit: wallet.overdraftLimit,
+        );
       }
     } catch (_) {}
   }
@@ -594,140 +772,173 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             RefreshIndicator(
               onRefresh: _loadAllData,
-              color: AppColors.primary,
-              child: CustomScrollView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(
-                    decelerationRate: ScrollDecelerationRate.fast,
-                  ),
-                ),
-                slivers: [
-                  // 1. Header Lễ Hội SenBank Tích Hợp Toàn Bộ Thông Tin
-                  SliverToBoxAdapter(
-                    child: RepaintBoundary(
-                      child: VietnamHeroHeader(
-                        balance: _balance,
-                        isHidden: _hideBalance,
-                        overdraftLimit: _overdraftLimit,
-                        unreadCount: _unreadNotifCount,
-                        onToggleVisibility: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _hideBalance = !_hideBalance);
-                        },
-                        onNotificationTap: () {
-                          HapticFeedback.lightImpact();
-                          context.push('/notifications');
-                        },
-                        onSearchTap: () {
-                          HapticFeedback.lightImpact();
-                          showSmartSearchModalSheet(context);
-                        },
-                        onTransfer: () {
-                          HapticFeedback.mediumImpact();
-                          context.push('/transfer');
-                        },
-                        onDeposit: () {
-                          HapticFeedback.mediumImpact();
-                          context.push('/deposit');
-                        },
-                        onWithdraw: () {
-                          HapticFeedback.mediumImpact();
-                          context.push('/withdraw');
-                        },
-                        onProfileTap: () {
-                          HapticFeedback.selectionClick();
-                          context.push('/profile');
-                        },
-                        displayName: _displayName,
-                        accountNumber: _accountNumber,
-                      ),
+              color: SenThemeTokens.of(context).brandPrimary,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification is ScrollStartNotification) {
+                    if (!_isScrollingNotifier.value) {
+                      _isScrollingNotifier.value = true;
+                    }
+                  } else if (notification is ScrollEndNotification) {
+                    if (_isScrollingNotifier.value) {
+                      _isScrollingNotifier.value = false;
+                    }
+                  }
+                  return false;
+                },
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(
+                      decelerationRate: ScrollDecelerationRate.fast,
                     ),
                   ),
-
-                  // Dịch vụ nổi bật gối nhẹ lên đáy hero để rút ngắn phần đầu màn hình.
-                  SliverToBoxAdapter(
-                    child: RepaintBoundary(
-                      child: Transform.translate(
-                        offset: const Offset(0, -24),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                  slivers: [
+                    // 1+2. Header Lễ Hội SenBank + Dịch vụ nổi bật gối nhẹ lên đáy hero
+                    // Đặt chung trong 1 Stack/Sliver để vùng gối -24dp lên "Chuyển tiền" &
+                    // "Nạp ĐT" vẫn nằm trọn trong vùng hit-test của Sliver (không bị dead-zone).
+                    SliverToBoxAdapter(
+                      child: Builder(
+                        builder: (context) {
+                          final heroHeight =
+                              VietnamHeroHeader.headerHeightFor(context);
+                          return Stack(
+                            clipBehavior: Clip.none,
                             children: [
-                              Row(
-                                children: [
-                                  _buildFeaturedServiceCard(_quickServices[0]),
-                                  const SizedBox(width: 10),
-                                  _buildFeaturedServiceCard(_quickServices[1]),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              GridView.builder(
-                                shrinkWrap: true,
-                                padding: EdgeInsets.zero,
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 4,
-                                  mainAxisSpacing: 10,
-                                  crossAxisSpacing: 10,
-                                  mainAxisExtent: 104,
+                              RepaintBoundary(
+                                child: ValueListenableBuilder<_HeroHeaderData>(
+                                  valueListenable: _heroDataNotifier,
+                                  builder: (context, hero, _) {
+                                    return VietnamHeroHeader(
+                                      balance: hero.balance,
+                                      isHidden: hero.hideBalance,
+                                      overdraftLimit: hero.overdraftLimit,
+                                      unreadCount: hero.unreadNotifCount,
+                                      onToggleVisibility: () {
+                                        HapticFeedback.selectionClick();
+                                        _heroDataNotifier.value =
+                                            hero.copyWith(
+                                          hideBalance: !hero.hideBalance,
+                                        );
+                                      },
+                                      onNotificationTap: () {
+                                        HapticFeedback.lightImpact();
+                                        _pushRoute('/notifications');
+                                      },
+                                      onSearchTap: () {
+                                        HapticFeedback.lightImpact();
+                                        showSmartSearchModalSheet(context);
+                                      },
+                                      onTransfer: () {
+                                        HapticFeedback.mediumImpact();
+                                        _pushRoute('/transfer');
+                                      },
+                                      onDeposit: () {
+                                        HapticFeedback.mediumImpact();
+                                        _pushRoute('/deposit');
+                                      },
+                                      onWithdraw: () {
+                                        HapticFeedback.mediumImpact();
+                                        _pushRoute('/withdraw');
+                                      },
+                                      onProfileTap: () {
+                                        HapticFeedback.selectionClick();
+                                        _pushRoute('/profile');
+                                      },
+                                      displayName: hero.displayName,
+                                      accountNumber: hero.accountNumber,
+                                    );
+                                  },
                                 ),
-                                itemCount: _quickServices.length - 2,
-                                itemBuilder: (context, index) =>
-                                    _buildServiceTile(_quickServices[index + 2]),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  (heroHeight - 24).clamp(0.0, double.infinity),
+                                  16,
+                                  8,
+                                ),
+                                child: RepaintBoundary(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          _buildFeaturedServiceCard(
+                                              _quickServices[0], 0),
+                                          const SizedBox(width: 10),
+                                          _buildFeaturedServiceCard(
+                                              _quickServices[1], 1),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      GridView.builder(
+                                        shrinkWrap: true,
+                                        padding: EdgeInsets.zero,
+                                        physics:
+                                            const NeverScrollableScrollPhysics(),
+                                        gridDelegate:
+                                            const SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: 4,
+                                          mainAxisSpacing: 10,
+                                          crossAxisSpacing: 10,
+                                          mainAxisExtent: 104,
+                                        ),
+                                        itemCount: _quickServices.length - 2,
+                                        itemBuilder: (context, index) =>
+                                            _buildServiceTile(
+                                                _quickServices[index + 2],
+                                                index),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ],
+                          );
+                        },
+                      ),
+                    ),
+
+                    // Banner Promotion đầu tiên - điều hướng theo từng campaign từ Web CMS
+                    const SliverToBoxAdapter(
+                      child: RepaintBoundary(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: CurvedPromoBanner(),
+                        ),
+                      ),
+                    ),
+
+                    // Cụm 8 biểu tượng dịch vụ "Mua sắm - Giải trí - Đầu tư" nằm ngay dưới thanh Banner Carousel
+                    SliverToBoxAdapter(
+                      child: RepaintBoundary(
+                        child: _buildLifestyleServicesSection(),
+                      ),
+                    ),
+
+                    // Bottom Curved Promo & Feature Banner thứ hai - hiển thị ngay (không fade-in để tránh lỗi không hiển thị)
+                    SliverToBoxAdapter(
+                      child: RepaintBoundary(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                          child: CurvedPromoBanner(
+                            isDiagonalSlanted: true,
+                            onRegisterTap: () {
+                              HapticFeedback.lightImpact();
+                              _pushRoute('/promotions');
+                            },
                           ),
                         ),
                       ),
                     ),
-                  ),
 
-                  // Banner Promotion đầu tiên - hiển thị ngay không cần scroll
-                  SliverToBoxAdapter(
-                    child: RepaintBoundary(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: CurvedPromoBanner(
-                          onRegisterTap: () {
-                            HapticFeedback.lightImpact();
-                            context.push('/promotions');
-                          },
-                        ),
-                      ),
+                    // Đệm khoảng trống đáy (110dp) bảo toàn không bị che khuất bởi Floating Liquid Glass Bottom Bar
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: 110),
                     ),
-                  ),
-
-                  // Cụm 8 biểu tượng dịch vụ "Mua sắm - Giải trí - Đầu tư" nằm ngay dưới thanh Banner Carousel
-                  SliverToBoxAdapter(
-                    child: RepaintBoundary(
-                      child: _buildLifestyleServicesSection(),
-                    ),
-                  ),
-
-                  // Bottom Curved Promo & Feature Banner thứ hai - hiển thị ngay (không fade-in để tránh lỗi không hiển thị)
-                  SliverToBoxAdapter(
-                    child: RepaintBoundary(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                        child: CurvedPromoBanner(
-                          isDiagonalSlanted: true,
-                          onRegisterTap: () {
-                            HapticFeedback.lightImpact();
-                            context.push('/promotions');
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Đệm khoảng trống đáy (110dp) bảo toàn không bị che khuất bởi Floating Liquid Glass Bottom Bar
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: 110),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
 
@@ -753,11 +964,11 @@ class _HomeScreenState extends State<HomeScreen>
                   child: SenHongSmartHeaderBar(
                     onNotificationTap: () {
                       HapticFeedback.lightImpact();
-                      context.push('/notifications');
+                      _pushRoute('/notifications');
                     },
                     onMenuTap: () {
                       HapticFeedback.selectionClick();
-                      context.push('/more');
+                      _pushRoute('/more');
                     },
                   ),
                 ),
@@ -769,94 +980,195 @@ class _HomeScreenState extends State<HomeScreen>
         floatingActionButton: RepaintBoundary(
           child: Padding(
             padding: const EdgeInsets.only(bottom: 110, right: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ValueListenableBuilder<bool>(
-                valueListenable: _showScrollToTopNotifier,
-                builder: (context, showScrollToTop, _) {
-                  if (!showScrollToTop) return const SizedBox.shrink();
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FloatingActionButton.small(
-                        heroTag: 'fab_scroll_top',
-                        backgroundColor: AppColors.primary.withOpacity(0.9),
-                        foregroundColor: Colors.white,
-                        onPressed: () {
-                          HapticFeedback.mediumImpact();
-                          _scrollController.animateTo(
-                            0,
-                            duration: const Duration(milliseconds: 500),
-                            curve: Curves.easeInOutCubic,
-                          );
-                        },
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Icon(CupertinoIcons.arrow_up),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: _showScrollToTopNotifier,
+                  builder: (context, showScrollToTop, _) {
+                    final reduce = AppMotion.isReduceMotion(context);
+                    return AnimatedSwitcher(
+                      duration: AppMotion.durationFor(
+                        context,
+                        AppMotion.fadeDuration,
                       ),
-                      const SizedBox(height: 10),
-                    ],
-                  );
-                },
-              ),
-              // Nút Trợ lý AI Sen Hồng Floating Widget
-              Tooltip(
-                message: 'Trợ lý AI Sen Hồng 24/7',
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      context.push('/support/live-chat');
-                    },
-                    borderRadius: BorderRadius.circular(44),
-                    child: SizedBox(
-                      width: 86,
-                      height: 86,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const ChatbotLottieAvatar(
-                            size: 84,
-                            fit: BoxFit.contain,
+                      switchInCurve: AppMotion.enterCurve,
+                      switchOutCurve: AppMotion.exitCurve,
+                      transitionBuilder: (widget, anim) {
+                        if (reduce) {
+                          return FadeTransition(opacity: anim, child: widget);
+                        }
+                        return FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.85, end: 1.0)
+                                .animate(anim),
+                            child: widget,
                           ),
-                          Positioned(
-                            top: 8,
-                            right: 12,
-                            child: Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2.2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.22),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 1),
+                        );
+                      },
+                      child: showScrollToTop
+                          ? Column(
+                              key: const ValueKey('scroll_top_visible'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FloatingActionButton.small(
+                                  heroTag: 'fab_scroll_top',
+                                  backgroundColor: SenThemeTokens.of(context)
+                                      .buttonPrimaryBg
+                                      .withOpacity(0.92),
+                                  foregroundColor: SenThemeTokens.of(context)
+                                      .buttonPrimaryFg,
+                                  onPressed: () {
+                                    HapticFeedback.mediumImpact();
+                                    _scrollController.animateTo(
+                                      0,
+                                      duration: AppMotion.durationFor(
+                                        context,
+                                        AppMotion.longDuration,
+                                      ),
+                                      curve: Curves.easeInOutCubic,
+                                    );
+                                  },
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
                                   ),
-                                ],
-                              ),
+                                  child: const Icon(CupertinoIcons.arrow_up),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey('scroll_top_hidden'),
                             ),
+                    );
+                  },
+                ),
+                // Nút Trợ lý AI Sen Hồng Floating Widget
+                SoftPressScale(
+                  pressedScale: 0.92,
+                  spring: AppMotion.bouncySpring,
+                  child: Tooltip(
+                    message: 'Trợ lý AI Sen Hồng 24/7',
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _pushRoute('/support/live-chat');
+                        },
+                        borderRadius: BorderRadius.circular(44),
+                        child: SizedBox(
+                          width: 86,
+                          height: 86,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              ValueListenableBuilder<bool>(
+                                valueListenable: _isScrollingNotifier,
+                                child: const ChatbotLottieAvatar(
+                                  size: 84,
+                                  fit: BoxFit.contain,
+                                ),
+                                builder: (_, isScrolling, child) => TickerMode(
+                                  enabled: !isScrolling,
+                                  child: child!,
+                                ),
+                              ),
+                              Positioned(
+                                top: 8,
+                                right: 12,
+                                child: Container(
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 2.2,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withOpacity(0.22),
+                                        blurRadius: 4,
+                                        offset: const Offset(0, 1),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
   }
+}
+
+@immutable
+class _HeroHeaderData {
+  final bool hideBalance;
+  final double balance;
+  final double overdraftLimit;
+  final String displayName;
+  final String accountNumber;
+  final int unreadNotifCount;
+
+  const _HeroHeaderData({
+    this.hideBalance = false,
+    this.balance = 0,
+    this.overdraftLimit = 0,
+    this.displayName = '',
+    this.accountNumber = '',
+    this.unreadNotifCount = 0,
+  });
+
+  _HeroHeaderData copyWith({
+    bool? hideBalance,
+    double? balance,
+    double? overdraftLimit,
+    String? displayName,
+    String? accountNumber,
+    int? unreadNotifCount,
+  }) {
+    return _HeroHeaderData(
+      hideBalance: hideBalance ?? this.hideBalance,
+      balance: balance ?? this.balance,
+      overdraftLimit: overdraftLimit ?? this.overdraftLimit,
+      displayName: displayName ?? this.displayName,
+      accountNumber: accountNumber ?? this.accountNumber,
+      unreadNotifCount: unreadNotifCount ?? this.unreadNotifCount,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _HeroHeaderData &&
+          hideBalance == other.hideBalance &&
+          balance == other.balance &&
+          overdraftLimit == other.overdraftLimit &&
+          displayName == other.displayName &&
+          accountNumber == other.accountNumber &&
+          unreadNotifCount == other.unreadNotifCount;
+
+  @override
+  int get hashCode => Object.hash(
+        hideBalance,
+        balance,
+        overdraftLimit,
+        displayName,
+        accountNumber,
+        unreadNotifCount,
+      );
 }

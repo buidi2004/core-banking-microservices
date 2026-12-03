@@ -9,6 +9,7 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/qr_remote_datasource.dart';
@@ -156,6 +157,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
+          final tokens = SenThemeTokens.of(ctx);
           final amtNum =
               double.tryParse(amtCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ??
                   0;
@@ -193,10 +195,10 @@ class _MyQRScreenState extends State<MyQRScreen> {
                     controller: amtCtrl,
                     keyboardType: TextInputType.number,
                     onChanged: (_) => setModalState(() {}),
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.primaryText),
+                        color: tokens.brandPrimaryText),
                     decoration: InputDecoration(
                       suffixText: 'đ',
                       hintText: 'Ví dụ: 200000',
@@ -215,15 +217,15 @@ class _MyQRScreenState extends State<MyQRScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.06),
+                        color: tokens.buttonSecondaryBg,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(amtNum)} đồng',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.primaryText),
+                            color: tokens.brandPrimaryText),
                       ),
                     ),
                   ],
@@ -316,7 +318,9 @@ class _MyQRScreenState extends State<MyQRScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -327,14 +331,14 @@ class _MyQRScreenState extends State<MyQRScreen> {
         actions: [
           IconButton(
             tooltip: 'Quét mã VietQR',
-            icon: const Icon(CupertinoIcons.qrcode_viewfinder,
-                color: AppColors.primaryLight),
+            icon: Icon(CupertinoIcons.qrcode_viewfinder,
+                color: tokens.brandPrimary),
             onPressed: () => context.push('/scan-qr'),
           ),
           IconButton(
             tooltip: 'Chuyển tiền',
-            icon: const Icon(CupertinoIcons.arrow_up_circle_fill,
-                color: AppColors.primaryLight),
+            icon: Icon(CupertinoIcons.arrow_up_circle_fill,
+                color: tokens.brandPrimary),
             onPressed: () => context.push('/transfer'),
           ),
         ],
@@ -342,7 +346,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refreshAll,
-          color: AppColors.primary,
+          color: tokens.brandPrimary,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
@@ -358,7 +362,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
                         color: _selectedFrameIdx == 1
-                            ? AppColors.bottomBarCyan
+                            ? tokens.accentGlow
                             : AppColors.borderLight,
                         width: _selectedFrameIdx == 1 ? 2.5 : 1,
                       ),
@@ -372,7 +376,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: AppColors.primary,
+                                color: tokens.buttonPrimaryBg,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Text('VietQR',
@@ -399,11 +403,11 @@ class _MyQRScreenState extends State<MyQRScreen> {
                         ),
                         const SizedBox(height: 16),
                         if (_isGeneratingQr)
-                          const SizedBox(
+                          SizedBox(
                             height: 210,
                             child: Center(
                                 child: CircularProgressIndicator(
-                                    color: AppColors.primaryText)),
+                                    color: tokens.brandPrimary)),
                           )
                         else
                           QrImageView(
@@ -429,8 +433,8 @@ class _MyQRScreenState extends State<MyQRScreen> {
                         const SizedBox(height: 2),
                         Text(
                           'STK: ${_userPhone.isNotEmpty ? _userPhone : _accounts[_selectedAccountIdx]['stk']} • Sen Hồng Bank',
-                          style: const TextStyle(
-                              color: AppColors.primaryText,
+                          style: TextStyle(
+                              color: tokens.brandPrimaryText,
                               fontSize: 14,
                               fontWeight: FontWeight.w700),
                         ),
@@ -480,14 +484,14 @@ class _MyQRScreenState extends State<MyQRScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         onPressed: _showSetAmountModal,
-                        icon: const Icon(CupertinoIcons.pencil,
-                            color: AppColors.primaryLight, size: 18),
+                        icon: Icon(CupertinoIcons.pencil,
+                            color: tokens.brandPrimaryText, size: 18),
                         label: Text(
                             _customAmount != null
                                 ? 'Sửa số tiền'
                                 : 'Nhập số tiền',
-                            style: const TextStyle(
-                                color: AppColors.primaryText,
+                            style: TextStyle(
+                                color: tokens.brandPrimaryText,
                                 fontWeight: FontWeight.bold)),
                       ),
                     ),
@@ -526,8 +530,10 @@ class _MyQRScreenState extends State<MyQRScreen> {
                             size: 16),
                         label: const Text('Lưu ảnh QR'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryDark,
-                          foregroundColor: Colors.white,
+                          backgroundColor:
+                              SenThemeTokens.of(context).resolvedElevatedBg,
+                          foregroundColor:
+                              SenThemeTokens.of(context).resolvedElevatedFg,
                         ),
                       ),
                     ),
@@ -576,11 +582,10 @@ class _MyQRScreenState extends State<MyQRScreen> {
                                 setState(() => _selectedAccountIdx = idx);
                               },
                               leading: CircleAvatar(
-                                backgroundColor:
-                                    AppColors.primary.withOpacity(0.12),
-                                child: const Icon(
+                                backgroundColor: tokens.buttonSecondaryBg,
+                                child: Icon(
                                     CupertinoIcons.creditcard_fill,
-                                    color: AppColors.primaryText,
+                                    color: tokens.brandPrimaryText,
                                     size: 18),
                               ),
                               title: Text(acc['name']!,
@@ -636,12 +641,13 @@ class _MyQRScreenState extends State<MyQRScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             decoration: BoxDecoration(
-                              color:
-                                  isSelected ? AppColors.primary : Colors.white,
+                              color: isSelected
+                                  ? tokens.chipSelectedBg
+                                  : Colors.white,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: isSelected
-                                    ? AppColors.primary
+                                    ? tokens.chipSelectedBorder
                                     : AppColors.borderSubtle,
                               ),
                             ),
@@ -650,7 +656,7 @@ class _MyQRScreenState extends State<MyQRScreen> {
                                 _frames[idx],
                                 style: TextStyle(
                                   color: isSelected
-                                      ? Colors.white
+                                      ? tokens.chipSelectedFg
                                       : AppColors.textPrimaryLight,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12,
@@ -716,11 +722,11 @@ class _MyQRScreenState extends State<MyQRScreen> {
                 const SizedBox(height: 12),
 
                 if (_isLoadingRecentReceived) ...[
-                  const Center(
+                  Center(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: AppColors.primaryLight),
+                          strokeWidth: 2, color: tokens.brandPrimary),
                     ),
                   ),
                 ] else if (_recentQrReceived.isEmpty) ...[
@@ -889,7 +895,8 @@ class _MyQRScreenState extends State<MyQRScreen> {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primaryText, size: 18),
+            Icon(icon,
+                color: SenThemeTokens.of(context).brandPrimaryText, size: 18),
             const SizedBox(width: 12),
             Expanded(
               child: Text(

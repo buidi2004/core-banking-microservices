@@ -1,4 +1,4 @@
-import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, CreateCustomerPayload, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod, CustomerDetail, CicDebtReport, AdminCardRecord, ReconciliationRunRecord, ReconciliationBreakRecord, RiskRuleRecord, RiskLimitPolicyRecord, RiskDecisionRecord } from './types';
+import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, CreateCustomerPayload, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod, CustomerDetail, CicDebtReport, AdminCardRecord, ReconciliationRunRecord, ReconciliationBreakRecord, RiskRuleRecord, RiskLimitPolicyRecord, RiskDecisionRecord, PromoBannerCampaign, PromoBannerPayload, BannerPresetsResponse, BannerMediaUploadResult, BannerStatusFilter } from './types';
 
 const API_BASE = ''; // Proxied by Vite to http://localhost:8080
 
@@ -33,6 +33,34 @@ function getAuthHeaders(staff?: LoggedInStaff | null): HeadersInit {
   return headers;
 }
 
+function getMultipartAuthHeaders(staff?: LoggedInStaff | null): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (staff?.token) {
+    headers['Authorization'] = `Bearer ${staff.token}`;
+  }
+  if (staff?.id) {
+    headers['X-User-Id'] = staff.id;
+  }
+  if (staff?.role) {
+    headers['X-User-Role'] = staff.role === 'TELLER' ? 'ROLE_TELLER' : 'ROLE_MANAGER';
+    headers['X-User-Roles'] = staff.role === 'TELLER' ? 'ROLE_TELLER' : 'ROLE_MANAGER';
+  }
+  if (staff?.branchId) {
+    headers['X-Branch-Id'] = staff.branchId;
+  }
+  return headers;
+}
+
+async function parseJsonSafe(res: Response): Promise<any> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { success: false, message: `Phản hồi không hợp lệ (HTTP ${res.status})` };
+  }
+}
+
 export const ApiService = {
   // --- AUTHENTICATION ---
   async loginStaff(username: string, password: string): Promise<{ success: boolean; staff?: LoggedInStaff; message?: string }> {
@@ -55,16 +83,19 @@ export const ApiService = {
         const roles: string[] = Array.isArray(payload.roles)
           ? payload.roles
           : (payload.role ? [payload.role] : []);
-        const isManager = roles.some((r: string) => r.toUpperCase().includes('MANAGER')) ||
-          (payload.role || '').toUpperCase().includes('MANAGER');
+        const isManagerOrAdmin = roles.some((r: string) => {
+          const upper = r.toUpperCase();
+          return upper.includes('MANAGER') || upper.includes('ADMIN');
+        }) || (payload.role || '').toUpperCase().includes('MANAGER') ||
+          (payload.role || '').toUpperCase().includes('ADMIN');
 
         const staff: LoggedInStaff = {
           id: payload.userId || payload.id || 'staff-' + Date.now(),
           username: payload.username || payload.phoneNumber || cleanUser,
-          fullName: payload.fullName || payload.name || (isManager ? 'Kiểm soát viên' : 'Giao dịch viên'),
-          role: isManager ? 'MANAGER' : 'TELLER',
+          fullName: payload.fullName || payload.name || (isManagerOrAdmin ? 'Kiểm soát viên' : 'Giao dịch viên'),
+          role: isManagerOrAdmin ? 'MANAGER' : 'TELLER',
           branchId: payload.branchId || 'BR_Q1',
-          branchName: payload.branchName || (isManager ? 'Kiểm soát viên Chi nhánh Quận 1' : 'Chi nhánh Quận 1 (TP.HCM)'),
+          branchName: payload.branchName || (isManagerOrAdmin ? 'Kiểm soát viên Chi nhánh Quận 1' : 'Chi nhánh Quận 1 (TP.HCM)'),
           token,
         };
         return { success: true, staff };
@@ -1814,6 +1845,196 @@ export const ApiService = {
       return { success: res.ok && json.success, data: json.data, message: json.message };
     } catch (e: any) {
       return { success: false, message: e.message || 'Lỗi giả lập đánh giá rủi ro' };
+    }
+  },
+
+  // --- PROMOTIONAL BANNER CMS ---
+  async fetchAdminBanners(
+    staff: LoggedInStaff | null,
+    params?: { status?: BannerStatusFilter; placement?: string; search?: string }
+  ): Promise<{ success: boolean; data: PromoBannerCampaign[]; message?: string }> {
+    try {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set('status', params.status);
+      if (params?.placement && params.placement !== 'ALL_FILTER') qs.set('placement', params.placement);
+      if (params?.search?.trim()) qs.set('search', params.search.trim());
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/campaigns${query}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, data: [], message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Không thể tải danh sách banner' };
+    }
+  },
+
+  async fetchBannerPresets(
+    staff: LoggedInStaff | null
+  ): Promise<{ success: boolean; data?: BannerPresetsResponse; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/banner-presets`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.success && json.data) {
+        return { success: true, data: json.data };
+      }
+      return { success: false, message: json.message || `HTTP ${res.status}` };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Không thể tải danh mục preset banner' };
+    }
+  },
+
+  async createAdminBanner(
+    staff: LoggedInStaff,
+    payload: PromoBannerPayload
+  ): Promise<{ success: boolean; data?: PromoBannerCampaign; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/campaigns`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tạo banner mới' };
+    }
+  },
+
+  async updateAdminBanner(
+    staff: LoggedInStaff,
+    id: string,
+    payload: PromoBannerPayload
+  ): Promise<{ success: boolean; data?: PromoBannerCampaign; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/campaigns/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi cập nhật banner' };
+    }
+  },
+
+  async toggleAdminBannerStatus(
+    staff: LoggedInStaff,
+    id: string,
+    active: boolean
+  ): Promise<{ success: boolean; data?: PromoBannerCampaign; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/campaigns/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ active }),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi cập nhật trạng thái banner' };
+    }
+  },
+
+  async reorderAdminBanners(
+    staff: LoggedInStaff,
+    items: Array<{ id: string; displayOrder: number }>
+  ): Promise<{ success: boolean; data?: PromoBannerCampaign[]; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/campaigns/reorder`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ items }),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi sắp xếp thứ tự banner' };
+    }
+  },
+
+  async deleteAdminBanner(
+    staff: LoggedInStaff,
+    id: string
+  ): Promise<{ success: boolean; data?: PromoBannerCampaign; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/campaigns/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi xóa banner' };
+    }
+  },
+
+  async restoreAdminBanner(
+    staff: LoggedInStaff,
+    id: string
+  ): Promise<{ success: boolean; data?: PromoBannerCampaign; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/campaigns/${encodeURIComponent(id)}/restore`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi khôi phục banner' };
+    }
+  },
+
+  async uploadBannerMedia(
+    staff: LoggedInStaff,
+    file: File
+  ): Promise<{ success: boolean; data?: BannerMediaUploadResult; message?: string }> {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await authFetch(`${API_BASE}/api/v1/promotions/admin/media`, {
+        method: 'POST',
+        headers: getMultipartAuthHeaders(staff),
+        body: formData,
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tải ảnh banner lên máy chủ' };
     }
   },
 };

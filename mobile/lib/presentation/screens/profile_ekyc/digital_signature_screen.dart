@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
@@ -161,7 +162,8 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
               label: const Text('Xác thực khuôn mặt eKYC ngay'),
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
-                backgroundColor: AppColors.primary,
+                backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
@@ -176,8 +178,9 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
               label: const Text('Quản lý danh sách thiết bị'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
-                foregroundColor: AppColors.primaryDark,
-                side: const BorderSide(color: AppColors.primary),
+                foregroundColor: SenThemeTokens.of(ctx).buttonOutlinedFg,
+                side: BorderSide(
+                    color: SenThemeTokens.of(ctx).buttonOutlinedBorder),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
@@ -299,13 +302,13 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 },
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 50),
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                  foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
                 child: const Text('Cập nhật mã PIN Smart OTP',
-                    style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold)),
+                    style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -316,6 +319,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -345,12 +349,12 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                               Container(
                                 padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
-                                  color: AppColors.primary.withOpacity(0.12),
+                                  color: tokens.buttonSecondaryBg,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                     CupertinoIcons.lock_circle_fill,
-                                    color: AppColors.primary,
+                                    color: tokens.brandPrimaryText,
                                     size: 20),
                               ),
                               const SizedBox(width: 10),
@@ -389,8 +393,8 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                     const SizedBox(height: 6),
                     Text(
                       _currentOtpCode,
-                      style: const TextStyle(
-                        color: AppColors.primaryDark,
+                      style: TextStyle(
+                        color: tokens.brandPrimaryText,
                         fontSize: 38,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 6,
@@ -402,12 +406,12 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(CupertinoIcons.stopwatch,
-                              color: AppColors.primaryText, size: 16),
+                          Icon(CupertinoIcons.stopwatch,
+                              color: tokens.brandPrimaryText, size: 16),
                           const SizedBox(width: 6),
                           Text('Mã tự động đổi sau ${_secondsRemaining}s',
-                              style: const TextStyle(
-                                  color: AppColors.primary,
+                              style: TextStyle(
+                                  color: tokens.brandPrimaryText,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600)),
                         ],
@@ -423,21 +427,22 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                               style: OutlinedButton.styleFrom(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 6),
-                                side: const BorderSide(
-                                    color: AppColors.borderSubtle),
+                                foregroundColor: tokens.buttonOutlinedFg,
+                                side: BorderSide(
+                                    color: tokens.buttonOutlinedBorder),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12)),
                               ),
                               onPressed: _syncOtp,
-                              icon: const Icon(
+                              icon: Icon(
                                   CupertinoIcons.arrow_2_circlepath,
                                   size: 16,
-                                  color: AppColors.primaryDark),
-                              label: const FittedBox(
+                                  color: tokens.buttonOutlinedFg),
+                              label: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text('Đồng bộ OTP',
                                     style: TextStyle(
-                                        color: AppColors.primaryDark,
+                                        color: tokens.buttonOutlinedFg,
                                         fontWeight: FontWeight.w600,
                                         fontSize: 12)),
                               ),
@@ -449,24 +454,26 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                           child: SizedBox(
                             height: 44,
                             child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 6),
-                                backgroundColor: AppColors.primary,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12)),
-                              ),
-                              onPressed: _showChangePinModal,
-                              icon: const Icon(CupertinoIcons.lock_rotation,
-                                  size: 16, color: Colors.white),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text('Đổi PIN OTP',
-                                    style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12)),
-                              ),
+                                style: ElevatedButton.styleFrom(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 6),
+                                  backgroundColor: SenThemeTokens.of(context)
+                                      .resolvedElevatedBg,
+                                  foregroundColor: SenThemeTokens.of(context)
+                                      .resolvedElevatedFg,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                ),
+                                onPressed: _showChangePinModal,
+                                icon: const Icon(CupertinoIcons.lock_rotation,
+                                    size: 16),
+                                label: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Đổi PIN OTP',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12)),
+                                ),
                             ),
                           ),
                         ),
@@ -496,12 +503,12 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.12),
+                            color: tokens.buttonSecondaryBg,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(
+                          child: Icon(
                               CupertinoIcons.device_phone_portrait,
-                              color: AppColors.primary,
+                              color: tokens.brandPrimaryText,
                               size: 24),
                         ),
                         const SizedBox(width: 14),
@@ -527,9 +534,9 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                         ),
                         TextButton(
                           onPressed: _handleChangeDevice,
-                          child: const Text('Đổi máy',
+                          child: Text('Đổi máy',
                               style: TextStyle(
-                                  color: AppColors.primaryDark,
+                                  color: tokens.brandPrimaryText,
                                   fontWeight: FontWeight.bold)),
                         ),
                       ],
@@ -538,7 +545,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       value: _smartOtpEnabled,
-                      activeTrackColor: AppColors.primary,
+                      activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                       title: Text('Kích hoạt Smart OTP trên máy này',
                           style: AppTypography.titleSmall(
                               color: AppColors.textPrimaryLight)),
@@ -553,7 +560,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       value: _biometricBindingEnabled,
-                      activeTrackColor: AppColors.primary,
+                      activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                       title: Text('Liên kết sinh trắc học Face ID / Vân tay',
                           style: AppTypography.titleSmall(
                               color: AppColors.textPrimaryLight)),
@@ -730,8 +737,8 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                                 child: Text(log['hash'] as String,
                                     textAlign: TextAlign.right,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: AppColors.primaryDark,
+                                    style: TextStyle(
+                                        color: tokens.brandPrimaryText,
                                         fontSize: 11,
                                         fontFamily: 'monospace')),
                               ),
@@ -811,13 +818,14 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
       {required IconData icon,
       required String label,
       required VoidCallback onTap}) {
+    final tokens = SenThemeTokens.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primary, size: 20),
+            Icon(icon, color: tokens.brandPrimaryText, size: 20),
             const SizedBox(width: 14),
             Expanded(
               child: Text(
@@ -840,10 +848,11 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
       required String title,
       required String sub,
       required bool isDone}) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: AppColors.primary, size: 22),
+        Icon(icon, color: tokens.brandPrimaryText, size: 22),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

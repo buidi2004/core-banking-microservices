@@ -8,6 +8,7 @@ import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
@@ -138,6 +139,7 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -207,16 +209,16 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
                                 Expanded(
                                   child: Row(
                                     children: [
                                       Icon(CupertinoIcons.chart_pie_fill,
-                                          color: AppColors.primaryText,
+                                          color: tokens.brandPrimaryText,
                                           size: 18),
-                                      SizedBox(width: 8),
-                                      Expanded(
+                                      const SizedBox(width: 8),
+                                      const Expanded(
                                         child: Text(
                                             'Hạn mức rút tiền trong ngày',
                                             style: TextStyle(
@@ -228,12 +230,12 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                                     ],
                                   ),
                                 ),
-                                SizedBox(width: 8),
+                                const SizedBox(width: 8),
                                 Text('50.000.000 đ',
                                     style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
-                                        color: AppColors.primaryText)),
+                                        color: tokens.brandPrimaryText)),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -243,8 +245,8 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                                 value: ((widget.amount + 5000000) / 50000000)
                                     .clamp(0.05, 1.0),
                                 backgroundColor: AppColors.dividerLight,
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                    AppColors.emeraldGreen),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                    tokens.brandPrimary),
                                 minHeight: 6,
                               ),
                             ),
@@ -286,9 +288,9 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: AppColors.borderLight),
                       ),
-                      child: const Column(
+                      child: Column(
                         children: [
-                          Row(
+                          const Row(
                             children: [
                               Icon(CupertinoIcons.lock_fill,
                                   color: AppColors.successTextLight, size: 16),
@@ -303,13 +305,13 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                               ),
                             ],
                           ),
-                          SizedBox(height: 6),
+                          const SizedBox(height: 6),
                           Row(
                             children: [
                               Icon(CupertinoIcons.info_circle_fill,
-                                  color: AppColors.primaryText, size: 16),
-                              SizedBox(width: 8),
-                              Expanded(
+                                  color: tokens.brandPrimaryText, size: 16),
+                              const SizedBox(width: 8),
+                              const Expanded(
                                 child: Text(
                                   'Lưu ý: Chỉ rút tiền về tài khoản ngân hàng chính chủ trùng tên với tài khoản SenBank.',
                                   style: TextStyle(
@@ -341,11 +343,11 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: isFilled
-                                ? AppColors.primary
+                                ? tokens.brandPrimary
                                 : Colors.transparent,
                             border: Border.all(
                                 color: isFilled
-                                    ? AppColors.primary
+                                    ? tokens.brandPrimary
                                     : AppColors.textMutedLight,
                                 width: 2),
                           ),
@@ -361,17 +363,18 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                         children: [
                           ElevatedButton.icon(
                             onPressed: _handleBiometric,
-                            icon: const Icon(
+                            icon: Icon(
                                 CupertinoIcons.viewfinder_circle_fill,
-                                color: Colors.white,
+                                color: tokens.resolvedElevatedFg,
                                 size: 18),
-                            label: const Text('Sinh trắc học',
+                            label: Text('Sinh trắc học',
                                 style: TextStyle(
-                                    color: Colors.white,
+                                    color: tokens.resolvedElevatedFg,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12)),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.successTextLight,
+                              backgroundColor: tokens.resolvedElevatedBg,
+                              foregroundColor: tokens.resolvedElevatedFg,
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 14, vertical: 8),
                               shape: RoundedRectangleBorder(
@@ -381,10 +384,10 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                           const SizedBox(width: 12),
                           TextButton(
                             onPressed: () => context.push('/auth/forgot-pin'),
-                            child: const Text(
+                            child: Text(
                               'Quên mã PIN?',
                               style: TextStyle(
-                                  color: AppColors.primary,
+                                  color: tokens.brandPrimaryText,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14),
                             ),
@@ -397,9 +400,9 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
               ),
             ),
             if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: CircularProgressIndicator(color: AppColors.primaryLight),
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: CircularProgressIndicator(color: tokens.brandPrimary),
               )
             else
               // Numpad Light Glass
@@ -424,11 +427,11 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                             width: 68,
                             height: 68,
                             decoration: BoxDecoration(
-                              color: AppColors.emeraldGreen.withOpacity(0.12),
+                              color: AppColors.emeraldGreen.withValues(alpha: 0.12),
                               shape: BoxShape.circle,
                               border: Border.all(
                                   color:
-                                      AppColors.emeraldGreen.withOpacity(0.4),
+                                      AppColors.emeraldGreen.withValues(alpha: 0.4),
                                   width: 1.2),
                             ),
                             child: const Center(
@@ -442,8 +445,8 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                           width: 68,
                           height: 68,
                           child: IconButton(
-                            icon: const Icon(CupertinoIcons.delete_left_fill,
-                                color: AppColors.primaryText, size: 26),
+                            icon: Icon(CupertinoIcons.delete_left_fill,
+                                color: tokens.brandPrimaryText, size: 26),
                             onPressed: _handleBackspace,
                           ),
                         ),

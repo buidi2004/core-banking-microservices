@@ -6,12 +6,12 @@ uniform float uReveal;
 
 out vec4 fragColor;
 
-// Pearl, Ice Sky & Sapphire Studio Light palette matching Sen Hồng Bank light Liquid Glass
-const vec3 C_PEARL    = vec3(0.972, 0.984, 0.998); // #F8FBFF
-const vec3 C_ICE      = vec3(0.875, 0.949, 0.996); // #DFF2FE
-const vec3 C_CYAN     = vec3(0.735, 0.905, 0.994); // #BBE7FE
-const vec3 C_SAPPHIRE = vec3(0.835, 0.908, 0.995); // #D5E8FE
-const vec3 C_SUNLIGHT = vec3(1.000, 1.000, 1.000); // Pure Studio Key Light
+// Bright Luminous Pearl, Glacier Ice & Soft Sen Hồng Silk Aurora — KHÔNG BAO GIỜ NỀN ĐEN
+const vec3 C_PEARL    = vec3(0.969, 0.984, 1.000); // #F7FBFF
+const vec3 C_SKY_ICE  = vec3(0.894, 0.949, 0.996); // #E4F2FE
+const vec3 C_SEN_MIST = vec3(0.992, 0.922, 0.961); // #FDEBF5
+const vec3 C_GLACIER  = vec3(0.749, 0.875, 0.996); // #BFDFFE
+const vec3 C_PURE     = vec3(1.000, 1.000, 1.000); // #FFFFFF
 
 void main() {
     vec2 fragCoord = FlutterFragCoord().xy;
@@ -21,42 +21,36 @@ void main() {
     vec2 p = vec2(uv.x * aspect, uv.y);
     float reveal = clamp(uReveal, 0.0, 1.0);
 
-    // Chuyển động chậm rãi, tự nhiên trong 5 giây
     float t = uTime * 0.55;
-    vec2 center = vec2(0.50 * aspect, 0.41);
+    vec2 center = vec2(0.50 * aspect, 0.43);
 
-    // 3 khối ánh sáng ngọc trôi nhẹ phía sau huy hiệu kính
-    vec2 b0 = center + vec2(sin(t * 0.85) * 0.24, cos(t * 0.62) * 0.18);
-    vec2 b1 = center + vec2(cos(t * 0.68 + 1.5) * 0.28, sin(t * 0.82 + 0.9) * 0.22);
-    vec2 b2 = center + vec2(sin(t * 0.56 + 2.9) * 0.20, cos(t * 0.74 + 2.1) * 0.24);
+    // Dải lụa sáng trôi nhẹ dịu mắt trên nền ngọc trai sáng
+    float silkA = sin((p.x * 2.1 + p.y * 1.6) - t * 1.0 + cos(p.y * 2.5 + t * 0.5) * 0.45);
+    float silkB = cos((p.x * 1.5 - p.y * 2.0) + t * 0.8 + sin(p.x * 2.2 - t * 0.4) * 0.40);
+    float silk = clamp(0.5 + 0.25 * silkA + 0.25 * silkB, 0.0, 1.0);
 
-    float d0 = 1.0 / (pow(distance(p, b0), 1.55) * 3.2 + 0.34);
-    float d1 = 1.0 / (pow(distance(p, b1), 1.55) * 3.5 + 0.36);
-    float d2 = 1.0 / (pow(distance(p, b2), 1.55) * 3.8 + 0.38);
+    float gradY = smoothstep(0.0, 1.0, uv.y);
+    vec3 col = mix(C_PEARL, C_SKY_ICE, 0.28 + 0.42 * gradY);
+    col = mix(col, C_SEN_MIST, silk * 0.48 * (0.35 + 0.65 * reveal));
 
-    float sum = d0 + d1 + d2;
-    vec3 aura = (C_ICE * d0 + C_CYAN * d1 + C_SAPPHIRE * d2) / max(sum, 0.001);
+    // Quầng ánh sáng Sen Hồng nhẹ phía trên-trái và Băng Lam phía dưới-phải
+    vec2 rosePos = center + vec2(-0.16 + sin(t * 0.65) * 0.06, -0.09 + cos(t * 0.5) * 0.05);
+    vec2 icePos  = center + vec2(0.18 + cos(t * 0.55) * 0.07, 0.11 + sin(t * 0.55) * 0.06);
 
-    // Hiệu ứng caustics quang học dịu (ánh sáng xuyên lăng kính / mặt nước tinh khiết)
-    float diag = (p.x + p.y) * 4.2;
-    float wave1 = sin(diag - t * 1.45 + sin(p.y * 5.0 + t * 0.7) * 0.65);
-    float wave2 = cos((p.x - p.y) * 3.6 + t * 1.05 + cos(p.x * 4.5 - t * 0.6) * 0.55);
-    float caustic = pow(clamp((wave1 * 0.5 + wave2 * 0.5) * 0.5 + 0.5, 0.0, 1.0), 3.0);
+    float roseGlow = exp(-pow(distance(p, rosePos), 2.0) * 4.5) * (0.35 + 0.65 * reveal);
+    float iceGlow  = exp(-pow(distance(p, icePos), 2.0) * 4.2) * (0.35 + 0.65 * reveal);
 
-    // Nguồn sáng studio góc trên-trái 45° đồng bộ với dải Specular Sheen
-    vec2 keyLightPos = vec2(0.16 * aspect, 0.12);
-    float keyBeam = exp(-pow(distance(p, keyLightPos), 2.0) * 1.8) * (0.28 + 0.42 * reveal);
-
-    // Quầng sáng hội tụ sau huy hiệu Liquid Glass để tạo độ sâu khúc xạ
+    // Hào quang trắng tinh khiết quanh giọt kính hoa sen trung tâm
     float distCenter = length(p - center);
-    float centerHalo = exp(-distCenter * distCenter * 4.4) * (0.30 + 0.70 * reveal);
+    float centerHalo = exp(-distCenter * distCenter * 6.0) * (0.40 + 0.60 * reveal);
 
-    vec3 col = mix(C_PEARL, aura, 0.52 + 0.32 * centerHalo);
-    col = mix(col, C_SUNLIGHT, caustic * 0.10 * reveal + keyBeam * 0.24);
+    col = mix(col, C_SEN_MIST, clamp(roseGlow * 0.60, 0.0, 1.0));
+    col = mix(col, C_GLACIER, clamp(iceGlow * 0.26, 0.0, 1.0));
+    col = mix(col, C_PURE, clamp(centerHalo * 0.65, 0.0, 1.0));
 
-    // Khử dải màu banding 8-bit trên màn hình OLED/AMOLED
+    // Khử banding nhẹ trên màn hình OLED
     float noise = fract(sin(dot(fragCoord, vec2(12.9898, 78.233))) * 43758.5453);
-    col += (noise - 0.5) * 0.005;
+    col += (noise - 0.5) * 0.003;
 
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

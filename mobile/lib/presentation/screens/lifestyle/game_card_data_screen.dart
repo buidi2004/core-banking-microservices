@@ -2,8 +2,8 @@ import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
 import '../../widgets/glass_back_button.dart';
@@ -104,8 +104,8 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Icon(CupertinoIcons.gamecontroller_fill,
-                  size: 54, color: AppColors.primary),
+              Icon(CupertinoIcons.gamecontroller_fill,
+                  size: 54, color: SenThemeTokens.of(ctx).brandPrimary),
               const SizedBox(height: 12),
               Text(
                 'XÁC NHẬN MUA MÃ THẺ GAME',
@@ -147,6 +147,10 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(ctx),
                       style: OutlinedButton.styleFrom(
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).buttonOutlinedFg,
+                        side: BorderSide(
+                            color: SenThemeTokens.of(ctx).buttonOutlinedBorder),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -182,7 +186,10 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                         );
                       },
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedBg,
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedFg,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -214,7 +221,9 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
-            color: isHighlight ? AppColors.primary : const Color(0xFF1E293B),
+            color: isHighlight
+                ? SenThemeTokens.of(context).brandPrimaryText
+                : const Color(0xFF1E293B),
           ),
         ),
       ],
@@ -318,11 +327,13 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                         duration: const Duration(milliseconds: 150),
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: isSel ? const Color(0xFFEFF6FF) : Colors.white,
+                          color: isSel
+                              ? SenThemeTokens.of(context).chipSelectedBg
+                              : Colors.white,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: isSel
-                                ? AppColors.primary
+                                ? SenThemeTokens.of(context).chipSelectedBorder
                                 : Colors.black.withOpacity(0.08),
                             width: isSel ? 1.5 : 0.5,
                           ),
@@ -336,7 +347,7 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 color: isSel
-                                    ? AppColors.primary
+                                    ? SenThemeTokens.of(context).chipSelectedFg
                                     : const Color(0xFF1E293B),
                               ),
                             ),
@@ -392,11 +403,13 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 150),
                         decoration: BoxDecoration(
-                          color: isSel ? const Color(0xFFEFF6FF) : Colors.white,
+                          color: isSel
+                              ? SenThemeTokens.of(context).chipSelectedBg
+                              : Colors.white,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isSel
-                                ? AppColors.primary
+                                ? SenThemeTokens.of(context).chipSelectedBorder
                                 : Colors.black.withOpacity(0.08),
                             width: isSel ? 1.5 : 0.5,
                           ),
@@ -410,7 +423,7 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: isSel
-                                ? AppColors.primary
+                                ? SenThemeTokens.of(context).chipSelectedFg
                                 : const Color(0xFF1E293B),
                           ),
                         ),
@@ -431,7 +444,10 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                   child: FilledButton(
                     onPressed: _buyCard,
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor:
+                          SenThemeTokens.of(context).resolvedElevatedBg,
+                      foregroundColor:
+                          SenThemeTokens.of(context).resolvedElevatedFg,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16)),
@@ -526,7 +542,10 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                                     );
                                   },
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
+                                    backgroundColor: SenThemeTokens.of(context)
+                                        .resolvedElevatedBg,
+                                    foregroundColor: SenThemeTokens.of(context)
+                                        .resolvedElevatedFg,
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 14, vertical: 8),
                                     shape: RoundedRectangleBorder(
@@ -600,19 +619,21 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                                     const SizedBox(height: 2),
                                     Text(
                                       item['code'] as String,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontFamily: 'Be Vietnam Pro',
                                           fontSize: 15,
                                           fontWeight: FontWeight.w800,
-                                          color: AppColors.primary,
+                                          color: SenThemeTokens.of(context)
+                                              .brandPrimaryText,
                                           letterSpacing: 1.2),
                                     ),
                                   ],
                                 ),
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                       CupertinoIcons.doc_on_clipboard,
-                                      color: AppColors.primary),
+                                      color: SenThemeTokens.of(context)
+                                          .brandPrimary),
                                   onPressed: () {
                                     Clipboard.setData(ClipboardData(
                                         text: item['code'] as String));

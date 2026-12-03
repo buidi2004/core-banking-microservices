@@ -7,6 +7,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/network/realtime_notification_service.dart';
 import '../../core/storage/app_secure_storage.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/sen_theme_tokens.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../data/datasources/remote/profile_remote_datasource.dart';
 import '../../data/datasources/remote/wallet_remote_datasource.dart';
@@ -421,12 +422,12 @@ class _GlobalFloatingNotificationOverlayState
 
   Widget _buildNotificationBanner(FloatingNotificationData notif) {
     final bool isDeduction = (notif.body.contains('PS: -') ||
-            notif.body.contains('PS:-') ||
-            notif.amount < 0 ||
-            (notif.title.toLowerCase().contains('chuyển tiền') &&
-                !notif.title.toLowerCase().contains('nhận')) ||
-            notif.title.toLowerCase().contains('rút tiền') ||
-            notif.title.toLowerCase().contains('thanh toán'));
+        notif.body.contains('PS:-') ||
+        notif.amount < 0 ||
+        (notif.title.toLowerCase().contains('chuyển tiền') &&
+            !notif.title.toLowerCase().contains('nhận')) ||
+        notif.title.toLowerCase().contains('rút tiền') ||
+        notif.title.toLowerCase().contains('thanh toán'));
 
     final bool isAddition = !isDeduction &&
         (notif.body.contains('PS: +') ||
@@ -435,32 +436,32 @@ class _GlobalFloatingNotificationOverlayState
             notif.title.toLowerCase().contains('nạp tiền') ||
             notif.title.toLowerCase().contains('nhận tiền'));
 
-    final bool hasAmount =
-        (notif.amount != 0 || notif.body.contains('PS:'));
+    final bool hasAmount = (notif.amount != 0 || notif.body.contains('PS:'));
 
+    final tokens = SenThemeTokens.of(context);
     final Color accentColor = isAddition
         ? AppColors.emeraldGreen
         : isDeduction
             ? AppColors.error
-            : AppColors.primary;
+            : tokens.brandPrimary;
 
     final Color badgeBg = isAddition
         ? AppColors.successBg
         : isDeduction
             ? AppColors.errorBg
-            : AppColors.infoBg;
+            : tokens.buttonSecondaryBg;
 
     final Color badgeBorder = isAddition
         ? AppColors.successBorder
         : isDeduction
             ? AppColors.errorBorder
-            : AppColors.infoBorder;
+            : tokens.buttonOutlinedBorder.withValues(alpha: 0.35);
 
     final Color badgeText = isAddition
         ? AppColors.successText
         : isDeduction
             ? AppColors.errorText
-            : AppColors.infoText;
+            : tokens.brandPrimaryText;
 
     return Positioned(
       top: 0,
@@ -469,8 +470,7 @@ class _GlobalFloatingNotificationOverlayState
       child: RepaintBoundary(
         child: SafeArea(
           child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: SlideTransition(
               position: _offsetAnimation,
               child: FadeTransition(
@@ -489,429 +489,402 @@ class _GlobalFloatingNotificationOverlayState
                         _dismissTimer?.cancel();
                         _currentNotificationNotifier.value = null;
                       },
-                          child: GestureDetector(
-                            onTap: () => _handleNotificationTap(notif),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: BackdropFilter(
-                                filter:
-                                    ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.97),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color:
-                                          AppColors.primary.withOpacity(0.28),
-                                      width: 0.9,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withOpacity(0.08),
-                                        blurRadius: 14,
-                                        offset: const Offset(0, 5),
+                      child: GestureDetector(
+                        onTap: () => _handleNotificationTap(notif),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.97),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: tokens.brandPrimary
+                                      .withValues(alpha: 0.28),
+                                  width: 0.9,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.08),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 5),
+                                  ),
+                                ],
+                              ),
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 10, 12, 11),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // 1. Top Bar: Badge + Date/Time + Close "X"
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 7, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: badgeBg,
+                                          borderRadius:
+                                              BorderRadius.circular(7),
+                                          border: Border.all(
+                                            color: badgeBorder,
+                                            width: 0.8,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isAddition
+                                                  ? CupertinoIcons
+                                                      .arrow_down_left_circle_fill
+                                                  : isDeduction
+                                                      ? CupertinoIcons
+                                                          .arrow_up_right_circle_fill
+                                                      : CupertinoIcons
+                                                          .bell_fill,
+                                              size: 12,
+                                              color: badgeText,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              hasAmount
+                                                  ? (isAddition
+                                                      ? 'TIỀN VÀO (+)'
+                                                      : isDeduction
+                                                          ? 'TIỀN RA (-)'
+                                                          : 'BIẾN ĐỘNG SỐ DƯ')
+                                                  : 'SENBANK THÔNG BÁO',
+                                              style: AppTheme.font(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: badgeText,
+                                                letterSpacing: 0.4,
+                                                decoration: TextDecoration.none,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            notif.formattedTime ??
+                                                '${notif.timestamp.hour.toString().padLeft(2, '0')}:${notif.timestamp.minute.toString().padLeft(2, '0')} ${notif.timestamp.day.toString().padLeft(2, '0')}/${notif.timestamp.month.toString().padLeft(2, '0')}/${notif.timestamp.year}',
+                                            style: AppTheme.font(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w500,
+                                              color:
+                                                  AppColors.textSecondaryLight,
+                                              decoration: TextDecoration.none,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: _dismissNow,
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(4),
+                                              child: Container(
+                                                width: 22,
+                                                height: 22,
+                                                decoration: const BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: AppColors.dividerLight,
+                                                ),
+                                                child: const Icon(
+                                                  CupertinoIcons.xmark,
+                                                  size: 12,
+                                                  color: AppColors
+                                                      .textSecondaryLight,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
-                                  padding: const EdgeInsets.fromLTRB(
-                                      14, 10, 12, 11),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
+
+                                  const SizedBox(height: 10),
+
+                                  // 2. Title & Amount
+                                  Row(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                        CrossAxisAlignment.center,
                                     children: [
-                                      // 1. Top Bar: Badge + Date/Time + Close "X"
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 7, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: badgeBg,
-                                              borderRadius:
-                                                  BorderRadius.circular(7),
-                                              border: Border.all(
-                                                color: badgeBorder,
-                                                width: 0.8,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  isAddition
-                                                      ? CupertinoIcons
-                                                          .arrow_down_left_circle_fill
-                                                      : isDeduction
-                                                          ? CupertinoIcons
-                                                              .arrow_up_right_circle_fill
-                                                          : CupertinoIcons
-                                                              .bell_fill,
-                                                  size: 12,
-                                                  color: badgeText,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  hasAmount
-                                                      ? (isAddition
-                                                          ? 'TIỀN VÀO (+)'
-                                                          : isDeduction
-                                                              ? 'TIỀN RA (-)'
-                                                              : 'BIẾN ĐỘNG SỐ DƯ')
-                                                      : 'SENBANK THÔNG BÁO',
-                                                  style: AppTheme.font(
-                                                    fontSize: 9.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: badgeText,
-                                                    letterSpacing: 0.4,
-                                                    decoration:
-                                                        TextDecoration.none,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                                      Expanded(
+                                        child: Text(
+                                          notif.title,
+                                          style: AppTheme.font(
+                                            color: AppColors.textPrimaryLight,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14.5,
+                                            decoration: TextDecoration.none,
                                           ),
-                                          Row(
-                                            children: [
-                                              Text(
-                                                notif.formattedTime ??
-                                                    '${notif.timestamp.hour.toString().padLeft(2, '0')}:${notif.timestamp.minute.toString().padLeft(2, '0')} ${notif.timestamp.day.toString().padLeft(2, '0')}/${notif.timestamp.month.toString().padLeft(2, '0')}/${notif.timestamp.year}',
-                                                style: AppTheme.font(
-                                                  fontSize: 10.5,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: AppColors
-                                                      .textSecondaryLight,
-                                                  decoration:
-                                                      TextDecoration.none,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              GestureDetector(
-                                                behavior:
-                                                    HitTestBehavior.opaque,
-                                                onTap: _dismissNow,
-                                                child: Padding(
-                                                  padding:
-                                                      const EdgeInsets.all(4),
-                                                  child: Container(
-                                                    width: 22,
-                                                    height: 22,
-                                                    decoration:
-                                                        const BoxDecoration(
-                                                      shape: BoxShape.circle,
-                                                      color: AppColors
-                                                          .dividerLight,
-                                                    ),
-                                                    child: const Icon(
-                                                      CupertinoIcons.xmark,
-                                                      size: 12,
-                                                      color: AppColors
-                                                          .textSecondaryLight,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-
-                                      const SizedBox(height: 10),
-
-                                      // 2. Title & Amount
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              notif.title,
-                                              style: AppTheme.font(
-                                                color:
-                                                    AppColors.textPrimaryLight,
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 14.5,
-                                                decoration: TextDecoration.none,
-                                              ),
-                                            ),
-                                          ),
-                                          if (hasAmount) ...[
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              '${isAddition ? '+' : isDeduction ? '-' : ''}${CurrencyFormatter.formatVND(notif.amount.abs())}',
-                                              style: AppTheme.font(
-                                                fontSize: 17,
-                                                fontWeight: FontWeight.w800,
-                                                color: accentColor,
-                                                letterSpacing: -0.3,
-                                                decoration: TextDecoration.none,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-
-                                      const SizedBox(height: 9),
-
-                                      // 3. Detailed Information Box (Tên chủ TK, Số tài khoản, Nội dung)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 8.5),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.surfaceLight,
-                                          borderRadius:
-                                              BorderRadius.circular(13),
-                                          border: Border.all(
-                                              color: AppColors.borderLight),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            if (notif.userName != null &&
-                                                notif.userName!.isNotEmpty) ...[
-                                              Row(
-                                                children: [
-                                                  const Icon(
-                                                      CupertinoIcons
-                                                          .person_fill,
-                                                      size: 14,
-                                                      color: AppColors.primary),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    'Chủ TK: ',
-                                                    style: AppTheme.font(
-                                                      fontSize: 11.5,
-                                                      color: AppColors
-                                                          .textSecondaryLight,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                      decoration:
-                                                          TextDecoration.none,
-                                                    ),
-                                                  ),
-                                                  Expanded(
-                                                    child: Text(
-                                                      notif.userName!
-                                                          .toUpperCase(),
-                                                      style: AppTheme.font(
-                                                        fontSize: 11.5,
-                                                        color: AppColors
-                                                            .textPrimaryLight,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        decoration:
-                                                            TextDecoration.none,
-                                                      ),
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 4.5),
-                                            ],
-                                            if (notif.accountNumber != null &&
-                                                notif.accountNumber!
-                                                    .isNotEmpty) ...[
-                                              Row(
-                                                children: [
-                                                  const Icon(
-                                                      CupertinoIcons
-                                                          .creditcard_fill,
-                                                      size: 14,
-                                                      color: AppColors.primary),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    'Số tài khoản: ',
-                                                    style: AppTheme.font(
-                                                      fontSize: 11.5,
-                                                      color: AppColors
-                                                          .textSecondaryLight,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                      decoration:
-                                                          TextDecoration.none,
-                                                    ),
-                                                  ),
-                                                  Expanded(
-                                                    child: Text(
-                                                      '${notif.accountNumber} (Ví Sen Hồng)',
-                                                      style: AppTheme.font(
-                                                        fontSize: 11.5,
-                                                        color: AppColors
-                                                            .textPrimaryLight,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        decoration:
-                                                            TextDecoration.none,
-                                                      ),
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 4.5),
-                                            ],
-                                            Row(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                const Padding(
-                                                  padding:
-                                                      EdgeInsets.only(top: 1.5),
-                                                  child: Icon(
-                                                      CupertinoIcons
-                                                          .chat_bubble_text_fill,
-                                                      size: 14,
-                                                      color: AppColors.primary),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  'Nội dung: ',
-                                                  style: AppTheme.font(
-                                                    fontSize: 11.5,
-                                                    color: AppColors
-                                                        .textSecondaryLight,
-                                                    fontWeight: FontWeight.w500,
-                                                    decoration:
-                                                        TextDecoration.none,
-                                                  ),
-                                                ),
-                                                Expanded(
-                                                  child: Text(
-                                                    (notif.note != null &&
-                                                            notif.note!
-                                                                .isNotEmpty)
-                                                        ? notif.note!
-                                                        : notif.body,
-                                                    style: AppTheme.font(
-                                                      fontSize: 11.5,
-                                                      color: AppColors
-                                                          .textPrimaryLight,
-                                                      height: 1.3,
-                                                      decoration:
-                                                          TextDecoration.none,
-                                                    ),
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
                                         ),
                                       ),
-
-                                      // 4. Highlighted Current Balance
-                                      if (notif.currentBalance != null &&
-                                          notif.currentBalance!.isNotEmpty) ...[
-                                        const SizedBox(height: 8.5),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 12, vertical: 7),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.infoTealBg,
-                                            borderRadius:
-                                                BorderRadius.circular(11),
-                                            border: Border.all(
-                                                color:
-                                                    AppColors.infoTealBorder),
-                                          ),
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  const Icon(
-                                                      CupertinoIcons
-                                                          .money_dollar_circle_fill,
-                                                      size: 15,
-                                                      color: AppColors
-                                                          .infoTealText),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    'Số dư hiện tại:',
-                                                    style: AppTheme.font(
-                                                      fontSize: 11.5,
-                                                      color: AppColors
-                                                          .infoTealText,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      decoration:
-                                                          TextDecoration.none,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              Text(
-                                                notif.currentBalance!
-                                                            .contains('VND') ||
-                                                        notif.currentBalance!
-                                                            .contains('đ')
-                                                    ? notif.currentBalance!
-                                                    : '${notif.currentBalance} VND',
-                                                style: AppTheme.font(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: AppColors.infoTealText,
-                                                  decoration:
-                                                      TextDecoration.none,
-                                                ),
-                                              ),
-                                            ],
+                                      if (hasAmount) ...[
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '${isAddition ? '+' : isDeduction ? '-' : ''}${CurrencyFormatter.formatVND(notif.amount.abs())}',
+                                          style: AppTheme.font(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w800,
+                                            color: accentColor,
+                                            letterSpacing: -0.3,
+                                            decoration: TextDecoration.none,
                                           ),
                                         ),
                                       ],
+                                    ],
+                                  ),
 
-                                      const SizedBox(height: 8.5),
+                                  const SizedBox(height: 9),
 
-                                      // 5. Footer
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          if (notif.txId != null &&
-                                              notif.txId!.isNotEmpty)
-                                            Text(
-                                              'Mã GD: ${notif.txId!.length > 16 ? notif.txId!.substring(0, 16) : notif.txId}...',
-                                              style: AppTheme.font(
-                                                fontSize: 10,
-                                                color: AppColors.textMutedLight,
-                                                decoration: TextDecoration.none,
-                                              ),
-                                            )
-                                          else
-                                            const SizedBox.shrink(),
+                                  // 3. Detailed Information Box (Tên chủ TK, Số tài khoản, Nội dung)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 8.5),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceLight,
+                                      borderRadius: BorderRadius.circular(13),
+                                      border: Border.all(
+                                          color: AppColors.borderLight),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (notif.userName != null &&
+                                            notif.userName!.isNotEmpty) ...[
                                           Row(
                                             children: [
+                                              Icon(CupertinoIcons.person_fill,
+                                                  size: 14,
+                                                  color: tokens.brandPrimary),
+                                              const SizedBox(width: 6),
                                               Text(
-                                                'Chạm để xem chi tiết',
+                                                'Chủ TK: ',
                                                 style: AppTheme.font(
-                                                  fontSize: 10.5,
-                                                  color: AppColors.primary,
-                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 11.5,
+                                                  color: AppColors
+                                                      .textSecondaryLight,
+                                                  fontWeight: FontWeight.w500,
                                                   decoration:
                                                       TextDecoration.none,
                                                 ),
                                               ),
-                                              const SizedBox(width: 3),
-                                              const Icon(
-                                                  CupertinoIcons.chevron_right,
-                                                  size: 12,
-                                                  color: AppColors.primary),
+                                              Expanded(
+                                                child: Text(
+                                                  notif.userName!.toUpperCase(),
+                                                  style: AppTheme.font(
+                                                    fontSize: 11.5,
+                                                    color: AppColors
+                                                        .textPrimaryLight,
+                                                    fontWeight: FontWeight.w700,
+                                                    decoration:
+                                                        TextDecoration.none,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
                                             ],
                                           ),
+                                          const SizedBox(height: 4.5),
+                                        ],
+                                        if (notif.accountNumber != null &&
+                                            notif
+                                                .accountNumber!.isNotEmpty) ...[
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                  CupertinoIcons
+                                                      .creditcard_fill,
+                                                  size: 14,
+                                                  color: tokens.brandPrimary),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'Số tài khoản: ',
+                                                style: AppTheme.font(
+                                                  fontSize: 11.5,
+                                                  color: AppColors
+                                                      .textSecondaryLight,
+                                                  fontWeight: FontWeight.w500,
+                                                  decoration:
+                                                      TextDecoration.none,
+                                                ),
+                                              ),
+                                              Expanded(
+                                                child: Text(
+                                                  '${notif.accountNumber} (Ví Sen Hồng)',
+                                                  style: AppTheme.font(
+                                                    fontSize: 11.5,
+                                                    color: AppColors
+                                                        .textPrimaryLight,
+                                                    fontWeight: FontWeight.w600,
+                                                    decoration:
+                                                        TextDecoration.none,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4.5),
+                                        ],
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  top: 1.5),
+                                              child: Icon(
+                                                  CupertinoIcons
+                                                      .chat_bubble_text_fill,
+                                                  size: 14,
+                                                  color: tokens.brandPrimary),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              'Nội dung: ',
+                                              style: AppTheme.font(
+                                                fontSize: 11.5,
+                                                color: AppColors
+                                                    .textSecondaryLight,
+                                                fontWeight: FontWeight.w500,
+                                                decoration: TextDecoration.none,
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                (notif.note != null &&
+                                                        notif.note!.isNotEmpty)
+                                                    ? notif.note!
+                                                    : notif.body,
+                                                style: AppTheme.font(
+                                                  fontSize: 11.5,
+                                                  color: AppColors
+                                                      .textPrimaryLight,
+                                                  height: 1.3,
+                                                  decoration:
+                                                      TextDecoration.none,
+                                                ),
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // 4. Highlighted Current Balance
+                                  if (notif.currentBalance != null &&
+                                      notif.currentBalance!.isNotEmpty) ...[
+                                    const SizedBox(height: 8.5),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: tokens.buttonSecondaryBg,
+                                        borderRadius: BorderRadius.circular(11),
+                                        border: Border.all(
+                                            color: tokens.buttonOutlinedBorder
+                                                .withValues(alpha: 0.35)),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                  CupertinoIcons
+                                                      .money_dollar_circle_fill,
+                                                  size: 15,
+                                                  color:
+                                                      tokens.brandPrimaryText),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'Số dư hiện tại:',
+                                                style: AppTheme.font(
+                                                  fontSize: 11.5,
+                                                  color:
+                                                      tokens.brandPrimaryText,
+                                                  fontWeight: FontWeight.w600,
+                                                  decoration:
+                                                      TextDecoration.none,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          Text(
+                                            notif.currentBalance!
+                                                        .contains('VND') ||
+                                                    notif.currentBalance!
+                                                        .contains('đ')
+                                                ? notif.currentBalance!
+                                                : '${notif.currentBalance} VND',
+                                            style: AppTheme.font(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                              color: tokens.brandPrimaryText,
+                                              decoration: TextDecoration.none,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+
+                                  const SizedBox(height: 8.5),
+
+                                  // 5. Footer
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      if (notif.txId != null &&
+                                          notif.txId!.isNotEmpty)
+                                        Text(
+                                          'Mã GD: ${notif.txId!.length > 16 ? notif.txId!.substring(0, 16) : notif.txId}...',
+                                          style: AppTheme.font(
+                                            fontSize: 10,
+                                            color: AppColors.textMutedLight,
+                                            decoration: TextDecoration.none,
+                                          ),
+                                        )
+                                      else
+                                        const SizedBox.shrink(),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            'Chạm để xem chi tiết',
+                                            style: AppTheme.font(
+                                              fontSize: 10.5,
+                                              color: tokens.brandPrimaryText,
+                                              fontWeight: FontWeight.w700,
+                                              decoration: TextDecoration.none,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Icon(CupertinoIcons.chevron_right,
+                                              size: 12,
+                                              color: tokens.brandPrimaryText),
                                         ],
                                       ),
                                     ],
                                   ),
-                                ),
+                                ],
                               ),
                             ),
                           ),
@@ -923,6 +896,8 @@ class _GlobalFloatingNotificationOverlayState
               ),
             ),
           ),
+        ),
+      ),
     );
   }
 }

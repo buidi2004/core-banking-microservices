@@ -7,10 +7,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/constants/api_constants.dart';
 import 'package:sen_hong_bank/core/network/dio_client.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/chat_icon_mapper.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/theme_mesh_background.dart';
 
 class LiveChatScreen extends StatefulWidget {
   final String? originScreen;
@@ -173,131 +175,134 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      color: AppColors.infoBg,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.support_agent_rounded,
-                        color: AppColors.primary, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Tổng Đài CSKH 24/7',
-                            style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimaryLight)),
-                        Text('Ngân hàng Số Sen Hồng • Phục vụ toàn quốc',
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondaryLight)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.borderLight, width: 0.8),
-                ),
-                child: const Column(
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Hotline CSKH (Miễn cước):',
-                            style: TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondaryLight)),
-                        Text('1900 736 466',
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primaryText)),
-                      ],
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: tokens.buttonSecondaryBg,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.support_agent_rounded,
+                          color: tokens.brandPrimary, size: 22),
                     ),
-                    SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Khóa thẻ / Sự cố khẩn cấp:',
-                            style: TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondaryLight)),
-                        Text('(028) 3822 6688',
-                            style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimaryLight)),
-                      ],
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Tổng Đài CSKH 24/7',
+                              style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimaryLight)),
+                          Text('Ngân hàng Số Sen Hồng • Phục vụ toàn quốc',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondaryLight)),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Clipboard.setData(
-                        const ClipboardData(text: '1900736466'));
-                    HapticFeedback.mediumImpact();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: const Row(
-                          children: [
-                            Icon(Icons.phone_in_talk,
-                                color: Colors.white, size: 18),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text('Đã sao chép Hotline: 1900 736 466'),
-                            ),
-                          ],
-                        ),
-                        backgroundColor: AppColors.brandNavy,
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.borderLight, width: 0.8),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Hotline CSKH (Miễn cước):',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondaryLight)),
+                          Text('1900 736 466',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: tokens.brandPrimaryText)),
+                        ],
                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.copy_rounded, size: 18),
-                  label: const Text('Sao chép Hotline 1900 736 466',
-                      style: TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      const SizedBox(height: 10),
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Khóa thẻ / Sự cố khẩn cấp:',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondaryLight)),
+                          Text('(028) 3822 6688',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimaryLight)),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Clipboard.setData(
+                          const ClipboardData(text: '1900736466'));
+                      HapticFeedback.mediumImpact();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: const Row(
+                            children: [
+                              Icon(Icons.phone_in_talk,
+                                  color: Colors.white, size: 18),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text('Đã sao chép Hotline: 1900 736 466'),
+                              ),
+                            ],
+                          ),
+                          backgroundColor: tokens.brandPrimaryDark,
+                          behavior: SnackBarBehavior.floating,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Sao chép Hotline 1900 736 466',
+                        style: TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: tokens.resolvedElevatedBg,
+                      foregroundColor: tokens.resolvedElevatedFg,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -307,11 +312,12 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.refresh_rounded, color: AppColors.primary, size: 22),
-            SizedBox(width: 8),
-            Expanded(
+            Icon(Icons.refresh_rounded,
+                color: SenThemeTokens.of(ctx).brandPrimary, size: 22),
+            const SizedBox(width: 8),
+            const Expanded(
               child: Text('Làm mới cuộc trò chuyện',
                   style: TextStyle(
                       fontSize: 16,
@@ -359,8 +365,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
               HapticFeedback.mediumImpact();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+              foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8)),
             ),
@@ -385,16 +391,11 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return GlassPage(
       transitionCornerRadius:
           defaultTargetPlatform == TargetPlatform.iOS ? null : 0.0,
-      background: Image.asset(
-        'assets/images/glass_background_pattern.png',
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        cacheWidth: 720,
-      ),
+      background: const ThemeMeshBackground(),
       statusBarStyle: GlassStatusBarStyle.dark,
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -473,9 +474,9 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                         horizontal: 11, vertical: 11),
                     items: [
                       GlassButtonGroupItem(
-                        icon: const Icon(
+                        icon: Icon(
                           LucideIcons.phoneCall,
-                          color: AppColors.primaryText,
+                          color: tokens.brandPrimaryText,
                         ),
                         label: 'Gọi Tổng đài CSKH 1900-SENHONG',
                         onTap: () {
@@ -522,8 +523,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(LucideIcons.info,
-                              size: 15, color: AppColors.primary),
+                          Icon(LucideIcons.info,
+                              size: 15, color: tokens.brandPrimary),
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
@@ -595,23 +596,23 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                     ),
                                   ],
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
+                                    const Text(
                                       'Trợ lý AI đang suy nghĩ...',
                                       style: TextStyle(
                                           fontSize: 12,
                                           color: AppColors.textSecondaryLight,
                                           fontStyle: FontStyle.italic),
                                     ),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                     SizedBox(
                                       width: 12,
                                       height: 12,
                                       child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: AppColors.primary),
+                                          color: tokens.brandPrimary),
                                     ),
                                   ],
                                 ),
@@ -643,7 +644,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                     ],
                                   ),
                                   behavior: SnackBarBehavior.floating,
-                                  backgroundColor: AppColors.brandNavy,
+                                  backgroundColor: tokens.brandPrimaryDark,
                                   duration: const Duration(seconds: 2),
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10)),
@@ -659,10 +660,10 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                 horizontal: 16, vertical: 12),
                             decoration: BoxDecoration(
                               gradient: isUser
-                                  ? const LinearGradient(
+                                  ? LinearGradient(
                                       colors: [
-                                        AppColors.primaryDark,
-                                        AppColors.primary,
+                                        tokens.brandPrimaryDark,
+                                        tokens.brandPrimary,
                                       ],
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
@@ -698,14 +699,15 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                     padding: const EdgeInsets.only(bottom: 5),
                                     child: Text(
                                       msg['name']!,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11.5,
-                                        color: AppColors.primaryText,
+                                        color: tokens.brandPrimaryText,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                   ),
-                                _buildMessageContent(msg['text']!, isUser),
+                                _buildMessageContent(
+                                    msg['text']!, isUser, tokens),
                                 if (!isUser && msg['action'] != null) ...[
                                   const SizedBox(height: 10),
                                   GestureDetector(
@@ -727,20 +729,21 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 8),
                                       decoration: BoxDecoration(
-                                        color: AppColors.infoBg,
+                                        color: tokens.buttonSecondaryBg,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: AppColors.infoBorder,
+                                          color: tokens.buttonOutlinedBorder
+                                              .withValues(alpha: 0.35),
                                           width: 0.8,
                                         ),
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const Icon(
+                                          Icon(
                                             LucideIcons.arrowUpRight,
                                             size: 15,
-                                            color: AppColors.primaryText,
+                                            color: tokens.brandPrimaryText,
                                           ),
                                           const SizedBox(width: 6),
                                           Flexible(
@@ -748,10 +751,10 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                               msg['action']['label']
                                                       ?.toString() ??
                                                   'Xem chi tiết',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w600,
-                                                color: AppColors.primaryText,
+                                                color: tokens.brandPrimaryText,
                                               ),
                                             ),
                                           ),
@@ -824,10 +827,10 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
                               ),
-                              avatar: const Icon(
+                              avatar: Icon(
                                 LucideIcons.sparkles,
                                 size: 13,
-                                color: AppColors.primaryText,
+                                color: tokens.brandPrimaryText,
                               ),
                               label: Text(
                                 qr,
@@ -963,17 +966,17 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                           alignment: Alignment.center,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
-                                            gradient: const LinearGradient(
+                                            gradient: LinearGradient(
                                               begin: Alignment.topLeft,
                                               end: Alignment.bottomRight,
                                               colors: [
-                                                AppColors.primaryDark,
-                                                AppColors.primary,
+                                                tokens.brandPrimaryDark,
+                                                tokens.brandPrimary,
                                               ],
                                             ),
                                             boxShadow: [
                                               BoxShadow(
-                                                color: AppColors.primary
+                                                color: tokens.brandPrimary
                                                     .withValues(alpha: 0.25),
                                                 blurRadius: 8,
                                                 offset: const Offset(0, 2),
@@ -1016,7 +1019,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     );
   }
 
-  Widget _buildMessageContent(String text, bool isUser) {
+  Widget _buildMessageContent(
+      String text, bool isUser, SenThemeTokens tokens) {
     final baseColor = isUser ? Colors.white : AppColors.textPrimaryLight;
     final lines = text.split('\n');
     final spans = <InlineSpan>[];
@@ -1030,7 +1034,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         continue;
       }
 
-      final inlineSpans = _parseInlineMarkdown(line, baseColor, isUser);
+      final inlineSpans =
+          _parseInlineMarkdown(line, baseColor, isUser, tokens);
       spans.addAll(inlineSpans);
 
       if (i < lines.length - 1) {
@@ -1049,7 +1054,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
   }
 
   List<InlineSpan> _parseInlineMarkdown(
-      String line, Color baseColor, bool isUser) {
+      String line, Color baseColor, bool isUser, SenThemeTokens tokens) {
     final spans = <InlineSpan>[];
     final regex = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)');
     int lastMatchEnd = 0;
@@ -1086,7 +1091,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
             color: isUser
                 ? Colors.white
                 : (isFinancialHighlight
-                    ? AppColors.primaryText
+                    ? tokens.brandPrimaryText
                     : AppColors.textPrimaryLight),
             fontWeight: FontWeight.bold,
           ),
@@ -1101,7 +1106,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
             decoration: BoxDecoration(
               color: isUser
                   ? Colors.white.withValues(alpha: 0.2)
-                  : AppColors.infoBg,
+                  : tokens.buttonSecondaryBg,
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
@@ -1109,7 +1114,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: isUser ? Colors.white : AppColors.primaryText,
+                color: isUser ? Colors.white : tokens.brandPrimaryText,
                 fontFamily: 'monospace',
               ),
             ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
@@ -81,6 +82,8 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
         ? '$_accountNumber • STK: $_accountNumber'
         : 'Ví Sen Hồng';
 
+    final tokens = SenThemeTokens.of(context);
+    final headerBorder = Color.lerp(tokens.accentGlow, Colors.white, 0.36)!;
     return Drawer(
       backgroundColor: AppColors.textPrimaryLight,
       child: SafeArea(
@@ -92,17 +95,16 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    AppColors.balanceCardGradient.colors.first,
-                    AppColors.primaryDark,
-                    AppColors.primary
+                    tokens.balanceCardColors.first,
+                    tokens.brandPrimaryDark,
+                    tokens.brandPrimary,
                   ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 border: Border(
                   bottom: BorderSide(
-                      color: AppColors.bottomBarCyan.withOpacity(0.4),
-                      width: 1.5),
+                      color: headerBorder.withValues(alpha: 0.45), width: 1.5),
                 ),
               ),
               child: Column(
@@ -304,7 +306,11 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
     return Material(
         type: MaterialType.transparency,
         child: ListTile(
-          leading: Icon(icon, color: AppColors.primaryText, size: 20),
+          leading: Icon(
+            icon,
+            color: SenThemeTokens.of(context).brandPrimaryText,
+            size: 20,
+          ),
           title: Text(title,
               style:
                   AppTypography.bodyMedium(color: AppColors.textPrimaryLight)),

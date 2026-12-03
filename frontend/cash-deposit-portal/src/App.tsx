@@ -23,7 +23,8 @@ import { LedgerAuditLogManagement } from './components/LedgerAuditLogManagement'
 import { CardManagement } from './components/CardManagement';
 import { ReconciliationManagement } from './components/ReconciliationManagement';
 import { RiskLimitManagement } from './components/RiskLimitManagement';
-import { Wallet, FileText, Scale, Users, PiggyBank, Headphones, ShieldAlert, ShieldCheck, UserCheck, ScrollText, Layers, X, AlertCircle, CreditCard, FileSpreadsheet } from 'lucide-react';
+import { BannerManagement } from './components/BannerManagement';
+import { Wallet, FileText, Scale, Users, PiggyBank, Headphones, ShieldAlert, ShieldCheck, UserCheck, ScrollText, Layers, X, AlertCircle, CreditCard, FileSpreadsheet, Megaphone } from 'lucide-react';
 import { realtimeNotificationManager, RealtimeNotification } from './realtime';
 import { formatCurrency } from './utils';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
@@ -291,6 +292,12 @@ export default function App() {
       icon: Headphones,
     },
     {
+      id: 'BANNERS' as const,
+      category: 'CUSTOMERS' as const,
+      label: 'Banner & Ưu Đãi',
+      icon: Megaphone,
+    },
+    {
       id: 'AML' as const,
       category: 'LEDGER_GOVERNANCE' as const,
       label: 'Hồ Sơ AML / PCRT',
@@ -323,7 +330,7 @@ export default function App() {
   ], [loans]);
 
   const categories = useMemo(() => [
-    { id: 'ALL' as const, label: 'Tất cả nghiệp vụ (13)' },
+    { id: 'ALL' as const, label: 'Tất cả nghiệp vụ (14)' },
     { id: 'OPERATIONS' as const, label: 'Giao dịch quầy' },
     { id: 'LENDING' as const, label: 'Tín dụng & Tiết kiệm' },
     { id: 'CUSTOMERS' as const, label: 'Khách hàng' },
@@ -651,6 +658,10 @@ export default function App() {
 
         {activeTab === 'AUDIT' && (
           <LedgerAuditLogManagement currentStaff={currentStaff} />
+        )}
+
+        {activeTab === 'BANNERS' && (
+          <BannerManagement currentStaff={currentStaff} />
         )}
       {/* Modal In Biên Lai */}
       {receiptDeposit && (

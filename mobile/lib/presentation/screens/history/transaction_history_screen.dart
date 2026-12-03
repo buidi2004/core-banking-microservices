@@ -7,6 +7,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
@@ -241,11 +242,11 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Tệp: $fileName ($fileSizeKb KB)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w600,
-                    color: AppColors.primaryLight,
+                    color: SenThemeTokens.of(ctx).brandPrimaryText,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -281,8 +282,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   child: ElevatedButton(
                     onPressed: () => Navigator.pop(ctx),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryLight,
-                      foregroundColor: Colors.white,
+                      backgroundColor:
+                          SenThemeTokens.of(ctx).resolvedElevatedBg,
+                      foregroundColor:
+                          SenThemeTokens.of(ctx).resolvedElevatedFg,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
@@ -344,13 +347,14 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         : CupertinoIcons.arrow_up_circle_fill;
   }
 
-  Color _getTransactionColor(Map<String, dynamic> tx) {
+  Color _getTransactionColor(Map<String, dynamic> tx, SenThemeTokens tokens) {
     final isPositive = ((tx['amount'] as num?)?.toDouble() ?? 0.0) > 0;
-    return isPositive ? AppColors.successTextLight : AppColors.primary;
+    return isPositive ? AppColors.successTextLight : tokens.brandPrimary;
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -454,10 +458,13 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             leading: Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                  color: AppColors.primary.withOpacity(0.12),
+                                  color: SenThemeTokens.of(ctx)
+                                      .buttonSecondaryBg,
                                   borderRadius: BorderRadius.circular(10)),
-                              child: const Icon(CupertinoIcons.doc_text_fill,
-                                  color: AppColors.primaryText, size: 22),
+                              child: Icon(CupertinoIcons.doc_text_fill,
+                                  color:
+                                      SenThemeTokens.of(ctx).brandPrimaryText,
+                                  size: 22),
                             ),
                             title: const Text('Tải file CSV (.CSV)',
                                 style: TextStyle(
@@ -478,8 +485,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 ),
               );
             },
-            icon: const Icon(CupertinoIcons.arrow_down_doc_fill,
-                color: AppColors.primaryLight),
+            icon: Icon(CupertinoIcons.arrow_down_doc_fill,
+                color: tokens.brandPrimary),
             tooltip: 'Xuất sao kê',
           ),
         ],
@@ -508,12 +515,12 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? AppColors.primary
+                              ? tokens.chipSelectedBg
                               : Colors.white.withOpacity(0.9),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: isSelected
-                                ? AppColors.primary
+                                ? tokens.chipSelectedBorder
                                 : AppColors.borderLight,
                             width: isSelected ? 1.5 : 1.0,
                           ),
@@ -522,7 +529,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                           _filters[idx],
                           style: TextStyle(
                             color: isSelected
-                                ? Colors.white
+                                ? tokens.chipSelectedFg
                                 : AppColors.textPrimaryLight,
                             fontWeight: isSelected
                                 ? FontWeight.bold
@@ -553,13 +560,13 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   key:
                       ValueKey('filter_${_selectedFilter}_loading_$_isLoading'),
                   child: _isLoading
-                      ? const Center(
+                      ? Center(
                           child: CircularProgressIndicator(
-                              color: AppColors.primaryLight))
+                              color: tokens.brandPrimary))
                       : _allTransactions.isEmpty
                           ? RefreshIndicator(
                               onRefresh: () => _loadTransactions(refresh: true),
-                              color: AppColors.primary,
+                              color: tokens.brandPrimary,
                               child: ListView(
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 children: [
@@ -594,7 +601,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             )
                           : RefreshIndicator(
                               onRefresh: () => _loadTransactions(refresh: true),
-                              color: AppColors.primary,
+                              color: tokens.brandPrimary,
                               child: ListView.builder(
                                 controller: _scrollController,
                                 cacheExtent: 420,
@@ -606,16 +613,16 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                 itemBuilder: (context, index) {
                                   if (index == _allTransactions.length) {
                                     if (_isLoadingMore) {
-                                      return const Padding(
-                                        padding:
-                                            EdgeInsets.symmetric(vertical: 16),
+                                      return Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 16),
                                         child: Center(
                                           child: SizedBox(
                                             width: 24,
                                             height: 24,
                                             child: CircularProgressIndicator(
                                                 strokeWidth: 2,
-                                                color: AppColors.primaryLight),
+                                                color: tokens.brandPrimary),
                                           ),
                                         ),
                                       );
@@ -639,7 +646,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                   final double amount = rawAmount.toDouble();
                                   final isPositive = amount > 0;
                                   final txIcon = _getTransactionIcon(tx);
-                                  final txColor = _getTransactionColor(tx);
+                                  final txColor =
+                                      _getTransactionColor(tx, tokens);
                                   final formattedDate =
                                       _formatTxDate(tx['date']?.toString());
                                   final desc = (tx['desc'] ?? tx['note'] ?? '')
@@ -808,7 +816,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                                                 'SUCCESS'
                                                             ? AppColors
                                                                 .emeraldGreen
-                                                            : AppColors.primary)
+                                                            : tokens.brandPrimary)
                                                         .withOpacity(0.12),
                                                     borderRadius:
                                                         BorderRadius.circular(
@@ -826,8 +834,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                                               'SUCCESS'
                                                           ? AppColors
                                                               .emeraldGreenLight
-                                                          : AppColors
-                                                              .primaryLight,
+                                                          : tokens
+                                                              .brandPrimaryText,
                                                     ),
                                                   ),
                                                 ),

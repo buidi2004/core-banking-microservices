@@ -67,6 +67,7 @@ flutter:
   shaders:
     - shaders/mesh_drift.frag
     - shaders/splash_aura.frag
+    - shaders/theme_mesh.frag
   assets:
     - assets/images/
     - assets/images/banners/

@@ -69,11 +69,13 @@ PRIMARY_COUNT=$(grep -r "AppColors\.primary[^DLT]" mobile/lib/presentation/scree
 PRIMARY_DARK_COUNT=$(grep -r "AppColors\.primaryDark" mobile/lib/presentation/screens/ --include="*.dart" | wc -l)
 PRIMARY_LIGHT_COUNT=$(grep -r "AppColors\.primaryLight" mobile/lib/presentation/screens/ --include="*.dart" | wc -l)
 PRIMARY_TEXT_COUNT=$(grep -r "AppColors\.primaryText" mobile/lib/presentation/screens/ --include="*.dart" | wc -l)
+THEME_TOKEN_COUNT=$(grep -r "SenThemeTokens\|SenPrimaryButton\|SenSecondaryButton" mobile/lib/presentation/ --include="*.dart" | wc -l)
 
-echo "AppColors.primary (Button/Link): $PRIMARY_COUNT lần"
-echo "AppColors.primaryDark (Body): $PRIMARY_DARK_COUNT lần"
-echo "AppColors.primaryLight (Accent): $PRIMARY_LIGHT_COUNT lần"
-echo "AppColors.primaryText (Header): $PRIMARY_TEXT_COUNT lần"
+echo "AppColors.primary (Static): $PRIMARY_COUNT lần"
+echo "AppColors.primaryDark (Static): $PRIMARY_DARK_COUNT lần"
+echo "AppColors.primaryLight (Static): $PRIMARY_LIGHT_COUNT lần"
+echo "AppColors.primaryText (Static): $PRIMARY_TEXT_COUNT lần"
+echo "SenThemeTokens / Sen*Button (Dynamic): $THEME_TOKEN_COUNT lần"
 echo ""
 
 # 8. Text widget analysis

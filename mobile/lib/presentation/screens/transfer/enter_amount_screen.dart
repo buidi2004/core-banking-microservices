@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
@@ -242,6 +243,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
   }
 
   Widget _buildRecipientCard() {
+    final tokens = SenThemeTokens.of(context);
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -252,16 +254,16 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppColors.infoBg,
+                color: tokens.buttonSecondaryBg,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: AppColors.infoBorder,
+                  color: tokens.brandPrimary.withValues(alpha: 0.30),
                   width: 1,
                 ),
               ),
-              child: const Icon(
+              child: Icon(
                 LucideIcons.userCheck,
-                color: AppColors.primaryText,
+                color: tokens.brandPrimaryText,
                 size: 20,
               ),
             ),
@@ -332,6 +334,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
   }
 
   Widget _buildAmountInputCard(double amountVal) {
+    final tokens = SenThemeTokens.of(context);
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -409,11 +412,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                 const SizedBox(height: 4),
                 Text(
                   CurrencyFormatter.formatVND(amountVal),
-                  style: const TextStyle(
-                    color: AppColors.primaryText,
+                  style: TextStyle(
+                    color: tokens.brandPrimaryText,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -436,22 +439,22 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppColors.infoBg,
+                    color: tokens.buttonSecondaryBg,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: AppColors.infoBorder,
+                      color: tokens.brandPrimary.withValues(alpha: 0.30),
                       width: 0.8,
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(
                         LucideIcons.shieldCheck,
-                        color: AppColors.primaryText,
+                        color: tokens.brandPrimaryText,
                         size: 16,
                       ),
-                      SizedBox(width: 8),
-                      Expanded(
+                      const SizedBox(width: 8),
+                      const Expanded(
                         child: Text(
                           'Theo QĐ 2345/QĐ-NHNN: Giao dịch từ 10.000.000 đ yêu cầu xác thực khuôn mặt sinh trắc học FaceID.',
                           style: TextStyle(
@@ -485,10 +488,10 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                     const SizedBox(width: 6),
                     InkWell(
                       onTap: () => context.push('/deposit'),
-                      child: const Text(
+                      child: Text(
                         'Nạp thêm',
                         style: TextStyle(
-                          color: AppColors.primaryText,
+                          color: tokens.brandPrimaryText,
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -563,18 +566,19 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
   }
 
   Widget _buildGreetingCardsSection() {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           children: [
             Icon(
               LucideIcons.mail,
-              color: AppColors.primaryText,
+              color: tokens.brandPrimaryText,
               size: 16,
             ),
-            SizedBox(width: 6),
-            Expanded(
+            const SizedBox(width: 6),
+            const Expanded(
               child: Text(
                 'Thiệp Chúc Mừng Điện Tử (E-Cards)',
                 style: TextStyle(
@@ -614,12 +618,12 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? AppColors.infoBg
+                        ? tokens.buttonSecondaryBg
                         : Colors.white.withValues(alpha: 0.78),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isSelected
-                          ? AppColors.primaryDark
+                          ? tokens.brandPrimaryDark
                           : Colors.black.withValues(alpha: 0.08),
                       width: isSelected ? 1.4 : 0.8,
                     ),
@@ -632,12 +636,12 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                         height: 34,
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? AppColors.primaryText.withValues(alpha: 0.10)
+                              ? tokens.brandPrimaryText.withValues(alpha: 0.10)
                               : AppColors.surfaceLight,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: isSelected
-                                ? AppColors.infoBorder
+                                ? tokens.brandPrimary.withValues(alpha: 0.35)
                                 : Colors.black.withValues(alpha: 0.06),
                             width: 0.6,
                           ),
@@ -646,7 +650,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                         child: Icon(
                           card.icon,
                           color: isSelected
-                              ? AppColors.primaryText
+                              ? tokens.brandPrimaryText
                               : AppColors.textSecondaryLight,
                           size: 17,
                         ),
@@ -658,7 +662,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: isSelected
-                              ? AppColors.primaryText
+                              ? tokens.brandPrimaryText
                               : AppColors.textPrimaryLight,
                           fontSize: 11.5,
                           fontWeight:
@@ -677,9 +681,10 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
   }
 
   Widget _buildDailyLimitCard(double remainingLimit) {
+    final tokens = SenThemeTokens.of(context);
     final progress = (_usedLimitToday / _dailyLimit).clamp(0.0, 1.0);
     final barColor =
-        progress >= 0.9 ? AppColors.warning : AppColors.primaryDark;
+        progress >= 0.9 ? AppColors.warning : tokens.brandPrimary;
 
     return GlassCard(
       quality: GlassQuality.standard,
@@ -691,16 +696,16 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Row(
                     children: [
                       Icon(
                         LucideIcons.gauge,
-                        color: AppColors.primaryText,
+                        color: tokens.brandPrimaryText,
                         size: 16,
                       ),
-                      SizedBox(width: 8),
-                      Expanded(
+                      const SizedBox(width: 8),
+                      const Expanded(
                         child: Text(
                           'Hạn mức chuyển khoản hôm nay',
                           style: TextStyle(
@@ -717,11 +722,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                 const SizedBox(width: 8),
                 Text(
                   '${(progress * 100).toInt()}%',
-                  style: const TextStyle(
-                    color: AppColors.primaryText,
+                  style: TextStyle(
+                    color: tokens.brandPrimaryText,
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -756,11 +761,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                     'Còn lại: ${CurrencyFormatter.formatVND(remainingLimit)}',
                     textAlign: TextAlign.right,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.primaryText,
+                    style: TextStyle(
+                      color: tokens.brandPrimaryText,
                       fontWeight: FontWeight.w700,
                       fontSize: 12,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -803,8 +808,9 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide:
-                  const BorderSide(color: AppColors.primaryDark, width: 1.5),
+              borderSide: BorderSide(
+                  color: SenThemeTokens.of(context).brandPrimaryDark,
+                  width: 1.5),
             ),
           ),
         ),
@@ -820,16 +826,16 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Row(
                         children: [
                           Icon(
                             LucideIcons.bookmark,
-                            color: AppColors.primaryText,
+                            color: SenThemeTokens.of(context).brandPrimaryText,
                             size: 18,
                           ),
-                          SizedBox(width: 10),
-                          Expanded(
+                          const SizedBox(width: 10),
+                          const Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -858,7 +864,8 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                     const SizedBox(width: 8),
                     CupertinoSwitch(
                       value: _saveBeneficiary,
-                      activeTrackColor: AppColors.primaryDark,
+                      activeTrackColor:
+                          SenThemeTokens.of(context).brandPrimaryDark,
                       onChanged: (v) => setState(() => _saveBeneficiary = v),
                     ),
                   ],
@@ -902,72 +909,82 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         !isExceededBalance &&
         !isExceededLimit;
 
+    final tokens = SenThemeTokens.of(context);
     return SizedBox(
       width: double.infinity,
       height: 52,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor:
-              isEnabled ? AppColors.primaryDark : AppColors.cardBorderLight,
-          foregroundColor: isEnabled ? Colors.white : AppColors.textMutedLight,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+      child: DecoratedBox(
+        decoration: isEnabled
+            ? tokens.primaryButtonDecoration()
+            : BoxDecoration(
+                color: AppColors.cardBorderLight,
+                borderRadius: BorderRadius.circular(16),
+              ),
+        child: ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            foregroundColor: isEnabled
+                ? tokens.primaryButtonForeground()
+                : AppColors.textMutedLight,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            elevation: 0,
           ),
-          elevation: isEnabled ? 4 : 0,
-          shadowColor: AppColors.primary.withValues(alpha: 0.4),
-        ),
-        onPressed: isEnabled
-            ? () {
-                HapticFeedback.mediumImpact();
-                final params = <String, String>{
-                  'recipient': widget.recipient,
-                  'amount': amountVal.toStringAsFixed(0),
-                  'note': _noteController.text,
-                  if (widget.phoneNumber != null)
-                    'phoneNumber': widget.phoneNumber!,
-                  if (widget.walletId != null) 'walletId': widget.walletId!,
-                  // Đồng bộ lựa chọn lưu danh bạ + biệt danh sang màn xác nhận
-                  'saveBeneficiary': _saveBeneficiary ? 'true' : 'false',
-                  if (_aliasController.text.trim().isNotEmpty)
-                    'alias': _aliasController.text.trim(),
-                };
-                final uri =
-                    Uri(path: '/transfer/confirm', queryParameters: params);
-                context.push(uri.toString());
-              }
-            : () {
-                HapticFeedback.vibrate();
-                if (_isLoadingBalance) {
-                  AppAlerts.showWarning(
-                    context,
-                    'Đang kiểm tra số dư ví. Vui lòng đợi trong giây lát.',
-                    title: 'Đang tải dữ liệu',
-                  );
-                } else if (isExceededBalance) {
-                  AppAlerts.showError(
-                    context,
-                    'Số tiền chuyển vượt quá số dư khả dụng (${CurrencyFormatter.formatVND(_balance)}). Vui lòng nạp thêm tiền.',
-                    title: 'Số dư không đủ',
-                    actionLabel: 'Nạp tiền',
-                    onAction: () => context.push('/deposit'),
-                  );
-                } else if (isExceededLimit) {
-                  AppAlerts.showWarning(
-                    context,
-                    'Số tiền vượt hạn mức chuyển khoản tối đa trong ngày (${CurrencyFormatter.formatVND(remainingLimit)}).',
-                    title: 'Vượt hạn mức ngày',
-                  );
+          onPressed: isEnabled
+              ? () {
+                  HapticFeedback.mediumImpact();
+                  final params = <String, String>{
+                    'recipient': widget.recipient,
+                    'amount': amountVal.toStringAsFixed(0),
+                    'note': _noteController.text,
+                    if (widget.phoneNumber != null)
+                      'phoneNumber': widget.phoneNumber!,
+                    if (widget.walletId != null) 'walletId': widget.walletId!,
+                    // Đồng bộ lựa chọn lưu danh bạ + biệt danh sang màn xác nhận
+                    'saveBeneficiary': _saveBeneficiary ? 'true' : 'false',
+                    if (_aliasController.text.trim().isNotEmpty)
+                      'alias': _aliasController.text.trim(),
+                  };
+                  final uri =
+                      Uri(path: '/transfer/confirm', queryParameters: params);
+                  context.push(uri.toString());
                 }
-              },
-        child: Text(
-          _isLoadingBalance
-              ? 'Đang kiểm tra số dư ví...'
-              : isExceededBalance
-                  ? 'Số tiền vượt số dư khả dụng ví'
-                  : isExceededLimit
-                      ? 'Vượt hạn mức chuyển tiền ngày'
-                      : 'Tiếp tục xác nhận giao dịch',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              : () {
+                  HapticFeedback.vibrate();
+                  if (_isLoadingBalance) {
+                    AppAlerts.showWarning(
+                      context,
+                      'Đang kiểm tra số dư ví. Vui lòng đợi trong giây lát.',
+                      title: 'Đang tải dữ liệu',
+                    );
+                  } else if (isExceededBalance) {
+                    AppAlerts.showError(
+                      context,
+                      'Số tiền chuyển vượt quá số dư khả dụng (${CurrencyFormatter.formatVND(_balance)}). Vui lòng nạp thêm tiền.',
+                      title: 'Số dư không đủ',
+                      actionLabel: 'Nạp tiền',
+                      onAction: () => context.push('/deposit'),
+                    );
+                  } else if (isExceededLimit) {
+                    AppAlerts.showWarning(
+                      context,
+                      'Số tiền vượt hạn mức chuyển khoản tối đa trong ngày (${CurrencyFormatter.formatVND(remainingLimit)}).',
+                      title: 'Vượt hạn mức ngày',
+                    );
+                  }
+                },
+          child: Text(
+            _isLoadingBalance
+                ? 'Đang kiểm tra số dư ví...'
+                : isExceededBalance
+                    ? 'Số tiền vượt số dư khả dụng ví'
+                    : isExceededLimit
+                        ? 'Vượt hạn mức chuyển tiền ngày'
+                        : 'Tiếp tục xác nhận giao dịch',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
         ),
       ),
     );
@@ -1027,6 +1044,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     VoidCallback onTap, {
     bool isPrimaryAction = false,
   }) {
+    final tokens = SenThemeTokens.of(context);
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1039,12 +1057,12 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
             color: isPrimaryAction
-                ? AppColors.infoBg
+                ? tokens.buttonSecondaryBg
                 : Colors.white.withValues(alpha: 0.84),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isPrimaryAction
-                  ? AppColors.infoBorder
+                  ? tokens.buttonOutlinedBorder.withValues(alpha: 0.45)
                   : AppColors.borderSubtle,
               width: 0.8,
             ),
@@ -1055,7 +1073,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: isPrimaryAction
-                  ? AppColors.primaryText
+                  ? tokens.buttonSecondaryFg
                   : AppColors.textPrimaryLight,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

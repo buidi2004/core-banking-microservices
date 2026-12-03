@@ -8,8 +8,11 @@ import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/apple_hig_tokens.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
@@ -122,41 +125,50 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
     ];
     showDialog(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: AppColors.surfaceLight,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Chọn chu kỳ chuyển tiền',
-            style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimaryLight)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: cycles.map((c) {
-              final isSel = _recurringCycle == c;
-              return ListTile(
-                title: Text(c,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-                        color: isSel
-                            ? AppColors.primary
-                            : AppColors.textPrimaryLight)),
-                trailing: isSel
-                    ? const Icon(LucideIcons.checkCircle2,
-                        color: AppColors.primaryText, size: 18)
-                    : null,
-                onTap: () {
-                  setModalState(() => _recurringCycle = c);
-                  setState(() => _recurringCycle = c);
-                  Navigator.pop(dialogCtx);
-                },
-              );
-            }).toList(),
+      builder: (dialogCtx) {
+        final dialogTokens = SenThemeTokens.of(dialogCtx);
+        return AlertDialog(
+          backgroundColor: AppColors.surfaceLight,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Text('Chọn chu kỳ chuyển tiền',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimaryLight)),
+            ],
           ),
-        ),
-      ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: cycles.map((c) {
+                final isSel = _recurringCycle == c;
+                return ListTile(
+                  title: Text(c,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight:
+                              isSel ? FontWeight.bold : FontWeight.normal,
+                          color: isSel
+                              ? dialogTokens.brandPrimaryText
+                              : AppColors.textPrimaryLight)),
+                  trailing: isSel
+                      ? Icon(LucideIcons.checkCircle2,
+                          color: dialogTokens.brandPrimaryText, size: 18)
+                      : null,
+                  onTap: () {
+                    setModalState(() => _recurringCycle = c);
+                    setState(() => _recurringCycle = c);
+                    Navigator.pop(dialogCtx);
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -191,140 +203,146 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Container(
-          padding: const EdgeInsets.all(24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.borderSubtle,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  const Icon(LucideIcons.calendar,
-                      color: AppColors.primaryText, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Đặt lịch chuyển tiền định kỳ',
-                      style: AppTypography.titleMedium(
-                              color: AppColors.textPrimaryLight)
-                          .copyWith(fontWeight: FontWeight.bold),
-                      overflow: TextOverflow.ellipsis,
+        builder: (ctx, setModalState) {
+          final modalTokens = SenThemeTokens.of(ctx);
+          return Container(
+            padding: const EdgeInsets.all(24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.borderSubtle,
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Tự động chuyển ${CurrencyFormatter.formatVND(widget.amount)} đến "${widget.recipient}" theo chu kỳ bạn chọn.',
-                style: AppTypography.bodySmall(
-                    color: AppColors.textSecondaryLight),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading:
-                    const Icon(LucideIcons.repeat, color: AppColors.primaryText),
-                title: const Text('Chu kỳ',
-                    style:
-                        TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                subtitle: Text(_recurringCycle,
-                    style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.primaryText,
-                        fontWeight: FontWeight.bold)),
-                trailing: const Icon(LucideIcons.chevronRight, size: 16),
-                onTap: () => _showCyclePicker(setModalState),
-              ),
-              const Divider(height: 1),
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(LucideIcons.badgeCheck,
-                    color: AppColors.successTextLight),
-                title: Text('Xác thực Smart OTP',
-                    style:
-                        TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                subtitle: Text('Tự động ký theo QĐ 2345/QĐ-NHNN',
-                    style: TextStyle(
-                        fontSize: 12, color: AppColors.textSecondaryLight)),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  try {
-                    String freq = 'MONTHLY';
-                    if (_recurringCycle.contains('Hàng ngày')) {
-                      freq = 'DAILY';
-                    } else if (_recurringCycle.contains('Hàng tuần')) {
-                      freq = 'WEEKLY';
-                    }
-                    final target = (widget.phoneNumber != null && widget.phoneNumber!.isNotEmpty)
-                        ? widget.phoneNumber!
-                        : widget.recipient;
-                    final nextRun =
-                        _computeNextRun(freq).toUtc().toIso8601String();
-                    await TransferRemoteDataSource().createScheduledTransfer(
-                      targetAccountNumber: target,
-                      amount: widget.amount,
-                      note: 'Chuyển tiền định kỳ: $_recurringCycle',
-                      frequency: freq,
-                      nextExecutionAt: nextRun,
-                    );
-                    if (mounted) {
-                      setState(() => _isRecurringScheduled = true);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: AppColors.emeraldGreen,
-                          content: Text(
-                              'Đã thiết lập lịch chuyển tiền định kỳ: $_recurringCycle trên Core Banking!'),
-                        ),
-                      );
-                    }
-                  } catch (e) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: AppColors.error,
-                          content: Text('Lỗi thiết lập: ${extractErrorMessage(e)}'),
-                        ),
-                      );
-                    }
-                  }
-                },
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 48),
-                  backgroundColor: AppColors.primary,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
                 ),
-                child: const Text('Xác nhận đặt lịch',
-                    style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Icon(LucideIcons.calendar,
+                        color: modalTokens.brandPrimaryText, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Đặt lịch chuyển tiền định kỳ',
+                        style: AppTypography.titleMedium(
+                                color: AppColors.textPrimaryLight)
+                            .copyWith(fontWeight: FontWeight.bold),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Tự động chuyển ${CurrencyFormatter.formatVND(widget.amount)} đến "${widget.recipient}" theo chu kỳ bạn chọn.',
+                  style: AppTypography.bodySmall(
+                      color: AppColors.textSecondaryLight),
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(LucideIcons.repeat,
+                      color: modalTokens.brandPrimaryText),
+                  title: const Text('Chu kỳ',
+                      style:
+                          TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: Text(_recurringCycle,
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: modalTokens.brandPrimaryText,
+                          fontWeight: FontWeight.bold)),
+                  trailing: const Icon(LucideIcons.chevronRight, size: 16),
+                  onTap: () => _showCyclePicker(setModalState),
+                ),
+                const Divider(height: 1),
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(LucideIcons.badgeCheck,
+                      color: AppColors.successTextLight),
+                  title: Text('Xác thực Smart OTP',
+                      style:
+                          TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: Text('Tự động ký theo QĐ 2345/QĐ-NHNN',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.textSecondaryLight)),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    try {
+                      String freq = 'MONTHLY';
+                      if (_recurringCycle.contains('Hàng ngày')) {
+                        freq = 'DAILY';
+                      } else if (_recurringCycle.contains('Hàng tuần')) {
+                        freq = 'WEEKLY';
+                      }
+                      final target = (widget.phoneNumber != null &&
+                              widget.phoneNumber!.isNotEmpty)
+                          ? widget.phoneNumber!
+                          : widget.recipient;
+                      final nextRun =
+                          _computeNextRun(freq).toUtc().toIso8601String();
+                      await TransferRemoteDataSource().createScheduledTransfer(
+                        targetAccountNumber: target,
+                        amount: widget.amount,
+                        note: 'Chuyển tiền định kỳ: $_recurringCycle',
+                        frequency: freq,
+                        nextExecutionAt: nextRun,
+                      );
+                      if (mounted) {
+                        setState(() => _isRecurringScheduled = true);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: AppColors.emeraldGreen,
+                            content: Text(
+                                'Đã thiết lập lịch chuyển tiền định kỳ: $_recurringCycle trên Core Banking!'),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: AppColors.error,
+                            content: Text(
+                                'Lỗi thiết lập: ${extractErrorMessage(e)}'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                    backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                    foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: const Text('Xác nhận đặt lịch',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final isSuccess = widget.status.toUpperCase() == 'SUCCESS';
 
     return Scaffold(
@@ -345,16 +363,16 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                     width: 28,
                     height: 28,
                     decoration: BoxDecoration(
-                      color: AppColors.infoBg,
+                      color: tokens.buttonSecondaryBg,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: AppColors.infoBorder,
+                        color: tokens.brandPrimary.withValues(alpha: 0.30),
                         width: 0.8,
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       LucideIcons.landmark,
-                      color: AppColors.primaryText,
+                      color: tokens.brandPrimaryText,
                       size: 14,
                     ),
                   ),
@@ -372,26 +390,55 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Restrained Banking Status Badge (Success / Error)
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: isSuccess ? AppColors.successBg : AppColors.errorBg,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSuccess
-                        ? AppColors.successBorder
-                        : AppColors.errorBorder,
-                    width: 1.2,
-                  ),
+              // Restrained Banking Status Badge (Success / Error) with spring pop
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(
+                  begin: AppMotion.isDisableAnimations(context) ? 1.0 : 0.68,
+                  end: 1.0,
                 ),
-                child: Icon(
-                  isSuccess ? LucideIcons.check : LucideIcons.x,
-                  color: isSuccess
-                      ? AppColors.successTextLight
-                      : AppColors.errorText,
-                  size: 32,
+                duration: AppMotion.durationFor(
+                  context,
+                  AppMotion.longDuration,
+                ),
+                curve: AppMotion.isReduceMotion(context)
+                    ? AppMotion.standardCurve
+                    : Curves.easeOutBack,
+                builder: (context, t, badgeChild) {
+                  if (AppMotion.isDisableAnimations(context)) {
+                    return badgeChild!;
+                  }
+                  if (AppMotion.isReduceMotion(context)) {
+                    return FadeTransition(
+                      opacity:
+                          AlwaysStoppedAnimation<double>(t.clamp(0.0, 1.0)),
+                      child: badgeChild,
+                    );
+                  }
+                  return FadeTransition(
+                    opacity: AlwaysStoppedAnimation<double>(t.clamp(0.0, 1.0)),
+                    child: Transform.scale(scale: t, child: badgeChild),
+                  );
+                },
+                child: Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    color: isSuccess ? AppColors.successBg : AppColors.errorBg,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSuccess
+                          ? AppColors.successBorder
+                          : AppColors.errorBorder,
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Icon(
+                    isSuccess ? LucideIcons.check : LucideIcons.x,
+                    color: isSuccess
+                        ? AppColors.successTextLight
+                        : AppColors.errorText,
+                    size: 32,
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
@@ -407,9 +454,9 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
               const SizedBox(height: 4),
               Text(
                 _timestamp,
-                style: AppTypography.bodySmall(
-                        color: AppColors.textSecondaryLight)
-                    .copyWith(
+                style:
+                    AppTypography.bodySmall(color: AppColors.textSecondaryLight)
+                        .copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -452,12 +499,12 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                             horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
                           color: isSuccess
-                              ? AppColors.infoBg
+                              ? tokens.buttonSecondaryBg
                               : AppColors.errorBg,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: isSuccess
-                                ? AppColors.infoBorder
+                                ? tokens.brandPrimary.withValues(alpha: 0.30)
                                 : AppColors.errorBorder,
                             width: 0.8,
                           ),
@@ -472,7 +519,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                     ? LucideIcons.shieldCheck
                                     : LucideIcons.alertTriangle,
                                 color: isSuccess
-                                    ? AppColors.primaryText
+                                    ? tokens.brandPrimaryText
                                     : AppColors.errorText,
                                 size: 14,
                               ),
@@ -483,7 +530,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                     : 'GIAO DỊCH BỊ TỪ CHỐI BỞI HỆ THỐNG',
                                 style: AppTypography.bodySmall(
                                   color: isSuccess
-                                      ? AppColors.primaryText
+                                      ? tokens.brandPrimaryText
                                       : AppColors.errorText,
                                 ).copyWith(
                                   fontWeight: FontWeight.w700,
@@ -728,7 +775,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                               size: 16,
                               color: _isBeneficiarySaved
                                   ? AppColors.successTextLight
-                                  : AppColors.primaryText,
+                                  : tokens.brandPrimaryText,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
@@ -763,12 +810,13 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                             vertical: 11, horizontal: 10),
                         decoration: BoxDecoration(
                           color: _isRecurringScheduled
-                              ? AppColors.infoBg
+                              ? tokens.buttonSecondaryBg
                               : Colors.white.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: _isRecurringScheduled
-                                ? AppColors.infoBorder
+                                ? tokens.buttonOutlinedBorder
+                                    .withValues(alpha: 0.45)
                                 : AppColors.borderSubtle,
                             width: 0.8,
                           ),
@@ -776,10 +824,10 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
+                            Icon(
                               LucideIcons.calendarPlus,
                               size: 16,
-                              color: AppColors.primaryText,
+                              color: tokens.brandPrimaryText,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
@@ -791,7 +839,7 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: _isRecurringScheduled
-                                      ? AppColors.primaryText
+                                      ? tokens.brandPrimaryText
                                       : AppColors.textPrimaryLight,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -820,8 +868,9 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                   'Đang tải biên lai điện tử định dạng PDF (kèm chữ ký số SHA-256)...')),
                         );
                       },
-                      icon: const Icon(LucideIcons.download,
-                          size: 17, color: AppColors.primaryText),
+                      icon: Icon(LucideIcons.download,
+                          size: 17,
+                          color: SenThemeTokens.of(context).brandPrimaryText),
                       label: const Text('Tải biên lai PDF'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimaryLight,
@@ -847,8 +896,8 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                                   'Đang tạo ảnh biên lai bảo mật để chia sẻ...')),
                         );
                       },
-                      icon: const Icon(LucideIcons.share2,
-                          size: 17, color: AppColors.primaryText),
+                      icon: Icon(LucideIcons.share2,
+                          size: 17, color: tokens.brandPrimaryText),
                       label: const Text('Chia sẻ ảnh GD'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimaryLight,
@@ -868,41 +917,23 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
 
               const SizedBox(height: 16),
 
-              ElevatedButton.icon(
+              SenPrimaryButton(
+                height: 50,
+                icon: LucideIcons.home,
+                label: 'Về màn hình chính',
                 onPressed: () {
-                  HapticFeedback.selectionClick();
                   context.go('/');
                 },
-                icon: const Icon(LucideIcons.home, size: 18),
-                label: const Text('Về màn hình chính'),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
-                  backgroundColor: AppColors.primaryDark,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                ),
               ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
+              SenSecondaryButton(
+                height: 50,
+                borderRadius: 16,
+                icon: LucideIcons.repeat,
+                label: 'Thực hiện chuyển tiền mới',
                 onPressed: () {
-                  HapticFeedback.selectionClick();
                   context.pushReplacement('/transfer');
                 },
-                icon: const Icon(LucideIcons.repeat, size: 17),
-                label: const Text('Thực hiện chuyển tiền mới'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
-                  foregroundColor: AppColors.primaryText,
-                  backgroundColor: Colors.white.withValues(alpha: 0.85),
-                  side: const BorderSide(
-                    color: AppColors.infoBorder,
-                    width: 1.1,
-                  ),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                ),
               ),
 
               const SizedBox(height: 20),

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
@@ -140,6 +142,10 @@ class _DepositScreenState extends State<DepositScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    final darkSurface =
+        Color.lerp(const Color(0xFF0B1322), tokens.brandPrimaryDark, 0.34)!;
+    final brightAccent = Color.lerp(tokens.accentGlow, Colors.white, 0.35)!;
     final remainingLimit =
         (_dailyLimit - _usedLimitToday).clamp(0.0, _dailyLimit);
 
@@ -163,41 +169,41 @@ class _DepositScreenState extends State<DepositScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 1. Daily Limit Gauge Card
-                _buildDailyLimitCard(remainingLimit),
+                _buildDailyLimitCard(remainingLimit, darkSurface),
                 const SizedBox(height: 18),
 
                 // 2. Deposit Methods Selector (3 Methods)
-                _buildDepositMethodSelector(),
+                _buildDepositMethodSelector(tokens, darkSurface),
                 const SizedBox(height: 20),
 
                 // Method-specific Content
                 if (_selectedDepositMethod == 0) ...[
                   // Method 1: Nạp từ Ngân hàng liên kết
-                  _buildAmountInputCard(),
+                  _buildAmountInputCard(tokens),
                   const SizedBox(height: 20),
-                  _buildSourcesSection(),
+                  _buildSourcesSection(tokens),
                   const SizedBox(height: 22),
                   _buildSubmitButton(),
                 ] else if (_selectedDepositMethod == 1) ...[
                   // Method 2: Nạp qua VietQR Napas 24/7
-                  _buildVietQrDepositCard(),
+                  _buildVietQrDepositCard(tokens, darkSurface, brightAccent),
                 ] else ...[
                   // Method 3: Nạp tiền mặt tại cây CDM 24/7
-                  _buildCdmDepositCard(),
+                  _buildCdmDepositCard(tokens, darkSurface, brightAccent),
                 ],
 
                 const SizedBox(height: 24),
 
                 // 3. Rewards Banner
-                _buildDepositRewardBanner(),
+                _buildDepositRewardBanner(tokens),
                 const SizedBox(height: 22),
 
                 // 4. Policy & Zero Fee Table
-                _buildFeePolicyTable(),
+                _buildFeePolicyTable(darkSurface, brightAccent),
                 const SizedBox(height: 22),
 
                 // 5. Recent Deposits Log
-                _buildRecentDepositsLog(),
+                _buildRecentDepositsLog(tokens),
               ],
             ),
           ),
@@ -206,13 +212,13 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildDailyLimitCard(double remainingLimit) {
+  Widget _buildDailyLimitCard(double remainingLimit, Color darkSurface) {
     final progress = (_usedLimitToday / _dailyLimit).clamp(0.0, 1.0);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.8),
+        color: darkSurface.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(18),
         border:
             Border.all(color: AppColors.emeraldGreen.withValues(alpha: 0.35)),
@@ -291,7 +297,7 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildDepositMethodSelector() {
+  Widget _buildDepositMethodSelector(SenThemeTokens tokens, Color darkSurface) {
     final methods = [
       {
         'title': 'Thẻ Liên Kết',
@@ -328,25 +334,27 @@ class _DepositScreenState extends State<DepositScreen> {
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? AppColors.primary
-                    : AppColors.deepNavy.withValues(alpha: 0.8),
+                    ? tokens.chipSelectedBg
+                    : darkSurface.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isSelected
-                      ? AppColors.primaryDark
+                      ? tokens.chipSelectedBorder
                       : Colors.white.withValues(alpha: 0.1),
                   width: isSelected ? 1.8 : 1,
                 ),
               ),
               child: Column(
                 children: [
-                  Icon(m['icon'] as IconData, color: Colors.white, size: 22),
+                  Icon(m['icon'] as IconData,
+                      color: isSelected ? tokens.chipSelectedFg : Colors.white,
+                      size: 22),
                   const SizedBox(height: 6),
                   Text(
                     m['title'] as String,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: isSelected ? tokens.chipSelectedFg : Colors.white,
                       fontWeight: FontWeight.bold,
                       fontSize: 11.5,
                     ),
@@ -355,8 +363,10 @@ class _DepositScreenState extends State<DepositScreen> {
                   Text(
                     m['sub'] as String,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white70,
+                    style: TextStyle(
+                      color: isSelected
+                          ? tokens.chipSelectedFg.withValues(alpha: 0.84)
+                          : Colors.white70,
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                     ),
@@ -370,7 +380,7 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildAmountInputCard() {
+  Widget _buildAmountInputCard(SenThemeTokens tokens) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -405,8 +415,8 @@ class _DepositScreenState extends State<DepositScreen> {
                       )
                     : null,
                 suffixText: ' đ',
-                suffixStyle: const TextStyle(
-                  color: AppColors.primary,
+                suffixStyle: TextStyle(
+                  color: tokens.brandPrimaryText,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -423,7 +433,7 @@ class _DepositScreenState extends State<DepositScreen> {
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide:
-                      const BorderSide(color: AppColors.primary, width: 1.5),
+                      BorderSide(color: tokens.brandPrimary, width: 1.5),
                 ),
               ),
             ),
@@ -437,8 +447,8 @@ class _DepositScreenState extends State<DepositScreen> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     'Bằng chữ: $words',
-                    style: const TextStyle(
-                      color: AppColors.primary,
+                    style: TextStyle(
+                      color: tokens.brandPrimaryText,
                       fontStyle: FontStyle.italic,
                       fontSize: 12,
                     ),
@@ -454,14 +464,15 @@ class _DepositScreenState extends State<DepositScreen> {
                 return ActionChip(
                   label: Text(
                     CurrencyFormatter.formatVND(amt),
-                    style: const TextStyle(
-                      color: AppColors.primaryDark,
+                    style: TextStyle(
+                      color: tokens.brandPrimaryText,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   backgroundColor: Colors.white,
-                  side: const BorderSide(color: AppColors.borderSubtle),
+                  side: BorderSide(
+                      color: tokens.brandPrimary.withValues(alpha: 0.25)),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                   onPressed: () {
@@ -477,7 +488,7 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildSourcesSection() {
+  Widget _buildSourcesSection(SenThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -499,15 +510,15 @@ class _DepositScreenState extends State<DepositScreen> {
             const SizedBox(width: 8),
             GestureDetector(
               onTap: () => context.push('/bank-cards'),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(CupertinoIcons.plus_circle,
-                      color: AppColors.primary, size: 14),
-                  SizedBox(width: 4),
+                      color: tokens.brandPrimaryText, size: 14),
+                  const SizedBox(width: 4),
                   Text(
                     'Thêm liên kết',
                     style: TextStyle(
-                      color: AppColors.primary,
+                      color: tokens.brandPrimaryText,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -526,7 +537,7 @@ class _DepositScreenState extends State<DepositScreen> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: isSelected
-                  ? Border.all(color: AppColors.primary, width: 1.8)
+                  ? Border.all(color: tokens.brandPrimaryDark, width: 1.8)
                   : null,
             ),
             child: GlassCard(
@@ -542,14 +553,14 @@ class _DepositScreenState extends State<DepositScreen> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.2),
+                      color: tokens.brandPrimary.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Center(
                       child: Text(
                         s['logo']!,
-                        style: const TextStyle(
-                          color: AppColors.primaryDark,
+                        style: TextStyle(
+                          color: tokens.brandPrimaryText,
                           fontWeight: FontWeight.bold,
                           fontSize: 11,
                         ),
@@ -574,7 +585,7 @@ class _DepositScreenState extends State<DepositScreen> {
                         ? CupertinoIcons.checkmark_circle_fill
                         : CupertinoIcons.circle,
                     color: isSelected
-                        ? AppColors.primary
+                        ? tokens.brandPrimaryText
                         : AppColors.textSecondaryLight,
                   ),
                 ),
@@ -587,93 +598,74 @@ class _DepositScreenState extends State<DepositScreen> {
   }
 
   Widget _buildSubmitButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 4,
-          shadowColor: AppColors.primary.withValues(alpha: 0.4),
-        ),
-        onPressed: _isSubmitting
-            ? null
-            : () async {
-                // MOB-007: BE chưa có API nạp tiền user-level (BE-REQ-06).
-                if (!BackendCapabilities.deposit) {
-                  await showFeatureUnavailable(
-                    context,
-                    feature: 'Nạp tiền vào ví',
-                    reason:
-                        'Tính năng nạp tiền đang được hoàn thiện. Vui lòng thử lại sau.',
-                  );
-                  return;
-                }
-                final amt = double.tryParse(_amountCtrl.text) ?? 0;
-                if (amt < 10000) {
-                  HapticFeedback.vibrate();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Số tiền nạp tối thiểu là 10.000đ'),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                  return;
-                }
-                if (amt > _dailyLimit) {
-                  HapticFeedback.vibrate();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                          'Số tiền nạp vượt quá hạn mức tối đa trong ngày (${CurrencyFormatter.formatVND(_dailyLimit)})'),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                  return;
-                }
-
-                setState(() => _isSubmitting = true);
-                HapticFeedback.mediumImpact();
-
-                final source = _sources.isNotEmpty
-                    ? _sources[_selectedSource]['bank']!
-                    : 'Ngân hàng liên kết';
-                final uri = Uri(
-                  path: '/deposit/confirm',
-                  queryParameters: {
-                    'amount': amt.toString(),
-                    'source': source,
-                  },
+    return SenPrimaryButton(
+      label: 'Tiếp tục xác nhận nạp tiền',
+      isLoading: _isSubmitting,
+      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      onPressed: _isSubmitting
+          ? null
+          : () async {
+              // MOB-007: BE chưa có API nạp tiền user-level (BE-REQ-06).
+              if (!BackendCapabilities.deposit) {
+                await showFeatureUnavailable(
+                  context,
+                  feature: 'Nạp tiền vào ví',
+                  reason:
+                      'Tính năng nạp tiền đang được hoàn thiện. Vui lòng thử lại sau.',
                 );
-                await context.push(uri.toString());
-                if (mounted) setState(() => _isSubmitting = false);
-              },
-        child: _isSubmitting
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                    color: Colors.white, strokeWidth: 2))
-            : const Text(
-                'Tiếp tục xác nhận nạp tiền',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-      ),
+                return;
+              }
+              final amt = double.tryParse(_amountCtrl.text) ?? 0;
+              if (amt < 10000) {
+                HapticFeedback.vibrate();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Số tiền nạp tối thiểu là 10.000đ'),
+                    backgroundColor: AppColors.error,
+                  ),
+                );
+                return;
+              }
+              if (amt > _dailyLimit) {
+                HapticFeedback.vibrate();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                        'Số tiền nạp vượt quá hạn mức tối đa trong ngày (${CurrencyFormatter.formatVND(_dailyLimit)})'),
+                    backgroundColor: AppColors.error,
+                  ),
+                );
+                return;
+              }
+
+              setState(() => _isSubmitting = true);
+              HapticFeedback.mediumImpact();
+
+              final source = _sources.isNotEmpty
+                  ? _sources[_selectedSource]['bank']!
+                  : 'Ngân hàng liên kết';
+              final uri = Uri(
+                path: '/deposit/confirm',
+                queryParameters: {
+                  'amount': amt.toString(),
+                  'source': source,
+                },
+              );
+              await context.push(uri.toString());
+              if (mounted) setState(() => _isSubmitting = false);
+            },
     );
   }
 
-  Widget _buildVietQrDepositCard() {
+  Widget _buildVietQrDepositCard(
+      SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.85),
+        color: darkSurface.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(20),
         border:
-            Border.all(color: AppColors.bottomBarCyan.withValues(alpha: 0.35)),
+            Border.all(color: tokens.accentGlow.withValues(alpha: 0.35)),
       ),
       child: Column(
         children: [
@@ -699,23 +691,26 @@ class _DepositScreenState extends State<DepositScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Icon(CupertinoIcons.qrcode,
-                size: 160, color: AppColors.inkNavy),
+            child: Icon(CupertinoIcons.qrcode,
+                size: 160, color: tokens.brandPrimaryDark),
           ),
           const SizedBox(height: 16),
-          _buildCopyRow('Ngân hàng thụ hưởng', 'SenBank (NH Số Sen Hồng)'),
+          _buildCopyRow(
+              'Ngân hàng thụ hưởng', 'SenBank (NH Số Sen Hồng)', brightAccent),
           const Divider(color: Colors.white10),
-          _buildCopyRow('Số tài khoản ảo', '9988 2026 8888'),
+          _buildCopyRow('Số tài khoản ảo', '9988 2026 8888', brightAccent),
           const Divider(color: Colors.white10),
-          _buildCopyRow('Tên người thụ hưởng', 'SENBANK - VÍ ĐIỆN TỬ'),
+          _buildCopyRow(
+              'Tên người thụ hưởng', 'SENBANK - VÍ ĐIỆN TỬ', brightAccent),
           const Divider(color: Colors.white10),
-          _buildCopyRow('Nội dung chuyển khoản', 'NAP SEN 0912345678'),
+          _buildCopyRow(
+              'Nội dung chuyển khoản', 'NAP SEN 0912345678', brightAccent),
         ],
       ),
     );
   }
 
-  Widget _buildCopyRow(String label, String value) {
+  Widget _buildCopyRow(String label, String value, Color brightAccent) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -753,8 +748,8 @@ class _DepositScreenState extends State<DepositScreen> {
                     ),
                   );
                 },
-                child: const Icon(CupertinoIcons.doc_on_clipboard,
-                    color: AppColors.bottomBarCyan, size: 14),
+                child: Icon(CupertinoIcons.doc_on_clipboard,
+                    color: brightAccent, size: 14),
               ),
             ],
           ),
@@ -763,24 +758,25 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildCdmDepositCard() {
+  Widget _buildCdmDepositCard(
+      SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.85),
+        color: darkSurface.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(20),
         border:
-            Border.all(color: AppColors.bottomBarCyan.withValues(alpha: 0.35)),
+            Border.all(color: tokens.accentGlow.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(CupertinoIcons.building_2_fill,
-                  color: AppColors.bottomBarCyan, size: 20),
-              SizedBox(width: 8),
-              Text(
+                  color: brightAccent, size: 20),
+              const SizedBox(width: 8),
+              const Text(
                 'Mạng Lưới Nộp Tiền Mặt Tự Động (CDM 24/7)',
                 style: TextStyle(
                   color: Colors.white,
@@ -800,23 +796,26 @@ class _DepositScreenState extends State<DepositScreen> {
           _buildCdmItem(
             'CDM Hoàn Kiếm 24/7',
             'Số 22 Phố Hàng Bài, Q. Hoàn Kiếm, Hà Nội (Cách 1.2 km)',
+            brightAccent,
           ),
           const SizedBox(height: 8),
           _buildCdmItem(
             'CDM Sen Hồng Tower',
             'Tầng 1 Tòa nhà Sen Hồng, 54 Liễu Giai, Ba Đình, Hà Nội',
+            brightAccent,
           ),
           const SizedBox(height: 8),
           _buildCdmItem(
             'CDM Bến Thành Sài Gòn',
             '128 Lê Lợi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh',
+            brightAccent,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCdmItem(String name, String address) {
+  Widget _buildCdmItem(String name, String address, Color brightAccent) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -826,8 +825,7 @@ class _DepositScreenState extends State<DepositScreen> {
       ),
       child: Row(
         children: [
-          const Icon(CupertinoIcons.location_solid,
-              color: AppColors.bottomBarCyan, size: 18),
+          Icon(CupertinoIcons.location_solid, color: brightAccent, size: 18),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -853,24 +851,22 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildDepositRewardBanner() {
+  Widget _buildDepositRewardBanner(SenThemeTokens tokens) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.cardNavy,
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.oceanBlue],
+        gradient: LinearGradient(
+          colors: [tokens.balanceCardColors[0], tokens.balanceCardColors[1]],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
         border:
-            Border.all(color: AppColors.bottomBarCyan.withValues(alpha: 0.3)),
+            Border.all(color: tokens.accentGlow.withValues(alpha: 0.35)),
       ),
       child: const Row(
         children: [
-          Icon(CupertinoIcons.sparkles,
-              color: AppColors.bottomBarCyan, size: 24),
+          Icon(CupertinoIcons.sparkles, color: Colors.white, size: 24),
           SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -897,11 +893,11 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildFeePolicyTable() {
+  Widget _buildFeePolicyTable(Color darkSurface, Color brightAccent) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.8),
+        color: darkSurface.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
@@ -920,8 +916,8 @@ class _DepositScreenState extends State<DepositScreen> {
           _buildPolicyRow('Phí nạp tiền từ ngân hàng', '0 đ (Miễn phí 100%)',
               AppColors.emeraldGreenLight),
           const Divider(color: Colors.white10),
-          _buildPolicyRow('Thời gian ghi có số dư', 'Tức thì (< 3 giây)',
-              AppColors.bottomBarCyan),
+          _buildPolicyRow(
+              'Thời gian ghi có số dư', 'Tức thì (< 3 giây)', brightAccent),
           const Divider(color: Colors.white10),
           _buildPolicyRow(
               'Số tiền nạp tối thiểu', '10.000 đ / giao dịch', Colors.white),
@@ -961,7 +957,7 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
-  Widget _buildRecentDepositsLog() {
+  Widget _buildRecentDepositsLog(SenThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -975,11 +971,11 @@ class _DepositScreenState extends State<DepositScreen> {
         ),
         const SizedBox(height: 10),
         if (_isLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
             child: Center(
                 child: CircularProgressIndicator(
-                    strokeWidth: 2, color: AppColors.bottomBarCyan)),
+                    strokeWidth: 2, color: tokens.brandPrimary)),
           )
         else if (_recentDeposits.isEmpty)
           Container(

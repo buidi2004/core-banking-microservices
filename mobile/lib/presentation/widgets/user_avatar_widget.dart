@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/storage/app_secure_storage.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/sen_theme_tokens.dart';
 
 /// Global notifier to keep user avatar in sync across all screens
 class UserAvatarNotifier {
@@ -14,6 +15,7 @@ class UserAvatarNotifier {
   static const _storage = AppSecureStorage.instance;
 
   static void update(String? url) {
+    UserAvatarWidget.clearFileExistsCache();
     avatarNotifier.value = url;
     if (url != null && url.isNotEmpty) {
       AppSecureStorage.safeWrite(_storage,
@@ -22,6 +24,7 @@ class UserAvatarNotifier {
   }
 
   static Future<void> init() async {
+    UserAvatarWidget.clearFileExistsCache();
     try {
       // 1. Ưu tiên số 1: Ảnh chân dung sinh trắc học chuẩn từ Chip CCCD NFC đã quét
       final chipPhoto = await AppSecureStorage.safeRead(_storage,
@@ -77,6 +80,7 @@ class UserAvatarWidget extends StatelessWidget {
       valueListenable: UserAvatarNotifier.avatarNotifier,
       builder: (context, globalAvatar, _) {
         final effectiveUrl = avatarUrl ?? globalAvatar;
+        final tokens = SenThemeTokens.of(context);
 
         final avatarBox = Container(
           width: radius * 2,
@@ -85,14 +89,14 @@ class UserAvatarWidget extends StatelessWidget {
             shape: BoxShape.circle,
             border: showBorder
                 ? Border.all(
-                    color:
-                        borderColor ?? AppColors.primaryLight.withOpacity(0.8),
+                    color: borderColor ??
+                        tokens.brandPrimaryLight.withValues(alpha: 0.8),
                     width: borderWidth,
                   )
                 : null,
             boxShadow: [
               BoxShadow(
-                color: AppColors.bottomBarGlow.withOpacity(0.25),
+                color: tokens.accentGlow.withValues(alpha: 0.25),
                 blurRadius: 10,
                 offset: const Offset(0, 2),
               ),
@@ -101,7 +105,7 @@ class UserAvatarWidget extends StatelessWidget {
           child: ClipOval(
             child: Container(
               color: backgroundColor ?? Colors.white,
-              child: _buildAvatarImage(effectiveUrl),
+              child: _buildAvatarImage(effectiveUrl, tokens),
             ),
           ),
         );
@@ -133,12 +137,14 @@ class UserAvatarWidget extends StatelessWidget {
                     child: Container(
                       padding: EdgeInsets.all(radius > 36 ? 8 : 5),
                       decoration: BoxDecoration(
-                        gradient: AppColors.primaryGradient,
+                        gradient: SenThemeTokens.of(context).primaryGradient,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withOpacity(0.45),
+                            color: SenThemeTokens.of(context)
+                                .brandPrimary
+                                .withOpacity(0.45),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
@@ -171,7 +177,22 @@ class UserAvatarWidget extends StatelessWidget {
   }
 
   static final Map<String, Uint8List> _decodedBase64Cache = {};
+  static final Map<String, bool> _fileExistsCache = {};
   static final RegExp _whitespaceRegex = RegExp(r'\s+');
+
+  static bool _cachedFileExists(String path) {
+    final cached = _fileExistsCache[path];
+    if (cached != null) return cached;
+    final exists = File(path).existsSync();
+    if (_fileExistsCache.length >= 16) {
+      _fileExistsCache.remove(_fileExistsCache.keys.first);
+    }
+    _fileExistsCache[path] = exists;
+    return exists;
+  }
+
+  @visibleForTesting
+  static void clearFileExistsCache() => _fileExistsCache.clear();
 
   static Uint8List? _decodeCachedBase64(String url) {
     final cached = _decodedBase64Cache[url];
@@ -190,7 +211,7 @@ class UserAvatarWidget extends StatelessWidget {
     }
   }
 
-  Widget _buildAvatarImage(String? url) {
+  Widget _buildAvatarImage(String? url, SenThemeTokens tokens) {
     final cachedPx = (radius * 2 * 3).round().clamp(48, 512);
     if (localFile != null) {
       return Image.file(
@@ -200,7 +221,7 @@ class UserAvatarWidget extends StatelessWidget {
         height: radius * 2,
         cacheWidth: cachedPx,
         gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => _buildFallback(),
+        errorBuilder: (_, __, ___) => _buildFallback(tokens),
       );
     }
 
@@ -215,10 +236,10 @@ class UserAvatarWidget extends StatelessWidget {
             height: radius * 2,
             cacheWidth: cachedPx,
             gaplessPlayback: true,
-            errorBuilder: (_, __, ___) => _buildFallback(),
+            errorBuilder: (_, __, ___) => _buildFallback(tokens),
           );
         }
-        return _buildFallback();
+        return _buildFallback(tokens);
       }
 
       if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -238,12 +259,12 @@ class UserAvatarWidget extends StatelessWidget {
               ),
             );
           },
-          errorBuilder: (_, __, ___) => _buildFallback(),
+          errorBuilder: (_, __, ___) => _buildFallback(tokens),
         );
       }
 
-      final file = File(url);
-      if (file.existsSync()) {
+      if (_cachedFileExists(url)) {
+        final file = File(url);
         return Image.file(
           file,
           fit: BoxFit.cover,
@@ -251,30 +272,33 @@ class UserAvatarWidget extends StatelessWidget {
           height: radius * 2,
           cacheWidth: cachedPx,
           gaplessPlayback: true,
-          errorBuilder: (_, __, ___) => _buildFallback(),
+          errorBuilder: (_, __, ___) {
+            _fileExistsCache.remove(url);
+            return _buildFallback(tokens);
+          },
         );
       }
     }
 
-    return _buildFallback();
+    return _buildFallback(tokens);
   }
 
-  Widget _buildFallback() {
+  Widget _buildFallback(SenThemeTokens tokens) {
     return Container(
       width: radius * 2,
       height: radius * 2,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [
-            AppColors.primaryDark,
-            AppColors.cardDark,
+            tokens.balanceCardColors[0],
+            tokens.balanceCardColors[1],
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: AppColors.bottomBarCyan.withOpacity(0.3),
+          color: tokens.accentGlow.withValues(alpha: 0.35),
           width: 0.5,
         ),
       ),
@@ -282,7 +306,7 @@ class UserAvatarWidget extends StatelessWidget {
         child: Icon(
           CupertinoIcons.person_crop_circle_fill,
           size: radius * 1.1,
-          color: AppColors.bottomBarCyan,
+          color: Color.lerp(tokens.accentGlow, Colors.white, 0.35),
         ),
       ),
     );

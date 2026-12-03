@@ -7,6 +7,7 @@ import 'package:ekyc_sdk/ekyc_sdk.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 
@@ -450,7 +451,9 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? Center(
+                child: CircularProgressIndicator(
+                    color: SenThemeTokens.of(context).brandPrimary))
             : _error != null
                 ? Center(
                     child: Text(_error!,
@@ -478,6 +481,10 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                             ),
                             const SizedBox(width: 8),
                             TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor:
+                                    SenThemeTokens.of(context).brandPrimaryText,
+                              ),
                               onPressed: () => setState(
                                   () => _showBackSide = !_showBackSide),
                               icon: const Icon(
@@ -511,7 +518,8 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                       child: Text(
                                           'Thông Tin Định Danh Điện Tử',
                                           style: AppTypography.titleMedium(
-                                              color: AppColors.primaryDark)),
+                                              color: SenThemeTokens.of(context)
+                                                  .brandPrimaryText)),
                                     ),
                                     const SizedBox(width: 8),
                                     Container(
@@ -650,6 +658,12 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
 
                         // Action Buttons
                         ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                SenThemeTokens.of(context).resolvedElevatedBg,
+                            foregroundColor:
+                                SenThemeTokens.of(context).resolvedElevatedFg,
+                          ),
                           onPressed: () => context.push('/profile/ekyc'),
                           icon: const Icon(CupertinoIcons.arrow_2_circlepath),
                           label: const Text('Quét lại chip NFC & Khuôn mặt'),
@@ -657,13 +671,16 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
                           onPressed: () => context.push('/profile/kyc-level'),
-                          icon: const Icon(CupertinoIcons.chart_bar_alt_fill,
-                              color: AppColors.primary),
+                          icon: Icon(CupertinoIcons.chart_bar_alt_fill,
+                              color: SenThemeTokens.of(context).buttonOutlinedFg),
                           label:
                               const Text('Xem phân hạng và hạn mức giao dịch'),
                           style: OutlinedButton.styleFrom(
-                            side:
-                                const BorderSide(color: AppColors.borderLight),
+                            foregroundColor:
+                                SenThemeTokens.of(context).buttonOutlinedFg,
+                            side: BorderSide(
+                                color: SenThemeTokens.of(context)
+                                    .buttonOutlinedBorder),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16)),
@@ -733,6 +750,8 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   }
 
   Widget _buildCccdFrontCard() {
+    final tokens = SenThemeTokens.of(context);
+    final cardAccent = Color.lerp(tokens.accentGlow, Colors.white, 0.45)!;
     final originPreview = _placeOfOrigin.isNotEmpty
         ? _placeOfOrigin
         : (_placeOfResidence.isNotEmpty ? _placeOfResidence : 'Chưa cập nhật');
@@ -742,8 +761,8 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [AppColors.primaryDark, AppColors.primary],
+        gradient: LinearGradient(
+          colors: [tokens.brandPrimaryDark, tokens.brandPrimary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -771,10 +790,10 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Center(
+              Center(
                 child: Column(
                   children: [
-                    Text(
+                    const Text(
                       'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',
                       style: TextStyle(
                           color: Colors.white,
@@ -782,15 +801,15 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                           fontWeight: FontWeight.bold,
                           letterSpacing: 0.5),
                     ),
-                    Text(
+                    const Text(
                       'Độc lập - Tự do - Hạnh phúc',
                       style: TextStyle(color: Colors.white70, fontSize: 9.5),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       'CĂN CƯỚC CÔNG DÂN / IDENTITY CARD',
                       style: TextStyle(
-                          color: AppColors.bottomBarCyan,
+                          color: cardAccent,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 0.8),
@@ -871,17 +890,17 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                 width: 26,
                                 height: 18,
                                 decoration: BoxDecoration(
-                                  color: AppColors.bottomBarCyan,
+                                  color: cardAccent,
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.3),
                                     width: 0.5,
                                   ),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                     CupertinoIcons.radiowaves_right,
                                     size: 13,
-                                    color: AppColors.primaryDark),
+                                    color: tokens.brandPrimaryDark),
                               ),
                               const SizedBox(width: 6),
                               const Icon(CupertinoIcons.wifi,
@@ -891,9 +910,9 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                 _chipPhotoBytes != null
                                     ? 'CHIP DG2 + DG13'
                                     : 'C06 CHIP',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 8.5,
-                                  color: AppColors.bottomBarCyan,
+                                  color: cardAccent,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -942,11 +961,11 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                           const SizedBox(height: 2),
                           Text(
                               'Có giá trị đến: ${_expiryDate.isNotEmpty ? _expiryDate : "—"}',
-                              style: const TextStyle(
-                                  color: AppColors.bottomBarCyan,
+                              style: TextStyle(
+                                  color: cardAccent,
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w600,
-                                  fontFeatures: [
+                                  fontFeatures: const [
                                     FontFeature.tabularFigures()
                                   ])),
                         ],
@@ -1036,20 +1055,22 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   }
 
   Widget _buildDefaultPhotoPlaceholder() {
+    final cardAccent =
+        Color.lerp(SenThemeTokens.of(context).accentGlow, Colors.white, 0.45)!;
     return Container(
       color: Colors.black.withValues(alpha: 0.25),
-      child: const Column(
+      child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(CupertinoIcons.person_crop_square,
+          const Icon(CupertinoIcons.person_crop_square,
               size: 32, color: Colors.white70),
-          SizedBox(height: 3),
+          const SizedBox(height: 3),
           Text(
             'CHẠM ĐỌC NFC',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 7.5,
-              color: AppColors.bottomBarCyan,
+              color: cardAccent,
               fontWeight: FontWeight.bold,
               letterSpacing: 0.2,
             ),
@@ -1199,6 +1220,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
 
   Widget _buildDetailRow(String label, String value,
       {bool isHighlight = false, bool isBold = false, bool tabular = false}) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1226,11 +1248,9 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                   tabular ? const [FontFeature.tabularFigures()] : null,
               fontWeight:
                   isBold || isHighlight ? FontWeight.bold : FontWeight.w500,
-              color: isHighlight
-                  ? AppColors.bottomBarCyan
-                  : (isBold
-                      ? AppColors.primaryDark
-                      : AppColors.textPrimaryLight),
+              color: isHighlight || isBold
+                  ? tokens.brandPrimaryText
+                  : AppColors.textPrimaryLight,
             ),
           ),
         ),

@@ -2,8 +2,8 @@ import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
 import '../../widgets/glass_back_button.dart';
@@ -84,8 +84,8 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Icon(CupertinoIcons.paperplane_fill,
-                  size: 54, color: AppColors.primary),
+              Icon(CupertinoIcons.paperplane_fill,
+                  size: 54, color: SenThemeTokens.of(ctx).brandPrimary),
               const SizedBox(height: 12),
               Text(
                 'ĐẶT VÉ QUA iMEDIA',
@@ -134,6 +134,10 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(ctx),
                       style: OutlinedButton.styleFrom(
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).buttonOutlinedFg,
+                        side: BorderSide(
+                            color: SenThemeTokens.of(ctx).buttonOutlinedBorder),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -157,7 +161,10 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                         );
                       },
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedBg,
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedFg,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -189,7 +196,9 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
-            color: isHighlight ? AppColors.primary : const Color(0xFF1E293B),
+            color: isHighlight
+                ? SenThemeTokens.of(context).brandPrimaryText
+                : const Color(0xFF1E293B),
           ),
         ),
       ],
@@ -263,23 +272,25 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                       width: 50,
                       height: 50,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: SenThemeTokens.of(context).buttonSecondaryBg,
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(CupertinoIcons.ticket_fill,
-                          color: AppColors.primary, size: 26),
+                      child: Icon(CupertinoIcons.ticket_fill,
+                          color: SenThemeTokens.of(context).brandPrimary,
+                          size: 26),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'ƯU ĐÃI ĐỘC QUYỀN iMEDIA',
                             style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.primary),
+                                color:
+                                    SenThemeTokens.of(context).brandPrimaryText),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -455,7 +466,10 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                               FilledButton(
                                 onPressed: () => _bookDeal(deal),
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
+                                  backgroundColor: SenThemeTokens.of(context)
+                                      .resolvedElevatedBg,
+                                  foregroundColor: SenThemeTokens.of(context)
+                                      .resolvedElevatedFg,
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 14, vertical: 8),
                                   shape: RoundedRectangleBorder(

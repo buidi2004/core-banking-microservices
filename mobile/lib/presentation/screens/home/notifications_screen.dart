@@ -11,6 +11,7 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/core/utils/notification_parser.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
@@ -793,6 +794,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) {
+        final tokens = SenThemeTokens.of(sheetCtx);
         return SafeArea(
           top: false,
           child: Padding(
@@ -820,12 +822,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: (isPromo ? AppColors.accentGold : AppColors.primary)
-                              .withValues(alpha: 0.12),
+                          color: isPromo
+                              ? AppColors.accentGold.withValues(alpha: 0.12)
+                              : tokens.buttonSecondaryBg,
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
-                            color: (isPromo ? AppColors.accentGold : AppColors.primary)
-                                .withValues(alpha: 0.28),
+                            color: isPromo
+                                ? AppColors.accentGold.withValues(alpha: 0.28)
+                                : tokens.buttonOutlinedBorder
+                                    .withValues(alpha: 0.30),
                             width: 0.6,
                           ),
                         ),
@@ -840,7 +845,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             fontWeight: FontWeight.w700,
                             color: isPromo
                                 ? const Color(0xFFB45309)
-                                : AppColors.primaryText,
+                                : tokens.brandPrimaryText,
                           ),
                         ),
                       ),
@@ -892,11 +897,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   const SizedBox(height: 6),
                   Text(
                     formattedEndingBalance,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.primaryText,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: tokens.brandPrimaryText,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -921,25 +926,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.06),
+                      color: tokens.buttonSecondaryBg,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.2),
+                        color: tokens.buttonOutlinedBorder
+                            .withValues(alpha: 0.30),
                         width: 0.8,
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(CupertinoIcons.ticket_fill,
-                            size: 18, color: AppColors.primaryText),
+                        Icon(CupertinoIcons.ticket_fill,
+                            size: 18, color: tokens.brandPrimaryText),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Mã ưu đãi: $voucherCode',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13.5,
-                              color: AppColors.primaryText,
+                              color: tokens.brandPrimaryText,
                             ),
                           ),
                         ),
@@ -1015,13 +1021,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Widget _buildContent(List<Map<String, dynamic>> currentList) {
+    final tokens = SenThemeTokens.of(context);
     // M-01: Tab Khuyến mãi & Hệ thống chưa có backend producer (BE-REQ-PROMO)
     if ((_selectedTab == 1 || _selectedTab == 2) &&
         !BackendCapabilities.promoAndSystemNotifications) {
       final tabName = _selectedTab == 1 ? 'Khuyến mãi' : 'Hệ thống';
       return RefreshIndicator(
         onRefresh: () => _loadNotifications(targetTab: _selectedTab),
-        color: AppColors.primary,
+        color: tokens.brandPrimary,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
@@ -1081,7 +1088,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     if (_loadingTabs.contains(_selectedTab)) {
       return const Center(
-        child: CircularProgressIndicator(color: AppColors.primaryText),
+        child: CircularProgressIndicator(),
       );
     }
 
@@ -1099,8 +1106,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(CupertinoIcons.lock_shield_fill,
-                    size: 46, color: AppColors.primaryText),
+                Icon(CupertinoIcons.lock_shield_fill,
+                    size: 46, color: tokens.brandPrimaryText),
                 const SizedBox(height: 16),
                 Text('Đăng nhập để xem biến động số dư',
                     textAlign: TextAlign.center,
@@ -1128,7 +1135,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (currentList.isEmpty) {
       return RefreshIndicator(
         onRefresh: () => _loadNotifications(targetTab: _selectedTab),
-        color: AppColors.primary,
+        color: tokens.brandPrimary,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
@@ -1178,7 +1185,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return GlassBackdropGroup(
       child: RefreshIndicator(
         onRefresh: () => _loadNotifications(targetTab: _selectedTab),
-        color: AppColors.primary,
+        color: tokens.brandPrimary,
         child: ListView.builder(
           cacheExtent: 220,
           addAutomaticKeepAlives: false,
@@ -1198,14 +1205,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     color: Colors.white.withValues(alpha: 0.82),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.16),
+                      color: tokens.brandPrimary.withValues(alpha: 0.16),
                       width: 0.6,
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(CupertinoIcons.info_circle_fill,
-                          size: 18, color: AppColors.primaryText),
+                      Icon(CupertinoIcons.info_circle_fill,
+                          size: 18, color: tokens.brandPrimaryText),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -1224,13 +1231,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
+                            color: tokens.buttonPrimaryBg,
                             borderRadius: BorderRadius.circular(999),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Đăng nhập',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: tokens.buttonPrimaryFg,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                             ),
@@ -1264,6 +1271,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Widget _buildTab(int index, String label) {
+    final tokens = SenThemeTokens.of(context);
     final isSelected = _selectedTab == index;
     return Expanded(
       child: ChoiceChip(
@@ -1278,7 +1286,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               label,
               maxLines: 1,
               style: TextStyle(
-                color: isSelected ? Colors.white : AppColors.textPrimaryLight,
+                color: isSelected
+                    ? tokens.chipSelectedFg
+                    : AppColors.textPrimaryLight,
                 fontSize: 11.5,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               ),
@@ -1297,14 +1307,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           }
         },
         backgroundColor: Colors.white.withValues(alpha: 0.92),
-        selectedColor: AppColors.primary,
+        selectedColor: tokens.chipSelectedBg,
         side: BorderSide(
           color: isSelected
-              ? AppColors.primary
+              ? tokens.chipSelectedBorder
               : Colors.black.withValues(alpha: 0.06),
           width: isSelected ? 1.2 : 0.6,
         ),
-        shadowColor: AppColors.primary.withValues(alpha: 0.25),
+        shadowColor: tokens.buttonShadow.withValues(alpha: 0.25),
         elevation: isSelected ? 2 : 0,
       ),
     );
@@ -1338,30 +1348,9 @@ class _NotificationListItem extends StatefulWidget {
 class _NotificationListItemState extends State<_NotificationListItem> {
   static const _kCardShape = LiquidRoundedSuperellipse(borderRadius: 20);
   static const _kTapRadius = BorderRadius.all(Radius.circular(16));
-  static const _kUnreadDotDecoration = BoxDecoration(
-    color: AppColors.primary,
-    shape: BoxShape.circle,
-  );
-  static final _kAvatarBgColor = AppColors.primary.withOpacity(0.18);
-  static final _kEndingBalanceDecoration = BoxDecoration(
-    color: AppColors.primary.withOpacity(0.08),
-    borderRadius: const BorderRadius.all(Radius.circular(10)),
-    border: Border.all(color: AppColors.primary.withOpacity(0.15)),
-  );
-  static const _kEndingBalanceTextStyle = TextStyle(
-    fontSize: 11,
-    fontWeight: FontWeight.w600,
-    color: AppColors.primaryText,
-    fontFeatures: [FontFeature.tabularFigures()],
-  );
   static const _kTimeTextStyle = TextStyle(
     fontSize: 11,
     color: AppColors.textMutedLight,
-  );
-  static const _kSeeDetailTextStyle = TextStyle(
-    fontSize: 11,
-    color: AppColors.primaryText,
-    fontWeight: FontWeight.w600,
   );
 
   late final ValueNotifier<bool> _isReadNotifier;
@@ -1421,6 +1410,7 @@ class _NotificationListItemState extends State<_NotificationListItem> {
           'Số dư sau GD: ${CurrencyFormatter.formatVND(double.tryParse(item['endingBalance'].toString()) ?? 0)}';
     }
 
+    final tokens = SenThemeTokens.of(context);
     final staticFooter = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1429,10 +1419,21 @@ class _NotificationListItemState extends State<_NotificationListItem> {
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: _kEndingBalanceDecoration,
+            decoration: BoxDecoration(
+              color: tokens.buttonSecondaryBg,
+              borderRadius: const BorderRadius.all(Radius.circular(10)),
+              border: Border.all(
+                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.25),
+              ),
+            ),
             child: Text(
               formattedEndingBalance,
-              style: _kEndingBalanceTextStyle,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: tokens.brandPrimaryText,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -1449,9 +1450,13 @@ class _NotificationListItemState extends State<_NotificationListItem> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text(
+            Text(
               'Xem chi tiết ›',
-              style: _kSeeDetailTextStyle,
+              style: TextStyle(
+                fontSize: 11,
+                color: tokens.brandPrimaryText,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),
@@ -1460,14 +1465,15 @@ class _NotificationListItemState extends State<_NotificationListItem> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: GlassContainer.card(
-        shape: _kCardShape,
-        padding: const EdgeInsets.all(6),
-        clipBehavior: Clip.none,
-        settings: widget.glassSettings,
-        useOwnLayer: true,
-        quality: GlassQuality.premium,
-        child: Material(
+      child: RepaintBoundary(
+        child: GlassContainer.card(
+          shape: _kCardShape,
+          padding: const EdgeInsets.all(6),
+          clipBehavior: Clip.none,
+          settings: widget.glassSettings,
+          useOwnLayer: true,
+          quality: GlassQuality.premium,
+          child: Material(
           type: MaterialType.transparency,
           child: ValueListenableBuilder<bool>(
             valueListenable: _isReadNotifier,
@@ -1524,12 +1530,13 @@ class _NotificationListItemState extends State<_NotificationListItem> {
                           child: Stack(
                             children: [
                               CircleAvatar(
-                                backgroundColor: _kAvatarBgColor,
+                                backgroundColor:
+                                    tokens.brandPrimary.withValues(alpha: 0.16),
                                 child: Icon(
                                   widget.selectedTab == 1
                                       ? CupertinoIcons.gift_fill
                                       : CupertinoIcons.bell_fill,
-                                  color: AppColors.primary,
+                                  color: tokens.brandPrimary,
                                   size: 20,
                                 ),
                               ),
@@ -1540,7 +1547,10 @@ class _NotificationListItemState extends State<_NotificationListItem> {
                                   child: Container(
                                     width: 10,
                                     height: 10,
-                                    decoration: _kUnreadDotDecoration,
+                                    decoration: BoxDecoration(
+                                      color: tokens.brandPrimary,
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
                                 ),
                             ],
@@ -1605,6 +1615,7 @@ class _NotificationListItemState extends State<_NotificationListItem> {
               );
             },
           ),
+        ),
         ),
       ),
     );

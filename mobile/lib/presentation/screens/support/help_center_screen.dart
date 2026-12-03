@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
@@ -118,7 +119,9 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
       backgroundColor: AppColors.surfaceLight,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Padding(
         padding: EdgeInsets.fromLTRB(
             24, 20, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: SingleChildScrollView(
@@ -161,6 +164,10 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                       borderRadius: BorderRadius.circular(14),
                       borderSide:
                           const BorderSide(color: AppColors.borderLight)),
+                  focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide:
+                          BorderSide(color: tokens.brandPrimary, width: 1.5)),
                 ),
               ),
               const SizedBox(height: 12),
@@ -182,6 +189,10 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                       borderRadius: BorderRadius.circular(14),
                       borderSide:
                           const BorderSide(color: AppColors.borderLight)),
+                  focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide:
+                          BorderSide(color: tokens.brandPrimary, width: 1.5)),
                 ),
               ),
               const SizedBox(height: 20),
@@ -189,6 +200,10 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                  ),
                   onPressed: () async {
                     final subject = titleCtrl.text.trim();
                     final msg = contentCtrl.text.trim();
@@ -233,7 +248,8 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
             ],
           ),
         ),
-      ),
+      );
+      },
     );
   }
 
@@ -245,6 +261,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final filteredFaqs = _faqFilter.isEmpty
         ? _faqs
         : _faqs.where((f) {
@@ -296,8 +313,8 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
-                    const Icon(CupertinoIcons.headphones,
-                        color: AppColors.primary, size: 38),
+                    Icon(CupertinoIcons.headphones,
+                        color: tokens.brandPrimary, size: 38),
                     const SizedBox(height: 10),
                     Text('Chăm Sóc Khách Hàng 24/7',
                         style: AppTypography.titleLarge(
@@ -314,6 +331,10 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                       children: [
                         Expanded(
                           child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: tokens.resolvedElevatedBg,
+                              foregroundColor: tokens.resolvedElevatedFg,
+                            ),
                             onPressed: () => context.push('/support/live-chat'),
                             icon: const ChatbotLottieAvatar(
                               size: 30,
@@ -327,8 +348,9 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              side: const BorderSide(color: AppColors.primary),
-                              foregroundColor: AppColors.primary,
+                              side: BorderSide(
+                                  color: tokens.buttonOutlinedBorder),
+                              foregroundColor: tokens.buttonOutlinedFg,
                             ),
                             onPressed: () => _createTicketModal(context),
                             icon: const Icon(CupertinoIcons.ticket_fill,
@@ -350,14 +372,16 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
 
             // Branch & ATM Network
             Text('Mạng Lưới Chi Nhánh & ATM Sen Hồng',
-                style: AppTypography.titleMedium(color: AppColors.primaryDark)),
+                style: AppTypography.titleMedium(
+                    color: tokens.brandPrimaryText)),
             const SizedBox(height: 12),
             ..._branches.map((b) => _buildBranchCard(b)),
             const SizedBox(height: 24),
 
             // FAQ with Search
             Text('Câu Hỏi Thường Gặp (FAQ)',
-                style: AppTypography.titleMedium(color: AppColors.primaryDark)),
+                style: AppTypography.titleMedium(
+                    color: tokens.brandPrimaryText)),
             const SizedBox(height: 10),
             TextField(
               controller: _faqSearchCtrl,
@@ -515,6 +539,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
   }
 
   Widget _buildTicketStatusCard() {
+    final tokens = SenThemeTokens.of(context);
     final hasTicket = _latestTicket != null;
     final ticketId = hasTicket
         ? (_latestTicket!['id']?.toString().substring(0, 8).toUpperCase() ??
@@ -536,7 +561,9 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
           } else {
             showDialog(
               context: context,
-              builder: (ctx) => AlertDialog(
+              builder: (ctx) {
+                final dialogTokens = SenThemeTokens.of(ctx);
+                return AlertDialog(
                 backgroundColor: AppColors.surfaceLight,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18)),
@@ -552,8 +579,8 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                             fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 8),
                     Text('Trạng thái: $status',
-                        style: const TextStyle(
-                            color: AppColors.primary,
+                        style: TextStyle(
+                            color: dialogTokens.brandPrimaryText,
                             fontWeight: FontWeight.bold,
                             fontSize: 12)),
                     const SizedBox(height: 8),
@@ -565,9 +592,15 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                 ),
                 actions: [
                   TextButton(
+                      style: TextButton.styleFrom(
+                          foregroundColor: dialogTokens.brandPrimaryText),
                       onPressed: () => Navigator.pop(ctx),
                       child: const Text('Đóng')),
                   ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: dialogTokens.resolvedElevatedBg,
+                      foregroundColor: dialogTokens.resolvedElevatedFg,
+                    ),
                     onPressed: () {
                       Navigator.pop(ctx);
                       _createTicketModal(context);
@@ -575,7 +608,8 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                     child: const Text('Tạo ticket mới'),
                   ),
                 ],
-              ),
+              );
+              },
             );
           }
         },
@@ -586,11 +620,14 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.bottomBarCyan.withOpacity(0.12),
+                  color: tokens.buttonSecondaryBg,
                   shape: BoxShape.circle,
+                  border: Border.all(
+                    color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
+                  ),
                 ),
-                child: const Icon(CupertinoIcons.ticket,
-                    color: AppColors.primary, size: 22),
+                child: Icon(CupertinoIcons.ticket,
+                    color: tokens.brandPrimary, size: 22),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -602,15 +639,15 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                         Flexible(
                           child: Text('Ticket #$ticketId',
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
-                                  color: AppColors.primaryDark)),
+                                  color: tokens.brandPrimaryText)),
                         ),
                         const SizedBox(width: 8),
                         Text(status,
-                            style: const TextStyle(
-                                color: AppColors.primary,
+                            style: TextStyle(
+                                color: tokens.brandPrimaryText,
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold)),
                       ],
@@ -635,6 +672,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
   }
 
   Widget _buildBranchCard(Map<String, String> b) {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: GlassCard(
@@ -651,14 +689,14 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                     child: Text(b['name']!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: AppColors.primaryDark)),
+                            color: tokens.brandPrimaryText)),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(CupertinoIcons.location_fill,
-                      color: AppColors.primary, size: 18),
+                  Icon(CupertinoIcons.location_fill,
+                      color: tokens.brandPrimary, size: 18),
                 ],
               ),
               const SizedBox(height: 4),

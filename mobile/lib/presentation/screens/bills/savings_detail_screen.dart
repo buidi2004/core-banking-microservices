@@ -7,6 +7,7 @@ import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
@@ -82,8 +83,19 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
     } catch (_) {}
   }
 
+  Color _darkCanvas(SenThemeTokens tokens) =>
+      Color.lerp(tokens.brandPrimaryDark, const Color(0xFF07090F), 0.72)!;
+
+  Color _darkSurface(SenThemeTokens tokens) =>
+      Color.lerp(tokens.brandPrimaryDark, const Color(0xFF0D111A), 0.58)!;
+
+  Color _darkAccent(SenThemeTokens tokens) =>
+      Color.lerp(tokens.accentGlow, Colors.white, 0.28)!;
+
   void _showRolloverDialog() {
     HapticFeedback.lightImpact();
+    final tokens = SenThemeTokens.of(context);
+    final darkSurface = _darkSurface(tokens);
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -92,9 +104,10 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return Container(
-              decoration: const BoxDecoration(
-                color: AppColors.deepNavy,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              decoration: BoxDecoration(
+                color: darkSurface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(28)),
               ),
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -162,8 +175,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.bottomBarCyan,
-                        foregroundColor: AppColors.primaryDark,
+                        backgroundColor: tokens.resolvedElevatedBg,
+                        foregroundColor: tokens.resolvedElevatedFg,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -188,7 +201,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                               'Đã cập nhật chỉ thị tái tục: ${_data['rollover']}',
                               style: const TextStyle(color: Colors.white),
                             ),
-                            backgroundColor: AppColors.primaryDark,
+                            backgroundColor: tokens.brandPrimaryDark,
                             behavior: SnackBarBehavior.floating,
                           ),
                         );
@@ -218,19 +231,19 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
     required VoidCallback onTap,
   }) {
     final isSelected = value == groupVal;
+    final darkAccent = _darkAccent(SenThemeTokens.of(context));
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppColors.bottomBarCyan.withValues(alpha: 0.12)
+              ? darkAccent.withValues(alpha: 0.12)
               : Colors.white.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected
-                ? AppColors.bottomBarCyan
-                : Colors.white.withValues(alpha: 0.1),
+            color:
+                isSelected ? darkAccent : Colors.white.withValues(alpha: 0.1),
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -240,7 +253,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
               isSelected
                   ? CupertinoIcons.checkmark_circle_fill
                   : CupertinoIcons.circle,
-              color: isSelected ? AppColors.bottomBarCyan : Colors.white54,
+              color: isSelected ? darkAccent : Colors.white54,
               size: 22,
             ),
             const SizedBox(width: 12),
@@ -275,17 +288,20 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
 
   void _handleSettlement() {
     HapticFeedback.heavyImpact();
+    final tokens = SenThemeTokens.of(context);
+    final darkSurface = _darkSurface(tokens);
+    final darkAccent = _darkAccent(tokens);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF0E1E33),
+        backgroundColor: darkSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Row(
+        title: Row(
           children: [
             Icon(CupertinoIcons.exclamationmark_triangle_fill,
-                color: AppColors.bottomBarCyan, size: 24),
-            SizedBox(width: 10),
-            Text(
+                color: darkAccent, size: 24),
+            const SizedBox(width: 10),
+            const Text(
               'Tất toán sổ trước hạn?',
               style: TextStyle(
                   color: Colors.white,
@@ -411,6 +427,9 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
 
   void _handlePartialWithdrawal() {
     HapticFeedback.mediumImpact();
+    final tokens = SenThemeTokens.of(context);
+    final darkSurface = _darkSurface(tokens);
+    final darkAccent = _darkAccent(tokens);
     final currentPrincipal = (_data['principal'] as num?)?.toDouble() ?? 0.0;
     final controller = TextEditingController();
 
@@ -423,9 +442,10 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
           builder: (context, setModalState) {
             final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
             return Container(
-              decoration: const BoxDecoration(
-                color: AppColors.deepNavy,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              decoration: BoxDecoration(
+                color: darkSurface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(28)),
               ),
               padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + bottomInset),
               child: Column(
@@ -479,8 +499,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                       hintText: 'Tối thiểu 100.000 đ',
                       hintStyle: const TextStyle(color: Colors.white30),
                       suffixText: 'đ',
-                      suffixStyle: const TextStyle(
-                          color: AppColors.bottomBarCyan,
+                      suffixStyle: TextStyle(
+                          color: darkAccent,
                           fontWeight: FontWeight.bold),
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.05),
@@ -495,8 +515,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                     height: 52,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.emeraldGreen,
-                        foregroundColor: AppColors.primaryDark,
+                        backgroundColor: tokens.resolvedElevatedBg,
+                        foregroundColor: tokens.resolvedElevatedFg,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
                       ),
@@ -574,12 +594,13 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
 
   void _shareCertificate() {
     HapticFeedback.lightImpact();
+    final tokens = SenThemeTokens.of(context);
+    final darkAccent = _darkAccent(tokens);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            const Icon(CupertinoIcons.share_up,
-                color: AppColors.bottomBarCyan, size: 18),
+            Icon(CupertinoIcons.share_up, color: darkAccent, size: 18),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -589,7 +610,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
             ),
           ],
         ),
-        backgroundColor: AppColors.primaryDark,
+        backgroundColor: tokens.brandPrimaryDark,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -597,13 +618,14 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final principal = (_data['principal'] as num).toDouble();
     final expectedInterest = (_data['expectedInterest'] as num).toDouble();
     final accruedInterest = (_data['accruedInterest'] as num).toDouble();
     final rate = (_data['rate'] as num).toDouble();
 
     return Scaffold(
-      backgroundColor: AppColors.inkNavy,
+      backgroundColor: _darkCanvas(tokens),
       body: Stack(
         children: [
           // Background ambient glows
@@ -617,7 +639,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppColors.primary.withValues(alpha: 0.28),
+                    tokens.brandPrimary.withValues(alpha: 0.28),
                     Colors.transparent,
                   ],
                 ),
@@ -634,7 +656,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppColors.bottomBarCyan.withValues(alpha: 0.16),
+                    tokens.accentGlow.withValues(alpha: 0.16),
                     Colors.transparent,
                   ],
                 ),
@@ -645,22 +667,22 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
           SafeArea(
             child: Column(
               children: [
-                _buildAppBar(),
+                _buildAppBar(tokens),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 20, vertical: 14),
                     children: [
-                      _buildCertificateCard(principal, rate),
+                      _buildCertificateCard(principal, rate, tokens),
                       const SizedBox(height: 20),
                       _buildGrowthProgressCard(
-                          principal, accruedInterest, expectedInterest),
+                          principal, accruedInterest, expectedInterest, tokens),
                       const SizedBox(height: 20),
-                      _buildContractDetailsCard(),
+                      _buildContractDetailsCard(tokens),
                       const SizedBox(height: 20),
                       _buildLegalNoticeCard(),
                       const SizedBox(height: 28),
-                      _buildActionButtons(),
+                      _buildActionButtons(tokens),
                       const SizedBox(height: 40),
                     ],
                   ),
@@ -673,11 +695,12 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
     );
   }
 
-  Widget _buildAppBar() {
+  Widget _buildAppBar(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.inkNavy.withValues(alpha: 0.7),
+        color: _darkCanvas(tokens).withValues(alpha: 0.78),
         border: Border(
           bottom: BorderSide(
             color: Colors.white.withValues(alpha: 0.08),
@@ -709,8 +732,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                 ),
                 Text(
                   _data['code'] as String,
-                  style: const TextStyle(
-                    color: AppColors.bottomBarCyan,
+                  style: TextStyle(
+                    color: darkAccent,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -739,27 +762,32 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
     );
   }
 
-  Widget _buildCertificateCard(double principal, double rate) {
+  Widget _buildCertificateCard(
+      double principal, double rate, SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [
-            Color(0xFF102847),
-            Color(0xFF0B192D),
-            Color(0xFF05101E),
+            Color.lerp(
+                tokens.balanceCardColors[0], const Color(0xFF0A0D16), 0.35)!,
+            Color.lerp(
+                tokens.brandPrimaryDark, const Color(0xFF070910), 0.62)!,
+            Color.lerp(
+                tokens.brandPrimaryDark, const Color(0xFF04060B), 0.80)!,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: AppColors.bottomBarCyan.withValues(alpha: 0.4),
+          color: darkAccent.withValues(alpha: 0.4),
           width: 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.bottomBarCyan.withValues(alpha: 0.12),
+            color: darkAccent.withValues(alpha: 0.12),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
@@ -778,12 +806,12 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                        color: darkAccent.withValues(alpha: 0.15),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         CupertinoIcons.sparkles,
-                        color: AppColors.bottomBarCyan,
+                        color: darkAccent,
                         size: 20,
                       ),
                     ),
@@ -792,11 +820,11 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'SENBANK E-CERTIFICATE',
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: AppColors.bottomBarCyan,
+                              color: darkAccent,
                               fontWeight: FontWeight.w800,
                               fontSize: 12,
                               letterSpacing: 1.2,
@@ -878,10 +906,10 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'VND',
                   style: TextStyle(
-                    color: AppColors.bottomBarCyan,
+                    color: darkAccent,
                     fontWeight: FontWeight.w700,
                     fontSize: 16,
                   ),
@@ -912,8 +940,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                               TextStyle(color: Colors.white54, fontSize: 11)),
                       const SizedBox(height: 2),
                       Text('$rate% / năm',
-                          style: const TextStyle(
-                              color: AppColors.bottomBarCyan,
+                          style: TextStyle(
+                              color: darkAccent,
                               fontWeight: FontWeight.bold,
                               fontSize: 15)),
                     ],
@@ -980,8 +1008,9 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
     );
   }
 
-  Widget _buildGrowthProgressCard(
-      double principal, double accruedInterest, double expectedInterest) {
+  Widget _buildGrowthProgressCard(double principal, double accruedInterest,
+      double expectedInterest, SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     final totalExpected = principal + expectedInterest;
     return GlassCard(
       quality: GlassQuality.standard,
@@ -1041,8 +1070,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                       const SizedBox(height: 4),
                       Text(
                         CurrencyFormatter.formatVND(expectedInterest),
-                        style: const TextStyle(
-                          color: AppColors.bottomBarCyan,
+                        style: TextStyle(
+                          color: darkAccent,
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
                         ),
@@ -1089,7 +1118,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.primaryDark.withValues(alpha: 0.4),
+                color: tokens.brandPrimaryDark.withValues(alpha: 0.4),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
               ),
@@ -1109,8 +1138,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                       textAlign: TextAlign.right,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: AppColors.bottomBarCyan,
+                      style: TextStyle(
+                          color: darkAccent,
                           fontWeight: FontWeight.w800,
                           fontSize: 15),
                     ),
@@ -1124,7 +1153,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
     );
   }
 
-  Widget _buildContractDetailsCard() {
+  Widget _buildContractDetailsCard(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -1132,12 +1162,11 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(CupertinoIcons.doc_plaintext,
-                    color: AppColors.bottomBarCyan, size: 20),
-                SizedBox(width: 10),
-                Expanded(
+                Icon(CupertinoIcons.doc_plaintext, color: darkAccent, size: 20),
+                const SizedBox(width: 10),
+                const Expanded(
                   child: Text(
                     'Chi tiết Hợp đồng Điện tử',
                     style: TextStyle(
@@ -1186,21 +1215,20 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                        color: darkAccent.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                            color:
-                                AppColors.bottomBarCyan.withValues(alpha: 0.4)),
+                            color: darkAccent.withValues(alpha: 0.4)),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(CupertinoIcons.pencil,
-                              color: AppColors.bottomBarCyan, size: 14),
-                          SizedBox(width: 4),
+                              color: darkAccent, size: 14),
+                          const SizedBox(width: 4),
                           Text('Thay đổi',
                               style: TextStyle(
-                                  color: AppColors.bottomBarCyan,
+                                  color: darkAccent,
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold)),
                         ],
@@ -1276,7 +1304,8 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
     );
   }
 
-  Widget _buildActionButtons() {
+  Widget _buildActionButtons(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     return Column(
       children: [
         SizedBox(
@@ -1284,28 +1313,27 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
           height: 52,
           child: ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.bottomBarCyan.withValues(alpha: 0.15),
-              foregroundColor: AppColors.bottomBarCyan,
+              backgroundColor: darkAccent.withValues(alpha: 0.15),
+              foregroundColor: darkAccent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                    color: AppColors.bottomBarCyan.withValues(alpha: 0.5)),
+                side: BorderSide(color: darkAccent.withValues(alpha: 0.5)),
               ),
               elevation: 0,
             ),
             onPressed: _showRolloverDialog,
-            child: const FittedBox(
+            child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(CupertinoIcons.arrow_2_squarepath,
-                      color: AppColors.bottomBarCyan, size: 18),
-                  SizedBox(width: 8),
+                      color: darkAccent, size: 18),
+                  const SizedBox(width: 8),
                   Text(
                     'Đổi phương thức tái tục',
                     style: TextStyle(
-                        color: AppColors.bottomBarCyan,
+                        color: darkAccent,
                         fontWeight: FontWeight.w700,
                         fontSize: 15),
                   ),

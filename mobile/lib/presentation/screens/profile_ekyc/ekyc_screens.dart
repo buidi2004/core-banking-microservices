@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/core/network/dio_client.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/ekyc_ai_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
@@ -73,7 +74,7 @@ class _EKycScreenState extends State<EKycScreen> {
   }
 
   Future<void> _checkPrerequisites() async {
-    final storage = AppSecureStorage.instance;
+    const storage = AppSecureStorage.instance;
     final uid = await AppSecureStorage.safeRead(storage, key: AppConstants.keyUserId);
     final token =
         await AppSecureStorage.safeRead(storage, key: AppConstants.keyAccessToken);
@@ -760,38 +761,48 @@ class _EKycScreenState extends State<EKycScreen> {
       backgroundColor: AppColors.surfaceLight,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(CupertinoIcons.radiowaves_right,
-                color: AppColors.primary, size: 54),
-            const SizedBox(height: 14),
-            Text('Đọc Chip CCCD Qua Sóng NFC',
-                style: AppTypography.titleLarge(color: AppColors.textPrimaryLight)),
-            const SizedBox(height: 8),
-            const Text(
-              'Áp mặt sau của thẻ CCCD gắn chip sát vào phần lưng phía trên của điện thoại để hệ thống đọc dữ liệu giấy tờ theo chuẩn ICAO 9303 (DG1/DG2/DG13).',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 12.5, color: AppColors.textSecondaryLight, height: 1.4),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  _readNfcChip();
-                },
-                child: const Text('Bắt đầu quét NFC'),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(CupertinoIcons.radiowaves_right,
+                  color: tokens.brandPrimary, size: 54),
+              const SizedBox(height: 14),
+              Text('Đọc Chip CCCD Qua Sóng NFC',
+                  style:
+                      AppTypography.titleLarge(color: AppColors.textPrimaryLight)),
+              const SizedBox(height: 8),
+              const Text(
+                'Áp mặt sau của thẻ CCCD gắn chip sát vào phần lưng phía trên của điện thoại để hệ thống đọc dữ liệu giấy tờ theo chuẩn ICAO 9303 (DG1/DG2/DG13).',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textSecondaryLight,
+                    height: 1.4),
               ),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _readNfcChip();
+                  },
+                  child: const Text('Bắt đầu quét NFC'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -801,41 +812,48 @@ class _EKycScreenState extends State<EKycScreen> {
       backgroundColor: AppColors.surfaceLight,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(CupertinoIcons.info_circle_fill,
-                    color: AppColors.primaryText, size: 24),
-                const SizedBox(width: 10),
-                Text('Quy Chuẩn Chụp Ảnh eKYC',
-                    style:
-                        AppTypography.titleLarge(color: AppColors.primaryText)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _buildGuidanceItem('1. Thẻ CCCD chính chủ:',
-                'Sử dụng thẻ căn cước gắn chip còn hạn sử dụng, không dùng bản sao photo, không dùng màn hình điện thoại khác.'),
-            _buildGuidanceItem('2. Tránh lóa sáng & bóng gương:',
-                'Không bật đèn flash chiếu thẳng vào thẻ, tránh chụp dưới bóng đèn huỳnh quang làm mờ số CCCD.'),
-            _buildGuidanceItem('3. Nhận diện khuôn mặt:',
-                'Tháo kính râm, khẩu trang và mũ. Giữ máy ngang tầm mắt và làm theo hiệu lệnh chớp mắt trên màn hình.'),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Đã hiểu quy chuẩn'),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(CupertinoIcons.info_circle_fill,
+                      color: tokens.brandPrimaryText, size: 24),
+                  const SizedBox(width: 10),
+                  Text('Quy Chuẩn Chụp Ảnh eKYC',
+                      style: AppTypography.titleLarge(
+                          color: tokens.brandPrimaryText)),
+                ],
               ),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 16),
+              _buildGuidanceItem('1. Thẻ CCCD chính chủ:',
+                  'Sử dụng thẻ căn cước gắn chip còn hạn sử dụng, không dùng bản sao photo, không dùng màn hình điện thoại khác.'),
+              _buildGuidanceItem('2. Tránh lóa sáng & bóng gương:',
+                  'Không bật đèn flash chiếu thẳng vào thẻ, tránh chụp dưới bóng đèn huỳnh quang làm mờ số CCCD.'),
+              _buildGuidanceItem('3. Nhận diện khuôn mặt:',
+                  'Tháo kính râm, khẩu trang và mũ. Giữ máy ngang tầm mắt và làm theo hiệu lệnh chớp mắt trên màn hình.'),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Đã hiểu quy chuẩn'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -863,6 +881,7 @@ class _EKycScreenState extends State<EKycScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -884,14 +903,14 @@ class _EKycScreenState extends State<EKycScreen> {
         actions: [
           IconButton(
             tooltip: 'Đọc NFC',
-            icon: const Icon(CupertinoIcons.radiowaves_right,
-                color: AppColors.primaryLight),
+            icon: Icon(CupertinoIcons.radiowaves_right,
+                color: tokens.brandPrimaryText),
             onPressed: _showNfcModal,
           ),
           IconButton(
             tooltip: 'Hướng dẫn eKYC',
-            icon: const Icon(CupertinoIcons.question_circle_fill,
-                color: AppColors.primaryLight),
+            icon: Icon(CupertinoIcons.question_circle_fill,
+                color: tokens.brandPrimaryText),
             onPressed: _showGuidanceModal,
           ),
         ],
@@ -911,14 +930,14 @@ class _EKycScreenState extends State<EKycScreen> {
   }
 
   /// Khung hướng dẫn chụp thẻ cho bước 1-2 (camera thật mở ở bước tiếp theo)
-  Widget _buildIdGuideFrame(IconData icon) {
+  Widget _buildIdGuideFrame(IconData icon, SenThemeTokens tokens) {
     return Center(
       child: Container(
         width: 280,
         height: 180,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.primary, width: 2),
+          border: Border.all(color: tokens.brandPrimary, width: 2),
         ),
         child: Center(
           child: Icon(icon, size: 64, color: Colors.white70),
@@ -928,6 +947,7 @@ class _EKycScreenState extends State<EKycScreen> {
   }
 
   Widget _buildStepView() {
+    final tokens = SenThemeTokens.of(context);
     String stepTitle = '';
     String stepInstruction = '';
     IconData stepIcon = CupertinoIcons.camera_fill;
@@ -966,7 +986,7 @@ class _EKycScreenState extends State<EKycScreen> {
                     backgroundColor: isDone
                         ? AppColors.emeraldGreen
                         : (isCurrent
-                            ? AppColors.primary
+                            ? tokens.brandPrimary
                             : AppColors.borderLight),
                     child: isDone
                         ? const Icon(CupertinoIcons.checkmark,
@@ -1063,8 +1083,8 @@ class _EKycScreenState extends State<EKycScreen> {
             else
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.primary, width: 1.2),
+                  foregroundColor: tokens.buttonOutlinedFg,
+                  side: BorderSide(color: tokens.buttonOutlinedBorder, width: 1.2),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                   padding: const EdgeInsets.symmetric(
@@ -1096,7 +1116,7 @@ class _EKycScreenState extends State<EKycScreen> {
                 color: AppColors.cardDark,
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                    color: AppColors.primary.withOpacity(0.4), width: 1.5),
+                    color: tokens.brandPrimary.withValues(alpha: 0.4), width: 1.5),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(23),
@@ -1135,7 +1155,7 @@ class _EKycScreenState extends State<EKycScreen> {
                                 _chipData!.facePhotoBytes!,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) =>
-                                    _buildIdGuideFrame(stepIcon),
+                                    _buildIdGuideFrame(stepIcon, tokens),
                               ),
                               Positioned(
                                 bottom: 0,
@@ -1175,7 +1195,7 @@ class _EKycScreenState extends State<EKycScreen> {
                               ),
                             ],
                           )
-                        : _buildIdGuideFrame(stepIcon),
+                        : _buildIdGuideFrame(stepIcon, tokens),
               ),
             ),
           ),
@@ -1202,6 +1222,10 @@ class _EKycScreenState extends State<EKycScreen> {
             width: double.infinity,
             height: 50,
             child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: tokens.resolvedElevatedBg,
+                foregroundColor: tokens.resolvedElevatedFg,
+              ),
               onPressed: _isCapturing ? null : _nextStep,
               icon: Icon(
                 _step == 3
@@ -1262,6 +1286,10 @@ class _EKycScreenState extends State<EKycScreen> {
               width: double.infinity,
               height: 50,
               child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                  foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+                ),
                 onPressed: () => context.go('/auth/login'),
                 icon: const Icon(CupertinoIcons.lock_rotation_open, size: 18),
                 label: const Text('Đăng nhập lại'),
@@ -1306,6 +1334,10 @@ class _EKycScreenState extends State<EKycScreen> {
           const SizedBox(height: 20),
           if (widget.isMandatoryOnboarding)
             ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+              ),
               onPressed: () {
                 final target = widget.nextRoute ?? '/auth/set-pin';
                 context.go(target);
@@ -1315,6 +1347,10 @@ class _EKycScreenState extends State<EKycScreen> {
             )
           else
             ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+              ),
               onPressed: () {
                 if (context.canPop()) {
                   context.pop();
@@ -1326,6 +1362,11 @@ class _EKycScreenState extends State<EKycScreen> {
             ),
           const SizedBox(height: 12),
           OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: SenThemeTokens.of(context).buttonOutlinedFg,
+              side: BorderSide(
+                  color: SenThemeTokens.of(context).buttonOutlinedBorder),
+            ),
             onPressed: () => setState(() => _step = 3),
             child: const Text('Chụp lại ảnh chân dung'),
           ),
@@ -1422,6 +1463,10 @@ class _EKycScreenState extends State<EKycScreen> {
 
           if (widget.isMandatoryOnboarding) ...[
             ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+              ),
               onPressed: () {
                 final target = widget.nextRoute ?? '/auth/set-pin';
                 context.go(target);
@@ -1431,6 +1476,10 @@ class _EKycScreenState extends State<EKycScreen> {
             ),
           ] else ...[
             ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+              ),
               onPressed: () {
                 if (context.canPop()) {
                   context.pop();
@@ -1444,7 +1493,9 @@ class _EKycScreenState extends State<EKycScreen> {
             OutlinedButton(
               onPressed: () => context.go('/'),
               style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.borderLight),
+                foregroundColor: SenThemeTokens.of(context).buttonOutlinedFg,
+                side: BorderSide(
+                    color: SenThemeTokens.of(context).buttonOutlinedBorder),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
@@ -1501,7 +1552,8 @@ class _EKycScreenState extends State<EKycScreen> {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primaryText, size: 18),
+            Icon(icon,
+                color: SenThemeTokens.of(context).brandPrimaryText, size: 18),
             const SizedBox(width: 12),
             Expanded(
               child: Text(label,

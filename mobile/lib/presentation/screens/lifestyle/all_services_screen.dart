@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
 import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.dart';
 import '../../widgets/glass_back_button.dart';
 
@@ -216,8 +217,8 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
+                    borderSide: BorderSide(
+                      color: SenThemeTokens.of(context).brandPrimary,
                       width: 1.2,
                     ),
                   ),
@@ -263,15 +264,17 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
                         final item = items[index];
-                        return Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              context.push(item['route'] as String);
-                            },
-                            borderRadius: BorderRadius.circular(12),
-                            child: Padding(
+                        return SoftPressScale(
+                          pressedScale: 0.975,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                context.push(item['route'] as String);
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 vertical: 12,
                                 horizontal: 4,
@@ -308,7 +311,7 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                                           style: const TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w400,
-                                            color: AppColors.textSecondaryLight,
+                                            color: Color(0xFF64748B),
                                             height: 1.3,
                                           ),
                                         ),
@@ -326,7 +329,8 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                               ),
                             ),
                           ),
-                        );
+                        ),
+                      );
                       },
                       childCount: items.length,
                     ),

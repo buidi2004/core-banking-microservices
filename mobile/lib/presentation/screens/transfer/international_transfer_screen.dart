@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -156,98 +158,101 @@ class _InternationalTransferScreenState
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
+      builder: (ctx) {
+        final modalTokens = SenThemeTokens.of(ctx);
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Xác nhận điện chuyển tiền SWIFT',
+                style: TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(2),
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  children: [
+                    _confirmRow('Quốc gia đến', country),
+                    const Divider(height: 16),
+                    _confirmRow('Số tiền chuyển', '$_foreignAmount $curr',
+                        isBold: true),
+                    const Divider(height: 16),
+                    _confirmRow('Tỷ giá áp dụng',
+                        '1 $curr = ${CurrencyFormatter.formatVND(_rate)}'),
+                    const Divider(height: 16),
+                    _confirmRow(
+                        'Quy đổi VND', CurrencyFormatter.formatVND(_vndTotal),
+                        isBold: true, color: modalTokens.brandPrimaryText),
+                    const Divider(height: 16),
+                    _confirmRow(
+                        'Người nhận', _recipientNameCtrl.text.toUpperCase()),
+                    const Divider(height: 16),
+                    _confirmRow('Mục đích', _purposes[_selectedPurposeIndex]),
+                    const Divider(height: 16),
+                    _confirmRow('Phí dịch vụ SWIFT', '120.000 đ'),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Xác nhận điện chuyển tiền SWIFT',
-              style: TextStyle(
-                color: Color(0xFF0F172A),
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  _confirmRow('Quốc gia đến', country),
-                  const Divider(height: 16),
-                  _confirmRow('Số tiền chuyển', '$_foreignAmount $curr',
-                      isBold: true),
-                  const Divider(height: 16),
-                  _confirmRow('Tỷ giá áp dụng',
-                      '1 $curr = ${CurrencyFormatter.formatVND(_rate)}'),
-                  const Divider(height: 16),
-                  _confirmRow(
-                      'Quy đổi VND', CurrencyFormatter.formatVND(_vndTotal),
-                      isBold: true, color: const Color(0xFF14B885)),
-                  const Divider(height: 16),
-                  _confirmRow(
-                      'Người nhận', _recipientNameCtrl.text.toUpperCase()),
-                  const Divider(height: 16),
-                  _confirmRow('Mục đích', _purposes[_selectedPurposeIndex]),
-                  const Divider(height: 16),
-                  _confirmRow('Phí dịch vụ SWIFT', '120.000 đ'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF14B885),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: modalTokens.resolvedElevatedBg,
+                    foregroundColor: modalTokens.resolvedElevatedFg,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    context.pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            'Lệnh chuyển tiền quốc tế $_foreignAmount $curr đã được gửi thành công!'),
+                        backgroundColor: const Color(0xFF14B885),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  },
+                  child: const Text('Xác nhận & Gửi điện',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  context.pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                          'Lệnh chuyển tiền quốc tế $_foreignAmount $curr đã được gửi thành công!'),
-                      backgroundColor: const Color(0xFF14B885),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                child: const Text('Xác nhận & Gửi điện',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               ),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -275,6 +280,7 @@ class _InternationalTransferScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final cur = _countries[_selectedCountryIndex];
 
     return Scaffold(
@@ -327,12 +333,14 @@ class _InternationalTransferScreenState
                           horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? const Color(0xFF2B44D6).withOpacity(0.08)
+                            ? SenThemeTokens.of(ctx)
+                                .brandPrimary
+                                .withValues(alpha: 0.08)
                             : Colors.white,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isSelected
-                              ? const Color(0xFF2B44D6)
+                              ? SenThemeTokens.of(ctx).brandPrimary
                               : const Color(0xFFE2E8F0),
                           width: isSelected ? 1.5 : 1,
                         ),
@@ -348,10 +356,12 @@ class _InternationalTransferScreenState
                               const SizedBox(width: 6),
                               Text(
                                 c['currency'] as String,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 13.5,
-                                  color: Color(0xFF0F172A),
+                                  color: isSelected
+                                      ? tokens.brandPrimaryText
+                                      : const Color(0xFF0F172A),
                                 ),
                               ),
                             ],
@@ -432,11 +442,11 @@ class _InternationalTransferScreenState
                       ),
                       Text(
                         CurrencyFormatter.formatVND(_vndTotal),
-                        style: const TextStyle(
-                          color: Color(0xFF14B885),
+                        style: TextStyle(
+                          color: tokens.brandPrimaryText,
                           fontWeight: FontWeight.w800,
                           fontSize: 16,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -506,31 +516,10 @@ class _InternationalTransferScreenState
             const SizedBox(height: 26),
 
             // Nút tiếp tục
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2B44D6),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  elevation: 0,
-                ),
-                onPressed: _submitTransfer,
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(CupertinoIcons.paperplane_fill, size: 18),
-                    SizedBox(width: 8),
-                    Text(
-                      'Tiếp tục chuyển tiền quốc tế',
-                      style: TextStyle(
-                          fontSize: 15.5, fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
+            SenPrimaryButton(
+              icon: CupertinoIcons.paperplane_fill,
+              label: 'Tiếp tục chuyển tiền quốc tế',
+              onPressed: _submitTransfer,
             ),
             const SizedBox(height: 120),
           ],

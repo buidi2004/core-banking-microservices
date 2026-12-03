@@ -111,13 +111,38 @@ class LoginBackgroundNotifier {
     ),
   ];
 
+  static LoginBackgroundPreset byId(String? id) {
+    if (id == null || id.isEmpty) return presets.first;
+    for (final preset in presets) {
+      if (preset.id == id) return preset;
+    }
+    return presets.first;
+  }
+
   static final ValueNotifier<LoginBackgroundState> backgroundNotifier =
       ValueNotifier<LoginBackgroundState>(
     const LoginBackgroundState(source: defaultAssetPath),
   );
 
+  static final Map<String, bool> _fileExistsCache = {};
+
+  static bool _cachedFileExists(String path) {
+    final cached = _fileExistsCache[path];
+    if (cached != null) return cached;
+    final exists = File(path).existsSync();
+    if (_fileExistsCache.length >= 16) {
+      _fileExistsCache.remove(_fileExistsCache.keys.first);
+    }
+    _fileExistsCache[path] = exists;
+    return exists;
+  }
+
+  @visibleForTesting
+  static void clearFileExistsCache() => _fileExistsCache.clear();
+
   /// Khởi tạo hình nền Đăng nhập đã lưu trong SharedPreferences khi mở ứng dụng.
   static Future<void> init() async {
+    _fileExistsCache.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedSource = prefs.getString(AppConstants.keyLoginBackground);
@@ -279,8 +304,8 @@ class LoginBackgroundNotifier {
     }
 
     if (!kIsWeb && source.isNotEmpty) {
-      final file = File(source);
-      if (file.existsSync()) {
+      if (_cachedFileExists(source)) {
+        final file = File(source);
         return Image.file(
           file,
           key: ValueKey('file_$source'),
@@ -289,13 +314,16 @@ class LoginBackgroundNotifier {
           width: width,
           height: height,
           cacheWidth: cacheWidth,
-          errorBuilder: (_, __, ___) => _fallbackAsset(
-            fit: fit,
-            alignment: alignment,
-            width: width,
-            height: height,
-            cacheWidth: cacheWidth,
-          ),
+          errorBuilder: (_, __, ___) {
+            _fileExistsCache.remove(source);
+            return _fallbackAsset(
+              fit: fit,
+              alignment: alignment,
+              width: width,
+              height: height,
+              cacheWidth: cacheWidth,
+            );
+          },
         );
       }
     }
@@ -370,13 +398,16 @@ class LoginBackgroundNotifier {
         ),
         child: Align(
           alignment: Alignment(0, -0.72),
-          child: Opacity(
-            opacity: 0.42,
-            child: Image(
-              image: AssetImage('assets/icons/senbank_lotus_isolated.png'),
-              width: 340,
-              fit: BoxFit.contain,
+          child: Image(
+            image: ResizeImage(
+              AssetImage('assets/icons/senbank_lotus_isolated.png'),
+              width: 384,
+              height: 384,
             ),
+            width: 340,
+            fit: BoxFit.contain,
+            color: Color.fromRGBO(255, 255, 255, 0.42),
+            colorBlendMode: BlendMode.modulate,
           ),
         ),
       );
@@ -415,7 +446,7 @@ class LoginBackgroundNotifier {
       return decoded != null && decoded.isNotEmpty;
     }
     if (!kIsWeb) {
-      return File(source).existsSync();
+      return _cachedFileExists(source);
     }
     return false;
   }

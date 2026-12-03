@@ -5,7 +5,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import '../../widgets/glass_back_button.dart';
 
@@ -60,30 +62,44 @@ class _VietlottScreenState extends State<VietlottScreen> {
     EdgeInsetsGeometry padding = const EdgeInsets.all(18),
     double radius = 20,
   }) {
+    final highContrast = AppMotion.isHighContrast(context);
+    final panel = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: highContrast
+            ? Colors.white
+            : AppColors.glassFillLight.withOpacity(0.94),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: highContrast
+              ? const Color(0xFF94A3B8)
+              : AppColors.glassBorderLight.withOpacity(0.9),
+          width: highContrast ? 1.0 : 0.8,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF17324D).withOpacity(0.035),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+
+    if (highContrast) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: panel,
+      );
+    }
+
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: AppColors.glassFillLight.withOpacity(0.94),
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(
-                color: AppColors.glassBorderLight.withOpacity(0.9),
-                width: 0.8,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF17324D).withOpacity(0.035),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: child,
-          ),
+          child: panel,
         ),
       ),
     );
@@ -175,8 +191,8 @@ class _VietlottScreenState extends State<VietlottScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Icon(CupertinoIcons.checkmark_seal_fill,
-                  size: 54, color: AppColors.primary),
+              Icon(CupertinoIcons.checkmark_seal_fill,
+                  size: 54, color: SenThemeTokens.of(ctx).brandPrimary),
               const SizedBox(height: 12),
               Text(
                 'XÁC NHẬN MUA VÉ VIETLOTT',
@@ -222,6 +238,10 @@ class _VietlottScreenState extends State<VietlottScreen> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(ctx),
                       style: OutlinedButton.styleFrom(
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).buttonOutlinedFg,
+                        side: BorderSide(
+                            color: SenThemeTokens.of(ctx).buttonOutlinedBorder),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -245,7 +265,10 @@ class _VietlottScreenState extends State<VietlottScreen> {
                         );
                       },
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedBg,
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedFg,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -313,13 +336,13 @@ class _VietlottScreenState extends State<VietlottScreen> {
               border:
                   Border.all(color: Colors.black.withOpacity(0.06), width: 0.5),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(CupertinoIcons.checkmark_seal_fill,
-                    size: 14, color: AppColors.primary),
-                SizedBox(width: 4),
-                Text(
+                    size: 14, color: SenThemeTokens.of(context).brandPrimary),
+                const SizedBox(width: 4),
+                const Text(
                   'Vietlott SMS',
                   style: TextStyle(
                       fontSize: 11,
@@ -353,18 +376,23 @@ class _VietlottScreenState extends State<VietlottScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 10),
                           decoration: BoxDecoration(
-                            color: isSel ? AppColors.primary : Colors.white,
+                            color: isSel
+                                ? SenThemeTokens.of(context).chipSelectedBg
+                                : Colors.white,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isSel
-                                  ? AppColors.primary
+                                  ? SenThemeTokens.of(context)
+                                      .chipSelectedBorder
                                   : Colors.black.withOpacity(0.08),
                               width: 0.5,
                             ),
                             boxShadow: isSel
                                 ? [
                                     BoxShadow(
-                                      color: AppColors.primary.withOpacity(0.2),
+                                      color: SenThemeTokens.of(context)
+                                          .buttonShadow
+                                          .withValues(alpha: 0.2),
                                       blurRadius: 8,
                                       offset: const Offset(0, 3),
                                     ),
@@ -377,7 +405,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: isSel
-                                  ? Colors.white
+                                  ? SenThemeTokens.of(context).chipSelectedFg
                                   : const Color(0xFF334155),
                             ),
                           ),
@@ -479,6 +507,10 @@ class _VietlottScreenState extends State<VietlottScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: SenThemeTokens.of(context)
+                                    .brandPrimaryText,
+                              ),
                               onPressed: _quickPick,
                               icon:
                                   const Icon(CupertinoIcons.sparkles, size: 14),
@@ -644,7 +676,8 @@ class _VietlottScreenState extends State<VietlottScreen> {
                                     horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
                                   color: isSel
-                                      ? AppColors.primary
+                                      ? SenThemeTokens.of(context)
+                                          .chipSelectedBg
                                       : const Color(0xFFF1F5F9),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -654,7 +687,8 @@ class _VietlottScreenState extends State<VietlottScreen> {
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: isSel
-                                        ? Colors.white
+                                        ? SenThemeTokens.of(context)
+                                            .chipSelectedFg
                                         : const Color(0xFF475569),
                                   ),
                                 ),
@@ -671,7 +705,10 @@ class _VietlottScreenState extends State<VietlottScreen> {
                     child: FilledButton(
                       onPressed: _confirmPurchase,
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor:
+                            SenThemeTokens.of(context).resolvedElevatedBg,
+                        foregroundColor:
+                            SenThemeTokens.of(context).resolvedElevatedFg,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),

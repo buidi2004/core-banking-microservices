@@ -9,6 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/smart_transfer_parser.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
@@ -326,6 +327,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -348,14 +350,14 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
         actions: [
           IconButton(
             tooltip: 'Thông báo',
-            icon: const Icon(CupertinoIcons.bell,
-                color: AppColors.brandNavy, size: 22),
+            icon: Icon(CupertinoIcons.bell,
+                color: tokens.brandPrimaryText, size: 22),
             onPressed: () => context.push('/notifications'),
           ),
           IconButton(
             tooltip: 'Trang chủ',
-            icon: const Icon(CupertinoIcons.house,
-                color: AppColors.brandNavy, size: 22),
+            icon: Icon(CupertinoIcons.house,
+                color: tokens.brandPrimaryText, size: 22),
             onPressed: () => context.go('/'),
           ),
           const SizedBox(width: 6),
@@ -367,55 +369,61 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
           await _loadBeneficiaries();
           await _loadMyPhone();
         },
-        color: AppColors.primary,
+        color: tokens.brandPrimary,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics()),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.fromLTRB(16, topInset + 4, 16, 110),
           child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. Tiêu đề lớn "Siêu chuyển tiền"
-                const Text(
-                  'Siêu chuyển tiền',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.brandNavy,
-                    letterSpacing: -0.3,
-                  ),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Tiêu đề lớn "Siêu chuyển tiền"
+              Text(
+                'Siêu chuyển tiền',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: tokens.brandPrimaryText,
+                  letterSpacing: -0.3,
                 ),
-                const SizedBox(height: 18),
+              ),
+              const SizedBox(height: 18),
 
-                // 2. Cụm 5 icon tròn tính năng chuyển tiền
-                _buildCircularServiceModesRow(),
-                const SizedBox(height: 18),
+              // 2. Cụm 5 icon tròn tính năng chuyển tiền + 3. Khung SenAI
+              // Dùng chung GlassBackdropGroup để gộp backdrop pass Impeller
+              GlassBackdropGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildCircularServiceModesRow(),
+                    const SizedBox(height: 18),
+                    _buildAiSmartTransferCard(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
 
-                // 3. Khung Siêu trợ lý chuyển tiền SenAI
-                _buildAiSmartTransferCard(),
+              // Realtime Recipient Card nếu tìm thấy người nhận
+              if (_isLookingUp) _buildLookingUpIndicator(),
+              if (_lookedUpRecipient != null) _buildRecipientVerifiedCard(),
+              if (_lookupError != null) _buildLookupErrorCard(),
+              if (_lookedUpRecipient != null ||
+                  _lookupError != null ||
+                  _isLookingUp)
                 const SizedBox(height: 14),
 
-                // Realtime Recipient Card nếu tìm thấy người nhận
-                if (_isLookingUp) _buildLookingUpIndicator(),
-                if (_lookedUpRecipient != null) _buildRecipientVerifiedCard(),
-                if (_lookupError != null) _buildLookupErrorCard(),
-                if (_lookedUpRecipient != null ||
-                    _lookupError != null ||
-                    _isLookingUp)
-                  const SizedBox(height: 14),
+              // 4. Hai thẻ phân nhánh: Gần đây & Ví điện tử đối tác
+              _buildSplitShortcutsRow(),
+              const SizedBox(height: 22),
 
-                // 4. Hai thẻ phân nhánh: Gần đây & Ví điện tử đối tác
-                _buildSplitShortcutsRow(),
-                const SizedBox(height: 22),
-
-                // 5. Mục Money Chat & danh bạ giao dịch gần đây
-                _buildMoneyChatSection(),
-              ],
-            ),
+              // 5. Mục Money Chat & danh bạ giao dịch gần đây
+              _buildMoneyChatSection(),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 
   // ===========================================================================
@@ -424,6 +432,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Cụm 5 ô vuông bo góc (rounded tile): Số tài khoản, Số điện thoại, Số thẻ, Mẫu chuyển, Quốc tế
   Widget _buildCircularServiceModesRow() {
+    final tokens = SenThemeTokens.of(context);
     final modes = [
       {
         'title': 'Số\ntài khoản',
@@ -483,7 +492,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                       boxShadow: isSelected
                           ? [
                               BoxShadow(
-                                color: AppColors.brandBlue.withValues(alpha: 0.16),
+                                color:
+                                    tokens.brandPrimary.withValues(alpha: 0.16),
                                 blurRadius: 12,
                                 offset: const Offset(0, 3),
                               ),
@@ -504,8 +514,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                           fit: BoxFit.contain,
                           cacheWidth: 96,
                           color: isSelected
-                              ? AppColors.brandBlue
-                              : AppColors.brandNavy,
+                              ? tokens.brandPrimary
+                              : tokens.brandPrimaryText,
                         ),
                       ),
                     ),
@@ -520,9 +530,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                         fontSize: 11.5,
                         fontWeight:
                             isSelected ? FontWeight.w800 : FontWeight.w600,
-                        color: isSelected
-                            ? AppColors.primaryDark
-                            : AppColors.brandNavy,
+                        color: tokens.brandPrimaryText,
                         height: 1.25,
                       ),
                     ),
@@ -538,18 +546,19 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Khung SenAI: Nhập thông tin chuyển tiền + Chụp ảnh / Tải ảnh / Dán
   Widget _buildAiSmartTransferCard() {
+    final tokens = SenThemeTokens.of(context);
     return CustomPaint(
-      foregroundPainter: const _GradientBorderPainter(
+      foregroundPainter: _GradientBorderPainter(
         radius: 18,
         strokeWidth: 1.4,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF00E5FF),
-            Color(0xFF00E676),
-            Color(0xFF2979FF),
-            Color(0xFF0066CC),
+            const Color(0xFF00E5FF),
+            const Color(0xFF00E676),
+            const Color(0xFF2979FF),
+            tokens.brandPrimary,
           ],
         ),
       ),
@@ -572,21 +581,19 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF0066CC), Color(0xFF0284C7)],
-                      ),
+                      gradient: tokens.primaryGradient,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(CupertinoIcons.sparkles,
-                            color: Colors.white, size: 12),
-                        SizedBox(width: 4),
+                            color: tokens.buttonPrimaryFg, size: 12),
+                        const SizedBox(width: 4),
                         Text(
                           'SenAI',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: tokens.buttonPrimaryFg,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
@@ -609,9 +616,9 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                       tooltip: 'Quét mã VietQR',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      icon: const Icon(
+                      icon: Icon(
                         CupertinoIcons.qrcode_viewfinder,
-                        color: AppColors.brandNavy,
+                        color: tokens.brandPrimaryText,
                         size: 20,
                       ),
                       onPressed: () => context.push('/scan-qr'),
@@ -631,10 +638,10 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                     : _selectedServiceMode == 1
                         ? TextInputType.phone
                         : TextInputType.text,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.brandNavy,
+                  color: tokens.brandPrimaryText,
                 ),
                 decoration: InputDecoration(
                   hintText: _selectedServiceMode == 0
@@ -645,7 +652,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                               ? 'Nhập số thẻ ngân hàng (16-19 số)'
                               : 'Nhập, dán thông tin chuyển tiền',
                   hintStyle: TextStyle(
-                    color: AppColors.textMutedLight.withOpacity(0.9),
+                    color: AppColors.textPrimaryLight.withValues(alpha: 0.72),
                     fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                   ),
@@ -666,8 +673,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: () => _scanFromImage(ImageSource.camera),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 4),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -675,23 +682,23 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                               clipBehavior: Clip.none,
                               children: [
                                 Icon(CupertinoIcons.camera,
-                                    size: 16, color: AppColors.brandNavy),
+                                    size: 16, color: tokens.brandPrimaryText),
                                 Positioned(
                                   top: -4,
                                   right: -5,
                                   child: Icon(CupertinoIcons.sparkles,
-                                      size: 10, color: Color(0xFF0284C7)),
+                                      size: 10, color: tokens.brandPrimaryText),
                                 ),
                               ],
                             ),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Flexible(
                                 child: Text(
                               'Chụp ảnh',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.brandNavy,
+                                color: tokens.brandPrimaryText,
                               ),
                               overflow: TextOverflow.ellipsis,
                             )),
@@ -705,8 +712,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: () => _scanFromImage(ImageSource.gallery),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 4),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -714,23 +721,23 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                               clipBehavior: Clip.none,
                               children: [
                                 Icon(CupertinoIcons.photo,
-                                    size: 16, color: AppColors.brandNavy),
+                                    size: 16, color: tokens.brandPrimaryText),
                                 Positioned(
                                   top: -4,
                                   right: -5,
                                   child: Icon(CupertinoIcons.sparkles,
-                                      size: 10, color: Color(0xFF0284C7)),
+                                      size: 10, color: tokens.brandPrimaryText),
                                 ),
                               ],
                             ),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Flexible(
                                 child: Text(
                               'Tải ảnh',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.brandNavy,
+                                color: tokens.brandPrimaryText,
                               ),
                               overflow: TextOverflow.ellipsis,
                             )),
@@ -744,8 +751,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: _pasteFromClipboard,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 4),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -753,23 +760,23 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                               clipBehavior: Clip.none,
                               children: [
                                 Icon(CupertinoIcons.doc_on_clipboard,
-                                    size: 16, color: AppColors.brandNavy),
+                                    size: 16, color: tokens.brandPrimaryText),
                                 Positioned(
                                   top: -4,
                                   right: -5,
                                   child: Icon(CupertinoIcons.sparkles,
-                                      size: 10, color: Color(0xFF0284C7)),
+                                      size: 10, color: tokens.brandPrimaryText),
                                 ),
                               ],
                             ),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Flexible(
                                 child: Text(
                               'Dán',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.brandNavy,
+                                color: tokens.brandPrimaryText,
                               ),
                               overflow: TextOverflow.ellipsis,
                             )),
@@ -789,6 +796,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Hai thẻ phân nhánh song song: Gần đây (+8 logo) & Ví điện tử đối tác (+3)
   Widget _buildSplitShortcutsRow() {
+    final tokens = SenThemeTokens.of(context);
     return AdaptiveLiquidGlassLayer(
       settings: kGlassCardClearMaterial,
       quality: GlassQuality.premium,
@@ -808,57 +816,57 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                 settings: kGlassCardClearMaterial,
                 useOwnLayer: false,
                 quality: GlassQuality.premium,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Text(
-                        'Gần đây',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.brandNavy,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Gần đây',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: tokens.brandPrimaryText,
+                          ),
                         ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(CupertinoIcons.chevron_forward,
-                          size: 12, color: AppColors.brandNavy),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _buildBankMiniBadge('TCB'),
-                      const SizedBox(width: 5),
-                      _buildBankMiniBadge('AGRI'),
-                      const SizedBox(width: 5),
-                      Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.5),
-                          borderRadius:
-                              const BorderRadius.all(Radius.circular(8)),
-                        ),
-                        child: const Center(
-                          child: Text(
-                            '+8',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.brandNavy,
+                        const SizedBox(width: 4),
+                        Icon(CupertinoIcons.chevron_forward,
+                            size: 12, color: tokens.brandPrimaryText),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _buildBankMiniBadge('TCB'),
+                        const SizedBox(width: 5),
+                        _buildBankMiniBadge('AGRI'),
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            borderRadius:
+                                const BorderRadius.all(Radius.circular(8)),
+                          ),
+                          child: Center(
+                            child: Text(
+                              '+8',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: tokens.brandPrimaryText,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
           const SizedBox(width: 12),
           // Thẻ phải: Ví điện tử & đối tác >
           Expanded(
@@ -878,54 +886,54 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                 settings: kGlassCardClearMaterial,
                 useOwnLayer: false,
                 quality: GlassQuality.premium,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Ví điện tử & đối tác',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.brandNavy,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(CupertinoIcons.chevron_forward,
-                          size: 12, color: AppColors.brandNavy),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _buildBankMiniBadge('VTL'),
-                      const SizedBox(width: 5),
-                      _buildBankMiniBadge('ZALO'),
-                      const SizedBox(width: 5),
-                      _buildBankMiniBadge('MOMO'),
-                      const SizedBox(width: 5),
-                      Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.5),
-                          borderRadius:
-                              const BorderRadius.all(Radius.circular(8)),
-                        ),
-                        child: const Center(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
                           child: Text(
-                            '+3',
+                            'Ví điện tử & đối tác',
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.brandNavy,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: tokens.brandPrimaryText,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(CupertinoIcons.chevron_forward,
+                            size: 12, color: tokens.brandPrimaryText),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _buildBankMiniBadge('VTL'),
+                        const SizedBox(width: 5),
+                        _buildBankMiniBadge('ZALO'),
+                        const SizedBox(width: 5),
+                        _buildBankMiniBadge('MOMO'),
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            borderRadius:
+                                const BorderRadius.all(Radius.circular(8)),
+                          ),
+                          child: Center(
+                            child: Text(
+                              '+3',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: tokens.brandPrimaryText,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -942,6 +950,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Mục Money Chat với danh sách danh bạ người nhận
   Widget _buildMoneyChatSection() {
+    final tokens = SenThemeTokens.of(context);
     final contacts = _beneficiaries
         .map((b) => {
               'name': (b['name'] ?? '').toUpperCase(),
@@ -961,13 +970,13 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Expanded(
+            Expanded(
                 child: Text(
               'Money Chat',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: AppColors.brandNavy,
+                color: tokens.brandPrimaryText,
               ),
               overflow: TextOverflow.ellipsis,
             )),
@@ -975,8 +984,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
               children: [
                 IconButton(
                   tooltip: 'Tìm kiếm danh bạ',
-                  icon: const Icon(CupertinoIcons.search,
-                      size: 20, color: AppColors.brandNavy),
+                  icon: Icon(CupertinoIcons.search,
+                      size: 20, color: tokens.brandPrimaryText),
                   onPressed: () {
                     HapticFeedback.selectionClick();
                     context.push('/beneficiaries');
@@ -992,19 +1001,19 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration: BoxDecoration(
-                      color: AppColors.brandNavy,
+                      color: tokens.resolvedElevatedBg,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(CupertinoIcons.plus,
-                            size: 13, color: Colors.white),
-                        SizedBox(width: 4),
+                            size: 13, color: tokens.resolvedElevatedFg),
+                        const SizedBox(width: 4),
                         Text(
                           'Chat mới',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: tokens.resolvedElevatedFg,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1081,10 +1090,10 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
                           leading: _buildContactAvatar(name, bank),
                           title: Text(
                             name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.brandNavy,
+                              color: tokens.brandPrimaryText,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1119,6 +1128,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Avatar người dùng hoặc logo ngân hàng chuẩn ảnh chân thật 100%
   Widget _buildContactAvatar(String name, String bank) {
+    final tokens = SenThemeTokens.of(context);
     String? logoAsset;
     final b = bank.toUpperCase();
     if (b.contains('MB')) {
@@ -1166,7 +1176,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
         borderRadius: BorderRadius.circular(14),
         color: Colors.white,
         border: Border.all(
-            color: AppColors.brandBlue.withOpacity(0.15), width: 1.2),
+            color: tokens.brandPrimary.withValues(alpha: 0.15), width: 1.2),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -1183,6 +1193,7 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
 
   /// Huy hiệu logo ngân hàng / ví điện tử chuẩn hình ảnh nhận diện thực tế
   Widget _buildBankMiniBadge(String bankCode) {
+    final tokens = SenThemeTokens.of(context);
     String? assetPath;
     switch (bankCode.toUpperCase()) {
       case 'TCB':
@@ -1247,12 +1258,12 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
       width: 26,
       height: 26,
       decoration: BoxDecoration(
-        color: AppColors.brandNavy,
+        color: tokens.buttonPrimaryBg,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: AppColors.brandNavy.withOpacity(0.35),
+            color: tokens.buttonPrimaryBg.withValues(alpha: 0.35),
             blurRadius: 4,
             offset: const Offset(0, 1),
           ),
@@ -1261,8 +1272,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
       child: Center(
         child: Text(
           bankCode.length > 3 ? bankCode.substring(0, 3) : bankCode,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: tokens.buttonPrimaryFg,
             fontSize: 7.5,
             fontWeight: FontWeight.w900,
           ),
@@ -1272,25 +1283,26 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
   }
 
   Widget _buildLookingUpIndicator() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.primary.withOpacity(0.08),
+        color: tokens.buttonSecondaryBg,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: const Row(
+      child: Row(
         children: [
           SizedBox(
               width: 14,
               height: 14,
               child: CircularProgressIndicator(
-                  strokeWidth: 2, color: AppColors.primaryDark)),
-          SizedBox(width: 10),
+                  strokeWidth: 2, color: tokens.brandPrimaryText)),
+          const SizedBox(width: 10),
           Text(
             'SenAI đang tự động nhận diện tên chủ tài khoản...',
             style: TextStyle(
                 fontSize: 12,
-                color: AppColors.primaryDark,
+                color: tokens.brandPrimaryText,
                 fontWeight: FontWeight.w600),
           ),
         ],
@@ -1355,8 +1367,8 @@ class _ChooseRecipientScreenState extends State<ChooseRecipientScreen> {
           ElevatedButton(
             onPressed: _continueToAmount,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
+              backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+              foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,

@@ -56,14 +56,17 @@ void main() {
     await tester.pumpAndSettle();
 
     final settingsScrollable = find.byType(Scrollable).last;
+    final studioTab2 = find.byKey(const ValueKey('appearance_studio_tab_2'));
     await tester.scrollUntilVisible(
-      find.text('HÌNH NỀN MÀN ĐĂNG NHẬP'),
+      studioTab2,
       300,
       scrollable: settingsScrollable,
     );
     await tester.pumpAndSettle();
+    await tester.tap(studioTab2);
+    await tester.pumpAndSettle();
 
-    expect(find.text('HÌNH NỀN MÀN ĐĂNG NHẬP'), findsOneWidget);
+    expect(find.text('Nền Đăng nhập'), findsOneWidget);
     expect(find.text('6 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
     expect(find.text('Nền đang áp dụng: Kính Liquid Glass'), findsOneWidget);
 
@@ -141,6 +144,16 @@ void main() {
     await tester.pumpAndSettle();
 
     final settingsScrollable = find.byType(Scrollable).last;
+    final studioTab2 = find.byKey(const ValueKey('appearance_studio_tab_2'));
+    await tester.scrollUntilVisible(
+      studioTab2,
+      300,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(studioTab2);
+    await tester.pumpAndSettle();
+
     await tester.scrollUntilVisible(
       find.text('Tải ảnh nền'),
       300,
@@ -216,6 +229,16 @@ void main() {
     await tester.pumpAndSettle();
 
     final settingsScrollable = find.byType(Scrollable).last;
+    final studioTab2 = find.byKey(const ValueKey('appearance_studio_tab_2'));
+    await tester.scrollUntilVisible(
+      studioTab2,
+      300,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(studioTab2);
+    await tester.pumpAndSettle();
+
     await tester.scrollUntilVisible(
       find.text('Chụp ảnh nền'),
       300,

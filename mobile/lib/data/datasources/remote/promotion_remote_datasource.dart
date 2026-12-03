@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/dio_client.dart';
 import 'api_response.dart';
@@ -10,6 +11,30 @@ class PromotionRemoteDataSource {
   static List<Map<String, dynamic>>? _campaignsCache;
   static DateTime? _campaignsCacheAt;
   static const Duration _campaignsCacheTtl = Duration(seconds: 60);
+
+  /// Đọc đồng bộ cache campaigns nếu còn hạn (tránh banner nhảy chiều cao lúc mở màn).
+  static List<Map<String, dynamic>>? get cachedCampaignsSync {
+    final cached = _campaignsCache;
+    final cachedAt = _campaignsCacheAt;
+    if (cached != null &&
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < _campaignsCacheTtl) {
+      return cached;
+    }
+    return null;
+  }
+
+  /// Thông báo cho các widget banner tải lại ngay khi admin sửa từ Web hoặc kéo refresh.
+  static final ValueNotifier<int> campaignsRevision = ValueNotifier<int>(0);
+
+  static void invalidateCampaignsCache({bool notify = true}) {
+    _campaignsInFlight = null;
+    _campaignsCache = null;
+    _campaignsCacheAt = null;
+    if (notify) {
+      campaignsRevision.value++;
+    }
+  }
 
   PromotionRemoteDataSource({Dio? dio}) : _dio = dio ?? DioClient().dio;
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
@@ -150,11 +151,11 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                 controller: otpCtrl,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 8,
-                    color: AppColors.primaryText),
+                    color: SenThemeTokens.of(ctx).brandPrimaryText),
                 textAlign: TextAlign.center,
                 decoration: InputDecoration(
                   hintText: '••••••',
@@ -189,14 +190,13 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                 },
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 50),
-                  backgroundColor: AppColors.primaryDark,
+                  backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                  foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
                 child: const Text('Xác nhận OTP',
-                    style: TextStyle(
-                        color: AppColors.textPrimaryLight,
-                        fontWeight: FontWeight.bold)),
+                    style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -217,6 +217,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -244,8 +245,8 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                   fontSize: 16,
                   fontWeight: FontWeight.w600),
               decoration: InputDecoration(
-                prefixIcon: const Icon(CupertinoIcons.mail,
-                    color: AppColors.primaryLight),
+                prefixIcon: Icon(CupertinoIcons.mail,
+                    color: tokens.brandPrimaryText),
                 suffixIcon: GestureDetector(
                   onTap: _verifyEmailOtp,
                   child: Container(
@@ -303,7 +304,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                 children: [
                   SwitchListTile.adaptive(
                     value: _receiveVat,
-                    activeTrackColor: AppColors.primary,
+                    activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                     title: Text('Hóa đơn điện tử VAT',
                         style: AppTypography.titleMedium(
                             color: AppColors.textPrimaryLight)),
@@ -320,7 +321,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                       color: AppColors.cardBorderLight),
                   SwitchListTile.adaptive(
                     value: _receiveMonthlyStatement,
-                    activeTrackColor: AppColors.primary,
+                    activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                     title: Text('Sao kê tài khoản định kỳ',
                         style: AppTypography.titleMedium(
                             color: AppColors.textPrimaryLight)),
@@ -338,7 +339,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                       color: AppColors.cardBorderLight),
                   SwitchListTile.adaptive(
                     value: _receiveSecurityAlerts,
-                    activeTrackColor: AppColors.primary,
+                    activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                     title: Text('Cảnh báo an ninh & Đăng nhập mới',
                         style: AppTypography.titleMedium(
                             color: AppColors.textPrimaryLight)),
@@ -356,7 +357,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                       color: AppColors.cardBorderLight),
                   SwitchListTile.adaptive(
                     value: _receivePromoNews,
-                    activeTrackColor: AppColors.primary,
+                    activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                     title: Text('Tin tức ưu đãi & Hoàn tiền',
                         style: AppTypography.titleMedium(
                             color: AppColors.textPrimaryLight)),
@@ -386,7 +387,7 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       value: _protectPdfWithPassword,
-                      activeTrackColor: AppColors.primary,
+                      activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                       title: Text('Đặt mật khẩu mã hóa file sao kê',
                           style: AppTypography.titleMedium(
                               color: AppColors.textPrimaryLight)),
@@ -530,11 +531,11 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.12),
+                            color: tokens.buttonSecondaryBg,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(item['icon'] as IconData,
-                              color: AppColors.primaryText, size: 20),
+                              color: tokens.brandPrimaryText, size: 20),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -575,6 +576,10 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
 
             const SizedBox(height: 24),
             ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: tokens.resolvedElevatedBg,
+                foregroundColor: tokens.resolvedElevatedFg,
+              ),
               onPressed: _saveSettings,
               child: const Text('Lưu cài đặt email & hóa đơn VAT'),
             ),

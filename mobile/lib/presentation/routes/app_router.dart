@@ -123,7 +123,8 @@ final GoRouter appRouter = GoRouter(
         path == '/live-chat' ||
         path == '/settings/config';
     final isPublicNotification = state.uri.path == '/notifications';
-    final isPublicRoute = isAuthRoute || isPublicSupport || isPublicNotification;
+    final isPublicRoute =
+        isAuthRoute || isPublicSupport || isPublicNotification;
 
     // 3. Ưu tiên đọc đồng bộ từ L1 RAM cache (0ms) để push/pop không bị trễ microtask
     if (AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)) {
@@ -142,24 +143,19 @@ final GoRouter appRouter = GoRouter(
       path: '/splash',
       name: 'splash',
       parentNavigatorKey: _rootNavigatorKey,
-      pageBuilder: (context, state) => CustomTransitionPage(
+      pageBuilder: (context, state) => NoTransitionPage(
         key: state.pageKey,
         child: const SplashScreen(),
-        transitionDuration: const Duration(milliseconds: 320),
-        reverseTransitionDuration: const Duration(milliseconds: 260),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity: animation,
-            child: RepaintBoundary(child: child),
-          );
-        },
       ),
     ),
 
     // 4 main tabs with a native-style iOS tab bar and retained branch state.
     StatefulShellRoute(
-      builder: (context, state, navigationShell) {
-        return MainTabsScreen(navigationShell: navigationShell);
+      pageBuilder: (context, state, navigationShell) {
+        return AppPageTransitions.appEntryReveal(
+          key: state.pageKey,
+          child: MainTabsScreen(navigationShell: navigationShell),
+        );
       },
       navigatorContainerBuilder: (context, navigationShell, children) {
         return AnimatedBranchContainer(
@@ -242,8 +238,11 @@ final GoRouter appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       path: '/auth/login',
       name: 'login',
-      builder: (context, state) {
-        return const LoginScreen();
+      pageBuilder: (context, state) {
+        return AppPageTransitions.appEntryReveal(
+          key: state.pageKey,
+          child: const LoginScreen(),
+        );
       },
     ),
     GoRoute(
@@ -836,7 +835,15 @@ final GoRouter appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       path: '/settings',
       name: 'settings',
-      builder: (context, state) => const SettingsScreen(),
+      builder: (context, state) {
+        final tabParam = state.uri.queryParameters['tab'];
+        final initialTab = switch (tabParam) {
+          'hero' => 1,
+          'login' => 2,
+          _ => 0,
+        };
+        return SettingsScreen(initialAppearanceTab: initialTab);
+      },
     ),
     GoRoute(
       parentNavigatorKey: _rootNavigatorKey,
@@ -909,7 +916,9 @@ final GoRouter appRouter = GoRouter(
       path: '/support/live-chat',
       name: 'live-chat',
       builder: (context, state) {
-        final extra = state.extra is Map<String, dynamic> ? state.extra as Map<String, dynamic> : null;
+        final extra = state.extra is Map<String, dynamic>
+            ? state.extra as Map<String, dynamic>
+            : null;
         final origin = extra?['originScreen'] as String?;
         return LiveChatScreen(originScreen: origin);
       },
@@ -919,7 +928,9 @@ final GoRouter appRouter = GoRouter(
       path: '/live-chat',
       name: 'live-chat-alias',
       builder: (context, state) {
-        final extra = state.extra is Map<String, dynamic> ? state.extra as Map<String, dynamic> : null;
+        final extra = state.extra is Map<String, dynamic>
+            ? state.extra as Map<String, dynamic>
+            : null;
         final origin = extra?['originScreen'] as String?;
         return LiveChatScreen(originScreen: origin);
       },

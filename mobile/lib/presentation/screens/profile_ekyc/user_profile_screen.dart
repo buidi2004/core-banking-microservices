@@ -11,6 +11,7 @@ import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import '../../widgets/avatar_picker_sheet.dart';
@@ -307,13 +308,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     _applyAvatarUrl(url, title),
               );
             },
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(CupertinoIcons.photo_on_rectangle,
-                    size: 20, color: AppColors.primary),
-                SizedBox(width: 8),
-                Text('Chọn ảnh thư viện & Bộ sưu tập Sen VIP'),
+                    size: 20, color: SenThemeTokens.of(ctx).brandPrimary),
+                const SizedBox(width: 8),
+                const Text('Chọn ảnh thư viện & Bộ sưu tập Sen VIP'),
               ],
             ),
           ),
@@ -345,7 +346,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         cancelButton: CupertinoActionSheetAction(
           isDefaultAction: true,
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Hủy', style: TextStyle(color: AppColors.primary)),
+          child: Text('Hủy',
+              style: TextStyle(color: SenThemeTokens.of(ctx).brandPrimaryText)),
         ),
       ),
     );
@@ -448,10 +450,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.12),
+                      color: SenThemeTokens.of(ctx)
+                          .brandPrimary
+                          .withValues(alpha: 0.12),
                       shape: BoxShape.circle),
-                  child: const Icon(CupertinoIcons.doc_text_search,
-                      color: AppColors.primary, size: 22),
+                  child: Icon(CupertinoIcons.doc_text_search,
+                      color: SenThemeTokens.of(ctx).brandPrimary, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -494,10 +498,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
               child: Column(
                 children: [
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Định dạng tài liệu:',
+                      const Text('Định dạng tài liệu:',
                           style: TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondaryLight)),
@@ -506,7 +510,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.primaryDark),
+                            color: SenThemeTokens.of(ctx).brandPrimaryText),
                       ),
                     ],
                   ),
@@ -522,10 +526,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         _emailCtrl.text.isEmpty
                             ? 'Chưa cập nhật'
                             : _emailCtrl.text,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.primary),
+                            color: SenThemeTokens.of(ctx).brandPrimaryText),
                       ),
                     ],
                   ),
@@ -538,8 +542,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               height: 48,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                  foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
@@ -605,15 +609,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               }
             },
             child: _isSaving
-                ? const SizedBox(
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: AppColors.primary))
+                        strokeWidth: 2,
+                        color: SenThemeTokens.of(context).brandPrimary))
                 : Text(
                     _isEditing ? 'Lưu' : 'Chỉnh sửa',
-                    style: const TextStyle(
-                        color: AppColors.primary,
+                    style: TextStyle(
+                        color: SenThemeTokens.of(context).brandPrimaryText,
                         fontWeight: FontWeight.bold,
                         fontSize: 15),
                   ),
@@ -623,7 +628,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       body: SafeArea(
         child: _loading
             ? const Center(
-                child: CircularProgressIndicator(color: AppColors.primary))
+                child: CircularProgressIndicator())
             : _error != null
                 ? Center(
                     child: Padding(
@@ -639,6 +644,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               style: const TextStyle(color: AppColors.error)),
                           const SizedBox(height: 16),
                           ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: SenThemeTokens.of(context)
+                                    .resolvedElevatedBg,
+                                foregroundColor: SenThemeTokens.of(context)
+                                    .resolvedElevatedFg,
+                              ),
                               onPressed: _loadProfile,
                               child: const Text('Thử lại')),
                         ],
@@ -690,8 +701,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             height: 48,
                             child: ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
+                                backgroundColor: SenThemeTokens.of(context)
+                                    .resolvedElevatedBg,
+                                foregroundColor: SenThemeTokens.of(context)
+                                    .resolvedElevatedFg,
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14)),
                               ),
@@ -746,7 +759,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 avatarUrl: _avatarUrl,
                 localFile: _localAvatarFile,
                 isLoading: _isUploadingAvatar,
-                borderColor: AppColors.bottomBarCyan,
+                borderColor: SenThemeTokens.of(context).brandPrimary,
                 showCameraBadge: true,
                 onCameraTap: _showAvatarActionSheet,
                 onTap: _showAvatarActionSheet,
@@ -787,8 +800,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     ),
                   );
                 },
-                child: const Icon(LucideIcons.copy,
-                    size: 13, color: AppColors.primary),
+                child: Icon(LucideIcons.copy,
+                    size: 13,
+                    color: SenThemeTokens.of(context).brandPrimaryText),
               ),
             ],
           ),
@@ -966,12 +980,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   width: 34,
                   height: 34,
                   decoration: BoxDecoration(
-                    color: const Color(0x1400A896),
+                    color: SenThemeTokens.of(context)
+                        .brandPrimary
+                        .withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0x1F00A896)),
+                    border: Border.all(
+                        color: SenThemeTokens.of(context)
+                            .brandPrimary
+                            .withValues(alpha: 0.14)),
                   ),
-                  child: const Icon(LucideIcons.receipt,
-                      color: AppColors.primaryDark, size: 18),
+                  child: Icon(LucideIcons.receipt,
+                      color: SenThemeTokens.of(context).brandPrimaryText,
+                      size: 18),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -995,7 +1015,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ),
                 CupertinoSwitch(
                   value: _vatInvoiceEnabled,
-                  activeColor: AppColors.primary,
+                  activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                   onChanged: _isEditing
                       ? (val) {
                           HapticFeedback.selectionClick();
@@ -1045,7 +1065,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ),
                   CupertinoSwitch(
                     value: _protectPdfWithPassword,
-                    activeColor: AppColors.primary,
+                    activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                     onChanged: _isEditing
                         ? (val) {
                             HapticFeedback.selectionClick();
@@ -1063,8 +1083,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildIdentityNavigationCard(BuildContext context) {
-    const Color defaultBg = Color(0x1400A896); // primary 8% subtle tint
-    const Color defaultColor = AppColors.primaryDark;
+    final tokens = SenThemeTokens.of(context);
+    final Color defaultBg = tokens.brandPrimary.withValues(alpha: 0.08);
+    final Color defaultColor = tokens.brandPrimaryText;
 
     final navItems = [
       {
@@ -1145,7 +1166,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     decoration: BoxDecoration(
                       color: item['iconBg'] as Color,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0x1F00A896)),
+                      border: Border.all(
+                          color: tokens.brandPrimary.withValues(alpha: 0.14)),
                     ),
                     child: Icon(item['icon'] as IconData,
                         color: item['iconColor'] as Color, size: 18),
@@ -1187,12 +1209,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: const Color(0x1400A896),
+              color:
+                  SenThemeTokens.of(context).brandPrimary.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0x1F00A896)),
+              border: Border.all(
+                  color: SenThemeTokens.of(context)
+                      .brandPrimary
+                      .withValues(alpha: 0.14)),
             ),
-            child: const Icon(LucideIcons.download,
-                color: AppColors.primaryDark, size: 18),
+            child: Icon(LucideIcons.download,
+                color: SenThemeTokens.of(context).brandPrimaryText, size: 18),
           ),
           title: const Text(
             'Quyền bảo vệ dữ liệu (Nghị định 13/2023)',
@@ -1256,7 +1282,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             helperStyle:
                 const TextStyle(fontSize: 10, color: AppColors.textMutedLight),
             prefixIcon: Icon(icon,
-                color: enabled ? AppColors.primary : AppColors.textMutedLight,
+                color: enabled
+                    ? SenThemeTokens.of(context).brandPrimary
+                    : AppColors.textMutedLight,
                 size: 18),
             filled: true,
             fillColor: enabled ? Colors.white : AppColors.surfaceLight,

@@ -41,8 +41,18 @@ public class PromotionService {
     }
 
     public List<Promotion> getActiveCampaigns() {
-        return promotionRepository.findByActiveTrue().stream()
+        return getActiveCampaigns(null);
+    }
+
+    public List<Promotion> getActiveCampaigns(String placement) {
+        String targetPlacement = (placement == null || placement.isBlank())
+                ? null
+                : placement.trim().toUpperCase();
+        return promotionRepository.findByDeletedFalseAndActiveTrueOrderByDisplayOrderAscCreatedAtAsc().stream()
                 .filter(Promotion::isCurrentlyValid)
+                .filter(p -> targetPlacement == null
+                        || "ALL".equalsIgnoreCase(p.getPlacement())
+                        || targetPlacement.equalsIgnoreCase(p.getPlacement()))
                 .collect(Collectors.toList());
     }
 
@@ -115,37 +125,59 @@ public class PromotionService {
         Instant now = Instant.now();
         Instant end = now.plus(60, ChronoUnit.DAYS);
 
-        newCampaign("Chào Bạn Mới — Nạp Tiền Đầu Tiên",
+        newCampaign(1, "Chào Bạn Mới — Nạp Tiền Đầu Tiên",
                 "Nạp tiền lần đầu từ 500.000 VND nhận ưu đãi 50.000 VND vào ví",
-                "DEPOSIT", 500_000L, 50_000L, 1, 50_000_000L, now, end,
-                "{\"category\":\"deposit\",\"badge\":\"CHÀO BẠN MỚI\",\"buttonText\":\"Nạp tiền ngay\",\"route\":\"/deposit\"}");
-        newCampaign("Giới Thiệu Bạn Bè — Nhận 100K",
+                "DEPOSIT", "deposit", "CHÀO BẠN MỚI", "Nạp tiền ngay", "/deposit",
+                "assets/images/banners/clean_visa_banner.png",
+                500_000L, 50_000L, 1, 50_000_000L, now, end,
+                "{\"category\":\"deposit\",\"badge\":\"CHÀO BẠN MỚI\",\"buttonText\":\"Nạp tiền ngay\",\"route\":\"/deposit\",\"imagePath\":\"assets/images/banners/clean_visa_banner.png\"}");
+        newCampaign(2, "Giới Thiệu Bạn Bè — Nhận 100K",
                 "Mời bạn bè mở ví thành công, cả hai cùng nhận 100.000 VND",
-                "REFERRAL", 1L, 100_000L, 5, 100_000_000L, now, end,
-                "{\"category\":\"referral\",\"badge\":\"MỜI BẠN NHẬN QUÀ\",\"buttonText\":\"Mời bạn bè\",\"route\":\"/referral\"}");
-        newCampaign("Gửi Tiết Kiệm Nhận Thưởng",
+                "REFERRAL", "referral", "MỜI BẠN NHẬN QUÀ", "Mời bạn bè", "/referral",
+                "assets/images/banners/vietnam_halong_bay.jpg",
+                1L, 100_000L, 5, 100_000_000L, now, end,
+                "{\"category\":\"referral\",\"badge\":\"MỜI BẠN NHẬN QUÀ\",\"buttonText\":\"Mời bạn bè\",\"route\":\"/referral\",\"imagePath\":\"assets/images/banners/vietnam_halong_bay.jpg\"}");
+        newCampaign(3, "Gửi Tiết Kiệm Nhận Thưởng",
                 "Mở sổ tiết kiệm từ 1.000.000 VND kỳ hạn 3 tháng nhận thưởng 200.000 VND",
-                "SAVINGS", 1_000_000L, 200_000L, 1, 200_000_000L, now, end,
-                "{\"category\":\"savings\",\"badge\":\"TIẾT KIỆM\",\"buttonText\":\"Mở sổ ngay\",\"route\":\"/savings\"}");
-        newCampaign("Thanh Toán Hóa Đơn Hoàn 20K",
+                "SAVINGS", "savings", "TIẾT KIỆM", "Mở sổ ngay", "/savings",
+                "assets/images/banners/clean_stellar_banner.png",
+                1_000_000L, 200_000L, 1, 200_000_000L, now, end,
+                "{\"category\":\"savings\",\"badge\":\"TIẾT KIỆM\",\"buttonText\":\"Mở sổ ngay\",\"route\":\"/savings\",\"imagePath\":\"assets/images/banners/clean_stellar_banner.png\"}");
+        newCampaign(4, "Thanh Toán Hóa Đơn Hoàn 20K",
                 "Thanh toán hóa đơn điện nước từ 200.000 VND, hoàn ngay 20.000 VND",
-                "BILL", 200_000L, 20_000L, 3, 80_000_000L, now, end,
-                "{\"category\":\"bills\",\"badge\":\"HOÀN TIỀN\",\"buttonText\":\"Thanh toán\",\"route\":\"/bills\"}");
-        newCampaign("Chuyển Tiền Miễn Phí Qua 5 Giao Dịch",
+                "BILL", "bills", "HOÀN TIỀN", "Thanh toán", "/bills",
+                "assets/images/banners/clean_jcb_banner.png",
+                200_000L, 20_000L, 3, 80_000_000L, now, end,
+                "{\"category\":\"bills\",\"badge\":\"HOÀN TIỀN\",\"buttonText\":\"Thanh toán\",\"route\":\"/bills\",\"imagePath\":\"assets/images/banners/clean_jcb_banner.png\"}");
+        newCampaign(5, "Chuyển Tiền Miễn Phí Qua 5 Giao Dịch",
                 "Thực hiện 5 giao dịch chuyển tiền P2P thành công, nhận thưởng 30.000 VND",
-                "TRANSACTION_COUNT", 5L, 30_000L, 1, 60_000_000L, now, end,
-                "{\"category\":\"p2p\",\"badge\":\"MIỄN PHÍ\",\"buttonText\":\"Chuyển tiền\",\"route\":\"/transfer\"}");
+                "TRANSACTION_COUNT", "p2p", "MIỄN PHÍ", "Chuyển tiền", "/transfer",
+                "assets/images/banners/vietnam_phu_quoc.jpg",
+                5L, 30_000L, 1, 60_000_000L, now, end,
+                "{\"category\":\"p2p\",\"badge\":\"MIỄN PHÍ\",\"buttonText\":\"Chuyển tiền\",\"route\":\"/transfer\",\"imagePath\":\"assets/images/banners/vietnam_phu_quoc.jpg\"}");
 
         log.info("Seeded default promotional campaigns");
     }
 
-    private void newCampaign(String name, String description, String type, long targetAmount,
-                             long rewardAmount, int participantLimit, long totalBudget,
+    private void newCampaign(int displayOrder, String name, String description, String type,
+                             String category, String badgeText, String buttonText, String targetRoute,
+                             String imageUrl, long targetAmount, long rewardAmount,
+                             int participantLimit, long totalBudget,
                              Instant start, Instant end, String rulesJson) {
         Promotion p = new Promotion();
+        p.setDisplayOrder(displayOrder);
+        p.setPlacement("ALL");
         p.setName(name);
         p.setDescription(description);
         p.setType(type);
+        p.setCategory(category);
+        p.setBadgeText(badgeText);
+        p.setHighlightText("TỪ SEN HỒNG BANK");
+        p.setButtonText(buttonText);
+        p.setTargetRoute(targetRoute);
+        p.setImageUrl(imageUrl);
+        p.setOverlayOpacity(0);
+        p.setTextTone("AUTO");
         p.setTargetAmount(targetAmount);
         p.setRewardAmount(rewardAmount);
         p.setMaxRewardPerUser(rewardAmount);
@@ -156,6 +188,7 @@ public class PromotionService {
         p.setStartDate(start);
         p.setEndDate(end);
         p.setActive(true);
+        p.setDeleted(false);
         p.setRulesJson(rulesJson);
         promotionRepository.save(p);
     }

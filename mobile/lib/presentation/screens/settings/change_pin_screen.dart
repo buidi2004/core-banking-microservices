@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_datasource.dart';
@@ -178,6 +179,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     String stepTitle = '';
     String stepDesc = '';
     if (_currentStep == 1) {
@@ -212,17 +214,18 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                       margin: const EdgeInsets.only(bottom: 16),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.08),
+                        color: tokens.buttonSecondaryBg,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                            color: AppColors.primary.withOpacity(0.2)),
+                            color: tokens.buttonOutlinedBorder
+                                .withValues(alpha: 0.30)),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Icon(CupertinoIcons.lock_circle_fill,
-                              color: AppColors.primary, size: 20),
-                          SizedBox(width: 10),
-                          Expanded(
+                              color: tokens.brandPrimary, size: 20),
+                          const SizedBox(width: 10),
+                          const Expanded(
                             child: Text(
                               'Để đảm bảo an toàn tài chính, không chia sẻ mã PIN cho bất kỳ ai.',
                               style: TextStyle(
@@ -256,9 +259,9 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                     // Title & Description
                     Text(
                       stepTitle,
-                      style:
-                          AppTypography.titleLarge(color: AppColors.primaryDark)
-                              .copyWith(fontWeight: FontWeight.bold),
+                      style: AppTypography.titleLarge(
+                              color: tokens.brandPrimaryText)
+                          .copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -280,13 +283,15 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                           height: 18,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient:
-                                isFilled ? AppColors.primaryGradient : null,
+                            gradient: isFilled
+                                ? SenThemeTokens.of(context).primaryGradient
+                                : null,
                             color: isFilled ? null : Colors.transparent,
                             boxShadow: isFilled
                                 ? [
                                     BoxShadow(
-                                      color: AppColors.bottomBarGlow
+                                      color: SenThemeTokens.of(context)
+                                          .buttonShadow
                                           .withOpacity(0.35),
                                       blurRadius: 8,
                                       offset: const Offset(0, 2),
@@ -295,7 +300,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                                 : null,
                             border: Border.all(
                               color: isFilled
-                                  ? AppColors.bottomBarCyan
+                                  ? SenThemeTokens.of(context).accentGlow
                                   : AppColors.borderLight,
                               width: 2,
                             ),
@@ -346,8 +351,8 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                           children: [
                             Row(
                               children: [
-                                const Icon(CupertinoIcons.lock_circle_fill,
-                                    color: AppColors.primary, size: 18),
+                                Icon(CupertinoIcons.lock_circle_fill,
+                                    color: tokens.brandPrimaryText, size: 18),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -378,7 +383,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                       label: const Text(
                           'Quên mã PIN hiện tại? Nhận OTP qua Gmail để cấp lại mã PIN'),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.primary,
+                        foregroundColor: tokens.brandPrimaryText,
                         textStyle: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12.5),
                       ),
@@ -388,9 +393,9 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
               ),
             ),
             if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: CircularProgressIndicator(color: AppColors.primary),
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: CircularProgressIndicator(color: tokens.brandPrimary),
               )
             else
               // Numpad Light Glass Layout
@@ -413,8 +418,8 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                           width: 68,
                           height: 68,
                           child: IconButton(
-                            icon: const Icon(CupertinoIcons.delete_left_fill,
-                                color: AppColors.primaryDark, size: 26),
+                            icon: Icon(CupertinoIcons.delete_left_fill,
+                                color: tokens.brandPrimaryText, size: 26),
                             onPressed: _onBackspace,
                           ),
                         ),
@@ -430,6 +435,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
   }
 
   Widget _buildStepNode(int step, String label, {required bool isActive}) {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       children: [
         Container(
@@ -437,17 +443,18 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
           height: 28,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: isActive ? AppColors.primaryGradient : null,
+            gradient: isActive ? tokens.primaryGradient : null,
             color: isActive ? null : AppColors.surfaceLight,
             border: Border.all(
-                color:
-                    isActive ? AppColors.bottomBarCyan : AppColors.borderLight),
+                color: isActive ? tokens.accentGlow : AppColors.borderLight),
           ),
           child: Center(
             child: Text(
               '$step',
               style: TextStyle(
-                color: isActive ? Colors.white : AppColors.textMutedLight,
+                color: isActive
+                    ? tokens.buttonPrimaryFg
+                    : AppColors.textMutedLight,
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
               ),
@@ -460,7 +467,8 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-            color: isActive ? AppColors.primaryDark : AppColors.textMutedLight,
+            color:
+                isActive ? tokens.brandPrimaryText : AppColors.textMutedLight,
           ),
         ),
       ],

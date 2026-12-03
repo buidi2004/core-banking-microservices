@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
@@ -275,6 +276,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -294,11 +296,11 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
               // Segmented Tab: Nạp trực tiếp / Mua mã thẻ / Gói Data
               Row(
                 children: [
-                  _buildTabButton(idx: 0, label: 'Nạp trực tiếp'),
+                  _buildTabButton(idx: 0, label: 'Nạp trực tiếp', tokens: tokens),
                   const SizedBox(width: 8),
-                  _buildTabButton(idx: 1, label: 'Mua mã thẻ'),
+                  _buildTabButton(idx: 1, label: 'Mua mã thẻ', tokens: tokens),
                   const SizedBox(width: 8),
-                  _buildTabButton(idx: 2, label: 'Gói cước Data'),
+                  _buildTabButton(idx: 2, label: 'Gói cước Data', tokens: tokens),
                 ],
               ),
               const SizedBox(height: 20),
@@ -317,8 +319,8 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                       fontWeight: FontWeight.bold),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(CupertinoIcons.phone_fill,
-                        color: AppColors.primary),
+                    prefixIcon: Icon(CupertinoIcons.phone_fill,
+                        color: tokens.brandPrimaryText),
                     suffixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -331,11 +333,11 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                               setState(() => _phoneCtrl.clear());
                             },
                           ),
-                        const Padding(
-                          padding: EdgeInsets.only(right: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
                           child: Icon(
                               CupertinoIcons.person_crop_circle_fill_badge_plus,
-                              color: AppColors.primaryDark),
+                              color: tokens.brandPrimaryText),
                         ),
                       ],
                     ),
@@ -388,11 +390,11 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                         child: ActionChip(
                           avatar: CircleAvatar(
                             backgroundColor:
-                                AppColors.primary.withOpacity(0.15),
+                                tokens.brandPrimary.withValues(alpha: 0.15),
                             child: Text(
                               (c['name'] as String).substring(0, 1),
-                              style: const TextStyle(
-                                  color: AppColors.primaryDark,
+                              style: TextStyle(
+                                  color: tokens.brandPrimaryText,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold),
                             ),
@@ -442,23 +444,21 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 10),
                           decoration: BoxDecoration(
-                            gradient:
-                                isSelected ? AppColors.primaryGradient : null,
                             color: isSelected
-                                ? null
-                                : Colors.white.withOpacity(0.9),
+                                ? tokens.chipSelectedBg
+                                : Colors.white.withValues(alpha: 0.9),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isSelected
-                                  ? AppColors.bottomBarCyan
+                                  ? tokens.chipSelectedBorder
                                   : AppColors.borderLight,
                               width: isSelected ? 1.5 : 1,
                             ),
                             boxShadow: isSelected
                                 ? [
                                     BoxShadow(
-                                      color: AppColors.bottomBarGlow
-                                          .withOpacity(0.25),
+                                      color: tokens.buttonShadow
+                                          .withValues(alpha: 0.25),
                                       blurRadius: 8,
                                     ),
                                   ]
@@ -468,7 +468,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                             t,
                             style: TextStyle(
                               color: isSelected
-                                  ? Colors.white
+                                  ? tokens.chipSelectedFg
                                   : AppColors.textPrimaryLight,
                               fontWeight: FontWeight.bold,
                             ),
@@ -508,12 +508,12 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                       child: Container(
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? AppColors.primary.withOpacity(0.12)
-                              : Colors.white.withOpacity(0.9),
+                              ? tokens.brandPrimary.withValues(alpha: 0.12)
+                              : Colors.white.withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: isSelected
-                                ? AppColors.primaryDark
+                                ? tokens.brandPrimaryDark
                                 : AppColors.borderLight,
                             width: isSelected ? 1.8 : 1,
                           ),
@@ -525,7 +525,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                               CurrencyFormatter.formatVND(amt),
                               style: TextStyle(
                                 color: isSelected
-                                    ? AppColors.primaryDark
+                                    ? tokens.brandPrimaryText
                                     : AppColors.textPrimaryLight,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
@@ -565,12 +565,12 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? AppColors.primary.withOpacity(0.10)
-                              : Colors.white.withOpacity(0.9),
+                              ? tokens.brandPrimary.withValues(alpha: 0.10)
+                              : Colors.white.withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: isSelected
-                                ? AppColors.primaryDark
+                                ? tokens.brandPrimaryDark
                                 : AppColors.borderLight,
                             width: isSelected ? 1.8 : 1,
                           ),
@@ -582,7 +582,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                                   horizontal: 12, vertical: 8),
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? AppColors.primaryDark
+                                    ? tokens.chipSelectedBg
                                     : AppColors.surfaceLight,
                                 borderRadius: BorderRadius.circular(10),
                               ),
@@ -590,8 +590,8 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                                 pkg['code'] as String,
                                 style: TextStyle(
                                   color: isSelected
-                                      ? Colors.white
-                                      : AppColors.primaryDark,
+                                      ? tokens.chipSelectedFg
+                                      : tokens.brandPrimaryText,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
                                 ),
@@ -679,13 +679,13 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: AppColors.bottomBarCyan.withOpacity(0.15),
+                              color: tokens.buttonSecondaryBg,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               'Tiết kiệm ${CurrencyFormatter.formatVND(_selectedAmount * _discountRate)}',
-                              style: const TextStyle(
-                                  color: AppColors.primaryDark,
+                              style: TextStyle(
+                                  color: tokens.buttonSecondaryFg,
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold),
                             ),
@@ -698,7 +698,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                         Text(
                           'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(_finalAmount)} đồng',
                           style: AppTypography.bodySmall(
-                                  color: AppColors.primaryDark)
+                                  color: tokens.brandPrimaryText)
                               .copyWith(
                             fontStyle: FontStyle.italic,
                             fontWeight: FontWeight.w600,
@@ -716,13 +716,19 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
                   onPressed: _isSubmitting ? null : _handlePay,
                   child: _isSubmitting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
+                              color: tokens.resolvedElevatedFg, strokeWidth: 2))
                       : Text(_mode == 0
                           ? 'Nạp tiền ngay'
                           : (_mode == 1
@@ -736,11 +742,10 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     colors: [
-                      AppColors.primaryDark,
-                      AppColors.primaryDark,
-                      AppColors.primary
+                      tokens.balanceCardColors[0],
+                      tokens.balanceCardColors[1],
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -748,7 +753,7 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                        color: AppColors.bottomBarGlow.withOpacity(0.25),
+                        color: tokens.buttonShadow.withValues(alpha: 0.25),
                         blurRadius: 10,
                         offset: const Offset(0, 3)),
                   ],
@@ -815,12 +820,12 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
                               width: 38,
                               height: 38,
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withOpacity(0.12),
+                                color: tokens.brandPrimary.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                   CupertinoIcons.device_phone_portrait,
-                                  color: AppColors.primary,
+                                  color: tokens.brandPrimaryText,
                                   size: 20),
                             ),
                             const SizedBox(width: 12),
@@ -872,7 +877,11 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
     );
   }
 
-  Widget _buildTabButton({required int idx, required String label}) {
+  Widget _buildTabButton({
+    required int idx,
+    required String label,
+    required SenThemeTokens tokens,
+  }) {
     final isSelected = _mode == idx;
     return Expanded(
       child: InkWell(
@@ -884,17 +893,22 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color:
-                isSelected ? AppColors.primary : Colors.white.withOpacity(0.85),
+            color: isSelected
+                ? tokens.chipSelectedBg
+                : Colors.white.withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-                color: isSelected ? AppColors.primary : AppColors.borderLight),
+                color: isSelected
+                    ? tokens.chipSelectedBorder
+                    : AppColors.borderLight),
           ),
           child: Center(
             child: Text(
               label,
               style: TextStyle(
-                color: isSelected ? Colors.white : AppColors.textSecondaryLight,
+                color: isSelected
+                    ? tokens.chipSelectedFg
+                    : AppColors.textSecondaryLight,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                 fontSize: 13,
               ),

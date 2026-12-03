@@ -8,7 +8,9 @@ import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
@@ -379,7 +381,10 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
               Navigator.pop(ctx);
               context.push('/auth/forgot-pin');
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+              foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
+            ),
             child: const Text('Cấp lại mã PIN'),
           ),
         ],
@@ -389,6 +394,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final totalRequired = widget.amount + _fee;
     final isInsufficientBalance =
         !_isLoadingWallet && _walletBalance < totalRequired;
@@ -433,7 +439,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                         Text(
                           CurrencyFormatter.formatVND(widget.amount),
                           style: AppTypography.displayLarge(
-                                  color: AppColors.primaryDark)
+                                  color: tokens.brandPrimaryText)
                               .copyWith(
                             fontWeight: FontWeight.bold,
                             fontFeatures: const [
@@ -514,7 +520,8 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                     children: [
                       Checkbox(
                         value: _saveBeneficiary,
-                        activeColor: AppColors.primary,
+                        activeColor: tokens.buttonPrimaryBg,
+                        checkColor: tokens.buttonPrimaryFg,
                         onChanged: (v) =>
                             setState(() => _saveBeneficiary = v ?? true),
                       ),
@@ -534,65 +541,42 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
 
                   const SizedBox(height: 20),
 
-                  SizedBox(
-                    width: double.infinity,
+                  SenPrimaryButton(
                     height: 50,
-                    child: ElevatedButton.icon(
-                      onPressed: isInsufficientBalance
-                          ? () {
-                              HapticFeedback.vibrate();
-                              AppAlerts.showError(
-                                context,
-                                'Số dư ví không đủ để thực hiện giao dịch (${CurrencyFormatter.formatVND(_walletBalance)} < ${CurrencyFormatter.formatVND(totalRequired)}). Vui lòng nạp thêm tiền.',
-                                title: 'Số dư không đủ',
-                                actionLabel: 'Nạp tiền',
-                                onAction: () => context.push('/deposit'),
-                              );
-                            }
-                          : (_isSubmitting
-                              ? null
-                              : () => setState(() => _showPinModal = true)),
-                      icon: Icon(
-                        isInsufficientBalance
-                            ? CupertinoIcons.exclamationmark_triangle_fill
-                            : CupertinoIcons.lock_fill,
-                        size: 18,
-                      ),
-                      label: Text(
-                        isInsufficientBalance
-                            ? 'Số dư không đủ để chuyển tiền'
-                            : 'Xác nhận & Ký mã PIN',
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isInsufficientBalance
-                            ? AppColors.cardBorderLight
-                            : AppColors.primary,
-                        foregroundColor: isInsufficientBalance
-                            ? Colors.white38
-                            : Colors.white,
-                      ),
-                    ),
+                    icon: isInsufficientBalance
+                        ? CupertinoIcons.exclamationmark_triangle_fill
+                        : CupertinoIcons.lock_fill,
+                    label: isInsufficientBalance
+                        ? 'Số dư không đủ để chuyển tiền'
+                        : 'Xác nhận & Ký mã PIN',
+                    backgroundColorOverride: isInsufficientBalance
+                        ? AppColors.textSecondaryLight
+                        : null,
+                    isLoading: _isSubmitting,
+                    onPressed: isInsufficientBalance
+                        ? () {
+                            HapticFeedback.vibrate();
+                            AppAlerts.showError(
+                              context,
+                              'Số dư ví không đủ để thực hiện giao dịch (${CurrencyFormatter.formatVND(_walletBalance)} < ${CurrencyFormatter.formatVND(totalRequired)}). Vui lòng nạp thêm tiền.',
+                              title: 'Số dư không đủ',
+                              actionLabel: 'Nạp tiền',
+                              onAction: () => context.push('/deposit'),
+                            );
+                          }
+                        : (_isSubmitting
+                            ? null
+                            : () => setState(() => _showPinModal = true)),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton.icon(
+                        child: SenSecondaryButton(
+                          height: 46,
+                          icon: CupertinoIcons.pencil,
+                          label: 'Sửa số tiền',
                           onPressed: _isSubmitting ? null : () => context.pop(),
-                          icon: const Icon(CupertinoIcons.pencil, size: 16),
-                          label: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('Sửa số tiền'),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primaryDark,
-                            side:
-                                const BorderSide(color: AppColors.borderSubtle),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 12, horizontal: 8),
-                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -644,7 +628,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                         border: Border.all(color: AppColors.borderLight),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withOpacity(0.08),
+                            color: tokens.brandPrimary.withValues(alpha: 0.08),
                             blurRadius: 16,
                             offset: const Offset(0, 4),
                           ),
@@ -659,7 +643,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                             'Đang kết nối hệ thống & ký số giao dịch...',
                             textAlign: TextAlign.center,
                             style: AppTypography.titleSmall(
-                                color: AppColors.primaryDark),
+                                color: tokens.brandPrimaryText),
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -686,11 +670,13 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                           _showPinModal = false;
                           _pin = '';
                         }),
-                        icon: const Icon(CupertinoIcons.doc_text_fill,
-                            size: 16, color: AppColors.primary),
-                        label: const Text('Quay lại xem chi tiết giao dịch',
+                        icon: Icon(CupertinoIcons.doc_text_fill,
+                            size: 16,
+                            color: SenThemeTokens.of(context).brandPrimaryText),
+                        label: Text('Quay lại xem chi tiết giao dịch',
                             style: TextStyle(
-                                color: AppColors.primary,
+                                color:
+                                    SenThemeTokens.of(context).brandPrimaryText,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13)),
                       ),
@@ -698,12 +684,14 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                     Center(
                       child: TextButton.icon(
                         onPressed: () => context.push('/auth/forgot-pin'),
-                        icon: const Icon(CupertinoIcons.lock_fill,
-                            size: 16, color: AppColors.primaryDark),
-                        label: const Text(
+                        icon: Icon(CupertinoIcons.lock_fill,
+                            size: 16,
+                            color: SenThemeTokens.of(context).brandPrimaryText),
+                        label: Text(
                             'Quên mã PIN giao dịch? Cấp lại mã PIN',
                             style: TextStyle(
-                                color: AppColors.primaryDark,
+                                color:
+                                    SenThemeTokens.of(context).brandPrimaryText,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13)),
                       ),

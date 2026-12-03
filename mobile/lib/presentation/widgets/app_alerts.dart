@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 /// Các phân loại mức độ cảnh báo đạt chuẩn ngân hàng số
 enum AlertType { warning, error, success, info }
@@ -20,7 +21,11 @@ class _AlertStyle {
   });
 }
 
-_AlertStyle _resolveAlertStyle(AlertType type, {bool useShieldForWarning = false}) {
+_AlertStyle _resolveAlertStyle(
+  AlertType type, {
+  bool useShieldForWarning = false,
+  SenThemeTokens? tokens,
+}) {
   switch (type) {
     case AlertType.warning:
       return _AlertStyle(
@@ -46,10 +51,12 @@ _AlertStyle _resolveAlertStyle(AlertType type, {bool useShieldForWarning = false
         icon: CupertinoIcons.checkmark_circle_fill,
       );
     case AlertType.info:
-      return const _AlertStyle(
-        bgColor: AppColors.infoBg,
-        borderColor: AppColors.infoBorder,
-        textColor: AppColors.infoText,
+      return _AlertStyle(
+        bgColor: tokens?.buttonSecondaryBg ?? AppColors.infoBg,
+        borderColor: tokens != null
+            ? tokens.buttonOutlinedBorder.withValues(alpha: 0.45)
+            : AppColors.infoBorder,
+        textColor: tokens?.brandPrimaryText ?? AppColors.infoText,
         icon: CupertinoIcons.info_circle_fill,
       );
   }
@@ -136,7 +143,7 @@ class AppAlerts {
     }
 
     // 2. Phối màu chuẩn hệ thống
-    final style = _resolveAlertStyle(type);
+    final style = _resolveAlertStyle(type, tokens: SenThemeTokens.of(context));
     final messenger = ScaffoldMessenger.of(context);
 
     messenger.hideCurrentSnackBar();
@@ -461,24 +468,30 @@ class AppAlerts {
                   ),
                 if (cancelText.isNotEmpty) const SizedBox(width: 10),
                 Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(dialogCtx).pop(true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          isDanger ? AppColors.error : AppColors.primary,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Text(
-                      confirmText,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 13.5),
-                    ),
-                  ),
+                  child: Builder(builder: (btnCtx) {
+                    final tokens = SenThemeTokens.of(btnCtx);
+                    return ElevatedButton(
+                      onPressed: () => Navigator.of(dialogCtx).pop(true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isDanger
+                            ? AppColors.error
+                            : tokens.resolvedElevatedBg,
+                        foregroundColor: isDanger
+                            ? Colors.white
+                            : tokens.resolvedElevatedFg,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: Text(
+                        confirmText,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13.5),
+                      ),
+                    );
+                  }),
                 ),
               ],
             ),
@@ -537,7 +550,11 @@ class _InlineWarningBannerState extends State<InlineWarningBanner> {
 
   @override
   Widget build(BuildContext context) {
-    final style = _resolveAlertStyle(widget.type, useShieldForWarning: true);
+    final style = _resolveAlertStyle(
+      widget.type,
+      useShieldForWarning: true,
+      tokens: SenThemeTokens.of(context),
+    );
     final showClose = widget.dismissible || widget.onClose != null;
 
     return AnimatedSize(

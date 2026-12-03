@@ -17,6 +17,10 @@ class AppConstants {
   static const String keyLoginBackground = 'login_screen_background';
   static const String keyCustomLoginBackground =
       'login_screen_background_custom';
+  static const String keyAppThemePreset = 'app_theme_preset';
+  static const String keyThemeButtonFinish = 'app_theme_button_finish';
+  static const String keySyncHeroWithTheme = 'app_theme_sync_hero';
+  static const String keyUseMeshBackground = 'app_theme_use_mesh_bg';
   static const String keyPinToken = 'pin_token';
   static const String keyBiometricEnabled = 'biometric_enabled';
   static const String keyHideBalance = 'hide_balance';

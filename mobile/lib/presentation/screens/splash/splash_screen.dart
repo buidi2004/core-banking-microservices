@@ -1,31 +1,36 @@
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
+import 'package:sen_hong_bank/presentation/widgets/theme_mesh_background.dart';
 
-/// Màn hình khởi động (Splash Screen) điện ảnh 5 giây (5000ms) chuẩn Fintech quốc tế:
-/// - Nền GPU Shader (`shaders/splash_aura.frag`) với nguồn sáng studio 45° + caustics ngọc nhẹ
-///   đồng bộ hoàn toàn nền sáng Liquid Glass (không nháy tối -> sáng)
-/// - Huy hiệu Liquid Glass (`176×176`) nghiêng phối cảnh 3D vật lý (`±6°`) + viền sáng Fresnel
-///   chạy quanh mép kính + bóng tiếp xúc dịch chuyển theo góc nghiêng
-/// - Đóa Sen 3D (`senbank_lotus_isolated.png`) có lớp bóng đổ nội khối parallax tạo chiều sâu
-///   như lơ lửng thật bên trong thấu kính thủy tinh
-/// - Dải ánh kim Apple Card Specular Sheen 2 nhịp (`1800–3100ms` cao trào kèm haptic chốt sáng
-///   + `3400–4300ms` dư âm phản quang dịu) quét chéo 45° qua đóa sen 3D & chữ `SEN HỒNG BANK`
-/// - Hạt bụi sáng studio vi mô (`_MicroBokehPainter`) + trạng thái xác thực phiên bảo mật trực tiếp
-/// - Chạm bất kỳ lúc nào để vào app ngay và tôn trọng `Reduce Motion`
+/// Màn hình khởi động (Splash Screen) phong cách Luminous Pearl Lotus Dewdrop (2.8 giây):
+/// - Nền Ngọc Trai Sáng & Sen Hồng Aurora GPU Shader (`#F4F8FF`) đồng bộ hoàn toàn
+///   nền mở app Android/iOS (triệt tiêu hoàn toàn màn hình đen lúc khởi động).
+/// - Quầng sáng sương hoa sen 8 cánh (`_SoftLotusMistPainter`) dùng gradient tản
+///   mềm về 0 alpha, thở nhẹ nhàng quanh giọt kính tròn trong suốt `LiquidOval`.
+/// - Đóa Sen 3D + chữ thương hiệu tối giản `SEN HỒNG BANK` rồi tan sương sáng
+///   êm dịu vào màn hình kế tiếp.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
+
+  /// Biên dịch trước `shaders/splash_aura.frag` lúc khởi động để Splash dựng
+  /// shader sáng ngay từ frame 0, không nháy đen hoặc fallback.
+  static Future<ui.FragmentProgram?> prewarmShader() {
+    return _SplashScreenState.ensureAuraProgram();
+  }
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -33,49 +38,76 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  static const Curve _appleFluidCurve = Cubic(0.16, 1.0, 0.3, 1.0);
-  static const int _totalDurationMs = 5000;
+  static const Curve _silkCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const int _totalDurationMs = 2800;
 
-  // Thông số kính trong suốt đồng bộ hoàn toàn với Bottom Bar & GlassBackButton
-  static final LiquidGlassSettings _medallionGlassSettings =
+  static const Color _kPearlBg = Color(0xFFF4F8FF);
+  static const Color _kSenRose = Color(0xFFF472B6);
+  static const Color _kGlacierCyan = Color(0xFF38BDF8);
+
+  static ui.FragmentProgram? _cachedAuraProgram;
+  static Future<ui.FragmentProgram?>? _auraProgramFuture;
+
+  static Future<ui.FragmentProgram?> ensureAuraProgram() {
+    if (_cachedAuraProgram != null) {
+      return SynchronousFuture<ui.FragmentProgram?>(_cachedAuraProgram);
+    }
+    return _auraProgramFuture ??=
+        ui.FragmentProgram.fromAsset('shaders/splash_aura.frag')
+            .then<ui.FragmentProgram?>((program) {
+              _cachedAuraProgram = program;
+              return program;
+            })
+            .catchError((_) => null)
+            .whenComplete(() => _auraProgramFuture = null);
+  }
+
+  static final LiquidGlassSettings _dewdropGlassSettings =
       LiquidGlassSettings.ios26Light.copyWith(
     bodyMode: GlassBodyMode.clear,
     frost: 0,
     frostOpacity: 0,
-    blur: 6,
-    thickness: 20,
-    glassColor: const Color(0x4DFBFBFF),
+    blur: 10,
+    thickness: 18,
+    glassColor: const Color(0x52FFFFFF),
     shadow: const [
-      BoxShadow(color: Color(0x1600478F), blurRadius: 22, offset: Offset(0, 8)),
+      BoxShadow(
+        color: Color(0x160E4D7A),
+        blurRadius: 28,
+        offset: Offset(0, 12),
+      ),
     ],
+  );
+
+  static const Widget _lotusAsset = Image(
+    image: ResizeImage(
+      AssetImage('assets/icons/senbank_lotus_isolated.png'),
+      width: 384,
+      height: 384,
+    ),
+    width: 98,
+    height: 98,
+    fit: BoxFit.contain,
+    filterQuality: FilterQuality.high,
   );
 
   late final AnimationController _controller;
 
-  // Giai đoạn 1 (0 – 900ms): Khởi sinh không gian & huy hiệu kính
   late final Animation<double> _auraReveal;
-  late final Animation<double> _ringProgress;
-  late final Animation<double> _medallionScale;
-
-  // Giai đoạn 2 (650 – 1900ms): Đóa sen 3D trồi lên & typography định hình
+  late final Animation<double> _mistBloom;
+  late final Animation<double> _dewdropScale;
   late final Animation<double> _lotusScale;
   late final Animation<double> _lotusRise;
   late final Animation<double> _wordmarkOpacity;
   late final Animation<Offset> _wordmarkSlide;
-
-  // Giai đoạn 3 & 4 (1800 – 4300ms): Specular Sheen 2 nhịp
-  late final Animation<double> _sheenPrimary;
-  late final Animation<double> _sheenSecondary;
-  late final Animation<double> _footerOpacity;
-  late final Animation<double> _progressBar;
-
-  // Giai đoạn 5 (4500 – 5000ms): Nâng nhẹ chuẩn bị chuyển màn
-  late final Animation<double> _exitScale;
+  late final Animation<double> _sheenProgress;
+  late final Animation<double> _softExitDrift;
   late final Animation<double> _exitTextFade;
 
   late final Future<void> _authFuture;
 
   ui.FragmentProgram? _auraProgram;
+  ui.FragmentShader? _auraShader;
   bool _started = false;
   bool _sheenHapticFired = false;
   bool _isNavigating = false;
@@ -86,112 +118,102 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
 
+    _auraProgram = _cachedAuraProgram;
+    _auraShader = _auraProgram?.fragmentShader();
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: _totalDurationMs),
     );
 
-    // 0 -> 900ms (0.00 -> 0.18)
+    // 0 -> 1000ms: Silk Aurora + Soft Lotus Mist nở dịu
     _auraReveal = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.18, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.36, curve: Curves.easeInOutCubic),
     );
-    _ringProgress = CurvedAnimation(
+    _mistBloom = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.24, curve: _appleFluidCurve),
+      curve: const Interval(0.0, 0.46, curve: Curves.easeInOutSine),
     );
-    _medallionScale = Tween<double>(begin: 0.82, end: 1.0).animate(
+
+    // 180 -> 1320ms: Giọt kính & đóa sen nâng mượt theo đường cong lụa
+    _dewdropScale = Tween<double>(begin: 0.86, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.02, 0.22, curve: _appleFluidCurve),
+        curve: const Interval(0.06, 0.48, curve: _silkCurve),
+      ),
+    );
+    _lotusScale = Tween<double>(begin: 0.88, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.10, 0.50, curve: _silkCurve),
+      ),
+    );
+    _lotusRise = Tween<double>(begin: 8.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.10, 0.50, curve: Curves.easeInOutSine),
       ),
     );
 
-    // 650 -> 1900ms (0.13 -> 0.38)
-    _lotusScale = Tween<double>(begin: 0.78, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.10, 0.34, curve: _appleFluidCurve),
-      ),
-    );
-    _lotusRise = Tween<double>(begin: 12.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.10, 0.34, curve: _appleFluidCurve),
-      ),
-    );
+    // 560 -> 1540ms: Nhãn hiệu xuất hiện nhẹ nhàng
     _wordmarkOpacity = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.18, 0.36, curve: Curves.easeOutCubic),
+      curve: const Interval(0.20, 0.50, curve: Curves.easeInOutSine),
     );
     _wordmarkSlide = Tween<Offset>(
-      begin: const Offset(0.0, 0.24),
+      begin: const Offset(0.0, 0.14),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.18, 0.38, curve: _appleFluidCurve),
+        curve: const Interval(0.20, 0.55, curve: _silkCurve),
       ),
     );
 
-    // 1800 -> 3100ms (0.36 -> 0.62): Nhịp Specular Sheen cao trào
-    _sheenPrimary = CurvedAnimation(
+    // 950 -> 1960ms: 1 nhịp ánh sáng lụa quét êm (0.34..0.70)
+    _sheenProgress = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.36, 0.62, curve: Curves.easeInOutCubic),
+      curve: const Interval(0.34, 0.70, curve: Curves.easeInOutSine),
     );
 
-    // 3400 -> 4300ms (0.68 -> 0.86): Nhịp phản quang phụ dịu nhẹ tạo độ sống vật liệu
-    _sheenSecondary = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.68, 0.86, curve: Curves.easeInOutSine),
-    );
-
-    _footerOpacity = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.24, 0.42, curve: Curves.easeOut),
-    );
-    _progressBar = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.04, 0.90, curve: Curves.easeInOutCubic),
-    );
-
-    // 4500 -> 5000ms (0.90 -> 1.00): Nâng nhẹ hòa tan vào app
-    _exitScale = Tween<double>(begin: 1.0, end: 1.035).animate(
+    // 2180 -> 2800ms: Hơi thở phóng nhẹ & tan chữ dịu trước khi sương mở màn
+    _softExitDrift = Tween<double>(begin: 1.0, end: 1.028).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.90, 1.0, curve: Curves.easeInOutCubic),
+        curve: const Interval(0.78, 1.0, curve: Curves.easeInOutSine),
       ),
     );
     _exitTextFade = Tween<double>(begin: 1.0, end: 0.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.91, 1.0, curve: Curves.easeInCubic),
+        curve: const Interval(0.78, 0.96, curve: Curves.easeInOutSine),
       ),
     );
 
-    _controller.addListener(_handleTimelineHaptics);
+    _controller.addListener(_handleTimelineUpdates);
     _authFuture = _prefetchAuthStatus();
-    _loadAuraShader();
+    if (_auraProgram == null) {
+      _loadAuraShader();
+    }
+    unawaited(ThemeMeshBackground.prewarmShader());
   }
 
   Future<void> _loadAuraShader() async {
-    try {
-      final program =
-          await ui.FragmentProgram.fromAsset('shaders/splash_aura.frag');
-      if (!mounted) return;
-      setState(() => _auraProgram = program);
-    } catch (_) {
-      // Fallback mượt sang RadialGradient trong widget test / GPU cũ.
-    }
+    final program = await ensureAuraProgram();
+    if (!mounted || program == null) return;
+    setState(() {
+      _auraShader?.dispose();
+      _auraProgram = program;
+      _auraShader = program.fragmentShader();
+    });
   }
 
-  void _handleTimelineHaptics() {
+  void _handleTimelineUpdates() {
     if (_sheenHapticFired) return;
-    // Chốt sáng tại ~2550ms (đỉnh quét Specular Sheen nhịp 1)
-    if (_controller.value >= 0.51 &&
+    if (_controller.value >= 0.50 &&
         _controller.status == AnimationStatus.forward) {
       _sheenHapticFired = true;
-      HapticFeedback.lightImpact();
+      HapticFeedback.selectionClick();
     }
   }
 
@@ -201,10 +223,10 @@ class _SplashScreenState extends State<SplashScreen>
     if (_started) return;
     _started = true;
 
-    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduceMotion = AppMotion.isReduceMotion(context);
     if (reduceMotion) {
       _sheenHapticFired = true;
-      _controller.value = 0.88; // Giữ khung hình hoàn chỉnh rõ nét
+      _controller.value = 0.74;
       _authFuture.whenComplete(() {
         if (mounted) _navigateToNextScreen();
       });
@@ -221,10 +243,16 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _prefetchAuthStatus() async {
     try {
       const storage = AppSecureStorage.instance;
-      final token = await AppSecureStorage.safeRead(
-        storage,
-        key: AppConstants.keyAccessToken,
-      );
+      final cached = await AppSecureStorage.safeReadMany(storage, const [
+        AppConstants.keyAccessToken,
+        AppConstants.keyPhoneNumber,
+        AppConstants.keyFullName,
+        'biometric_saved_password',
+        AppConstants.keyUserId,
+        AppConstants.keyWalletId,
+        'device_id',
+      ]);
+      final token = cached[AppConstants.keyAccessToken];
       if (token != null && token.isNotEmpty) {
         if (_isJwtExpired(token)) {
           await AppSecureStorage.safeDelete(
@@ -272,7 +300,7 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _navigateToNextScreen() async {
     if (!mounted || _isNavigating) return;
     _isNavigating = true;
-    HapticFeedback.lightImpact();
+    HapticFeedback.selectionClick();
 
     try {
       await _authFuture;
@@ -291,59 +319,21 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _controller.removeListener(_handleTimelineHaptics);
+    _controller.removeListener(_handleTimelineUpdates);
     _controller.dispose();
+    _auraShader?.dispose();
+    _auraShader = null;
     super.dispose();
   }
 
-  /// Tính góc nghiêng 3D vật lý (rad) và biên độ nổi thở theo tiến độ 5 giây.
-  ({double tiltY, double tiltX, double floatY}) _compute3DOptics(double t) {
-    double tiltY = 0.0;
-    double tiltX = 0.0;
-
-    // Giai đoạn 3 (0.36 -> 0.62): Nghiêng ±6° (0.105 rad) đón tia ánh kim 45°
-    if (t >= 0.34 && t <= 0.66) {
-      final local = ((t - 0.34) / 0.32).clamp(0.0, 1.0);
-      final wave = math.sin(local * math.pi * 2.0) * math.sin(local * math.pi);
-      tiltY = wave * 0.105;
-      tiltX = -math.sin(local * math.pi) * 0.055;
-    } else if (t > 0.66 && t < 0.92) {
-      // Giai đoạn 4: Hơi thở micro-tilt cực nhẹ (±1.5°) tạo cảm giác khối kính sống
-      final local = (t - 0.66) / 0.26;
-      tiltY = math.sin(local * math.pi * 2.0) * 0.026;
-      tiltX = math.cos(local * math.pi * 2.0) * 0.016;
-    }
-
-    // Hơi thở nổi lên/xuống mượt (±2.6px) từ 1.5s -> 4.6s
-    final floatEnvelope = ((t - 0.25) / 0.15).clamp(0.0, 1.0) *
-        (1.0 - ((t - 0.88) / 0.12).clamp(0.0, 1.0));
-    final floatY = math.sin(t * math.pi * 4.0) * 2.6 * floatEnvelope;
-
-    return (tiltY: tiltY, tiltX: tiltX, floatY: floatY);
-  }
-
-  /// Trả về tiến độ & độ sáng dải Specular Sheen 2 nhịp (nhịp 1 sắc nét, nhịp 2 dịu).
-  ({double progress, double peakAlpha}) _activeSheenState() {
-    final p1 = _sheenPrimary.value;
-    if (p1 > 0.0 && p1 < 1.0) {
-      return (progress: p1, peakAlpha: 0.88);
-    }
-    final p2 = _sheenSecondary.value;
-    if (p2 > 0.0 && p2 < 1.0) {
-      return (progress: p2, peakAlpha: 0.44);
-    }
-    return (progress: 0.0, peakAlpha: 0.0);
-  }
-
-  Widget _applyDiagonalSheen({
+  Widget _applySilkSheen({
     required Widget child,
     required double progress,
-    required double peakAlpha,
+    double peakAlpha = 0.68,
   }) {
-    if (peakAlpha <= 0.0 || progress <= 0.0 || progress >= 1.0) {
+    if (progress <= 0.0 || progress >= 1.0) {
       return child;
     }
-
     return ShaderMask(
       blendMode: BlendMode.srcATop,
       shaderCallback: (bounds) {
@@ -352,27 +342,17 @@ class _SplashScreenState extends State<SplashScreen>
           end: Alignment.bottomRight,
           colors: [
             Colors.transparent,
-            Colors.white.withValues(alpha: peakAlpha * 0.20),
+            _kSenRose.withValues(alpha: peakAlpha * 0.24),
             Colors.white.withValues(alpha: peakAlpha),
-            const Color(0xFFBAE6FD).withValues(alpha: peakAlpha * 0.58),
+            _kGlacierCyan.withValues(alpha: peakAlpha * 0.36),
             Colors.transparent,
           ],
-          stops: const [0.0, 0.34, 0.50, 0.62, 1.0],
+          stops: const [0.0, 0.32, 0.50, 0.68, 1.0],
           transform: _DiagonalSheenGradientTransform(progress: progress),
         ).createShader(bounds);
       },
       child: child,
     );
-  }
-
-  ({String label, bool isReady}) _securityStatusFor(double t) {
-    if (t < 0.44) {
-      return (label: 'Đang thiết lập phiên bảo mật...', isReady: false);
-    }
-    if (t < 0.72) {
-      return (label: 'Kiểm chứng chứng chỉ PCI-DSS...', isReady: false);
-    }
-    return (label: 'Sẵn sàng • PCI-DSS Level 1 • NAPAS 24/7', isReady: true);
   }
 
   @override
@@ -386,240 +366,127 @@ class _SplashScreenState extends State<SplashScreen>
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: _kPearlBg,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _navigateToNextScreen,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // LAYER 1: Ambient Pearl & Water-Caustics GPU Shader (fallback RadialGradient)
+              // LAYER 1: Nền Ngọc Trai Sáng & Sen Hồng Silk Aurora Shader
               RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, _) {
-                    if (_auraProgram != null) {
-                      return CustomPaint(
+                child: _auraShader != null
+                    ? CustomPaint(
                         painter: _SplashAuraShaderPainter(
-                          program: _auraProgram!,
-                          timeSeconds: _controller.value * 5.0,
-                          reveal: _auraReveal.value,
+                          shader: _auraShader!,
+                          progress: _controller,
+                          revealAnimation: _auraReveal,
                         ),
                         size: Size.infinite,
-                      );
-                    }
-                    return const _FallbackAuraBackground();
-                  },
-                ),
+                      )
+                    : const _FallbackPearlAuroraBackground(),
               ),
 
-              // LAYER 2: Hạt sáng studio vi mô trôi nhẹ không gian (0 MaskFilter.blur)
+              // LAYER 2: Hạt sáng tinh khiết nhẹ nhàng trên nền sáng
               RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, _) => CustomPaint(
-                    painter: _MicroBokehPainter(
-                      t: _controller.value,
-                      reveal: _auraReveal.value,
-                    ),
-                    size: Size.infinite,
+                child: CustomPaint(
+                  painter: _SoftMistMotesPainter(
+                    progress: _controller,
+                    revealAnimation: _auraReveal,
                   ),
+                  size: Size.infinite,
                 ),
               ),
 
-              // LAYER 3: Huy hiệu Liquid Glass 3D + Đóa Sen Parallax + Fresnel + Sheen 2 nhịp
+              // LAYER 3: Quầng sương hoa sen 8 cánh mềm mại + Giọt kính Liquid Glass
               SafeArea(
                 child: Column(
                   children: [
                     const Spacer(flex: 3),
                     ScaleTransition(
-                      scale: _exitScale,
+                      scale: _softExitDrift,
                       child: SizedBox(
                         width: 264,
                         height: 264,
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
-                            // 3 vòng sóng đồng tâm quang học
+                            // 8 cánh sương tản gradient mềm mại (0 nét kẻ cứng)
                             RepaintBoundary(
-                              child: AnimatedBuilder(
-                                animation: _controller,
-                                builder: (context, _) => CustomPaint(
-                                  size: const Size(264, 264),
-                                  painter: _SplashOrbitRingsPainter(
-                                    reveal: _ringProgress.value,
-                                    pulsePhase: _controller.value,
-                                  ),
+                              child: CustomPaint(
+                                size: const Size(264, 264),
+                                painter: _SoftLotusMistPainter(
+                                  progress: _controller,
+                                  bloomAnimation: _mistBloom,
                                 ),
                               ),
                             ),
 
-                            // Khối Liquid Glass 3D có nghiêng vật lý, bóng tiếp xúc & viền Fresnel
+                            // Giọt kính tròn Liquid Glass sáng trong
                             ScaleTransition(
-                              scale: _medallionScale,
-                              child: AnimatedBuilder(
-                                animation: _controller,
-                                builder: (context, medallionChild) {
-                                  final optics =
-                                      _compute3DOptics(_controller.value);
-                                  final tiltMatrix = Matrix4.identity()
-                                    ..setEntry(3, 2, 0.0012)
-                                    ..translateByDouble(
-                                      0.0,
-                                      optics.floatY,
-                                      0.0,
-                                      1.0,
-                                    )
-                                    ..rotateX(optics.tiltX)
-                                    ..rotateY(optics.tiltY);
-
-                                  return Stack(
-                                    alignment: Alignment.center,
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      // Bóng tiếp xúc vật lý dịch chuyển ngược chiều nghiêng 3D
-                                      Transform.translate(
-                                        offset: Offset(
-                                          -optics.tiltY * 32.0,
-                                          22.0 + optics.floatY * 0.35,
-                                        ),
-                                        child: Container(
-                                          width: 144,
-                                          height: 144,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: AppColors.primaryText
-                                                    .withValues(alpha: 0.14),
-                                                blurRadius: 32,
-                                                spreadRadius: 2,
-                                              ),
-                                              BoxShadow(
-                                                color: AppColors.oceanCyan
-                                                    .withValues(alpha: 0.10),
-                                                blurRadius: 18,
-                                                offset: const Offset(0, 6),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-
-                                      // Huy hiệu Liquid Glass nghiêng 3D
-                                      Transform(
-                                        alignment: Alignment.center,
-                                        transform: tiltMatrix,
+                              scale: _dewdropScale,
+                              child: SizedBox(
+                                width: 152,
+                                height: 152,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    AdaptiveLiquidGlassLayer(
+                                      quality: GlassQuality.premium,
+                                      settings: _dewdropGlassSettings,
+                                      child: AdaptiveGlass.grouped(
+                                        shape: const LiquidOval(),
+                                        quality: GlassQuality.premium,
                                         child: SizedBox(
-                                          width: 176,
-                                          height: 176,
-                                          child: Stack(
-                                            alignment: Alignment.center,
-                                            children: [
-                                              medallionChild!,
-                                              // Viền sáng Fresnel chạy dọc mép kính theo góc nghiêng
-                                              IgnorePointer(
-                                                child: RepaintBoundary(
-                                                  child: CustomPaint(
-                                                    size: const Size(176, 176),
-                                                    painter: _FresnelRimPainter(
-                                                      angleRad:
-                                                          _controller.value *
-                                                              math.pi *
-                                                              2.4,
-                                                      intensity: _auraReveal
-                                                          .value,
+                                          width: 152,
+                                          height: 152,
+                                          child: Center(
+                                            child: RepaintBoundary(
+                                              child: AnimatedBuilder(
+                                                animation: _controller,
+                                                child: _lotusAsset,
+                                                builder: (context, lotusChild) {
+                                                  final breathY = math.sin(
+                                                        _controller.value *
+                                                            math.pi *
+                                                            2.0,
+                                                      ) *
+                                                      2.2;
+                                                  return Transform.translate(
+                                                    offset: Offset(
+                                                      0,
+                                                      _lotusRise.value +
+                                                          breathY,
                                                     ),
-                                                  ),
-                                                ),
+                                                    child: Transform.scale(
+                                                      scale: _lotusScale.value,
+                                                      child: _applySilkSheen(
+                                                        progress: _sheenProgress
+                                                            .value,
+                                                        peakAlpha: 0.72,
+                                                        child: lotusChild!,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                },
-                                child: AdaptiveLiquidGlassLayer(
-                                  quality: GlassQuality.premium,
-                                  settings: _medallionGlassSettings,
-                                  child: AdaptiveGlass.grouped(
-                                    shape: const LiquidOval(),
-                                    quality: GlassQuality.premium,
-                                    child: SizedBox(
-                                      width: 176,
-                                      height: 176,
-                                      child: Center(
-                                        child: RepaintBoundary(
-                                          child: AnimatedBuilder(
-                                            animation: _controller,
-                                            builder: (context, lotusAsset) {
-                                              final optics = _compute3DOptics(
-                                                _controller.value,
-                                              );
-                                              final sheen = _activeSheenState();
-                                              final scale = _lotusScale.value;
-                                              final riseY = _lotusRise.value;
-
-                                              return Transform.translate(
-                                                offset: Offset(0, riseY),
-                                                child: Transform.scale(
-                                                  scale: scale,
-                                                  child: Stack(
-                                                    alignment: Alignment.center,
-                                                    children: [
-                                                      // Bóng nội khối parallax: dịch ngược góc nghiêng để tạo độ nổi 3D trong lòng kính
-                                                      Transform.translate(
-                                                        offset: Offset(
-                                                          -optics.tiltY * 22.0,
-                                                          5.5 +
-                                                              optics.tiltX *
-                                                                  18.0,
-                                                        ),
-                                                        child: ColorFiltered(
-                                                          colorFilter:
-                                                              ColorFilter.mode(
-                                                            AppColors
-                                                                .primaryText
-                                                                .withValues(
-                                                              alpha: 0.14,
-                                                            ),
-                                                            BlendMode.srcIn,
-                                                          ),
-                                                          child: SizedBox(
-                                                            width: 126,
-                                                            height: 126,
-                                                            child: lotusAsset,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      // Đóa sen 3D chính + 45° Apple Card Specular Sheen 2 nhịp
-                                                      _applyDiagonalSheen(
-                                                        progress:
-                                                            sheen.progress,
-                                                        peakAlpha:
-                                                            sheen.peakAlpha,
-                                                        child: lotusAsset!,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                            child: Image.asset(
-                                              'assets/icons/senbank_lotus_isolated.png',
-                                              width: 126,
-                                              height: 126,
-                                              fit: BoxFit.contain,
-                                              cacheWidth: 384,
-                                              cacheHeight: 384,
-                                              filterQuality: FilterQuality.high,
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
+                                    IgnorePointer(
+                                      child: RepaintBoundary(
+                                        child: CustomPaint(
+                                          size: const Size(152, 152),
+                                          painter: _SoftDewdropRimPainter(
+                                            progress: _controller,
+                                            intensityAnimation: _auraReveal,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -627,145 +494,40 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
 
-                    // LAYER 4: Wordmark SEN HỒNG BANK với 45° Metallic Specular Sheen 2 nhịp
+                    // LAYER 4: Nhãn hiệu tinh gọn SEN HỒNG BANK
                     FadeTransition(
                       opacity: _exitTextFade,
                       child: SlideTransition(
                         position: _wordmarkSlide,
                         child: FadeTransition(
                           opacity: _wordmarkOpacity,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              RepaintBoundary(
-                                child: AnimatedBuilder(
-                                  animation: _controller,
-                                  builder: (context, wordmarkChild) {
-                                    final sheen = _activeSheenState();
-                                    return _applyDiagonalSheen(
-                                      progress: sheen.progress,
-                                      peakAlpha: sheen.peakAlpha * 0.92,
-                                      child: wordmarkChild!,
-                                    );
-                                  },
-                                  child: Text(
-                                    'SEN HỒNG BANK',
-                                    style: AppTheme.font(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primaryText,
-                                      letterSpacing: 3.2,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'NGÂN HÀNG SỐ THẾ HỆ MỚI',
+                          child: RepaintBoundary(
+                            child: AnimatedBuilder(
+                              animation: _sheenProgress,
+                              child: Text(
+                                'SEN HỒNG BANK',
                                 style: AppTheme.font(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondaryLight,
-                                  letterSpacing: 1.9,
+                                  fontSize: 25,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primaryText,
+                                  letterSpacing: 3.4,
                                 ),
                               ),
-                            ],
+                              builder: (context, wordmarkChild) {
+                                return _applySilkSheen(
+                                  progress: _sheenProgress.value,
+                                  peakAlpha: 0.65,
+                                  child: wordmarkChild!,
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ),
                     ),
                     const Spacer(flex: 3),
-
-                    // LAYER 5: Thanh tiến trình kính & trạng thái chứng nhận bảo mật sống động
-                    FadeTransition(
-                      opacity: _exitTextFade,
-                      child: FadeTransition(
-                        opacity: _footerOpacity,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              RepaintBoundary(
-                                child: SizedBox(
-                                  width: 136,
-                                  height: 2.8,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: AnimatedBuilder(
-                                      animation: _progressBar,
-                                      builder: (context, _) =>
-                                          LinearProgressIndicator(
-                                        value: _progressBar.value,
-                                        backgroundColor: AppColors.borderLight,
-                                        valueColor:
-                                            const AlwaysStoppedAnimation<Color>(
-                                          AppColors.primaryDark,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              AnimatedBuilder(
-                                animation: _controller,
-                                builder: (context, _) {
-                                  final status =
-                                      _securityStatusFor(_controller.value);
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 13,
-                                      vertical: 6.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: (status.isReady
-                                              ? AppColors.successBg
-                                              : AppColors.infoBg)
-                                          .withValues(alpha: 0.90),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: status.isReady
-                                            ? AppColors.successBorder
-                                            : AppColors.infoBorder,
-                                        width: 0.8,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          LucideIcons.shieldCheck,
-                                          size: 13.5,
-                                          color: status.isReady
-                                              ? AppColors.successTextLight
-                                              : AppColors.primaryText,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          status.label,
-                                          style: AppTheme.font(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: status.isReady
-                                                ? AppColors.successTextLight
-                                                : AppColors.primaryText,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -777,7 +539,6 @@ class _SplashScreenState extends State<SplashScreen>
   }
 }
 
-/// GradientTransform quét dải ánh kim 45° (Apple Card Specular Sheen) từ (-1.45 -> +1.45).
 class _DiagonalSheenGradientTransform extends GradientTransform {
   final double progress;
 
@@ -798,195 +559,199 @@ class _DiagonalSheenGradientTransform extends GradientTransform {
   int get hashCode => progress.hashCode;
 }
 
-/// Vẽ viền sáng Fresnel quay mượt quanh mép tròn huy hiệu Liquid Glass.
-class _FresnelRimPainter extends CustomPainter {
-  final double angleRad;
-  final double intensity;
-
-  const _FresnelRimPainter({
-    required this.angleRad,
-    required this.intensity,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final alpha = intensity.clamp(0.0, 1.0);
-    if (alpha <= 0.0) return;
-
-    final rect = (Offset.zero & size).deflate(1.0);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..shader = SweepGradient(
-        startAngle: 0.0,
-        endAngle: math.pi * 2.0,
-        transform: GradientRotation(angleRad),
-        colors: [
-          Colors.white.withValues(alpha: 0.0),
-          Colors.white.withValues(alpha: 0.85 * alpha),
-          const Color(0xFF7DD3FC).withValues(alpha: 0.55 * alpha),
-          Colors.white.withValues(alpha: 0.0),
-          Colors.white.withValues(alpha: 0.35 * alpha),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-        stops: const [0.0, 0.10, 0.18, 0.30, 0.62, 1.0],
-      ).createShader(rect);
-
-    canvas.drawOval(rect, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _FresnelRimPainter oldDelegate) =>
-      oldDelegate.angleRad != angleRad || oldDelegate.intensity != intensity;
-}
-
-class _SplashAuraShaderPainter extends CustomPainter {
-  final ui.FragmentProgram program;
-  final double timeSeconds;
-  final double reveal;
-
-  const _SplashAuraShaderPainter({
-    required this.program,
-    required this.timeSeconds,
-    required this.reveal,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shader = program.fragmentShader();
-    shader.setFloat(0, size.width);
-    shader.setFloat(1, size.height);
-    shader.setFloat(2, timeSeconds);
-    shader.setFloat(3, reveal);
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..shader = shader,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SplashAuraShaderPainter oldDelegate) =>
-      oldDelegate.timeSeconds != timeSeconds ||
-      oldDelegate.reveal != reveal ||
-      oldDelegate.program != program;
-}
-
-class _FallbackAuraBackground extends StatelessWidget {
-  const _FallbackAuraBackground();
+class _FallbackPearlAuroraBackground extends StatelessWidget {
+  const _FallbackPearlAuroraBackground();
 
   @override
   Widget build(BuildContext context) {
     return const DecoratedBox(
       decoration: BoxDecoration(
         gradient: RadialGradient(
-          center: Alignment(-0.22, -0.25),
-          radius: 1.15,
+          center: Alignment(0.0, -0.14),
+          radius: 1.08,
           colors: [
-            Color(0xF5F8FBFF),
-            Color(0xE0E0F2FE),
-            Color(0xC2E4EDF7),
+            Color(0xFFFFFFFF),
+            Color(0xFFEDF5FF),
+            Color(0xFFFCEFF6),
           ],
-          stops: [0.0, 0.50, 1.0],
+          stops: [0.0, 0.56, 1.0],
         ),
       ),
     );
   }
 }
 
-/// 3 vòng hào quang đồng tâm tinh tế có nhịp thở chậm quanh huy hiệu kính.
-class _SplashOrbitRingsPainter extends CustomPainter {
-  final double reveal;
-  final double pulsePhase;
+class _SplashAuraShaderPainter extends CustomPainter {
+  final ui.FragmentShader shader;
+  final Animation<double> progress;
+  final Animation<double> revealAnimation;
 
-  const _SplashOrbitRingsPainter({
-    required this.reveal,
-    required this.pulsePhase,
-  });
+  const _SplashAuraShaderPainter({
+    required this.shader,
+    required this.progress,
+    required this.revealAnimation,
+  }) : super(repaint: progress);
 
-  static final Paint _ringPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.85;
+  static final Paint _shaderPaint = Paint();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = reveal.clamp(0.0, 1.0);
-    if (r <= 0.0) return;
-
-    final center = Offset(size.width / 2, size.height / 2);
-    final breath = math.sin(pulsePhase * math.pi * 4.0) * 2.4 * r;
-
-    final r1 = (size.shortestSide * 0.355) * (0.80 + 0.20 * r) + breath * 0.4;
-    final r2 = (size.shortestSide * 0.435) * (0.72 + 0.28 * r) + breath * 0.8;
-    final r3 = (size.shortestSide * 0.495) * (0.65 + 0.35 * r) + breath;
-
-    _ringPaint.color = AppColors.primary.withValues(alpha: 0.16 * r);
-    canvas.drawCircle(center, r1, _ringPaint);
-
-    _ringPaint.color = AppColors.infoBorder.withValues(alpha: 0.60 * r);
-    canvas.drawCircle(center, r2, _ringPaint);
-
-    _ringPaint.color = AppColors.oceanCyan.withValues(alpha: 0.18 * r);
-    canvas.drawCircle(center, r3, _ringPaint);
+    shader
+      ..setFloat(0, size.width)
+      ..setFloat(1, size.height)
+      ..setFloat(2, progress.value * 2.4)
+      ..setFloat(3, revealAnimation.value);
+    _shaderPaint.shader = shader;
+    canvas.drawRect(Offset.zero & size, _shaderPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _SplashOrbitRingsPainter oldDelegate) =>
-      oldDelegate.reveal != reveal || oldDelegate.pulsePhase != pulsePhase;
+  bool shouldRepaint(covariant _SplashAuraShaderPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.revealAnimation != revealAnimation ||
+      oldDelegate.shader != shader;
 }
 
-/// 10 hạt bụi sáng studio vi mô trôi chậm (không dùng MaskFilter.blur để giữ 120fps).
-class _MicroBokehPainter extends CustomPainter {
-  final double t;
-  final double reveal;
+/// 8 cánh sương hoa sen dùng RadialGradient pastel mềm mại trên nền ngọc trai.
+class _SoftLotusMistPainter extends CustomPainter {
+  final Animation<double> progress;
+  final Animation<double> bloomAnimation;
 
-  const _MicroBokehPainter({
-    required this.t,
-    required this.reveal,
-  });
+  const _SoftLotusMistPainter({
+    required this.progress,
+    required this.bloomAnimation,
+  }) : super(repaint: progress);
+
+  static final Paint _lobePaint = Paint()..style = PaintingStyle.fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bloom = bloomAnimation.value.clamp(0.0, 1.0);
+    if (bloom <= 0.005) return;
+
+    final t = progress.value;
+    final breath = 1.0 + math.sin(t * math.pi * 2.0) * 0.04;
+    final exitFade = 1.0 - ((t - 0.78) / 0.22).clamp(0.0, 1.0);
+    final center = Offset(size.width / 2, size.height / 2);
+    final reach = size.shortestSide * (0.20 + 0.14 * bloom) * breath;
+    final lobeRadius = size.shortestSide * 0.17 * (0.75 + 0.25 * bloom);
+    final gentleSpin = math.sin(t * math.pi) * 0.12;
+
+    for (var i = 0; i < 8; i++) {
+      final angle = gentleSpin + (i * math.pi / 4.0);
+      final lobeCenter = Offset(
+        center.dx + math.cos(angle) * reach,
+        center.dy + math.sin(angle) * reach,
+      );
+      final accent =
+          i.isEven ? const Color(0xFFF472B6) : const Color(0xFF38BDF8);
+      final rect = Rect.fromCircle(center: lobeCenter, radius: lobeRadius);
+      _lobePaint.shader = RadialGradient(
+        colors: [
+          accent.withValues(alpha: 0.22 * bloom * exitFade),
+          accent.withValues(alpha: 0.08 * bloom * exitFade),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(rect);
+      canvas.drawCircle(lobeCenter, lobeRadius, _lobePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SoftLotusMistPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.bloomAnimation != bloomAnimation;
+}
+
+/// Ánh phản quang nhẹ rất mảnh ở mép trên-trái giọt kính trên nền sáng.
+class _SoftDewdropRimPainter extends CustomPainter {
+  final Animation<double> progress;
+  final Animation<double> intensityAnimation;
+
+  const _SoftDewdropRimPainter({
+    required this.progress,
+    required this.intensityAnimation,
+  }) : super(repaint: progress);
+
+  static final Paint _rimPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.1;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final alpha = intensityAnimation.value.clamp(0.0, 1.0);
+    if (alpha <= 0.01) return;
+
+    final rect = (Offset.zero & size).deflate(0.8);
+    _rimPaint.shader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Colors.white.withValues(alpha: 0.85 * alpha),
+        const Color(0xFFF472B6).withValues(alpha: 0.26 * alpha),
+        const Color(0xFF38BDF8).withValues(alpha: 0.22 * alpha),
+        Colors.transparent,
+      ],
+      stops: const [0.0, 0.34, 0.68, 1.0],
+    ).createShader(rect);
+    canvas.drawOval(rect, _rimPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SoftDewdropRimPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.intensityAnimation != intensityAnimation;
+}
+
+/// Hạt ánh sáng pastel dịu nhẹ nổi trên nền ngọc trai sáng.
+class _SoftMistMotesPainter extends CustomPainter {
+  final Animation<double> progress;
+  final Animation<double> revealAnimation;
+
+  const _SoftMistMotesPainter({
+    required this.progress,
+    required this.revealAnimation,
+  }) : super(repaint: progress);
 
   static final Paint _dotPaint = Paint()..style = PaintingStyle.fill;
 
-  // Tọa độ tương đối (xFrac, yFrac, radius, phase, speed)
   static const _motes = [
-    (0.18, 0.22, 2.2, 0.2, 1.0),
-    (0.82, 0.19, 2.6, 1.4, 0.85),
-    (0.28, 0.36, 1.8, 2.5, 1.2),
-    (0.75, 0.34, 2.0, 3.8, 0.95),
-    (0.14, 0.50, 2.4, 4.9, 0.80),
-    (0.86, 0.49, 1.9, 0.9, 1.15),
-    (0.32, 0.62, 1.6, 2.1, 1.05),
-    (0.69, 0.60, 2.1, 5.2, 0.90),
-    (0.45, 0.17, 1.7, 3.1, 1.10),
-    (0.58, 0.25, 2.3, 4.3, 0.88),
+    (0.18, 0.25, 2.2, 0.3, 0.8),
+    (0.82, 0.22, 2.4, 1.4, 0.7),
+    (0.26, 0.39, 1.8, 2.2, 0.9),
+    (0.76, 0.37, 2.0, 3.6, 0.75),
+    (0.16, 0.56, 2.2, 4.7, 0.65),
+    (0.84, 0.54, 1.9, 0.8, 0.85),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final fade = reveal.clamp(0.0, 1.0) *
-        (1.0 - ((t - 0.88) / 0.12).clamp(0.0, 1.0));
+    final t = progress.value;
+    final fade = revealAnimation.value.clamp(0.0, 1.0) *
+        (1.0 - ((t - 0.78) / 0.22).clamp(0.0, 1.0));
     if (fade <= 0.0) return;
 
-    for (final m in _motes) {
-      final (xf, yf, radius, phase, speed) = m;
-      final driftX = math.sin(t * math.pi * 2.0 * speed + phase) * 14.0;
-      final driftY = -t * 18.0 * speed +
-          math.cos(t * math.pi * 2.0 * speed + phase) * 8.0;
+    for (var i = 0; i < _motes.length; i++) {
+      final (xf, yf, radius, phase, speed) = _motes[i];
+      final driftX = math.sin(t * math.pi * 1.1 * speed + phase) * 8.0;
+      final driftY = -t * 10.0 * speed;
       final pos = Offset(size.width * xf + driftX, size.height * yf + driftY);
-      final twinkle =
-          0.45 + 0.55 * math.sin(t * math.pi * 5.0 * speed + phase).abs();
+      final twinkle = 0.4 + 0.6 * math.sin(t * math.pi * 2.0 + phase).abs();
       final alpha = fade * twinkle;
 
-      // Vòng sáng ngoài dịu
-      _dotPaint.color = AppColors.bottomBarGlow.withValues(alpha: 0.20 * alpha);
-      canvas.drawCircle(pos, radius * 2.4, _dotPaint);
+      _dotPaint.color =
+          (i.isEven ? const Color(0xFFF472B6) : const Color(0xFF38BDF8))
+              .withValues(alpha: 0.16 * alpha);
+      canvas.drawCircle(pos, radius * 2.6, _dotPaint);
 
-      // Lõi ngọc sáng
-      _dotPaint.color = Colors.white.withValues(alpha: 0.72 * alpha);
+      _dotPaint.color = Colors.white.withValues(alpha: 0.78 * alpha);
       canvas.drawCircle(pos, radius, _dotPaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _MicroBokehPainter oldDelegate) =>
-      oldDelegate.t != t || oldDelegate.reveal != reveal;
+  bool shouldRepaint(covariant _SoftMistMotesPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.revealAnimation != revealAnimation;
 }

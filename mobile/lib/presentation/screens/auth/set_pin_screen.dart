@@ -7,6 +7,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/network/permission_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
@@ -92,6 +93,7 @@ class _SetPinScreenState extends State<SetPinScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -130,11 +132,15 @@ class _SetPinScreenState extends State<SetPinScreen> {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.12),
+                    color: tokens.buttonSecondaryBg,
                     shape: BoxShape.circle,
+                    border: Border.all(
+                      color: tokens.buttonOutlinedBorder
+                          .withValues(alpha: 0.30),
+                    ),
                   ),
-                  child: const Icon(CupertinoIcons.lock_fill,
-                      color: AppColors.primary, size: 30),
+                  child: Icon(CupertinoIcons.lock_fill,
+                      color: tokens.brandPrimary, size: 30),
                 ),
               ),
               const SizedBox(height: 14),
@@ -175,7 +181,8 @@ class _SetPinScreenState extends State<SetPinScreen> {
                   icon: const Icon(CupertinoIcons.arrow_right_circle, size: 18),
                   label: const Text('Bỏ qua và vào Trang Chủ'),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.primary),
+                    foregroundColor: tokens.buttonOutlinedFg,
+                    side: BorderSide(color: tokens.buttonOutlinedBorder),
                   ),
                 ),
               ),
@@ -277,14 +284,18 @@ class _SetPinScreenState extends State<SetPinScreen> {
 
   Widget _buildStepIndicator(int step, String label,
       {required bool isActive, required bool isDone}) {
-    final color = isDone
+    final tokens = SenThemeTokens.of(context);
+    final circleColor = isDone
         ? AppColors.successTextLight
-        : (isActive ? AppColors.primary : AppColors.textMutedLight);
+        : (isActive ? tokens.brandPrimary : AppColors.textMutedLight);
+    final textColor = isDone
+        ? AppColors.successTextLight
+        : (isActive ? tokens.brandPrimaryText : AppColors.textMutedLight);
     return Row(
       children: [
         CircleAvatar(
           radius: 10,
-          backgroundColor: color,
+          backgroundColor: circleColor,
           child: isDone
               ? const Icon(CupertinoIcons.checkmark,
                   size: 12, color: Colors.white)
@@ -299,7 +310,7 @@ class _SetPinScreenState extends State<SetPinScreen> {
             style: TextStyle(
                 fontSize: 10,
                 fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-                color: color)),
+                color: textColor)),
       ],
     );
   }
@@ -317,13 +328,14 @@ class _SetPinScreenState extends State<SetPinScreen> {
       {required IconData icon,
       required String label,
       required VoidCallback onTap}) {
+    final tokens = SenThemeTokens.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primary, size: 18),
+            Icon(icon, color: tokens.brandPrimaryText, size: 18),
             const SizedBox(width: 12),
             Expanded(
               child: Text(label,

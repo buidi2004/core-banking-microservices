@@ -6,6 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/apple_hig_tokens.dart';
+import '../../../core/theme/sen_theme_tokens.dart';
+import '../../widgets/theme_mesh_background.dart';
 
 class MainTabsScreen extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
@@ -53,6 +55,7 @@ class MainTabsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     // Pattern chuẩn của repo (demo glass_tab_bar_bottom_demo):
     // GlassPage đăng ký ảnh nền làm nguồn khúc xạ (GlassBackgroundSource) →
     // GlassScaffold lo z-order, edge fade và extendBody → GlassTabBar.bottom
@@ -60,38 +63,32 @@ class MainTabsScreen extends StatelessWidget {
     return GlassPage(
       transitionCornerRadius:
           defaultTargetPlatform == TargetPlatform.iOS ? null : 0.0,
-      background: Image.asset(
-        'assets/images/glass_background_pattern.png',
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        cacheWidth: 720,
-      ),
+      background: const ThemeMeshBackground(),
       statusBarStyle: GlassStatusBarStyle.auto,
       child: GlassScaffold(
         extendBody: true,
         body: navigationShell,
         bottomBar: GlassTabBar.bottom(
           tabs: [
-            const GlassTab(
-              icon: Icon(LucideIcons.house),
+            GlassTab(
+              icon: const Icon(LucideIcons.house),
               label: 'Trang chủ',
-              glowColor: AppColors.primary,
+              glowColor: tokens.brandPrimary,
             ),
-            const GlassTab(
-              icon: Icon(LucideIcons.creditCard),
+            GlassTab(
+              icon: const Icon(LucideIcons.creditCard),
               label: 'Thẻ',
-              glowColor: AppColors.primary,
+              glowColor: tokens.brandPrimary,
             ),
             GlassTab(
               icon: _buildGiftIcon(),
               label: 'Ưu đãi',
-              glowColor: AppColors.primary,
+              glowColor: tokens.brandPrimary,
             ),
-            const GlassTab(
-              icon: Icon(LucideIcons.layoutGrid),
+            GlassTab(
+              icon: const Icon(LucideIcons.layoutGrid),
               label: 'Xem thêm',
-              glowColor: AppColors.primary,
+              glowColor: tokens.brandPrimary,
             ),
           ],
           selectedIndex: navigationShell.currentIndex,
@@ -100,18 +97,18 @@ class MainTabsScreen extends StatelessWidget {
           extraButton: GlassTabBarExtraButton(
             icon: const Icon(LucideIcons.scanLine),
             label: 'Quét mã QR',
-            iconColor: AppColors.primary,
+            iconColor: tokens.brandPrimary,
             onTap: () => _openQrScanner(context),
           ),
-          // Accent xanh thương hiệu Sen Hồng; chất liệu kính lấy từ preset
-          // ios26 của LiquidGlassWidgets.wrap ở main.dart (không override settings).
-          selectedIconColor: AppColors.primary,
+          // Accent thương hiệu theo chủ đề đang chọn; chất liệu kính giữ nguyên
+          // preset ios26 của LiquidGlassWidgets.wrap ở main.dart.
+          selectedIconColor: tokens.brandPrimary,
           unselectedIconColor: AppColors.textSecondaryLight,
-          selectedLabelColor: AppColors.primary,
+          selectedLabelColor: tokens.brandPrimary,
           unselectedLabelColor: AppColors.textSecondaryLight,
           // Demo repo dùng activeBlue alpha 0.2 — indicatorColor gán vào
           // glassColor của lens nên alpha quyết định độ đục của kính.
-          indicatorColor: AppColors.primary.withValues(alpha: 0.2),
+          indicatorColor: tokens.brandPrimary.withValues(alpha: 0.2),
           maskingQuality: MaskingQuality.high,
           // Chất liệu Apple Glass.clear cho track (theo demo
           // color_fidelity_demo của repo): bodyMode clear = tint hợp trực

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
@@ -63,6 +64,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -88,13 +90,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   width: 76,
                   height: 76,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.12),
+                    color: tokens.buttonSecondaryBg,
                     shape: BoxShape.circle,
                     border: Border.all(
-                        color: AppColors.primary.withOpacity(0.3), width: 1.5),
+                        color: tokens.buttonOutlinedBorder
+                            .withValues(alpha: 0.30),
+                        width: 1.5),
                   ),
-                  child: const Icon(CupertinoIcons.lock_circle_fill,
-                      color: AppColors.primary, size: 38),
+                  child: Icon(CupertinoIcons.lock_circle_fill,
+                      color: tokens.brandPrimary, size: 38),
                 ),
               ),
               const SizedBox(height: 16),
@@ -128,6 +132,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _buildStepBadge(
+                            tokens: tokens,
                             step: '1',
                             title: 'Nhập SĐT',
                             isActive: true,
@@ -136,8 +141,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             width: 32,
                             height: 1.5,
                             margin: const EdgeInsets.symmetric(horizontal: 8),
-                            color: AppColors.primary.withOpacity(0.4)),
+                            color: tokens.brandPrimary.withValues(alpha: 0.4)),
                         _buildStepBadge(
+                            tokens: tokens,
                             step: '2',
                             title: 'Xác thực OTP',
                             isActive: false,
@@ -148,6 +154,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             margin: const EdgeInsets.symmetric(horizontal: 8),
                             color: AppColors.cardBorderLight),
                         _buildStepBadge(
+                            tokens: tokens,
                             step: '3',
                             title: 'Tạo mật khẩu',
                             isActive: false,
@@ -178,8 +185,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             fontSize: 16,
                             fontWeight: FontWeight.w600),
                         decoration: InputDecoration(
-                          prefixIcon: const Icon(CupertinoIcons.phone_fill,
-                              color: AppColors.primary),
+                          prefixIcon: Icon(CupertinoIcons.phone_fill,
+                              color: tokens.brandPrimary),
                           hintText: 'Nhập số điện thoại đăng ký',
                           hintStyle:
                               const TextStyle(color: AppColors.textMutedLight),
@@ -195,8 +202,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                   color: AppColors.borderLight)),
                           focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                  color: AppColors.primary, width: 1.5)),
+                              borderSide: BorderSide(
+                                  color: tokens.brandPrimary, width: 1.5)),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -209,12 +216,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       const SizedBox(height: 20),
                       ElevatedButton(
                         onPressed: _isLoading ? null : _handleSendOtp,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: tokens.resolvedElevatedBg,
+                          foregroundColor: tokens.resolvedElevatedFg,
+                        ),
                         child: _isLoading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 22,
                                 height: 22,
                                 child: CircularProgressIndicator(
-                                    color: Colors.white, strokeWidth: 2))
+                                    color: tokens.resolvedElevatedFg,
+                                    strokeWidth: 2))
                             : const Text('Tiếp tục & Nhận mã OTP'),
                       ),
                     ],
@@ -273,11 +285,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.12),
+                            color: tokens.buttonSecondaryBg,
                             borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.buttonOutlinedBorder
+                                  .withValues(alpha: 0.30),
+                            ),
                           ),
-                          child: const Icon(CupertinoIcons.building_2_fill,
-                              color: AppColors.primary, size: 22),
+                          child: Icon(CupertinoIcons.building_2_fill,
+                              color: tokens.brandPrimary, size: 22),
                         ),
                         title: Text('Đến phòng giao dịch gần nhất',
                             style: AppTypography.titleSmall(
@@ -308,11 +324,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.12),
+                            color: tokens.buttonSecondaryBg,
                             borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.buttonOutlinedBorder
+                                  .withValues(alpha: 0.30),
+                            ),
                           ),
-                          child: const Icon(CupertinoIcons.phone_circle_fill,
-                              color: AppColors.primary, size: 22),
+                          child: Icon(CupertinoIcons.phone_circle_fill,
+                              color: tokens.brandPrimary, size: 22),
                         ),
                         title: Text('Tổng đài hỗ trợ 24/7 (Miễn phí)',
                             style: AppTypography.titleSmall(
@@ -426,11 +446,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       context.go('/auth/login');
                     }
                   },
-                  icon: const Icon(CupertinoIcons.arrow_left,
-                      size: 16, color: AppColors.primaryDark),
-                  label: const Text('Quay lại trang đăng nhập',
+                  style: TextButton.styleFrom(
+                    foregroundColor: tokens.brandPrimaryText,
+                  ),
+                  icon: Icon(CupertinoIcons.arrow_left,
+                      size: 16, color: tokens.brandPrimaryText),
+                  label: Text('Quay lại trang đăng nhập',
                       style: TextStyle(
-                          color: AppColors.primaryDark,
+                          color: tokens.brandPrimaryText,
                           fontWeight: FontWeight.bold)),
                 ),
               ),
@@ -444,7 +467,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Widget _buildStepBadge(
-      {required String step,
+      {required SenThemeTokens tokens,
+      required String step,
       required String title,
       required bool isActive,
       required bool isDone}) {
@@ -455,7 +479,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           height: 28,
           decoration: BoxDecoration(
             color:
-                isActive || isDone ? AppColors.primary : AppColors.borderLight,
+                isActive || isDone ? tokens.brandPrimary : AppColors.borderLight,
             shape: BoxShape.circle,
           ),
           child: Center(
@@ -475,8 +499,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         Text(
           title,
           style: TextStyle(
-            color:
-                isActive ? AppColors.primaryDark : AppColors.textSecondaryLight,
+            color: isActive
+                ? tokens.brandPrimaryText
+                : AppColors.textSecondaryLight,
             fontSize: 11,
             fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
           ),
@@ -507,13 +532,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       {required IconData icon,
       required String label,
       required VoidCallback onTap}) {
+    final tokens = SenThemeTokens.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primary, size: 18),
+            Icon(icon, color: tokens.brandPrimaryText, size: 18),
             const SizedBox(width: 12),
             Expanded(
               child: Text(label,

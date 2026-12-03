@@ -81,14 +81,17 @@ void main() {
     await tester.pumpAndSettle();
 
     final settingsScrollable = find.byType(Scrollable).last;
+    final studioTab1 = find.byKey(const ValueKey('appearance_studio_tab_1'));
     await tester.scrollUntilVisible(
-      find.text('HERO BANNER TRANG CHỦ'),
+      studioTab1,
       300,
       scrollable: settingsScrollable,
     );
     await tester.pumpAndSettle();
+    await tester.tap(studioTab1);
+    await tester.pumpAndSettle();
 
-    expect(find.text('HERO BANNER TRANG CHỦ'), findsOneWidget);
+    expect(find.text('Hero Trang chủ'), findsOneWidget);
     expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
     // Thu hẹp trong HeroBannerSettingsCard vì thẻ Hình nền Đăng nhập cũng dùng chung tên mẫu
@@ -148,8 +151,17 @@ void main() {
       findsWidgets,
     );
 
-    // Quay lại tab Cài đặt và khôi phục mặc định
+    // Quay lại tab Cài đặt và mở lại tab Hero Trang chủ để khôi phục mặc định
     await tester.tap(find.text('Cài đặt'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      studioTab1,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(studioTab1);
     await tester.pumpAndSettle();
 
     // Xác nhận SharedPreferences lưu lại lựa chọn khi khởi tạo lại app
@@ -165,13 +177,14 @@ void main() {
     );
 
     // Nhấn nút khôi phục mặc định
+    final resetHeroBtn = find.widgetWithText(TextButton, 'Mặc định');
     await tester.scrollUntilVisible(
-      find.widgetWithText(TextButton, 'Mặc định'),
-      300,
+      resetHeroBtn,
+      -200,
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Mặc định'));
+    await tester.tap(resetHeroBtn);
     await tester.pumpAndSettle();
     expect(
       HeroBannerNotifier.bannerNotifier.value.source,
@@ -202,6 +215,16 @@ void main() {
     await tester.pumpAndSettle();
 
     final settingsScrollable = find.byType(Scrollable).last;
+    final studioTab1 = find.byKey(const ValueKey('appearance_studio_tab_1'));
+    await tester.scrollUntilVisible(
+      studioTab1,
+      300,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(studioTab1);
+    await tester.pumpAndSettle();
+
     await tester.scrollUntilVisible(
       find.text('Tải từ thiết bị'),
       300,
@@ -276,6 +299,16 @@ void main() {
     await tester.pumpAndSettle();
 
     final settingsScrollable = find.byType(Scrollable).last;
+    final studioTab1 = find.byKey(const ValueKey('appearance_studio_tab_1'));
+    await tester.scrollUntilVisible(
+      studioTab1,
+      300,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(studioTab1);
+    await tester.pumpAndSettle();
+
     await tester.scrollUntilVisible(
       find.text('Chụp ảnh mới'),
       300,

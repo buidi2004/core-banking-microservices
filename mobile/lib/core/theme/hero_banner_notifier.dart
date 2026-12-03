@@ -71,7 +71,8 @@ class HeroBannerState {
 class HeroBannerNotifier {
   HeroBannerNotifier._();
 
-  static const String defaultAssetPath = 'assets/images/senbank_hero_banner.jpg';
+  static const String defaultAssetPath =
+      'assets/images/senbank_hero_banner.jpg';
 
   /// 6 mẫu Hero Banner chính thức của Sen Hồng Bank.
   static const List<HeroBannerPreset> presets = [
@@ -96,51 +97,75 @@ class HeroBannerNotifier {
       title: 'Vịnh Hạ Long',
       subtitle: 'Di sản thiên nhiên thế giới · Quảng Ninh',
       assetPath: 'assets/images/banners/halong_bay.webp',
-      fallbackTopColor: Color(0xFF0A2E46),
-      fallbackBottomColor: Color(0xFF0F5C73),
+      fallbackTopColor: Color(0xFF063B32),
+      fallbackBottomColor: Color(0xFF047857),
     ),
     HeroBannerPreset(
       id: 'trang_an',
       title: 'Non nước Tràng An',
       subtitle: 'Danh thắng di sản · Ninh Bình',
       assetPath: 'assets/images/banners/trang_an.webp',
-      fallbackTopColor: Color(0xFF0D2B24),
-      fallbackBottomColor: Color(0xFF184D42),
+      fallbackTopColor: Color(0xFF2E1065),
+      fallbackBottomColor: Color(0xFF5B21B6),
     ),
     HeroBannerPreset(
       id: 'golden_bridge',
       title: 'Cầu Vàng Bà Nà',
       subtitle: 'Kỳ quan trên mây · Đà Nẵng',
       assetPath: 'assets/images/banners/da_nang_golden_bridge.webp',
-      fallbackTopColor: Color(0xFF0B2F52),
-      fallbackBottomColor: Color(0xFF16568A),
+      fallbackTopColor: Color(0xFF451A03),
+      fallbackBottomColor: Color(0xFF92400E),
     ),
     HeroBannerPreset(
       id: 'sapa_terraces',
       title: 'Ruộng bậc thang Sa Pa',
       subtitle: 'Sắc xanh Tây Bắc · Lào Cai',
       assetPath: 'assets/images/banners/sapa_terraces.webp',
-      fallbackTopColor: Color(0xFF112D1C),
-      fallbackBottomColor: Color(0xFF1F5434),
+      fallbackTopColor: Color(0xFF090D16),
+      fallbackBottomColor: Color(0xFF1E293B),
     ),
   ];
+
+  static HeroBannerPreset byId(String? id) {
+    if (id == null || id.isEmpty) return presets.first;
+    for (final preset in presets) {
+      if (preset.id == id) return preset;
+    }
+    return presets.first;
+  }
 
   static final ValueNotifier<HeroBannerState> bannerNotifier =
       ValueNotifier<HeroBannerState>(
     const HeroBannerState(source: defaultAssetPath),
   );
 
+  static final Map<String, bool> _fileExistsCache = {};
+
+  static bool _cachedFileExists(String path) {
+    final cached = _fileExistsCache[path];
+    if (cached != null) return cached;
+    final exists = File(path).existsSync();
+    if (_fileExistsCache.length >= 16) {
+      _fileExistsCache.remove(_fileExistsCache.keys.first);
+    }
+    _fileExistsCache[path] = exists;
+    return exists;
+  }
+
+  @visibleForTesting
+  static void clearFileExistsCache() => _fileExistsCache.clear();
+
   /// Khởi tạo Hero Banner đã lưu trong SharedPreferences khi mở ứng dụng.
   static Future<void> init() async {
+    _fileExistsCache.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedSource = prefs.getString(AppConstants.keyHeroBanner);
       final savedCustom = prefs.getString(AppConstants.keyCustomHeroBanner);
 
       final customBytes = _tryDecodeDataUri(savedCustom);
-      final validCustom = _isSourceValid(savedCustom, customBytes)
-          ? savedCustom
-          : null;
+      final validCustom =
+          _isSourceValid(savedCustom, customBytes) ? savedCustom : null;
 
       if (savedSource != null && savedSource.isNotEmpty) {
         final activeBytes = savedSource == validCustom
@@ -217,8 +242,7 @@ class HeroBannerNotifier {
   /// Xóa ảnh tùy chỉnh đã tải lên và quay về mặc định nếu đang dùng ảnh đó.
   static Future<void> clearCustomImage() async {
     final current = bannerNotifier.value;
-    final nextSource =
-        current.isCustom ? defaultAssetPath : current.source;
+    final nextSource = current.isCustom ? defaultAssetPath : current.source;
     bannerNotifier.value = HeroBannerState(
       source: nextSource,
       customSource: null,
@@ -292,8 +316,8 @@ class HeroBannerNotifier {
     }
 
     if (!kIsWeb && source.isNotEmpty) {
-      final file = File(source);
-      if (file.existsSync()) {
+      if (_cachedFileExists(source)) {
+        final file = File(source);
         return Image.file(
           file,
           key: ValueKey('file_$source'),
@@ -302,13 +326,16 @@ class HeroBannerNotifier {
           width: width,
           height: height,
           cacheWidth: cacheWidth,
-          errorBuilder: (_, __, ___) => _fallbackAsset(
-            fit: fit,
-            alignment: alignment,
-            width: width,
-            height: height,
-            cacheWidth: cacheWidth,
-          ),
+          errorBuilder: (_, __, ___) {
+            _fileExistsCache.remove(source);
+            return _fallbackAsset(
+              fit: fit,
+              alignment: alignment,
+              width: width,
+              height: height,
+              cacheWidth: cacheWidth,
+            );
+          },
         );
       }
     }
@@ -349,7 +376,7 @@ class HeroBannerNotifier {
       return decoded != null && decoded.isNotEmpty;
     }
     if (!kIsWeb) {
-      return File(source).existsSync();
+      return _cachedFileExists(source);
     }
     return false;
   }

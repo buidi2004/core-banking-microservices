@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
@@ -177,6 +178,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final displayPhone = widget.phone ?? 'Số điện thoại chưa xác định';
 
     return Scaffold(
@@ -218,15 +220,15 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 controller: _otpController,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                style: const TextStyle(
-                    color: AppColors.primaryLight,
+                style: TextStyle(
+                    color: tokens.brandPrimaryText,
                     fontSize: 20,
                     letterSpacing: 8,
                     fontWeight: FontWeight.bold),
                 decoration: InputDecoration(
                   counterText: '',
-                  prefixIcon: const Icon(CupertinoIcons.checkmark_seal_fill,
-                      color: AppColors.primaryLight),
+                  prefixIcon: Icon(CupertinoIcons.checkmark_seal_fill,
+                      color: tokens.brandPrimary),
                   hintText: '• • • • • •',
                   hintStyle: const TextStyle(
                       color: AppColors.textMutedLight, letterSpacing: 4),
@@ -240,6 +242,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       borderRadius: BorderRadius.circular(16),
                       borderSide:
                           const BorderSide(color: AppColors.borderLight)),
+                  focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide:
+                          BorderSide(color: tokens.brandPrimary, width: 1.5)),
                 ),
               ),
               const SizedBox(height: 8),
@@ -269,17 +275,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       children: [
                         InkWell(
                           onTap: _resendOtp,
-                          child: const Text('Gửi lại SMS OTP',
+                          child: Text('Gửi lại SMS OTP',
                               style: TextStyle(
-                                  color: AppColors.primaryDark,
+                                  color: tokens.brandPrimaryText,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12)),
                         ),
                         InkWell(
                           onTap: _requestVoiceOtp,
-                          child: const Text('Nhận cuộc gọi Voice OTP',
+                          child: Text('Nhận cuộc gọi Voice OTP',
                               style: TextStyle(
-                                  color: AppColors.primaryDark,
+                                  color: tokens.brandPrimaryText,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12)),
                         ),
@@ -288,9 +294,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   if (_secondsLeft > 0)
                     InkWell(
                       onTap: _requestVoiceOtp,
-                      child: const Text('Gọi Voice OTP',
+                      child: Text('Gọi Voice OTP',
                           style: TextStyle(
-                              color: AppColors.primaryText,
+                              color: tokens.brandPrimaryText,
                               fontSize: 11,
                               fontWeight: FontWeight.w600)),
                     ),
@@ -310,8 +316,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     color: AppColors.textPrimaryLight,
                     fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(CupertinoIcons.lock_fill,
-                      color: AppColors.primaryLight),
+                  prefixIcon: Icon(CupertinoIcons.lock_fill,
+                      color: tokens.brandPrimary),
                   suffixIcon: MorphEyeButton(
                     isHidden: _obscurePass,
                     color: AppColors.textMutedLight,
@@ -330,6 +336,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       borderRadius: BorderRadius.circular(16),
                       borderSide:
                           const BorderSide(color: AppColors.borderLight)),
+                  focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide:
+                          BorderSide(color: tokens.brandPrimary, width: 1.5)),
                 ),
               ),
 
@@ -389,8 +399,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     color: AppColors.textPrimaryLight,
                     fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(CupertinoIcons.checkmark_seal_fill,
-                      color: AppColors.primaryLight),
+                  prefixIcon: Icon(CupertinoIcons.checkmark_seal_fill,
+                      color: tokens.brandPrimary),
                   suffixIcon: MorphEyeButton(
                     isHidden: _obscureConfirmPass,
                     color: AppColors.textMutedLight,
@@ -410,6 +420,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       borderRadius: BorderRadius.circular(16),
                       borderSide:
                           const BorderSide(color: AppColors.borderLight)),
+                  focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide:
+                          BorderSide(color: tokens.brandPrimary, width: 1.5)),
                 ),
               ),
               const SizedBox(height: 16),
@@ -462,12 +476,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 height: 50,
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _handleReset,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                  ),
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
+                              color: tokens.resolvedElevatedFg,
+                              strokeWidth: 2))
                       : const Text('Hoàn tất đặt lại mật khẩu'),
                 ),
               ),
@@ -556,13 +575,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       {required IconData icon,
       required String label,
       required VoidCallback onTap}) {
+    final tokens = SenThemeTokens.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.primaryText, size: 18),
+            Icon(icon, color: tokens.brandPrimaryText, size: 18),
             const SizedBox(width: 12),
             Expanded(
               child: Text(label,

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -483,9 +485,18 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   bool _tickerEnabled = true;
 
   void _startTimer() {
-    if (!_tickerEnabled || _theme.slides.length < 2) return;
+    if (!mounted ||
+        !_tickerEnabled ||
+        AppMotion.isReduceMotion(context) ||
+        _theme.slides.length < 2) {
+      return;
+    }
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 6), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 6), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (!_pageController.hasClients || _theme.slides.length < 2) return;
       final next = (_page + 1) % _theme.slides.length;
       _pageController.animateToPage(
@@ -499,7 +510,8 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final enabled = TickerMode.of(context);
+    final enabled =
+        TickerMode.of(context) && !AppMotion.isReduceMotion(context);
     if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
     _tickerEnabled = enabled;
     if (enabled) {
@@ -520,10 +532,13 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = _theme;
+    final tokens = SenThemeTokens.of(context);
+    final surfaceBg =
+        Color.lerp(const Color(0xFFF7F9FC), tokens.meshColors[0], 0.35)!;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9FC),
+      backgroundColor: surfaceBg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F9FC),
+        backgroundColor: surfaceBg,
         elevation: 0,
         leading: GlassBackButton(onTap: () => context.pop()),
         title: Text(
@@ -615,6 +630,9 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   }
 
   Widget _buildCatalog(_PromotionTheme theme) {
+    final tokens = SenThemeTokens.of(context);
+    final borderColor =
+        Color.lerp(const Color(0xFFE5EAF0), tokens.buttonOutlinedBorder, 0.18)!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
       child: GridView.builder(
@@ -642,7 +660,7 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE5EAF0)),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1302,16 +1320,22 @@ class _OfferSurface extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE5EAF0)),
+  Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Color.lerp(
+              const Color(0xFFE5EAF0), tokens.buttonOutlinedBorder, 0.18)!,
         ),
-        child: child,
-      );
+      ),
+      child: child,
+    );
+  }
 }
 
 class _DealTag extends StatelessWidget {

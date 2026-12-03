@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 
 /// Hiển thị dialog chuẩn khi gọi endpoint BE chưa có sẵn.
 /// Sử dụng chung cho toàn bộ mobile; Con 3 import từ file này.
@@ -92,24 +93,13 @@ Future<void> showFeatureUnavailable(
           ),
         ),
         actions: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.of(dialogCtx, rootNavigator: true).pop();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryDark,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(0, 42),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text('Đã hiểu',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-            ),
+          SenPrimaryButton(
+            label: 'Đã hiểu',
+            height: 42,
+            borderRadius: 12,
+            onPressed: () {
+              Navigator.of(dialogCtx, rootNavigator: true).pop();
+            },
           ),
         ],
       ),

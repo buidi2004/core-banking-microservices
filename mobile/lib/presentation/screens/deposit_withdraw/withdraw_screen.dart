@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
@@ -121,6 +122,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -145,15 +147,18 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.royalBlue, AppColors.primaryDark],
+                  gradient: LinearGradient(
+                    colors: [
+                      tokens.balanceCardColors[0],
+                      tokens.balanceCardColors[1],
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                        color: AppColors.bottomBarGlow.withOpacity(0.25),
+                        color: tokens.buttonShadow.withValues(alpha: 0.25),
                         blurRadius: 10,
                         offset: const Offset(0, 3)),
                   ],
@@ -189,7 +194,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
-                        foregroundColor: AppColors.primaryDark,
+                        foregroundColor: tokens.brandPrimaryText,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 8),
                         minimumSize: const Size(0, 44),
@@ -219,10 +224,10 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                   margin: const EdgeInsets.only(top: 14),
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF14B885).withOpacity(0.08),
+                    color: tokens.brandPrimary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: const Color(0xFF14B885).withOpacity(0.3),
+                      color: tokens.brandPrimary.withValues(alpha: 0.3),
                       width: 1,
                     ),
                   ),
@@ -231,32 +236,34 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14B885).withOpacity(0.15),
+                          color: tokens.brandPrimary.withValues(alpha: 0.15),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(CupertinoIcons.qrcode, color: Color(0xFF0F766E), size: 18),
+                        child: Icon(CupertinoIcons.qrcode,
+                            color: tokens.brandPrimaryText, size: 18),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Cần rút tiền mặt ngay?',
                               style: TextStyle(
-                                color: Color(0xFF0F766E),
+                                color: tokens.brandPrimaryText,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            Text(
+                            const Text(
                               'Rút tiền tại cây ATM không cần thẻ ngân hàng',
                               style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(CupertinoIcons.chevron_right, size: 14, color: Color(0xFF0F766E)),
+                      Icon(CupertinoIcons.chevron_right,
+                          size: 14, color: tokens.brandPrimaryText),
                     ],
                   ),
                 ),
@@ -318,8 +325,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                       TextField(
                         controller: _amountCtrl,
                         keyboardType: TextInputType.number,
-                        style: const TextStyle(
-                            color: AppColors.primary,
+                        style: TextStyle(
+                            color: tokens.brandPrimaryText,
                             fontSize: 28,
                             fontWeight: FontWeight.w700),
                         onChanged: (_) => setState(() {}),
@@ -337,8 +344,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                                 )
                               : null,
                           suffixText: 'đ',
-                          suffixStyle: const TextStyle(
-                              color: AppColors.primary,
+                          suffixStyle: TextStyle(
+                              color: tokens.brandPrimaryText,
                               fontSize: 22,
                               fontWeight: FontWeight.w600),
                           filled: true,
@@ -353,8 +360,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                                   color: AppColors.borderLight)),
                           focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                  color: AppColors.primary, width: 1.5)),
+                              borderSide: BorderSide(
+                                  color: tokens.brandPrimary, width: 1.5)),
                         ),
                       ),
                       Padding(
@@ -362,7 +369,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                         child: Text(
                           'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(double.tryParse(_amountCtrl.text) ?? 0)}',
                           style:
-                              AppTypography.bodySmall(color: AppColors.primary)
+                              AppTypography.bodySmall(color: tokens.brandPrimaryText)
                                   .copyWith(
                             fontStyle: FontStyle.italic,
                             fontWeight: FontWeight.w600,
@@ -377,8 +384,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                           return ActionChip(
                             label: Text(CurrencyFormatter.formatVND(amt)),
                             backgroundColor: AppColors.surfaceLight,
-                            labelStyle: const TextStyle(
-                                color: AppColors.textPrimaryLight,
+                            labelStyle: TextStyle(
+                                color: tokens.brandPrimaryText,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600),
                             side:
@@ -411,6 +418,9 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                     ),
                   ),
                   TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: tokens.brandPrimaryText,
+                    ),
                     onPressed: () async {
                       await context.push('/bank-cards');
                       _loadBankAccounts();
@@ -446,6 +456,10 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                         ),
                         const SizedBox(height: 14),
                         ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: tokens.resolvedElevatedBg,
+                            foregroundColor: tokens.resolvedElevatedFg,
+                          ),
                           onPressed: () async {
                             await context.push('/bank-cards');
                             _loadBankAccounts();
@@ -469,7 +483,9 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                         borderRadius: BorderRadius.circular(16),
                         border: isSelected
                             ? Border.all(
-                                color: AppColors.primaryDark, width: 1.8)
+                                color:
+                                    SenThemeTokens.of(context).brandPrimaryDark,
+                                width: 1.8)
                             : null,
                       ),
                       child: GlassCard(
@@ -482,10 +498,10 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                             },
                             leading: CircleAvatar(
                               backgroundColor:
-                                  AppColors.primary.withOpacity(0.12),
+                                  tokens.brandPrimary.withValues(alpha: 0.12),
                               child: Text(b['logo']!,
-                                  style: const TextStyle(
-                                      color: AppColors.primaryText,
+                                  style: TextStyle(
+                                      color: tokens.brandPrimaryText,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11)),
                             ),
@@ -523,6 +539,12 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
                   onPressed: _isSubmitting
                       ? null
                       : () async {
@@ -571,11 +593,11 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                           if (mounted) setState(() => _isSubmitting = false);
                         },
                   child: _isSubmitting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
+                              color: tokens.resolvedElevatedFg, strokeWidth: 2))
                       : const Text('Tiếp tục xác nhận rút tiền'),
                 ),
               ),
@@ -588,10 +610,10 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
               const SizedBox(height: 12),
 
               if (_isLoadingHistory)
-                const Center(
+                Center(
                   child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(),
+                    padding: const EdgeInsets.all(20),
+                    child: CircularProgressIndicator(color: tokens.brandPrimary),
                   ),
                 )
               else if (_recentWithdrawals.isEmpty)
@@ -627,12 +649,12 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                               width: 38,
                               height: 38,
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withOpacity(0.12),
+                                color: tokens.brandPrimary.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                   CupertinoIcons.arrow_up_circle_fill,
-                                  color: AppColors.primaryText,
+                                  color: tokens.brandPrimaryText,
                                   size: 20),
                             ),
                             const SizedBox(width: 12),
@@ -666,8 +688,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                               children: [
                                 Text(
                                   '-${CurrencyFormatter.formatVND((item['amount'] as num?)?.toDouble() ?? 0.0)}',
-                                  style: const TextStyle(
-                                      color: AppColors.primaryText,
+                                  style: TextStyle(
+                                      color: tokens.brandPrimaryText,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13),
                                 ),

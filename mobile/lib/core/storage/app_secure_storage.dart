@@ -32,9 +32,13 @@ class AppSecureStorage {
       _memoryCache.containsKey(key) || _knownReadKeys.contains(key);
 
   /// Đọc dữ liệu an toàn từ L1 Cache hoặc SecureStorage.
-  static Future<String?> safeRead(FlutterSecureStorage storage, {required String key}) async {
+  static Future<String?> safeRead(FlutterSecureStorage storage,
+      {required String key}) async {
     if (_memoryCache.containsKey(key)) {
       return _memoryCache[key];
+    }
+    if (_knownReadKeys.contains(key)) {
+      return null;
     }
     try {
       final val = await storage.read(key: key);
@@ -52,14 +56,16 @@ class AppSecureStorage {
   }
 
   /// Ghi dữ liệu an toàn vào SecureStorage và cập nhật L1 cache.
-  static Future<void> safeWrite(FlutterSecureStorage storage, {required String key, required String value}) async {
+  static Future<void> safeWrite(FlutterSecureStorage storage,
+      {required String key, required String value}) async {
     _memoryCache[key] = value;
     try {
       await storage.write(key: key, value: value);
     } on MissingPluginException {
       rethrow;
     } catch (e) {
-      debugPrint('[AppSecureStorage] Lỗi an toàn khi ghi khóa $key: $e. Đang thiết lập lại...');
+      debugPrint(
+          '[AppSecureStorage] Lỗi an toàn khi ghi khóa $key: $e. Đang thiết lập lại...');
       try {
         await storage.deleteAll();
         await storage.write(key: key, value: value);
@@ -100,7 +106,8 @@ class AppSecureStorage {
     } on MissingPluginException {
       rethrow;
     } catch (e) {
-      debugPrint('[AppSecureStorage] Lỗi batch ghi KeyStore: $e. Đang thiết lập lại...');
+      debugPrint(
+          '[AppSecureStorage] Lỗi batch ghi KeyStore: $e. Đang thiết lập lại...');
       try {
         await storage.deleteAll();
         await Future.wait(
@@ -117,7 +124,8 @@ class AppSecureStorage {
   }
 
   /// Xóa khóa an toàn khỏi cả L1 cache và SecureStorage.
-  static Future<void> safeDelete(FlutterSecureStorage storage, {required String key}) async {
+  static Future<void> safeDelete(FlutterSecureStorage storage,
+      {required String key}) async {
     _memoryCache.remove(key);
     _knownReadKeys.add(key);
     try {
@@ -128,7 +136,8 @@ class AppSecureStorage {
   }
 
   /// Xóa đồng thời nhiều khóa khỏi L1 cache và SecureStorage.
-  static Future<void> safeDeleteMany(FlutterSecureStorage storage, List<String> keys) async {
+  static Future<void> safeDeleteMany(
+      FlutterSecureStorage storage, List<String> keys) async {
     if (keys.isEmpty) return;
     for (final key in keys) {
       _memoryCache.remove(key);

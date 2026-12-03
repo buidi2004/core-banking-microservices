@@ -8,6 +8,7 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_datasource.dart';
@@ -122,6 +123,7 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -211,9 +213,9 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
-                                Expanded(
+                                const Expanded(
                                   child: Row(
                                     children: [
                                       Icon(
@@ -233,12 +235,12 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                                     ],
                                   ),
                                 ),
-                                SizedBox(width: 8),
+                                const SizedBox(width: 8),
                                 Text('50.000.000 đ',
                                     style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
-                                        color: AppColors.primaryText)),
+                                        color: tokens.brandPrimaryText)),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -248,8 +250,8 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                                 value:
                                     (widget.amount / 50000000).clamp(0.05, 1.0),
                                 backgroundColor: AppColors.dividerLight,
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                    AppColors.bottomBarCyan),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                    tokens.brandPrimary),
                                 minHeight: 6,
                               ),
                             ),
@@ -292,9 +294,9 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: AppColors.borderLight),
                       ),
-                      child: const Column(
+                      child: Column(
                         children: [
-                          Row(
+                          const Row(
                             children: [
                               Icon(CupertinoIcons.lock_circle_fill,
                                   color: AppColors.successTextLight, size: 16),
@@ -309,13 +311,13 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                               ),
                             ],
                           ),
-                          SizedBox(height: 6),
+                          const SizedBox(height: 6),
                           Row(
                             children: [
                               Icon(CupertinoIcons.checkmark_seal_fill,
-                                  color: AppColors.primaryText, size: 16),
-                              SizedBox(width: 8),
-                              Expanded(
+                                  color: tokens.brandPrimaryText, size: 16),
+                              const SizedBox(width: 8),
+                              const Expanded(
                                 child: Text(
                                   'Miễn phí 100% nạp tiền từ tài khoản ngân hàng liên kết chính chủ.',
                                   style: TextStyle(
@@ -348,11 +350,11 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: isFilled
-                                ? AppColors.emeraldGreen
+                                ? tokens.brandPrimary
                                 : Colors.transparent,
                             border: Border.all(
                                 color: isFilled
-                                    ? AppColors.emeraldGreen
+                                    ? tokens.brandPrimary
                                     : AppColors.textMutedLight,
                                 width: 2),
                           ),
@@ -368,17 +370,18 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                         children: [
                           ElevatedButton.icon(
                             onPressed: _handleBiometric,
-                            icon: const Icon(
+                            icon: Icon(
                                 CupertinoIcons.viewfinder_circle_fill,
-                                color: Colors.white,
+                                color: tokens.resolvedElevatedFg,
                                 size: 18),
-                            label: const Text('Sinh trắc học',
+                            label: Text('Sinh trắc học',
                                 style: TextStyle(
-                                    color: Colors.white,
+                                    color: tokens.resolvedElevatedFg,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12)),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.successTextLight,
+                              backgroundColor: tokens.resolvedElevatedBg,
+                              foregroundColor: tokens.resolvedElevatedFg,
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 14, vertical: 8),
                               shape: RoundedRectangleBorder(
@@ -388,10 +391,10 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                           const SizedBox(width: 12),
                           TextButton(
                             onPressed: () => context.push('/auth/forgot-pin'),
-                            child: const Text(
+                            child: Text(
                               'Quên mã PIN?',
                               style: TextStyle(
-                                  color: AppColors.primary,
+                                  color: tokens.brandPrimaryText,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14),
                             ),
@@ -404,9 +407,9 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
               ),
             ),
             if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: CircularProgressIndicator(color: AppColors.primaryLight),
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: CircularProgressIndicator(color: tokens.brandPrimary),
               )
             else
               // Numpad Light Glass
@@ -414,11 +417,11 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                 padding: const EdgeInsets.fromLTRB(40, 0, 40, 16),
                 child: Column(
                   children: [
-                    _buildNumpadRow(['1', '2', '3']),
+                    _buildNumpadRow(['1', '2', '3'], tokens),
                     const SizedBox(height: 10),
-                    _buildNumpadRow(['4', '5', '6']),
+                    _buildNumpadRow(['4', '5', '6'], tokens),
                     const SizedBox(height: 10),
-                    _buildNumpadRow(['7', '8', '9']),
+                    _buildNumpadRow(['7', '8', '9'], tokens),
                     const SizedBox(height: 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -431,11 +434,11 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                             width: 68,
                             height: 68,
                             decoration: BoxDecoration(
-                              color: AppColors.emeraldGreen.withOpacity(0.12),
+                              color: AppColors.emeraldGreen.withValues(alpha: 0.12),
                               shape: BoxShape.circle,
                               border: Border.all(
                                   color:
-                                      AppColors.emeraldGreen.withOpacity(0.4),
+                                      AppColors.emeraldGreen.withValues(alpha: 0.4),
                                   width: 1.2),
                             ),
                             child: const Center(
@@ -444,13 +447,13 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
                             ),
                           ),
                         ),
-                        _buildNumpadBtn('0'),
+                        _buildNumpadBtn('0', tokens),
                         SizedBox(
                           width: 68,
                           height: 68,
                           child: IconButton(
-                            icon: const Icon(CupertinoIcons.delete_left_fill,
-                                color: AppColors.primaryText, size: 26),
+                            icon: Icon(CupertinoIcons.delete_left_fill,
+                                color: tokens.brandPrimaryText, size: 26),
                             onPressed: _handleBackspace,
                           ),
                         ),
@@ -494,14 +497,14 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
     );
   }
 
-  Widget _buildNumpadRow(List<String> digits) {
+  Widget _buildNumpadRow(List<String> digits, SenThemeTokens tokens) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: digits.map((d) => _buildNumpadBtn(d)).toList(),
+      children: digits.map((d) => _buildNumpadBtn(d, tokens)).toList(),
     );
   }
 
-  Widget _buildNumpadBtn(String digit) {
+  Widget _buildNumpadBtn(String digit, SenThemeTokens tokens) {
     return InkWell(
       onTap: () => _handlePinInput(digit),
       borderRadius: BorderRadius.circular(34),
@@ -509,12 +512,12 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
         width: 68,
         height: 68,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.9),
+          color: Colors.white.withValues(alpha: 0.9),
           shape: BoxShape.circle,
           border: Border.all(color: AppColors.borderLight, width: 1.2),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -523,10 +526,10 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
         child: Center(
           child: Text(
             digit,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: AppColors.primaryText),
+                color: tokens.brandPrimaryText),
           ),
         ),
       ),

@@ -2,8 +2,8 @@ import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
 import '../../widgets/glass_back_button.dart';
@@ -116,8 +116,8 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Icon(CupertinoIcons.antenna_radiowaves_left_right,
-                  size: 54, color: AppColors.primary),
+              Icon(CupertinoIcons.antenna_radiowaves_left_right,
+                  size: 54, color: SenThemeTokens.of(ctx).brandPrimary),
               const SizedBox(height: 12),
               Text(
                 'XÁC NHẬN GIAO DỊCH',
@@ -157,6 +157,10 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(ctx),
                       style: OutlinedButton.styleFrom(
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).buttonOutlinedFg,
+                        side: BorderSide(
+                            color: SenThemeTokens.of(ctx).buttonOutlinedBorder),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -181,7 +185,10 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                         );
                       },
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedBg,
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedFg,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -215,7 +222,9 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
-            color: isHighlight ? AppColors.primary : const Color(0xFF1E293B),
+            color: isHighlight
+                ? SenThemeTokens.of(context).brandPrimaryText
+                : const Color(0xFF1E293B),
           ),
         ),
       ],
@@ -392,12 +401,13 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                         hintText: 'Nhập số điện thoại',
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
-                        prefixIcon: const Icon(CupertinoIcons.phone_fill,
-                            color: AppColors.primary, size: 20),
+                        prefixIcon: Icon(CupertinoIcons.phone_fill,
+                            color: SenThemeTokens.of(context).brandPrimary,
+                            size: 20),
                         suffixIcon: IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                               CupertinoIcons.person_crop_circle_fill_badge_plus,
-                              color: AppColors.primary),
+                              color: SenThemeTokens.of(context).brandPrimary),
                           onPressed: () {
                             HapticFeedback.lightImpact();
                             setState(() => _phoneCtrl.text = '0988776655');
@@ -415,8 +425,9 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                                 color: Colors.black.withOpacity(0.08))),
                         focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                                color: AppColors.primary, width: 1.2)),
+                            borderSide: BorderSide(
+                                color: SenThemeTokens.of(context).brandPrimary,
+                                width: 1.2)),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -442,12 +453,14 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   color: isSel
-                                      ? const Color(0xFFEFF6FF)
+                                      ? SenThemeTokens.of(context)
+                                          .chipSelectedBg
                                       : const Color(0xFFF8FAFC),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: isSel
-                                        ? AppColors.primary
+                                        ? SenThemeTokens.of(context)
+                                            .chipSelectedBorder
                                         : Colors.black.withOpacity(0.06),
                                     width: isSel ? 1.2 : 0.5,
                                   ),
@@ -460,7 +473,8 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                                         ? FontWeight.w700
                                         : FontWeight.w500,
                                     color: isSel
-                                        ? AppColors.primary
+                                        ? SenThemeTokens.of(context)
+                                            .chipSelectedFg
                                         : const Color(0xFF475569),
                                   ),
                                 ),
@@ -512,7 +526,7 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: isSel
-                                  ? AppColors.primary
+                                  ? SenThemeTokens.of(context).brandPrimary
                                   : Colors.black.withOpacity(0.06),
                               width: isSel ? 1.5 : 0.5,
                             ),
@@ -531,14 +545,16 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                                 height: 44,
                                 decoration: BoxDecoration(
                                   color: isSel
-                                      ? const Color(0xFFEFF6FF)
+                                      ? SenThemeTokens.of(context)
+                                          .buttonSecondaryBg
                                       : const Color(0xFFF1F5F9),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Icon(
                                   CupertinoIcons.wifi,
                                   color: isSel
-                                      ? AppColors.primary
+                                      ? SenThemeTokens.of(context)
+                                          .brandPrimaryText
                                       : const Color(0xFF64748B),
                                   size: 22,
                                 ),
@@ -564,16 +580,19 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 6, vertical: 2),
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFFEFF6FF),
+                                            color: SenThemeTokens.of(context)
+                                                .buttonSecondaryBg,
                                             borderRadius:
                                                 BorderRadius.circular(6),
                                           ),
                                           child: Text(
                                             pkg['data'] as String,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.w700,
-                                                color: AppColors.primary),
+                                                color:
+                                                    SenThemeTokens.of(context)
+                                                        .brandPrimaryText),
                                           ),
                                         ),
                                         if (pkg['isHot'] as bool) ...[
@@ -659,11 +678,13 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 150),
                         decoration: BoxDecoration(
-                          color: isSel ? const Color(0xFFEFF6FF) : Colors.white,
+                          color: isSel
+                              ? SenThemeTokens.of(context).chipSelectedBg
+                              : Colors.white,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isSel
-                                ? AppColors.primary
+                                ? SenThemeTokens.of(context).chipSelectedBorder
                                 : Colors.black.withOpacity(0.08),
                             width: isSel ? 1.5 : 0.5,
                           ),
@@ -682,7 +703,7 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 color: isSel
-                                    ? AppColors.primary
+                                    ? SenThemeTokens.of(context).chipSelectedFg
                                     : const Color(0xFF1E293B),
                               ),
                             ),
@@ -693,7 +714,7 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: isSel
-                                    ? AppColors.primary
+                                    ? SenThemeTokens.of(context).chipSelectedFg
                                     : const Color(0xFF10B981),
                               ),
                             ),
@@ -717,7 +738,10 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                 child: FilledButton(
                   onPressed: _payNow,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor:
+                        SenThemeTokens.of(context).resolvedElevatedBg,
+                    foregroundColor:
+                        SenThemeTokens.of(context).resolvedElevatedFg,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16)),

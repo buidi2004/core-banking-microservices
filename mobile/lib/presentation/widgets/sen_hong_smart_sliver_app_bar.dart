@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_theme_presets.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'animated_hint_ticker.dart';
 import 'border_beam.dart';
 import 'smart_search_modal_sheet.dart';
@@ -62,6 +64,11 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
+    final barBgColor = isDefaultTheme
+        ? widget.backgroundColor
+        : Color.lerp(widget.backgroundColor, tokens.meshColors[0], 0.65)!;
     // Đảm bảo khoảng cách an toàn dưới Status Bar (đồng hồ, pin, thông báo hệ thống)
     final topPadding =
         widget.includeTopPadding ? MediaQuery.paddingOf(context).top : 0.0;
@@ -72,7 +79,7 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
     return Container(
       padding: EdgeInsets.only(top: adjustedTop, bottom: 12),
       decoration: ShapeDecoration(
-        color: widget.backgroundColor,
+        color: barBgColor,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.only(
             bottomLeft: Radius.circular(34),
@@ -109,13 +116,22 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
                         beamLength: 0.28,
                         glowSigma: 6.0,
                         glowOpacity: 0.40,
-                        colors: const [
-                          Color(0xFF00C9A7), // Xanh Ngọc Sen Hồng
-                          Color(0xFF3BB2FF), // Xanh Cyan Napas
-                          Color(0xFF7C5CFF), // Tím AI Futuristic
-                          Color(0xFFFF6BCB), // Hồng Sen Hồng Rose
-                        ],
-                        baseBorderColor: const Color(0x1A2C3E50),
+                        colors: isDefaultTheme
+                            ? const [
+                                Color(0xFF00C9A7), // Xanh Ngọc Sen Hồng
+                                Color(0xFF3BB2FF), // Xanh Cyan Napas
+                                Color(0xFF7C5CFF), // Tím AI Futuristic
+                                Color(0xFFFF6BCB), // Hồng Sen Hồng Rose
+                              ]
+                            : [
+                                tokens.brandPrimary,
+                                tokens.accentGlow,
+                                tokens.brandPrimaryLight,
+                                tokens.buttonShadow,
+                              ],
+                        baseBorderColor: isDefaultTheme
+                            ? const Color(0x1A2C3E50)
+                            : tokens.buttonOutlinedBorder.withValues(alpha: 0.25),
                         child: Container(
                           height: 44,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -125,7 +141,10 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
                             borderRadius: BorderRadius.circular(24),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF00C9A7).withOpacity(0.08),
+                                color: (isDefaultTheme
+                                        ? const Color(0xFF00C9A7)
+                                        : tokens.brandPrimary)
+                                    .withValues(alpha: 0.10),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),
@@ -133,10 +152,18 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
                           ),
                           child: Row(
                             children: [
-                              // Biểu tượng ngôi sao AI ✨ gradient xanh
+                              // Biểu tượng ngôi sao AI ✨ gradient theo chủ đề
                               ShaderMask(
-                                shaderCallback: (bounds) => const LinearGradient(
-                                  colors: [Color(0xFF14B885), Color(0xFF06B6D4)],
+                                shaderCallback: (bounds) => LinearGradient(
+                                  colors: isDefaultTheme
+                                      ? const [
+                                          Color(0xFF14B885),
+                                          Color(0xFF06B6D4),
+                                        ]
+                                      : [
+                                          tokens.brandPrimary,
+                                          tokens.accentGlow,
+                                        ],
                                 ).createShader(bounds),
                                 child: const Icon(
                                   CupertinoIcons.sparkles,
@@ -198,9 +225,11 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
                             context.push('/notifications');
                           }
                         },
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.notifications_none_rounded,
-                          color: Color(0xFF2C3E50),
+                          color: isDefaultTheme
+                              ? const Color(0xFF2C3E50)
+                              : tokens.brandPrimaryDark,
                           size: 26,
                         ),
                         padding: EdgeInsets.zero,
@@ -240,9 +269,11 @@ class _SenHongSmartHeaderBarState extends State<SenHongSmartHeaderBar> {
                         context.push('/more');
                       }
                     },
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.menu_rounded,
-                      color: Color(0xFF2C3E50),
+                      color: isDefaultTheme
+                          ? const Color(0xFF2C3E50)
+                          : tokens.brandPrimaryDark,
                       size: 28,
                     ),
                     padding: EdgeInsets.zero,
@@ -281,13 +312,17 @@ class SenHongSmartSliverAppBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
     return SliverAppBar(
       floating: true,
       snap: true,
       pinned: false,
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: backgroundColor,
+      backgroundColor: isDefaultTheme
+          ? backgroundColor
+          : Color.lerp(backgroundColor, tokens.meshColors[0], 0.65)!,
       surfaceTintColor: Colors.transparent,
       toolbarHeight: toolbarHeight,
       shape: const RoundedRectangleBorder(

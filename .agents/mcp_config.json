@@ -80,6 +80,13 @@
         "openapi-mcp-server",
         "http://localhost:8900/openapi.json"
       ]
+    },
+    "adb": {
+      "command": "/home/buidi/.local/bin/adb-mcp",
+      "args": [
+        "--sdk",
+        "/opt/android-sdk"
+      ]
     }
   }
 }

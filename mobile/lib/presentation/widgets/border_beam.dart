@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 
 /// Hiệu ứng "tia sáng" chạy quanh viền của một widget (port từ border-beam của React).
 class BorderBeam extends StatefulWidget {
@@ -36,16 +37,41 @@ class BorderBeam extends StatefulWidget {
 
 class _BorderBeamState extends State<BorderBeam>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: widget.duration)..repeat();
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  bool _ambientEnabled = true;
+
+  void _syncAnimation() {
+    final shouldAnimate = AppMotion.shouldAnimateAmbient(context);
+    _ambientEnabled = shouldAnimate;
+    if (shouldAnimate) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
+    } else {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+      _controller.value = 0.14;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
 
   @override
   void didUpdateWidget(covariant BorderBeam oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.duration != widget.duration) {
-      _controller
-        ..duration = widget.duration
-        ..repeat();
+      _controller.duration = widget.duration;
+      if (_ambientEnabled) {
+        _controller.repeat();
+      }
     }
   }
 
@@ -68,6 +94,7 @@ class _BorderBeamState extends State<BorderBeam>
           glowOpacity: widget.glowOpacity,
           colors: widget.colors,
           baseBorderColor: widget.baseBorderColor,
+          staticMode: !_ambientEnabled,
         ),
         child: widget.child,
       ),
@@ -85,7 +112,8 @@ class _BeamPainter extends CustomPainter {
     required this.glowOpacity,
     required this.colors,
     required this.baseBorderColor,
-  }) : super(repaint: animation) {
+    required this.staticMode,
+  }) : super(repaint: staticMode ? null : animation) {
     _basePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
@@ -123,6 +151,7 @@ class _BeamPainter extends CustomPainter {
   final double glowOpacity;
   final List<Color> colors;
   final Color baseBorderColor;
+  final bool staticMode;
 
   late final Paint _basePaint;
   late final Paint _glowPaint;
@@ -150,6 +179,10 @@ class _BeamPainter extends CustomPainter {
     // Viền nền mờ
     canvas.drawRRect(rrect, _basePaint);
 
+    if (staticMode) {
+      return;
+    }
+
     // Gradient quét: trong suốt -> các màu -> trong suốt
     final shader = SweepGradient(
       colors: _gradientColors,
@@ -174,6 +207,6 @@ class _BeamPainter extends CustomPainter {
       old.glowSigma != glowSigma ||
       old.glowOpacity != glowOpacity ||
       old.colors != colors ||
-      old.baseBorderColor != baseBorderColor;
+      old.baseBorderColor != baseBorderColor ||
+      old.staticMode != staticMode;
 }
-

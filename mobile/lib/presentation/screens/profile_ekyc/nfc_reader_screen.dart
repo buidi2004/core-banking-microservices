@@ -11,6 +11,8 @@ import 'package:ekyc_sdk/ekyc_sdk.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import '../../widgets/app_alerts.dart';
 import '../../widgets/user_avatar_widget.dart';
@@ -197,9 +199,31 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
+    );
 
     _checkNfcHardwareAndPopulate();
+  }
+
+  void _syncPulseController() {
+    if (!mounted) return;
+    final shouldPulse = _state == NfcScanState.scanning &&
+        AppMotion.shouldAnimateAmbient(context);
+    if (shouldPulse) {
+      if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
+      }
+    } else {
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+      }
+      _pulseController.value = 0.0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulseController();
   }
 
   Future<void> _checkNfcHardwareAndPopulate() async {
@@ -230,7 +254,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             'Thiết bị chưa bật NFC hoặc không hỗ trợ NFC phần cứng. Vui lòng bật NFC trong Cài đặt máy!';
       }
       final localDoc = local[AppConstants.keyCitizenId]?.trim() ?? '';
-      if (_docNumCtrl.text.isEmpty && RegExp(r'^\d{9,12}$').hasMatch(localDoc)) {
+      if (_docNumCtrl.text.isEmpty &&
+          RegExp(r'^\d{9,12}$').hasMatch(localDoc)) {
         _docNumCtrl.text = localDoc;
       }
       // Chỉ lấy ngày sinh / ngày hết hạn từ bộ nhớ cục bộ nếu cùng một số thẻ CCCD
@@ -518,6 +543,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       _state = NfcScanState.success;
       _scanProgress = 1.0;
     });
+    _syncPulseController();
     HapticFeedback.heavyImpact();
     _schedulePersistChipData(merged);
   }
@@ -538,6 +564,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _statusMessage =
             'Thiết bị chưa bật NFC hoặc không hỗ trợ NFC phần cứng. Vui lòng bật NFC trong Cài đặt máy rồi quét lại!';
       });
+      _syncPulseController();
       return;
     }
     setState(() => _isNfcAvailable = true);
@@ -553,6 +580,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
           _statusMessage =
               'Vui lòng nhập đúng 6 chữ số CAN in ở góc dưới thẻ CCCD (hoặc chuyển sang tab Thông tin thẻ BAC).';
         });
+        _syncPulseController();
         return;
       }
 
@@ -563,6 +591,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _statusMessage =
             'Đang bật sóng NFC... Áp sát thẻ vào giữa lưng điện thoại';
       });
+      _syncPulseController();
 
       final docNum = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
       final dob = _normalizeToYYMMDD(_dobCtrl.text.trim());
@@ -608,6 +637,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               ? e.message
               : 'Không đọc được thẻ. Hãy giữ thẻ áp sát mặt lưng máy và thử lại.';
         });
+        _syncPulseController();
       }
     } else {
       final docNum = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
@@ -629,6 +659,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
           _statusMessage =
               'Thiếu thông tin BAC (CCCD, Ngày sinh, Hạn thẻ). Vui lòng bấm "Quét mặt sau (MRZ)" để tự động điền hoặc nhập tay.';
         });
+        _syncPulseController();
         return;
       }
 
@@ -650,6 +681,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       _statusMessage =
           'Đang bật sóng NFC (chuẩn BAC)... Áp sát thẻ vào giữa lưng điện thoại';
     });
+    _syncPulseController();
 
     try {
       final data = await _chipReader.readCccdChip(
@@ -676,6 +708,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _state = NfcScanState.error;
         _statusMessage = e.message;
       });
+      _syncPulseController();
     } catch (e) {
       if (!mounted || generation != _scanGeneration) return;
       debugPrint('[SEN HỒNG NFC] Lỗi khi đọc BAC: $e');
@@ -683,6 +716,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _state = NfcScanState.error;
         _statusMessage = 'Lỗi đọc chip qua BAC: $e';
       });
+      _syncPulseController();
     }
   }
 
@@ -811,10 +845,16 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             ),
             actions: [
               TextButton(
+                style: TextButton.styleFrom(
+                    foregroundColor: SenThemeTokens.of(ctx).brandPrimaryText),
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: const Text('Hủy'),
               ),
               ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                  foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
+                ),
                 onPressed: RegExp(r'^\d{6}$').hasMatch(canCtrl.text.trim())
                     ? () => Navigator.of(ctx).pop(canCtrl.text.trim())
                     : null,
@@ -833,6 +873,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _state = NfcScanState.error;
         _statusMessage = 'Đã hủy — cần số CAN để đọc thẻ mới (PACE)';
       });
+      _syncPulseController();
       return;
     }
     _canCtrl.text = can;
@@ -840,6 +881,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       _state = NfcScanState.scanning;
       _scanProgress = 0.0;
     });
+    _syncPulseController();
     try {
       final data = await _chipReader.readCccdChipWithCan(
         can: can,
@@ -856,12 +898,14 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         _state = NfcScanState.error;
         _statusMessage = e.message;
       });
+      _syncPulseController();
     } catch (e) {
       if (!mounted || generation != _scanGeneration) return;
       setState(() {
         _state = NfcScanState.error;
         _statusMessage = 'Đọc chip bằng PACE thất bại: $e';
       });
+      _syncPulseController();
     }
   }
 
@@ -887,6 +931,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       _isCancelling = true;
       _statusMessage = 'Đã hủy. Bạn có thể áp thẻ và quét lại.';
     });
+    _syncPulseController();
     await _chipReader.cancelSession();
     if (!mounted || generation != _scanGeneration) return;
     setState(() => _isCancelling = false);
@@ -947,7 +992,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                           Center(
                             child: TextButton.icon(
                               style: TextButton.styleFrom(
-                                foregroundColor: AppColors.primaryDark,
+                                foregroundColor:
+                                    SenThemeTokens.of(context).brandPrimaryText,
                                 minimumSize: const Size(44, 44),
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 14, vertical: 10),
@@ -956,12 +1002,15 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                                 HapticFeedback.selectionClick();
                                 setState(() => _showManualForm = true);
                               },
-                              icon: const Icon(CupertinoIcons.pencil,
-                                  size: 14, color: AppColors.primaryDark),
-                              label: const Text(
+                              icon: Icon(CupertinoIcons.pencil,
+                                  size: 14,
+                                  color: SenThemeTokens.of(context)
+                                      .brandPrimaryText),
+                              label: Text(
                                 'Không quét được tự động? Nhập thủ công',
                                 style: TextStyle(
-                                  color: AppColors.primaryDark,
+                                  color: SenThemeTokens.of(context)
+                                      .brandPrimaryText,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12.5,
                                 ),
@@ -1007,11 +1056,11 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             },
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Xác thực Chip CCCD (NFC)',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1021,13 +1070,13 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                     fontSize: 17.5,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Quyết định 2345/QĐ-NHNN',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.primaryDark,
+                    color: SenThemeTokens.of(context).brandPrimaryText,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -1066,20 +1115,22 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   }
 
   Widget _buildDecisionBanner() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.infoBg,
+        color: tokens.buttonSecondaryBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.infoBorder, width: 0.8),
+        border: Border.all(
+            color: tokens.brandPrimary.withValues(alpha: 0.25), width: 0.8),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.all(9),
-            decoration: const BoxDecoration(
-              color: AppColors.primaryDark,
+            decoration: BoxDecoration(
+              color: tokens.brandPrimary,
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -1089,20 +1140,20 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Bắt buộc đối soát sinh trắc học',
                   style: TextStyle(
-                    color: AppColors.primaryText,
+                    color: tokens.brandPrimaryText,
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
+                const SizedBox(height: 4),
+                const Text(
                   'Theo QĐ 2345/QĐ-NHNN, giao dịch chuyển khoản trên 10.000.000 đ/lần hoặc trên 20.000.000 đ/ngày bắt buộc phải xác thực khuôn mặt trùng khớp với dữ liệu gốc trong chip CCCD đã được Bộ Công An cấp.',
                   style: TextStyle(
                     color: AppColors.textSecondaryLight,
@@ -1130,18 +1181,19 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   }
 
   Widget _buildNfcRadarArea() {
+    final tokens = SenThemeTokens.of(context);
     final Color accentColor = _state == NfcScanState.success
         ? AppColors.successText
         : _state == NfcScanState.error
             ? AppColors.errorText
-            : AppColors.primaryDark;
+            : tokens.brandPrimaryText;
 
     final Color borderColor = _state == NfcScanState.success
         ? AppColors.successBorder
         : _state == NfcScanState.error
             ? AppColors.errorBorder
             : _state == NfcScanState.scanning
-                ? AppColors.infoBorder
+                ? tokens.brandPrimary.withValues(alpha: 0.35)
                 : AppColors.borderLight;
 
     final Color pillBg = _state == NfcScanState.success
@@ -1149,7 +1201,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         : _state == NfcScanState.error
             ? AppColors.errorBg
             : _state == NfcScanState.scanning
-                ? AppColors.infoBg
+                ? tokens.buttonSecondaryBg
                 : AppColors.surfaceLight;
 
     final Color pillBorder = _state == NfcScanState.success
@@ -1157,7 +1209,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         : _state == NfcScanState.error
             ? AppColors.errorBorder
             : _state == NfcScanState.scanning
-                ? AppColors.infoBorder
+                ? tokens.brandPrimary.withValues(alpha: 0.35)
                 : AppColors.borderSubtle;
 
     final Color pillText = _state == NfcScanState.success
@@ -1165,7 +1217,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         : _state == NfcScanState.error
             ? AppColors.errorText
             : _state == NfcScanState.scanning
-                ? AppColors.primaryDark
+                ? tokens.brandPrimaryText
                 : AppColors.textPrimaryLight;
 
     return Container(
@@ -1185,83 +1237,82 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             child: AnimatedBuilder(
               animation: _pulseController,
               builder: (context, child) {
-                final scale = _state == NfcScanState.scanning
+                final scale = _state == NfcScanState.scanning &&
+                        !AppMotion.isReduceMotion(context)
                     ? 1.0 + (_pulseController.value * 0.1)
                     : 1.0;
                 return Transform.scale(
                   scale: scale,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 132,
-                        height: 132,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: accentColor.withValues(alpha: 0.04),
-                          border: Border.all(
-                            color: accentColor.withValues(alpha: 0.16),
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        width: 104,
-                        height: 104,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: accentColor.withValues(alpha: 0.07),
-                          border: Border.all(
-                            color: accentColor.withValues(alpha: 0.30),
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: _state == NfcScanState.success
-                                ? const [
-                                    AppColors.emeraldGreen,
-                                    AppColors.successText
-                                  ]
-                                : _state == NfcScanState.error
-                                    ? const [
-                                        AppColors.error,
-                                        AppColors.errorText
-                                      ]
-                                    : const [
-                                        AppColors.primary,
-                                        AppColors.primaryDark
-                                      ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: accentColor.withValues(alpha: 0.24),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          _state == NfcScanState.success
-                              ? CupertinoIcons.checkmark_alt
-                              : _state == NfcScanState.error
-                                  ? CupertinoIcons.exclamationmark
-                                  : CupertinoIcons.radiowaves_right,
-                          color: Colors.white,
-                          size: 34,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: child,
                 );
               },
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 132,
+                    height: 132,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accentColor.withValues(alpha: 0.04),
+                      border: Border.all(
+                        color: accentColor.withValues(alpha: 0.16),
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: 104,
+                    height: 104,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accentColor.withValues(alpha: 0.07),
+                      border: Border.all(
+                        color: accentColor.withValues(alpha: 0.30),
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: _state == NfcScanState.success
+                            ? const [
+                                AppColors.emeraldGreen,
+                                AppColors.successText
+                              ]
+                            : _state == NfcScanState.error
+                                ? const [AppColors.error, AppColors.errorText]
+                                : [
+                                    tokens.brandPrimary,
+                                    tokens.brandPrimaryDark,
+                                  ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: accentColor.withValues(alpha: 0.24),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      _state == NfcScanState.success
+                          ? CupertinoIcons.checkmark_alt
+                          : _state == NfcScanState.error
+                              ? CupertinoIcons.exclamationmark
+                              : CupertinoIcons.radiowaves_right,
+                      color: Colors.white,
+                      size: 34,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -1383,10 +1434,10 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           CupertinoIcons.device_phone_portrait,
                           size: 16,
-                          color: AppColors.primaryDark,
+                          color: tokens.brandPrimaryText,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -1400,19 +1451,19 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Text(
+                        Text(
                           'Xem sơ đồ',
                           style: TextStyle(
-                            color: AppColors.primaryDark,
+                            color: tokens.brandPrimaryText,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(width: 2),
-                        const Icon(
+                        Icon(
                           CupertinoIcons.chevron_down,
                           size: 13,
-                          color: AppColors.primaryDark,
+                          color: tokens.brandPrimaryText,
                         ),
                       ],
                     ),
@@ -1429,18 +1480,18 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                 value: _scanProgress,
                 backgroundColor: AppColors.borderLight,
                 valueColor:
-                    const AlwaysStoppedAnimation<Color>(AppColors.primaryDark),
+                    AlwaysStoppedAnimation<Color>(tokens.brandPrimaryText),
                 minHeight: 6,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               '${(_scanProgress * 100).toInt()}%',
-              style: const TextStyle(
-                color: AppColors.primaryDark,
+              style: TextStyle(
+                color: tokens.brandPrimaryText,
                 fontWeight: FontWeight.w700,
                 fontSize: 13,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -1474,6 +1525,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
 
   /// Form nhập thông tin thẻ thật — Hỗ trợ 2 phương thức: Mã CAN (nhanh nhất) hoặc Thông tin BAC
   Widget _buildCardInfoForm() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: _whiteCardDecoration(),
@@ -1503,7 +1555,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                             vertical: 10, horizontal: 6),
                         decoration: BoxDecoration(
                           color: _authMode == NfcAuthMode.can
-                              ? AppColors.primaryDark
+                              ? tokens.brandPrimaryDark
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -1551,7 +1603,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                             vertical: 10, horizontal: 6),
                         decoration: BoxDecoration(
                           color: _authMode == NfcAuthMode.bac
-                              ? AppColors.primaryDark
+                              ? tokens.brandPrimaryDark
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -1648,12 +1700,12 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                   _startNfcReading();
                 }
               },
-              style: const TextStyle(
-                color: AppColors.primaryDark,
+              style: TextStyle(
+                color: tokens.brandPrimaryText,
                 fontSize: 26,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 8,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
               decoration: InputDecoration(
                 hintText: '• • • • • •',
@@ -1668,8 +1720,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(
-                      color: AppColors.primaryDark, width: 1.6),
+                  borderSide: BorderSide(
+                      color: tokens.brandPrimary, width: 1.6),
                 ),
                 counterText: '',
               ),
@@ -1770,7 +1822,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.primaryDark, width: 1.5),
+        borderSide: BorderSide(
+            color: SenThemeTokens.of(context).brandPrimary, width: 1.5),
       ),
       counterText: '',
     );
@@ -1782,9 +1835,12 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     required bool done,
     required VoidCallback onTap,
   }) {
-    final bgColor = done ? AppColors.successBg : AppColors.infoBg;
-    final borderColor = done ? AppColors.successBorder : AppColors.infoBorder;
-    final fgColor = done ? AppColors.successText : AppColors.primaryDark;
+    final tokens = SenThemeTokens.of(context);
+    final bgColor = done ? AppColors.successBg : tokens.buttonSecondaryBg;
+    final borderColor = done
+        ? AppColors.successBorder
+        : tokens.brandPrimary.withValues(alpha: 0.28);
+    final fgColor = done ? AppColors.successText : tokens.brandPrimaryText;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1837,8 +1893,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             height: 52,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryDark,
-                foregroundColor: Colors.white,
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
@@ -1880,12 +1936,13 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                     context.pop();
                   }
                 },
-                icon: const Icon(CupertinoIcons.arrow_right_circle,
-                    size: 17, color: AppColors.primaryDark),
-                label: const Text(
+                icon: Icon(CupertinoIcons.arrow_right_circle,
+                    size: 17,
+                    color: SenThemeTokens.of(context).brandPrimaryText),
+                label: Text(
                   'Bỏ qua NFC, tiếp tục Quét khuôn mặt (Bước 3)',
                   style: TextStyle(
-                      color: AppColors.primaryDark,
+                      color: SenThemeTokens.of(context).brandPrimaryText,
                       fontWeight: FontWeight.w600,
                       fontSize: 13.5),
                 ),
@@ -1999,10 +2056,11 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
             constraints: const BoxConstraints(minHeight: 44),
             child: TextButton(
               onPressed: _resetReading,
-              child: const Text(
+              child: Text(
                 'Quét lại thẻ khác',
                 style: TextStyle(
-                    color: AppColors.primaryDark, fontWeight: FontWeight.w600),
+                    color: SenThemeTokens.of(context).brandPrimaryText,
+                    fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -2033,6 +2091,7 @@ class CccdExtractedDataCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final cccd12 = chipData.displayDocumentNumber;
     final hasFull12 = RegExp(r'^\d{12}$').hasMatch(cccd12);
     final docDisplay =
@@ -2090,9 +2149,11 @@ class CccdExtractedDataCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          _sectionTitle('1. Thông tin định danh (Chip & CCCD)'),
+          _sectionTitle('1. Thông tin định danh (Chip & CCCD)', tokens),
           _dataRow('Số CCCD (12 số):', docDisplay,
-              tabular: true, highlight: true),
+              tabular: true,
+              highlight: true,
+              highlightColor: tokens.brandPrimaryText),
           if (chipData.oldDocumentNumber != null &&
               chipData.oldDocumentNumber!.isNotEmpty)
             _dataRow('Số CMND cũ:', chipData.oldDocumentNumber!, tabular: true),
@@ -2109,7 +2170,7 @@ class CccdExtractedDataCard extends StatelessWidget {
           const SizedBox(height: 12),
           _hairlineDivider(),
           const SizedBox(height: 12),
-          _sectionTitle('2. Quê quán, Cư trú & Nhân thân (EF.DG13)'),
+          _sectionTitle('2. Quê quán, Cư trú & Nhân thân (EF.DG13)', tokens),
           _dataRow(
             'Quê quán:',
             _valOrPlaceholder(chipData.placeOfOrigin,
@@ -2128,7 +2189,7 @@ class CccdExtractedDataCard extends StatelessWidget {
           const SizedBox(height: 12),
           _hairlineDivider(),
           const SizedBox(height: 12),
-          _sectionTitle('3. Thông tin mặt sau & Ngày tạo/cấp'),
+          _sectionTitle('3. Thông tin mặt sau & Ngày tạo/cấp', tokens),
           _dataRow(
             'Ngày cấp:',
             _valOrPlaceholder(
@@ -2177,14 +2238,14 @@ class CccdExtractedDataCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 1),
                         child: Text(
                           line,
-                          style: const TextStyle(
-                            color: AppColors.primaryText,
+                          style: TextStyle(
+                            color: tokens.brandPrimaryText,
                             fontFamily: 'monospace',
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 1.0,
                             height: 1.35,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -2197,7 +2258,7 @@ class CccdExtractedDataCard extends StatelessWidget {
           const SizedBox(height: 12),
           _hairlineDivider(),
           const SizedBox(height: 12),
-          _sectionTitle('4. Phần cứng Chip & Bảo mật'),
+          _sectionTitle('4. Phần cứng Chip & Bảo mật', tokens),
           _dataRow(
               'Ảnh chân dung chip (DG2):',
               chipData.facePhotoBytes != null
@@ -2253,17 +2314,19 @@ class CccdExtractedDataCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.infoBg,
+                color: tokens.buttonSecondaryBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.infoBorder, width: 0.8),
+                border: Border.all(
+                    color: tokens.brandPrimary.withValues(alpha: 0.25),
+                    width: 0.8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Thẻ mới hoặc chip hạn chế EF.DG13? Chụp bổ sung mặt thẻ để điền đủ 12 số CCCD, Quê quán, Ngày cấp & Đặc điểm mặt sau:',
                     style: TextStyle(
-                        color: AppColors.primaryText,
+                        color: tokens.brandPrimaryText,
                         fontSize: 12,
                         height: 1.38),
                   ),
@@ -2276,9 +2339,10 @@ class CccdExtractedDataCard extends StatelessWidget {
                             onPressed: onScanFrontOcr,
                             style: OutlinedButton.styleFrom(
                               backgroundColor: Colors.white,
-                              foregroundColor: AppColors.primaryDark,
-                              side: const BorderSide(
-                                  color: AppColors.infoBorder, width: 1.0),
+                              foregroundColor: tokens.buttonOutlinedFg,
+                              side: BorderSide(
+                                  color: tokens.buttonOutlinedBorder,
+                                  width: 1.0),
                               minimumSize: const Size(0, 44),
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 8),
@@ -2301,9 +2365,10 @@ class CccdExtractedDataCard extends StatelessWidget {
                             onPressed: onScanBackOcr,
                             style: OutlinedButton.styleFrom(
                               backgroundColor: Colors.white,
-                              foregroundColor: AppColors.primaryDark,
-                              side: const BorderSide(
-                                  color: AppColors.infoBorder, width: 1.0),
+                              foregroundColor: tokens.buttonOutlinedFg,
+                              side: BorderSide(
+                                  color: tokens.buttonOutlinedBorder,
+                                  width: 1.0),
                               minimumSize: const Size(0, 44),
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 8),
@@ -2329,13 +2394,13 @@ class CccdExtractedDataCard extends StatelessWidget {
     );
   }
 
-  Widget _sectionTitle(String title) {
+  Widget _sectionTitle(String title, SenThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.primaryDark,
+        style: TextStyle(
+          color: tokens.brandPrimaryText,
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.15,
@@ -2357,6 +2422,7 @@ class CccdExtractedDataCard extends StatelessWidget {
     String value, {
     bool tabular = false,
     bool highlight = false,
+    Color? highlightColor,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -2383,7 +2449,7 @@ class CccdExtractedDataCard extends StatelessWidget {
               softWrap: true,
               style: TextStyle(
                 color: highlight
-                    ? AppColors.primaryDark
+                    ? (highlightColor ?? AppColors.textPrimaryLight)
                     : AppColors.textPrimaryLight,
                 fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
                 fontSize: 12.5,
@@ -2490,6 +2556,7 @@ class NfcPlacementGuideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final Animation<double> anim =
         pulseAnimation ?? const AlwaysStoppedAnimation<double>(0.0);
     return Container(
@@ -2504,13 +2571,15 @@ class NfcPlacementGuideCard extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: AppColors.infoBg,
+                  color: tokens.buttonSecondaryBg,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.infoBorder, width: 0.8),
+                  border: Border.all(
+                      color: tokens.brandPrimary.withValues(alpha: 0.25),
+                      width: 0.8),
                 ),
-                child: const Icon(
+                child: Icon(
                   CupertinoIcons.radiowaves_right,
-                  color: AppColors.primaryDark,
+                  color: tokens.brandPrimaryText,
                   size: 18,
                 ),
               ),
@@ -2555,16 +2624,19 @@ class NfcPlacementGuideCard extends StatelessWidget {
                 _buildDeviceTab(
                   label: 'Samsung',
                   guide: NfcDeviceGuide.samsungAndroid,
+                  tokens: tokens,
                 ),
                 const SizedBox(width: 4),
                 _buildDeviceTab(
                   label: 'iPhone',
                   guide: NfcDeviceGuide.iphone,
+                  tokens: tokens,
                 ),
                 const SizedBox(width: 4),
                 _buildDeviceTab(
                   label: 'Xiaomi / OPPO',
                   guide: NfcDeviceGuide.xiaomiOppo,
+                  tokens: tokens,
                 ),
               ],
             ),
@@ -2593,6 +2665,7 @@ class NfcPlacementGuideCard extends StatelessWidget {
                           device: selectedDevice,
                           isScanning: isScanning,
                           pulseValue: anim.value,
+                          accentColor: tokens.brandPrimaryText,
                         ),
                       );
                     },
@@ -2607,15 +2680,17 @@ class NfcPlacementGuideCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: AppColors.infoBg,
+                          color: tokens.buttonSecondaryBg,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                              color: AppColors.infoBorder, width: 0.8),
+                              color:
+                                  tokens.brandPrimary.withValues(alpha: 0.25),
+                              width: 0.8),
                         ),
                         child: Text(
                           _zoneTag,
-                          style: const TextStyle(
-                            color: AppColors.primaryDark,
+                          style: TextStyle(
+                            color: tokens.brandPrimaryText,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.3,
@@ -2670,12 +2745,14 @@ class NfcPlacementGuideCard extends StatelessWidget {
             title: 'Tháo ốp lưng dày hoặc vòng kim loại',
             subtitle:
                 'Ốp chống sốc dày, ốp ví da hoặc vòng nam châm MagSafe có thể làm yếu tín hiệu sóng NFC.',
+            tokens: tokens,
           ),
           const SizedBox(height: 12),
           _buildStepRow(
             step: '2',
             title: 'Áp sát mặt gắn chip CCCD đúng vị trí',
             subtitle: _step2Subtitle,
+            tokens: tokens,
           ),
           const SizedBox(height: 12),
           _buildStepRow(
@@ -2683,6 +2760,7 @@ class NfcPlacementGuideCard extends StatelessWidget {
             title: 'Giữ cố định trong 3 - 5 giây khi máy rung',
             subtitle:
                 'Không nhấc hoặc trượt thẻ khi hệ thống đang đọc ảnh chân dung DG2 và dữ liệu trên chip.',
+            tokens: tokens,
           ),
         ],
       ),
@@ -2692,6 +2770,7 @@ class NfcPlacementGuideCard extends StatelessWidget {
   Widget _buildDeviceTab({
     required String label,
     required NfcDeviceGuide guide,
+    required SenThemeTokens tokens,
   }) {
     final selected = selectedDevice == guide;
     return Expanded(
@@ -2712,7 +2791,9 @@ class NfcPlacementGuideCard extends StatelessWidget {
                 color: selected ? Colors.white : Colors.transparent,
                 borderRadius: BorderRadius.circular(9),
                 border: selected
-                    ? Border.all(color: AppColors.infoBorder, width: 0.9)
+                    ? Border.all(
+                        color: tokens.brandPrimary.withValues(alpha: 0.35),
+                        width: 0.9)
                     : null,
                 boxShadow: selected
                     ? [
@@ -2731,7 +2812,7 @@ class NfcPlacementGuideCard extends StatelessWidget {
                   maxLines: 1,
                   style: TextStyle(
                     color: selected
-                        ? AppColors.primaryDark
+                        ? tokens.brandPrimaryText
                         : AppColors.textSecondaryLight,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -2749,6 +2830,7 @@ class NfcPlacementGuideCard extends StatelessWidget {
     required String step,
     required String title,
     required String subtitle,
+    required SenThemeTokens tokens,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2757,18 +2839,19 @@ class NfcPlacementGuideCard extends StatelessWidget {
           width: 26,
           height: 26,
           decoration: BoxDecoration(
-            color: AppColors.infoBg,
+            color: tokens.buttonSecondaryBg,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.infoBorder, width: 0.9),
+            border: Border.all(
+                color: tokens.brandPrimary.withValues(alpha: 0.28), width: 0.9),
           ),
           child: Center(
             child: Text(
               step,
-              style: const TextStyle(
-                color: AppColors.primaryDark,
+              style: TextStyle(
+                color: tokens.brandPrimaryText,
                 fontWeight: FontWeight.w700,
                 fontSize: 12.5,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -2807,12 +2890,49 @@ class _NfcPlacementPainter extends CustomPainter {
   final NfcDeviceGuide device;
   final bool isScanning;
   final double pulseValue;
+  final Color accentColor;
 
   const _NfcPlacementPainter({
     required this.device,
     required this.isScanning,
     required this.pulseValue,
+    required this.accentColor,
   });
+
+  static final Paint _phoneShadowPaint = Paint()
+    ..color = Colors.black.withValues(alpha: 0.06);
+  static final Paint _whitePaint = Paint()..color = Colors.white;
+  static final Paint _phoneBorderPaint = Paint()
+    ..color = AppColors.borderSubtle
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5;
+  static final Paint _camBgPaint = Paint()..color = AppColors.textPrimaryLight;
+  static final Paint _lensPaint = Paint()..color = AppColors.textSecondaryLight;
+  static final Paint _pulsePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5;
+  static final Paint _haloFillPaint = Paint();
+  static final Paint _haloRingPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.4;
+  static final Paint _waveArcPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 1.6;
+  static final Paint _cardShadowPaint = Paint();
+  static final Paint _cardFillPaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.96);
+  static final Paint _cardStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.4;
+  static final Paint _chipFillPaint = Paint()..color = AppColors.warning;
+  static final Paint _chipStrokePaint = Paint()
+    ..color = const Color(0xFFB45309)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.7;
+  static final Paint _mutedBarPaint = Paint()..color = AppColors.borderSubtle;
+  static final Paint _primaryBarPaint = Paint();
+  static final Paint _chipPinPaint = Paint()..color = const Color(0xFF78350F);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2829,31 +2949,21 @@ class _NfcPlacementPainter extends CustomPainter {
       const Radius.circular(13),
     );
 
-    canvas.drawRRect(
-      phoneRect.shift(const Offset(0, 3)),
-      Paint()..color = Colors.black.withValues(alpha: 0.06),
-    );
+    canvas.drawRRect(phoneRect.shift(const Offset(0, 3)), _phoneShadowPaint);
 
-    canvas.drawRRect(phoneRect, Paint()..color = Colors.white);
-    canvas.drawRRect(
-      phoneRect,
-      Paint()
-        ..color = AppColors.borderSubtle
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
+    canvas.drawRRect(phoneRect, _whitePaint);
+    canvas.drawRRect(phoneRect, _phoneBorderPaint);
 
     // Cụm camera góc trên bên trái
     final camRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(phoneLeft + 7, phoneTop + 7, 19, 23),
       const Radius.circular(6),
     );
-    canvas.drawRRect(camRect, Paint()..color = AppColors.textPrimaryLight);
-    final lensPaint = Paint()..color = AppColors.textSecondaryLight;
+    canvas.drawRRect(camRect, _camBgPaint);
     canvas.drawCircle(
-        Offset(phoneLeft + 13.5, phoneTop + 13.5), 3.0, lensPaint);
+        Offset(phoneLeft + 13.5, phoneTop + 13.5), 3.0, _lensPaint);
     canvas.drawCircle(
-        Offset(phoneLeft + 13.5, phoneTop + 23.0), 3.0, lensPaint);
+        Offset(phoneLeft + 13.5, phoneTop + 23.0), 3.0, _lensPaint);
 
     final Offset nfcCenter = isIphone
         ? Offset(phoneLeft + phoneWidth * 0.56, phoneTop + 6)
@@ -2864,40 +2974,26 @@ class _NfcPlacementPainter extends CustomPainter {
 
     if (isScanning) {
       final outerPulseRadius = 15.0 + (pulseValue * 11.0);
-      canvas.drawCircle(
-        nfcCenter,
-        outerPulseRadius,
-        Paint()
-          ..color =
-              AppColors.primaryDark.withValues(alpha: (1.0 - pulseValue) * 0.35)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
+      _pulsePaint.color =
+          accentColor.withValues(alpha: (1.0 - pulseValue) * 0.35);
+      canvas.drawCircle(nfcCenter, outerPulseRadius, _pulsePaint);
     }
 
-    canvas.drawCircle(
-      nfcCenter,
-      20,
-      Paint()..color = AppColors.primaryDark.withValues(alpha: 0.08),
-    );
-    canvas.drawCircle(
-      nfcCenter,
-      14,
-      Paint()
-        ..color = AppColors.primaryDark.withValues(alpha: 0.32)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
+    _haloFillPaint.color = accentColor.withValues(alpha: 0.08);
+    _haloRingPaint.color = accentColor.withValues(alpha: 0.32);
+    _waveArcPaint.color = accentColor.withValues(alpha: 0.65);
+    _cardShadowPaint.color = accentColor.withValues(alpha: 0.14);
+    _cardStrokePaint.color = accentColor;
+    _primaryBarPaint.color = accentColor.withValues(alpha: 0.72);
+
+    canvas.drawCircle(nfcCenter, 20, _haloFillPaint);
+    canvas.drawCircle(nfcCenter, 14, _haloRingPaint);
     canvas.drawArc(
       Rect.fromCircle(center: nfcCenter, radius: 9),
       -math.pi * 0.75,
       math.pi * 0.5,
       false,
-      Paint()
-        ..color = AppColors.primaryDark.withValues(alpha: 0.65)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 1.6,
+      _waveArcPaint,
     );
 
     const cardWidth = 74.0;
@@ -2910,21 +3006,9 @@ class _NfcPlacementPainter extends CustomPainter {
       const Radius.circular(7),
     );
 
-    canvas.drawRRect(
-      cardRect.shift(const Offset(0, 2)),
-      Paint()..color = AppColors.primaryDark.withValues(alpha: 0.14),
-    );
-    canvas.drawRRect(
-      cardRect,
-      Paint()..color = Colors.white.withValues(alpha: 0.96),
-    );
-    canvas.drawRRect(
-      cardRect,
-      Paint()
-        ..color = AppColors.primaryDark
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
+    canvas.drawRRect(cardRect.shift(const Offset(0, 2)), _cardShadowPaint);
+    canvas.drawRRect(cardRect, _cardFillPaint);
+    canvas.drawRRect(cardRect, _cardStrokePaint);
 
     // Chip vàng trên CCCD
     final chipLeft = cardRect.left + 10;
@@ -2933,42 +3017,35 @@ class _NfcPlacementPainter extends CustomPainter {
       Rect.fromLTWH(chipLeft, chipTop, 13, 10),
       const Radius.circular(2.5),
     );
-    canvas.drawRRect(chipRect, Paint()..color = AppColors.warning);
-    canvas.drawRRect(
-      chipRect,
-      Paint()
-        ..color = const Color(0xFFB45309)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.7,
-    );
+    canvas.drawRRect(chipRect, _chipFillPaint);
+    canvas.drawRRect(chipRect, _chipStrokePaint);
 
-    final mutedPaint = Paint()..color = AppColors.borderSubtle;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(cardRect.left + 29, cardRect.top + 14, 34, 3.5),
         const Radius.circular(2),
       ),
-      Paint()..color = AppColors.primaryDark.withValues(alpha: 0.72),
+      _primaryBarPaint,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(cardRect.left + 29, cardRect.top + 22, 28, 3),
         const Radius.circular(2),
       ),
-      mutedPaint,
+      _mutedBarPaint,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(cardRect.left + 29, cardRect.top + 29, 22, 3),
         const Radius.circular(2),
       ),
-      mutedPaint,
+      _mutedBarPaint,
     );
 
     canvas.drawCircle(
       Offset(chipLeft + 6.5, chipTop + 5),
       2.1,
-      Paint()..color = const Color(0xFF78350F),
+      _chipPinPaint,
     );
   }
 
@@ -2976,6 +3053,7 @@ class _NfcPlacementPainter extends CustomPainter {
   bool shouldRepaint(covariant _NfcPlacementPainter oldDelegate) {
     return oldDelegate.device != device ||
         oldDelegate.isScanning != isScanning ||
-        oldDelegate.pulseValue != pulseValue;
+        oldDelegate.pulseValue != pulseValue ||
+        oldDelegate.accentColor != accentColor;
   }
 }

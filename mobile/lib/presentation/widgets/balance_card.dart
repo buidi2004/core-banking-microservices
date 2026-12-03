@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:morphnext/morphnext.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
 
 /// Thẻ tài khoản ngân hàng chuẩn quốc tế (SenBank Premier Card)
@@ -38,30 +38,24 @@ class BalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    final cardAccentHighlight =
+        Color.lerp(Colors.white, tokens.accentGlow, 0.55)!;
     final displayAmount =
         isHidden ? '••••••••' : _currencyFormatter.format(balance);
 
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [
-            AppColors.primary,
-            AppColors.brandNavy, // Royal Sapphire
-            AppColors.tealNavy, // Deep Oceanic Cyan
-            AppColors.oceanCyan, // SenBank Vivid Teal
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: tokens.balanceCardGradient,
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.28),
+            color: tokens.brandPrimary.withOpacity(0.28),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),
           BoxShadow(
-            color: AppColors.oceanCyan.withOpacity(0.18),
+            color: tokens.accentGlow.withOpacity(0.18),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -105,65 +99,79 @@ class BalanceCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       // Chip chip EMV + Sóng NFC + Loại tài khoản
-                      Row(
-                        children: [
-                          const Icon(
-                            CupertinoIcons.creditcard_fill,
-                            size: 20,
-                            color: AppColors.bottomBarCyan,
-                          ),
-                          const SizedBox(width: 8),
-                          const Icon(
-                            CupertinoIcons.radiowaves_right,
-                            size: 16,
-                            color: Colors.white54,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'TK THANH TOÁN',
-                            style: AppTheme.font(
-                              color: Colors.white70,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      // Huy hiệu SenBank Premier
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.25),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: AppColors.bottomBarCyan.withOpacity(0.4),
-                            width: 0.8,
-                          ),
-                        ),
+                      Flexible(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Image.asset(
-                              'assets/icons/senbank_lotus_isolated.png',
-                              width: 14,
-                              height: 14,
-                              cacheWidth: 48,
-                              cacheHeight: 48,
+                            Icon(
+                              CupertinoIcons.creditcard_fill,
+                              size: 20,
+                              color: cardAccentHighlight,
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'SenBank Premier',
-                              style: AppTheme.font(
-                                color: AppColors.bottomBarCyan,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.2,
+                            const SizedBox(width: 8),
+                            const Icon(
+                              CupertinoIcons.radiowaves_right,
+                              size: 16,
+                              color: Colors.white54,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'TK THANH TOÁN',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.font(
+                                  color: Colors.white70,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                ),
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+
+                      // Huy hiệu SenBank Premier
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.25),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: cardAccentHighlight.withOpacity(0.4),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Image.asset(
+                                'assets/icons/senbank_lotus_isolated.png',
+                                width: 14,
+                                height: 14,
+                                cacheWidth: 48,
+                                cacheHeight: 48,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  'SenBank Premier',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTheme.font(
+                                    color: cardAccentHighlight,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -174,94 +182,113 @@ class BalanceCard extends StatelessWidget {
                   // HÀNG 2: SỐ TÀI KHOẢN VỚI NÚT SAO CHÉP NHANH
                   Row(
                     children: [
-                      Text(
-                        'STK:',
-                        style: AppTheme.font(
-                          color: Colors.white54,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      InkWell(
-                        onTap: () {
-                          final numToCopy = (accountNumber != null &&
-                                  accountNumber!.isNotEmpty)
-                              ? accountNumber!
-                              : '';
-                          if (numToCopy.isEmpty) return;
-                          Clipboard.setData(ClipboardData(text: numToCopy));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Row(
-                                children: [
-                                  const Icon(
-                                      CupertinoIcons.checkmark_alt_circle_fill,
-                                      color: Colors.white,
-                                      size: 18),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Đã sao chép số tài khoản: $numToCopy',
-                                      style: AppTheme.font(
-                                          fontWeight: FontWeight.w600),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'STK:',
+                                  style: AppTheme.font(
+                                    color: Colors.white54,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                InkWell(
+                                  onTap: () {
+                                    final numToCopy = (accountNumber != null &&
+                                            accountNumber!.isNotEmpty)
+                                        ? accountNumber!
+                                        : '';
+                                    if (numToCopy.isEmpty) return;
+                                    Clipboard.setData(
+                                        ClipboardData(text: numToCopy));
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Row(
+                                          children: [
+                                            const Icon(
+                                                CupertinoIcons
+                                                    .checkmark_alt_circle_fill,
+                                                color: Colors.white,
+                                                size: 18),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                'Đã sao chép số tài khoản: $numToCopy',
+                                                style: AppTheme.font(
+                                                    fontWeight: FontWeight.w600),
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        backgroundColor:
+                                            tokens.brandPrimaryDark,
+                                        duration: const Duration(seconds: 2),
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12)),
+                                      ),
+                                    );
+                                  },
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.12),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: Colors.white.withOpacity(0.15),
+                                        width: 0.5,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          (accountNumber != null &&
+                                                  accountNumber!.isNotEmpty)
+                                              ? accountNumber!
+                                              : 'Ví Sen Hồng',
+                                          style: AppTheme.font(
+                                            color: Colors.white,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.0,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures()
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        const Icon(
+                                          CupertinoIcons.doc_on_doc_fill,
+                                          color: Colors.white70,
+                                          size: 13,
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
-                              backgroundColor: AppColors.brandNavy,
-                              duration: const Duration(seconds: 2),
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                            ),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: Colors.white.withOpacity(0.15),
-                              width: 0.5,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                (accountNumber != null &&
-                                        accountNumber!.isNotEmpty)
-                                    ? accountNumber!
-                                    : 'Ví Sen Hồng',
-                                style: AppTheme.font(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.0,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures()
-                                  ],
                                 ),
-                              ),
-                              const SizedBox(width: 5),
-                              const Icon(
-                                CupertinoIcons.doc_on_doc_fill,
-                                color: Colors.white70,
-                                size: 13,
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       // Nhãn số dư khả dụng + Mắt ẩn hiện
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             'Khả dụng',
@@ -294,31 +321,42 @@ class BalanceCard extends StatelessWidget {
                   const SizedBox(height: 10),
 
                   // HÀNG 3: SỐ TIỀN HIỂN THỊ CHUẨN TYPOGRAPHY TÀI CHÍNH
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        displayAmount,
-                        style: AppTheme.font(
-                          fontSize: 27,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: 0.6,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            displayAmount,
+                            maxLines: 1,
+                            style: AppTheme.font(
+                              fontSize: 27,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: 0.6,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'VND',
+                            style: AppTheme.font(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: cardAccentHighlight,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'VND',
-                        style: AppTheme.font(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.bottomBarCyan, // Cyan highlight
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
 
                   const SizedBox(height: 18),
@@ -333,27 +371,34 @@ class BalanceCard extends StatelessWidget {
 
                   // HÀNG 4: 4 NÚT THAO TÁC NHANH CHUẨN NGÂN HÀNG SỐ
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _buildBankingActionButton(
-                        icon: CupertinoIcons.paperplane_fill,
-                        label: 'Chuyển tiền',
-                        onTap: onTransfer,
+                      Expanded(
+                        child: _buildBankingActionButton(
+                          icon: CupertinoIcons.paperplane_fill,
+                          label: 'Chuyển tiền',
+                          onTap: onTransfer,
+                        ),
                       ),
-                      _buildBankingActionButton(
-                        icon: CupertinoIcons.arrow_down_circle_fill,
-                        label: 'Nạp tiền',
-                        onTap: onDeposit,
+                      Expanded(
+                        child: _buildBankingActionButton(
+                          icon: CupertinoIcons.arrow_down_circle_fill,
+                          label: 'Nạp tiền',
+                          onTap: onDeposit,
+                        ),
                       ),
-                      _buildBankingActionButton(
-                        icon: CupertinoIcons.arrow_up_circle_fill,
-                        label: 'Rút tiền',
-                        onTap: onWithdraw,
+                      Expanded(
+                        child: _buildBankingActionButton(
+                          icon: CupertinoIcons.arrow_up_circle_fill,
+                          label: 'Rút tiền',
+                          onTap: onWithdraw,
+                        ),
                       ),
-                      _buildBankingActionButton(
-                        icon: CupertinoIcons.qrcode_viewfinder,
-                        label: 'Mã QR',
-                        onTap: onQr,
+                      Expanded(
+                        child: _buildBankingActionButton(
+                          icon: CupertinoIcons.qrcode_viewfinder,
+                          label: 'Mã QR',
+                          onTap: onQr,
+                        ),
                       ),
                     ],
                   ),
@@ -375,7 +420,7 @@ class BalanceCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
         child: Column(
           children: [
             Container(
@@ -403,13 +448,17 @@ class BalanceCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 7),
-            Text(
-              label,
-              style: AppTheme.font(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.2,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: AppTheme.font(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
+                ),
               ),
             ),
           ],

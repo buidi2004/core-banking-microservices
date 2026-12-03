@@ -7,6 +7,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bill_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
@@ -89,8 +90,8 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
     return CupertinoIcons.square_list_fill;
   }
 
-  Color _getServiceColor() {
-    return AppColors.primary;
+  Color _getServiceColor(SenThemeTokens tokens) {
+    return tokens.brandPrimaryText;
   }
 
   Future<void> _onBiometricPressed() async {
@@ -221,6 +222,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final hasEnoughBalance = _walletBalance >= widget.amount;
 
     return Scaffold(
@@ -242,10 +244,10 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     colors: [
-                      AppColors.royalBlue,
-                      AppColors.primaryDark,
+                      tokens.balanceCardColors[0],
+                      tokens.balanceCardColors[1],
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -253,7 +255,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.bottomBarGlow.withOpacity(0.3),
+                      color: tokens.buttonShadow.withValues(alpha: 0.3),
                       blurRadius: 16,
                       offset: const Offset(0, 6),
                     ),
@@ -269,7 +271,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
+                            color: Colors.black.withValues(alpha: 0.1),
                             blurRadius: 8,
                             offset: const Offset(0, 3),
                           ),
@@ -278,7 +280,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                       child: Center(
                         child: Icon(
                           _getServiceIcon(),
-                          color: _getServiceColor(),
+                          color: _getServiceColor(tokens),
                           size: 28,
                         ),
                       ),
@@ -350,7 +352,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.displayMedium(
-                                      color: AppColors.primaryText)
+                                      color: tokens.brandPrimaryText)
                                   .copyWith(fontWeight: FontWeight.w900),
                             ),
                           ),
@@ -364,7 +366,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                           child: Text(
                             'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(widget.amount)} đồng',
                             style: AppTypography.bodySmall(
-                                    color: AppColors.primaryText)
+                                    color: tokens.brandPrimaryText)
                                 .copyWith(
                               fontStyle: FontStyle.italic,
                               fontWeight: FontWeight.w600,
@@ -393,11 +395,11 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                             width: 42,
                             height: 42,
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withOpacity(0.12),
+                              color: tokens.brandPrimary.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(CupertinoIcons.creditcard_fill,
-                                color: AppColors.primaryText, size: 22),
+                            child: Icon(CupertinoIcons.creditcard_fill,
+                                color: tokens.brandPrimaryText, size: 22),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -431,7 +433,8 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                           if (!hasEnoughBalance && !_isLoadingBalance)
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primaryDark,
+                                backgroundColor: tokens.resolvedElevatedBg,
+                                foregroundColor: tokens.resolvedElevatedFg,
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 12, vertical: 6),
                                 minimumSize: const Size(0, 44),
@@ -442,7 +445,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                               child: const Text('Nạp thêm',
                                   style: TextStyle(
                                       fontSize: 11,
-                                      color: AppColors.textPrimaryLight)),
+                                      fontWeight: FontWeight.w700)),
                             )
                           else
                             const Icon(CupertinoIcons.checkmark_circle_fill,
@@ -454,13 +457,13 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Row(
                               children: [
                                 Icon(CupertinoIcons.arrow_2_circlepath_circle,
-                                    color: AppColors.primaryText, size: 18),
-                                SizedBox(width: 8),
-                                Expanded(
+                                    color: tokens.brandPrimaryText, size: 18),
+                                const SizedBox(width: 8),
+                                const Expanded(
                                   child: Text('Tự động trừ tiền kỳ tiếp theo',
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -473,7 +476,7 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                           ),
                           Switch.adaptive(
                             value: _autoDebit,
-                            activeTrackColor: AppColors.primary,
+                            activeTrackColor: tokens.brandPrimary,
                             onChanged: (v) => setState(() => _autoDebit = v),
                           ),
                         ],
@@ -509,11 +512,11 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
               const SizedBox(height: 16),
 
               if (_isSubmitting)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
                   child: Center(
                       child: CircularProgressIndicator(
-                          color: AppColors.primaryLight)),
+                          color: tokens.brandPrimary)),
                 )
               else
                 CustomPinNumpad(
@@ -533,10 +536,10 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.06),
+                  color: tokens.brandPrimary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(12),
-                  border:
-                      Border.all(color: AppColors.primary.withOpacity(0.15)),
+                  border: Border.all(
+                      color: tokens.brandPrimary.withValues(alpha: 0.15)),
                 ),
                 child: const Row(
                   children: [

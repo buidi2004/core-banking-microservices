@@ -7,6 +7,7 @@ import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
@@ -144,50 +145,53 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.all(24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                      color: AppColors.textMutedLight.withOpacity(0.3),
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Row(
-                children: [
-                  Icon(CupertinoIcons.exclamationmark_triangle_fill,
-                      color: AppColors.errorText, size: 28),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Yêu Cầu Tra Soát Giao Dịch',
-                            style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primaryText)),
-                        Text('Quy trình xử lý theo Thông tư 28/2019/TT-NHNN',
-                            style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondaryLight)),
-                      ],
-                    ),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: AppColors.textMutedLight.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(12)),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Icon(CupertinoIcons.exclamationmark_triangle_fill,
+                        color: AppColors.errorText, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Yêu Cầu Tra Soát Giao Dịch',
+                              style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: tokens.brandPrimaryText)),
+                          const Text(
+                              'Quy trình xử lý theo Thông tư 28/2019/TT-NHNN',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondaryLight)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 16),
               Text('Mã giao dịch tra soát: $txId',
                   style: const TextStyle(
@@ -221,7 +225,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             ],
           ),
         ),
-      ),
+      );
+      },
     );
   }
 
@@ -265,8 +270,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           ),
           child: Row(
             children: [
-              const Icon(CupertinoIcons.arrow_right_circle,
-                  size: 16, color: AppColors.primaryText),
+              Icon(CupertinoIcons.arrow_right_circle,
+                  size: 16, color: SenThemeTokens.of(ctx).brandPrimaryText),
               const SizedBox(width: 10),
               Expanded(
                   child: Text(text,
@@ -373,8 +378,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                     color: Colors.white,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                        color: AppColors.bottomBarCyan
-                                            .withOpacity(0.5)),
+                                        color: SenThemeTokens.of(context)
+                                            .accentGlow
+                                            .withValues(alpha: 0.5)),
                                   ),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(8),
@@ -387,7 +393,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                const Flexible(
+                                Flexible(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -396,9 +402,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13,
-                                              color: AppColors.primaryText,
+                                              color: SenThemeTokens.of(context)
+                                                  .brandPrimaryText,
                                               letterSpacing: 0.5)),
-                                      Text('NGÂN HÀNG SỐ VIỆT NAM',
+                                      const Text('NGÂN HÀNG SỐ VIỆT NAM',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -417,14 +424,16 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: AppColors.bottomBarCyan.withOpacity(0.12),
+                              color: SenThemeTokens.of(context)
+                                  .buttonSecondaryBg,
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Text('NAPAS 24/7',
+                            child: Text('NAPAS 24/7',
                                 style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.primaryText)),
+                                    color: SenThemeTokens.of(context)
+                                        .brandPrimaryText)),
                           ),
                         ],
                       ),
@@ -539,11 +548,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                     textAlign: TextAlign.end,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
-                                        color: AppColors.primaryText,
-                                        fontFeatures: [
+                                        color: SenThemeTokens.of(context)
+                                            .brandPrimaryText,
+                                        fontFeatures: const [
                                           FontFeature.tabularFigures(),
                                         ]),
                                   ),
@@ -587,8 +597,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                 border:
                                     Border.all(color: AppColors.borderSubtle),
                               ),
-                              child: const Icon(CupertinoIcons.qrcode,
-                                  size: 38, color: AppColors.primaryText),
+                              child: Icon(CupertinoIcons.qrcode,
+                                  size: 38,
+                                  color: SenThemeTokens.of(context)
+                                      .brandPrimaryText),
                             ),
                             const SizedBox(width: 12),
                             const Expanded(
@@ -652,7 +664,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                       size: 16,
                       color: _isBeneficiarySaved
                           ? AppColors.emeraldGreenLight
-                          : AppColors.primaryLight,
+                          : SenThemeTokens.of(context).brandPrimaryText,
                     ),
                     label: Text(
                       _isBeneficiarySaved
@@ -662,7 +674,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                           fontSize: 13,
                           color: _isBeneficiarySaved
                               ? AppColors.emeraldGreenLight
-                              : AppColors.primaryLight),
+                              : SenThemeTokens.of(context).brandPrimaryText),
                     ),
                   ),
                 ),
@@ -677,11 +689,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                         side: const BorderSide(color: AppColors.borderSubtle),
                       ),
                       onPressed: () => _downloadReceipt(txId),
-                      icon: const Icon(CupertinoIcons.arrow_down_doc_fill,
-                          size: 18, color: AppColors.primaryLight),
-                      label: const Text('Tải file PDF',
+                      icon: Icon(CupertinoIcons.arrow_down_doc_fill,
+                          size: 18,
+                          color: SenThemeTokens.of(context).brandPrimaryText),
+                      label: Text('Tải file PDF',
                           style: TextStyle(
-                              color: AppColors.primaryText, fontSize: 13)),
+                              color: SenThemeTokens.of(context)
+                                  .brandPrimaryText,
+                              fontSize: 13)),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -741,13 +756,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   Expanded(
                     child: TextButton.icon(
                       onPressed: () => context.go('/'),
-                      icon: const Icon(CupertinoIcons.house_fill,
-                          size: 16, color: AppColors.primaryLight),
-                      label: const Text('Về Trang Chủ',
+                      icon: Icon(CupertinoIcons.house_fill,
+                          size: 16,
+                          color: SenThemeTokens.of(context).brandPrimaryText),
+                      label: Text('Về Trang Chủ',
                           style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.primaryText)),
+                              color: SenThemeTokens.of(context)
+                                  .brandPrimaryText)),
                     ),
                   ),
                 ],
@@ -796,7 +813,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                     color: isHighlight
                         ? AppColors.successTextLight
                         : (isBold
-                            ? AppColors.primaryDark
+                            ? SenThemeTokens.of(context).brandPrimaryText
                             : AppColors.textPrimaryLight),
                   ),
                 ),
@@ -809,8 +826,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                       SnackBar(content: Text('Đã sao chép: $value')),
                     );
                   },
-                  child: const Icon(CupertinoIcons.doc_on_doc,
-                      size: 14, color: AppColors.primaryText),
+                  child: Icon(CupertinoIcons.doc_on_doc,
+                      size: 14,
+                      color: SenThemeTokens.of(context).brandPrimaryText),
                 ),
               ],
             ],

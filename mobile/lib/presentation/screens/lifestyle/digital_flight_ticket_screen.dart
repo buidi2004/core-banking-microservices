@@ -2,8 +2,8 @@ import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import '../../widgets/glass_back_button.dart';
 
@@ -99,8 +99,8 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Icon(CupertinoIcons.airplane,
-                  size: 54, color: AppColors.primary),
+              Icon(CupertinoIcons.airplane,
+                  size: 54, color: SenThemeTokens.of(ctx).brandPrimary),
               const SizedBox(height: 12),
               Text(
                 'XÁC NHẬN VÉ MÁY BAY SỐ',
@@ -144,6 +144,10 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(ctx),
                       style: OutlinedButton.styleFrom(
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).buttonOutlinedFg,
+                        side: BorderSide(
+                            color: SenThemeTokens.of(ctx).buttonOutlinedBorder),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -168,7 +172,10 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                         );
                       },
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedBg,
+                        foregroundColor:
+                            SenThemeTokens.of(ctx).resolvedElevatedFg,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
@@ -199,7 +206,9 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
             fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: isHighlight ? 15 : 13,
             fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
-            color: isHighlight ? AppColors.primary : const Color(0xFF1E293B),
+            color: isHighlight
+                ? SenThemeTokens.of(context).brandPrimaryText
+                : const Color(0xFF1E293B),
           ),
         ),
       ],
@@ -208,6 +217,7 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: const Color(0xFFFFFDF9),
       appBar: AppBar(
@@ -225,23 +235,24 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
+              color: tokens.buttonSecondaryBg,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                  color: AppColors.primary.withOpacity(0.3), width: 0.5),
+                  color: tokens.brandPrimary.withValues(alpha: 0.3),
+                  width: 0.5),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(CupertinoIcons.qrcode_viewfinder,
-                    size: 14, color: AppColors.primary),
-                SizedBox(width: 4),
+                    size: 14, color: tokens.brandPrimaryText),
+                const SizedBox(width: 4),
                 Text(
                   'E-Ticket IATA',
                   style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary),
+                      color: tokens.brandPrimaryText),
                 ),
               ],
             ),
@@ -391,16 +402,17 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
+                                color: tokens.buttonSecondaryBg,
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                    color: AppColors.primary.withOpacity(0.2),
+                                    color: tokens.brandPrimary
+                                        .withValues(alpha: 0.2),
                                     width: 0.8),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                   CupertinoIcons.arrow_right_arrow_left,
                                   size: 18,
-                                  color: AppColors.primary),
+                                  color: tokens.brandPrimaryText),
                             ),
                           ),
                           Expanded(
@@ -502,15 +514,15 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 4),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFEFF6FF),
+                                        color: tokens.buttonSecondaryBg,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Text(
                                         flight['flightNo'] as String,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,
-                                            color: AppColors.primary),
+                                            color: tokens.brandPrimaryText),
                                       ),
                                     ),
                                     const SizedBox(width: 8),
@@ -605,7 +617,10 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                                 FilledButton(
                                   onPressed: () => _bookFlight(flight),
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
+                                    backgroundColor: SenThemeTokens.of(context)
+                                        .resolvedElevatedBg,
+                                    foregroundColor: SenThemeTokens.of(context)
+                                        .resolvedElevatedFg,
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 18, vertical: 10),
                                     shape: RoundedRectangleBorder(
@@ -650,8 +665,8 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                         children: [
                           Row(
                             children: [
-                              const Icon(CupertinoIcons.airplane,
-                                  size: 20, color: AppColors.primary),
+                              Icon(CupertinoIcons.airplane,
+                                  size: 20, color: tokens.brandPrimary),
                               const SizedBox(width: 8),
                               Text(
                                 'BOARDING PASS',
@@ -695,17 +710,17 @@ class _DigitalFlightTicketScreenState extends State<DigitalFlightTicketScreen> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      const Row(
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('CHUYẾN BAY / GHẾ',
+                          const Text('CHUYẾN BAY / GHẾ',
                               style: TextStyle(
                                   fontSize: 11, color: Color(0xFF64748B))),
                           Text('VN-242 • Ghế 14A',
                               style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.primary)),
+                                  color: tokens.brandPrimaryText)),
                         ],
                       ),
                       const SizedBox(height: 8),

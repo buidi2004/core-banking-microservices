@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/money_request_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
@@ -96,8 +97,10 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primaryText),
+      builder: (ctx) => Center(
+        child: CircularProgressIndicator(
+          color: SenThemeTokens.of(ctx).accentGlow,
+        ),
       ),
     );
 
@@ -136,68 +139,74 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceLight,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(CupertinoIcons.checkmark_seal_fill,
-                color: AppColors.successTextLight),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text('Đã tạo yêu cầu!',
+      builder: (ctx) {
+        final dialogTokens = SenThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: AppColors.surfaceLight,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(CupertinoIcons.checkmark_seal_fill,
+                  color: AppColors.successTextLight),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text('Đã tạo yêu cầu!',
+                    style: TextStyle(
+                        color: AppColors.textPrimaryLight,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _isGroupSplit
+                    ? 'Yêu cầu chia tiền nhóm ($_splitMemberCount người, mỗi người ${CurrencyFormatter.formatVND(_eachPersonAmount(_amountCtrl.text))}) đã được khởi tạo.'
+                    : 'Yêu cầu chuyển ${CurrencyFormatter.formatVND(total)} đã gửi tới $target.',
+                style: const TextStyle(
+                    color: AppColors.textSecondaryLight, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: Icon(CupertinoIcons.qrcode,
+                    color: dialogTokens.brandPrimaryText, size: 80),
+              ),
+              const SizedBox(height: 8),
+              const Center(
+                child: Text('Đã sao chép link thanh toán vào bộ nhớ đệm',
+                    style: TextStyle(
+                        fontSize: 12, color: AppColors.textMutedLight)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/transfer');
+                }
+              },
+              child: Text('Đóng',
                   style: TextStyle(
-                      color: AppColors.textPrimaryLight,
-                      fontSize: 18,
+                      color: dialogTokens.brandPrimaryText,
                       fontWeight: FontWeight.bold)),
             ),
           ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _isGroupSplit
-                  ? 'Yêu cầu chia tiền nhóm ($_splitMemberCount người, mỗi người ${CurrencyFormatter.formatVND(_eachPersonAmount(_amountCtrl.text))}) đã được khởi tạo.'
-                  : 'Yêu cầu chuyển ${CurrencyFormatter.formatVND(total)} đã gửi tới $target.',
-              style: const TextStyle(
-                  color: AppColors.textSecondaryLight, height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            const Center(
-              child: Icon(CupertinoIcons.qrcode,
-                  color: AppColors.primaryText, size: 80),
-            ),
-            const SizedBox(height: 8),
-            const Center(
-              child: Text('Đã sao chép link thanh toán vào bộ nhớ đệm',
-                  style:
-                      TextStyle(fontSize: 12, color: AppColors.textMutedLight)),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/transfer');
-              }
-            },
-            child: const Text('Đóng',
-                style: TextStyle(
-                    color: AppColors.primaryText, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -209,13 +218,13 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
           IconButton(
             tooltip: 'Mã QR của tôi',
             icon:
-                const Icon(CupertinoIcons.qrcode, color: AppColors.primaryText),
+                Icon(CupertinoIcons.qrcode, color: tokens.brandPrimaryText),
             onPressed: () => context.push('/my-qr'),
           ),
           IconButton(
             tooltip: 'Chuyển tiền',
-            icon: const Icon(CupertinoIcons.paperplane_fill,
-                color: AppColors.primaryText),
+            icon: Icon(CupertinoIcons.paperplane_fill,
+                color: tokens.brandPrimaryText),
             onPressed: () => context.push('/transfer'),
           ),
         ],
@@ -228,33 +237,44 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Segmented Choice: Cá nhân / Chia nhóm
-              Row(
-                children: [
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const Center(child: Text('Nhắc nợ cá nhân')),
-                      selected: !_isGroupSplit,
-                      onSelected: (val) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _isGroupSplit = false);
-                      },
-                      selectedColor: AppColors.primaryDark,
-                    ),
+              // Segmented Choice: Cá nhân / Chia nhóm (vỏ kính HIG + tương phản đạt WCAG AA)
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.borderLight,
+                    width: 0.8,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const Center(child: Text('Chia tiền nhóm')),
-                      selected: _isGroupSplit,
-                      onSelected: (val) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _isGroupSplit = true);
+                ),
+                child: Row(
+                  children: [
+                    _buildModeSegment(
+                      label: 'Nhắc nợ cá nhân',
+                      isSelected: !_isGroupSplit,
+                      tokens: tokens,
+                      onTap: () {
+                        if (_isGroupSplit) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _isGroupSplit = false);
+                        }
                       },
-                      selectedColor: AppColors.primaryDark,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    _buildModeSegment(
+                      label: 'Chia tiền nhóm',
+                      isSelected: _isGroupSplit,
+                      tokens: tokens,
+                      onTap: () {
+                        if (!_isGroupSplit) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _isGroupSplit = true);
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 20),
 
@@ -269,8 +289,8 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                       color: AppColors.textPrimaryLight,
                       fontWeight: FontWeight.w600),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(CupertinoIcons.person_fill,
-                        color: AppColors.primaryText),
+                    prefixIcon: Icon(CupertinoIcons.person_fill,
+                        color: tokens.brandPrimaryText),
                     hintText: 'Nhập số điện thoại người cần nhắc nợ',
                     hintStyle: const TextStyle(color: AppColors.textMutedLight),
                     filled: true,
@@ -285,8 +305,8 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                             const BorderSide(color: AppColors.borderLight)),
                     focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                            color: AppColors.primaryDark, width: 1.5)),
+                        borderSide: BorderSide(
+                            color: tokens.brandPrimary, width: 1.5)),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -305,7 +325,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                       children: [
                         Text('$_splitMemberCount người',
                             style: AppTypography.titleMedium(
-                                    color: AppColors.primaryLight)
+                                    color: tokens.brandPrimaryText)
                                 .copyWith(fontWeight: FontWeight.bold)),
                         Row(
                           children: [
@@ -320,8 +340,8 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                                   : null,
                             ),
                             IconButton(
-                              icon: const Icon(CupertinoIcons.plus_circle_fill,
-                                  color: AppColors.primaryText),
+                              icon: Icon(CupertinoIcons.plus_circle_fill,
+                                  color: tokens.brandPrimaryText),
                               onPressed: () {
                                 HapticFeedback.selectionClick();
                                 setState(() => _splitMemberCount++);
@@ -343,12 +363,12 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
               TextField(
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
-                style: AppTypography.displaySmall(color: AppColors.primaryLight)
+                style: AppTypography.displaySmall(color: tokens.brandPrimaryText)
                     .copyWith(fontWeight: FontWeight.bold),
                 decoration: InputDecoration(
                   suffixText: 'đ',
-                  suffixStyle: const TextStyle(
-                      color: AppColors.primaryLight,
+                  suffixStyle: TextStyle(
+                      color: tokens.brandPrimaryText,
                       fontSize: 24,
                       fontWeight: FontWeight.bold),
                   filled: true,
@@ -363,8 +383,8 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                           const BorderSide(color: AppColors.borderLight)),
                   focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(
-                          color: AppColors.primaryDark, width: 1.5)),
+                      borderSide: BorderSide(
+                          color: tokens.brandPrimary, width: 1.5)),
                 ),
               ),
 
@@ -384,7 +404,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                           child: Text(
                             'Bằng chữ: $words đồng',
                             style: AppTypography.bodySmall(
-                                    color: AppColors.primaryLight)
+                                    color: tokens.brandPrimaryText)
                                 .copyWith(
                               fontStyle: FontStyle.italic,
                               fontWeight: FontWeight.w600,
@@ -493,8 +513,8 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                     color: AppColors.textPrimaryLight,
                     fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(CupertinoIcons.chat_bubble_text_fill,
-                      color: AppColors.primaryText),
+                  prefixIcon: Icon(CupertinoIcons.chat_bubble_text_fill,
+                      color: tokens.brandPrimaryText),
                   hintText: 'Nhập lý do nhắc nợ / chia tiền',
                   hintStyle: const TextStyle(color: AppColors.textMutedLight),
                   filled: true,
@@ -509,8 +529,8 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                           const BorderSide(color: AppColors.borderLight)),
                   focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(
-                          color: AppColors.primaryDark, width: 1.5)),
+                      borderSide: BorderSide(
+                          color: tokens.brandPrimary, width: 1.5)),
                 ),
               ),
 
@@ -519,13 +539,17 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                  ),
                   onPressed: _isSubmitting ? null : _handleCreateRequest,
                   child: _isSubmitting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
+                              color: tokens.resolvedElevatedFg, strokeWidth: 2))
                       : Text(_isGroupSplit
                           ? 'Tạo liên kết chia tiền nhóm'
                           : 'Gửi yêu cầu chuyển tiền'),
@@ -590,6 +614,46 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
 
               const SizedBox(height: 20),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeSegment({
+    required String label,
+    required bool isSelected,
+    required SenThemeTokens tokens,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minHeight: 44),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? tokens.chipSelectedBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: isSelected
+                ? Border.all(color: tokens.chipSelectedBorder, width: 0.8)
+                : null,
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: isSelected
+                  ? tokens.chipSelectedFg
+                  : AppColors.textPrimaryLight,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

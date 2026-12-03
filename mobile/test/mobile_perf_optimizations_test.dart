@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +16,7 @@ import 'package:sen_hong_bank/core/network/dio_client.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
+import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
@@ -22,14 +25,22 @@ import 'package:sen_hong_bank/data/datasources/remote/promotion_remote_datasourc
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/routes/smooth_page_transitions_builder.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/forgot_password_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/auth/login_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/bills/bill_confirm_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/bills/quick_loan_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/history/transaction_history_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/home/home_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/home/notifications_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/lifestyle/vua_xo_so_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/more/more_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/promotions/promotions_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/animated_hint_ticker.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
 import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
+import 'package:sen_hong_bank/presentation/widgets/glass_over_image.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_hong_smart_sliver_app_bar.dart';
 import 'package:sen_hong_bank/presentation/widgets/shader_background.dart';
 import 'package:sen_hong_bank/presentation/widgets/user_avatar_widget.dart';
@@ -75,7 +86,8 @@ class _CountingFakeAdapter implements HttpClientAdapter {
             (i) => {
               'id': 'notif-$i',
               'title': 'Biến động số dư #$i',
-              'content': 'Tài khoản: 0976019781\nPS: +500.000 VND\nSD: 15.500.000 VND',
+              'content':
+                  'Tài khoản: 0976019781\nPS: +500.000 VND\nSD: 15.500.000 VND',
               'isRead': i > 2,
               'createdAt': '2026-12-01T10:00:00Z',
             },
@@ -84,7 +96,10 @@ class _CountingFakeAdapter implements HttpClientAdapter {
         },
       });
     }
-    return _jsonBody({'success': true, 'data': {'unread': 0}});
+    return _jsonBody({
+      'success': true,
+      'data': {'unread': 0}
+    });
   }
 
   ResponseBody _jsonBody(Map<String, dynamic> map) {
@@ -176,7 +191,8 @@ void main() {
     expect(childBuildCount, equals(initialBuilds));
   });
 
-  testWidgets('UserAvatarWidget uses gaplessPlayback and cacheWidth for data URI',
+  testWidgets(
+      'UserAvatarWidget uses gaplessPlayback and cacheWidth for data URI',
       (WidgetTester tester) async {
     // 1x1 transparent PNG
     final pngBytes = base64Decode(
@@ -284,7 +300,8 @@ void main() {
     expect(builder.frameRate, const FrameRate(30));
   });
 
-  test('AuthRemoteDataSource.logoutImmediate returns without waiting on slow network',
+  test(
+      'AuthRemoteDataSource.logoutImmediate returns without waiting on slow network',
       () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -304,7 +321,8 @@ void main() {
     expect(await local.getRefreshToken(), isNull);
   });
 
-  testWidgets('SmoothFintechPageTransitionsBuilder does not rebuild child on status change',
+  testWidgets(
+      'SmoothFintechPageTransitionsBuilder does not rebuild child on status change',
       (WidgetTester tester) async {
     int childBuildCount = 0;
     final routeAnim = AnimationController(
@@ -497,7 +515,8 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  test('AuthRemoteDataSource.login only calls POST /auth/login without blocking /users/me or /wallets/me',
+  test(
+      'AuthRemoteDataSource.login only calls POST /auth/login without blocking /users/me or /wallets/me',
       () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -538,7 +557,8 @@ void main() {
     expect(await local.getFullName(), equals('Fast Login User'));
   });
 
-  test('NotificationRemoteDataSource coalesces concurrent sharedDio page and unreadCount calls',
+  test(
+      'NotificationRemoteDataSource coalesces concurrent sharedDio page and unreadCount calls',
       () async {
     final previousAdapter = DioClient.sharedDio.httpClientAdapter;
     final countingAdapter = _CountingFakeAdapter();
@@ -558,7 +578,8 @@ void main() {
     expect(countingAdapter.getCount, equals(2));
   });
 
-  testWidgets('NotificationsScreen.prefetchBalanceNotifications populates cache for 0ms mount',
+  testWidgets(
+      'NotificationsScreen.prefetchBalanceNotifications populates cache for 0ms mount',
       (WidgetTester tester) async {
     NotificationsScreen.resetCacheForTest();
     final origAdapter = DioClient.sharedDio.httpClientAdapter;
@@ -597,6 +618,438 @@ void main() {
     expect(find.byType(ListView), findsOneWidget);
     expect(find.text('Biến động số dư #0'), findsOneWidget);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'GlassOverImage isolates foreground in RepaintBoundary and bounds ResizeImage cacheWidth',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GlassOverImage.asset(
+            imagePath: 'assets/images/senbank_hero_banner.jpg',
+            width: 240,
+            height: 140,
+            blurSigma: 20,
+            content: const Text('Glass Card Label'),
+          ),
+        ),
+      ),
+    );
+
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(image.image, isA<ResizeImage>());
+    expect(image.gaplessPlayback, isTrue);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Glass Card Label'),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('VuaXoSoScreen cancels 70ms simulation timer safely on dispose',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(const MaterialApp(home: VuaXoSoScreen()));
+    await tester.pumpAndSettle();
+
+    final simButton = find.text('Quay thử');
+    await tester.ensureVisible(simButton);
+    await tester.tap(simButton);
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(find.text('Đang quay...'), findsOneWidget);
+
+    // Unmount mid-simulation; must cancel Timer cleanly without pending-timer failure
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 200));
+  });
+
+  testWidgets('PromotionsScreen uses CustomScrollView on primary tab',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(const MaterialApp(home: PromotionsScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byType(CustomScrollView), findsOneWidget);
+  });
+
+  testWidgets(
+      'MoreScreen filters catalog via scoped ValueNotifier without breaking search',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(const MaterialApp(home: MoreScreen()));
+    await tester.pumpAndSettle();
+
+    final searchField = find.byType(CupertinoSearchTextField);
+    await tester.enterText(searchField, 'nfc');
+    await tester.pump();
+    expect(find.textContaining('KẾT QUẢ TÌM KIẾM'), findsOneWidget);
+    expect(find.text('Xác thực Chip CCCD (NFC)'), findsOneWidget);
+
+    await tester.enterText(searchField, '');
+    await tester.pump();
+    expect(find.text('Tiện ích trọng tâm'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ChatbotLottieAvatar pauses playback when keyboard viewInsets open or TickerMode disabled',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(),
+        child: TickerMode(
+          enabled: true,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: ChatbotLottieAvatar(size: 40),
+          ),
+        ),
+      ),
+    );
+    expect(tester.widget<LottieBuilder>(find.byType(LottieBuilder)).animate,
+        isTrue);
+
+    // Keyboard opens
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(viewInsets: EdgeInsets.only(bottom: 300)),
+        child: TickerMode(
+          enabled: true,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: ChatbotLottieAvatar(size: 40),
+          ),
+        ),
+      ),
+    );
+    expect(tester.widget<LottieBuilder>(find.byType(LottieBuilder)).animate,
+        isFalse);
+
+    // TickerMode disabled
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(),
+        child: TickerMode(
+          enabled: false,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: ChatbotLottieAvatar(size: 40),
+          ),
+        ),
+      ),
+    );
+    expect(tester.widget<LottieBuilder>(find.byType(LottieBuilder)).animate,
+        isFalse);
+  });
+
+  testWidgets(
+      'AnimatedServiceIcon isolates active gleam ShaderMask in RepaintBoundary and unmounts TweenAnimationBuilder when settled',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AnimatedServiceIcon(
+            motion: ServiceIconMotion.pulsePop,
+            entranceGleam: true,
+            child: SizedBox(width: 28, height: 28),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.byType(ShaderMask), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.byType(ShaderMask),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsWidgets,
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
+  });
+
+  testWidgets(
+      'LoginBackgroundNotifier default backdrop uses precache-matched 384x384 ResizeImage without Opacity saveLayer',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SizedBox.expand(
+          child: LoginBackgroundNotifier.buildBackdrop(
+            LoginBackgroundNotifier.defaultAssetPath,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(Opacity), findsNothing);
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(image.image, isA<ResizeImage>());
+    final resized = image.image as ResizeImage;
+    expect(resized.width, equals(384));
+    expect(resized.height, equals(384));
+  });
+
+  testWidgets(
+      'LoginScreen groups Liquid Glass panels in GlassBackdropGroup and toggles password obscureText cleanly',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      LiquidGlassWidgets.wrap(
+        adaptiveQuality: false,
+        theme: AppTheme.glassTheme,
+        child: const MaterialApp(home: LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(GlassBackdropGroup), findsAtLeastNWidgets(1));
+    final glassCards = tester.widgetList<GlassContainer>(
+      find.byType(GlassContainer),
+    );
+    expect(glassCards.length, greaterThanOrEqualTo(2));
+    for (final card in glassCards) {
+      expect(card.useOwnLayer, isTrue);
+      expect(card.quality, GlassQuality.premium);
+      expect(card.settings, equals(kGlassCardClearMaterial));
+    }
+
+    final pwdFieldFinder = find.widgetWithText(TextField, 'Mật khẩu');
+    expect(tester.widget<TextField>(pwdFieldFinder).obscureText, isTrue);
+
+    await tester.tap(find.byType(MorphEyeButton));
+    await tester.pump();
+    expect(tester.widget<TextField>(pwdFieldFinder).obscureText, isFalse);
+  });
+
+  testWidgets(
+      'SettingsScreen uses lazy CustomScrollView without BackdropFilter body cards and preserves studio tab & switch state across scroll',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      LiquidGlassWidgets.wrap(
+        adaptiveQuality: false,
+        theme: AppTheme.glassTheme,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Uses lazy CustomScrollView + SliverList instead of eager ListView
+    final customScroll = find.descendant(
+      of: find.byType(SettingsScreen),
+      matching: find.byType(CustomScrollView),
+    );
+    expect(customScroll, findsOneWidget);
+    expect(
+      find.descendant(of: customScroll, matching: find.byType(SliverList)),
+      findsOneWidget,
+    );
+
+    // Body cards omit expensive GlassCard / BackdropFilter shader passes during scroll,
+    // while AppBar retains GlassBackButton.
+    expect(find.byType(GlassBackButton), findsOneWidget);
+    expect(
+      find.descendant(of: customScroll, matching: find.byType(GlassCard)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: customScroll, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: customScroll, matching: find.byType(RepaintBoundary)),
+      findsAtLeastNWidgets(2),
+    );
+
+    // Bottom section is lazily unbuilt at initial scroll offset
+    expect(
+      find.text('Cấu hình Mạng & API Core Banking'),
+      findsNothing,
+    );
+
+    // Switch AppearanceSettingsStudio to Tab 1 ('Hero Trang chủ')
+    final scrollable = find.descendant(
+      of: find.byType(SettingsScreen),
+      matching: find.byType(Scrollable),
+    );
+    final studioTab1 = find.byKey(const ValueKey('appearance_studio_tab_1'));
+    await tester.scrollUntilVisible(studioTab1, 200, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    await tester.tap(studioTab1);
+    await tester.pumpAndSettle();
+    expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+
+    // Scroll down to Experience section and toggle notification switch
+    final soundTitle = find.text('Âm thanh biến động số dư (Ting Ting)');
+    await tester.scrollUntilVisible(soundTitle, 250, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    final soundRow = find.ancestor(of: soundTitle, matching: find.byType(Row)).first;
+    final soundSwitchFinder = find.descendant(
+      of: soundRow,
+      matching: find.byType(CupertinoSwitch),
+    );
+    expect(tester.widget<CupertinoSwitch>(soundSwitchFinder).value, isTrue);
+    await tester.tap(soundSwitchFinder);
+    await tester.pump();
+    expect(tester.widget<CupertinoSwitch>(soundSwitchFinder).value, isFalse);
+
+    // Scroll all the way to bottom (recycling studio out of cache) then back up
+    await tester.scrollUntilVisible(
+      find.text('Cấu hình Mạng & API Core Banking'),
+      300,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('6 MẪU HERO SENBANK & VIỆT NAM'),
+      -300,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+
+    await tester.scrollUntilVisible(soundTitle, 250, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CupertinoSwitch>(soundSwitchFinder).value, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'HomeScreen navigates on VERY FIRST tap for top overlapping hero cards, lifestyle grid, header bell, and AI FAB',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prevAdapter = DioClient.sharedDio.httpClientAdapter;
+    DioClient.sharedDio.httpClientAdapter = _CountingFakeAdapter();
+    addTearDown(() {
+      DioClient.sharedDio.httpClientAdapter = prevAdapter;
+    });
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const HomeScreen(showPromoPopupOnEnter: false),
+        ),
+        for (final path in const [
+          '/transfer',
+          '/bills/phone-recharge',
+          '/vua-xo-so',
+          '/all-services',
+          '/notifications',
+          '/support/live-chat',
+        ])
+          GoRoute(
+            path: path,
+            builder: (_, __) => Scaffold(body: Text('DEST:$path')),
+          ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      LiquidGlassWidgets.wrap(
+        adaptiveQuality: false,
+        theme: AppTheme.glassTheme,
+        child: MaterialApp.router(
+          theme: AppTheme.lightTheme,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    Future<void> holdTapAndAssertRoute(Offset pos, String expectedPath) async {
+      final g = await tester.startGesture(pos);
+      await tester.pump(const Duration(milliseconds: 40));
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('DEST:$expectedPath'), findsOneWidget,
+          reason: 'Expected first tap to open $expectedPath');
+      router.pop();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
+    // 1. Top 12dp of "Chuyển tiền" card (previously dead-zone from -24dp sliver overlap!)
+    final transferCardTop =
+        tester.getTopLeft(find.text('Chuyển tiền')) + const Offset(10, -4);
+    await holdTapAndAssertRoute(transferCardTop, '/transfer');
+
+    // 2. "Nạp ĐT" card (SoftPressScale tap #1)
+    await holdTapAndAssertRoute(
+      tester.getCenter(find.text('Nạp ĐT')),
+      '/bills/phone-recharge',
+    );
+
+    // 3. Bell icon in VietnamHeroHeader
+    await holdTapAndAssertRoute(
+      tester.getCenter(find.byIcon(CupertinoIcons.bell_fill)),
+      '/notifications',
+    );
+
+    // 4. Floating AI Assistant CTA (SoftPressScale)
+    await holdTapAndAssertRoute(
+      tester.getCenter(find.byType(ChatbotLottieAvatar)),
+      '/support/live-chat',
+    );
+
+    // 5. Lifestyle service tile & "Xem tất cả"
+    final scrollable = find
+        .descendant(
+          of: find.byType(HomeScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Vua xổ số'),
+      180,
+      scrollable: scrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await holdTapAndAssertRoute(
+      tester.getCenter(find.text('Vua xổ số')),
+      '/vua-xo-so',
+    );
+    await holdTapAndAssertRoute(
+      tester.getCenter(find.text('Xem tất cả')),
+      '/all-services',
+    );
+
+    expect(tester.takeException(), isNull);
   });
 }
 

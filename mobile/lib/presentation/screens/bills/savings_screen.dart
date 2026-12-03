@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
@@ -250,6 +251,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   void _showWithdrawPartialModal(Map<String, dynamic> pb) {
+    final tokens = SenThemeTokens.of(context);
     final principal = (pb['principal'] as num?)?.toDouble() ?? 0.0;
     final partialCtrl = TextEditingController(text: '10000000');
     showModalBottomSheet(
@@ -285,22 +287,22 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.bottomBarCyan.withOpacity(0.12),
+                        color: tokens.brandPrimary.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(CupertinoIcons.arrow_down_circle_fill,
-                          color: AppColors.primaryText, size: 24),
+                      child: Icon(CupertinoIcons.arrow_down_circle_fill,
+                          color: tokens.brandPrimaryText, size: 24),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Rút Gốc Từng Phần',
+                          Text('Rút Gốc Từng Phần',
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.primaryDark)),
+                                  color: tokens.brandPrimaryText)),
                           Text('Sổ: ${pb['code']}',
                               style: const TextStyle(
                                   fontSize: 13,
@@ -354,6 +356,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: tokens.resolvedElevatedBg,
+                      foregroundColor: tokens.resolvedElevatedFg,
+                    ),
                     onPressed: () {
                       final withdrawAmt =
                           double.tryParse(partialCtrl.text) ?? 0;
@@ -384,6 +390,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   void _showPassbookCertModal(Map<String, dynamic> pb) {
+    final tokens = SenThemeTokens.of(context);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -406,8 +413,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     borderRadius: BorderRadius.circular(12)),
               ),
               const SizedBox(height: 16),
-              const Icon(CupertinoIcons.doc_text_fill,
-                  color: AppColors.primaryText, size: 48),
+              Icon(CupertinoIcons.doc_text_fill,
+                  color: tokens.brandPrimaryText, size: 48),
               const SizedBox(height: 12),
               const Text('CHỨNG NHẬN TIỀN GỬI ĐIỆN TỬ',
                   style: TextStyle(
@@ -460,6 +467,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: tokens.buttonOutlinedFg,
+                        side: BorderSide(color: tokens.buttonOutlinedBorder),
+                      ),
                       onPressed: () {
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -475,6 +486,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: tokens.resolvedElevatedBg,
+                        foregroundColor: tokens.resolvedElevatedFg,
+                      ),
                       onPressed: () {
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -517,7 +532,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 color: isSuccess
                     ? AppColors.successTextLight
                     : (isBold
-                        ? AppColors.primaryDark
+                        ? SenThemeTokens.of(context).brandPrimaryText
                         : AppColors.textPrimaryLight),
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -530,6 +545,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -560,20 +576,51 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 children: [
                   Expanded(
                     child: ChoiceChip(
-                      label: const Center(child: Text('Mở sổ tiết kiệm')),
+                      label: Center(
+                        child: Text(
+                          'Mở sổ tiết kiệm',
+                          style: TextStyle(
+                            color: _tabIndex == 0
+                                ? tokens.chipSelectedFg
+                                : AppColors.textPrimaryLight,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                       selected: _tabIndex == 0,
                       onSelected: (val) => setState(() => _tabIndex = 0),
-                      selectedColor: AppColors.primary,
+                      selectedColor: tokens.chipSelectedBg,
+                      checkmarkColor: tokens.chipSelectedFg,
+                      side: BorderSide(
+                        color: _tabIndex == 0
+                            ? tokens.chipSelectedBorder
+                            : AppColors.borderLight,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: ChoiceChip(
                       label: Center(
-                          child: Text('Sổ của tôi (${_myPassbooks.length})')),
+                        child: Text(
+                          'Sổ của tôi (${_myPassbooks.length})',
+                          style: TextStyle(
+                            color: _tabIndex == 1
+                                ? tokens.chipSelectedFg
+                                : AppColors.textPrimaryLight,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                       selected: _tabIndex == 1,
                       onSelected: (val) => setState(() => _tabIndex = 1),
-                      selectedColor: AppColors.primary,
+                      selectedColor: tokens.chipSelectedBg,
+                      checkmarkColor: tokens.chipSelectedFg,
+                      side: BorderSide(
+                        color: _tabIndex == 1
+                            ? tokens.chipSelectedBorder
+                            : AppColors.borderLight,
+                      ),
                     ),
                   ),
                 ],
@@ -589,6 +636,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   Widget _buildOpenTab() {
+    final tokens = SenThemeTokens.of(context);
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -597,7 +645,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Hero Savings Banner with Image
-          _buildHeroSavingsBanner(),
+          _buildHeroSavingsBanner(tokens),
           const SizedBox(height: 24),
 
           // Product Selector
@@ -621,12 +669,12 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.bottomBarCyan.withOpacity(0.08)
+                          ? tokens.brandPrimary.withValues(alpha: 0.08)
                           : AppColors.surfaceLight,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: isSelected
-                            ? AppColors.bottomBarCyan
+                            ? tokens.brandPrimary
                             : AppColors.borderLight,
                         width: isSelected ? 1.8 : 1,
                       ),
@@ -636,16 +684,18 @@ class _SavingsScreenState extends State<SavingsScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            gradient:
-                                isSelected ? AppColors.primaryGradient : null,
+                            gradient: isSelected
+                                ? tokens.primaryGradient
+                                : null,
                             color: isSelected ? null : Colors.white,
                             shape: BoxShape.circle,
                             border: Border.all(color: AppColors.borderLight),
                           ),
                           child: Icon(
                             prod['icon'] as IconData,
-                            color:
-                                isSelected ? Colors.white : AppColors.primary,
+                            color: isSelected
+                                ? Colors.white
+                                : tokens.brandPrimary,
                             size: 20,
                           ),
                         ),
@@ -663,7 +713,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                         fontWeight: FontWeight.bold,
                                         fontSize: 15,
                                         color: isSelected
-                                            ? AppColors.primaryDark
+                                            ? tokens.brandPrimaryText
                                             : AppColors.textPrimaryLight,
                                       ),
                                       maxLines: 1,
@@ -677,7 +727,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                     decoration: BoxDecoration(
                                       color: isSelected
                                           ? AppColors.emeraldGreen
-                                              .withOpacity(0.2)
+                                              .withValues(alpha: 0.2)
                                           : AppColors.cardBorderLight,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
@@ -709,7 +759,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                               ? CupertinoIcons.checkmark_circle_fill
                               : CupertinoIcons.circle,
                           color: isSelected
-                              ? AppColors.primary
+                              ? tokens.brandPrimary
                               : AppColors.textMutedLight,
                         ),
                       ],
@@ -736,8 +786,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   TextField(
                     controller: _amountCtrl,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(
-                        color: AppColors.primaryDark,
+                    style: TextStyle(
+                        color: tokens.brandPrimaryText,
                         fontSize: 26,
                         fontWeight: FontWeight.bold),
                     decoration: InputDecoration(
@@ -755,8 +805,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                             )
                           : null,
                       suffixText: ' đ',
-                      suffixStyle: const TextStyle(
-                          color: AppColors.primaryDark,
+                      suffixStyle: TextStyle(
+                          color: tokens.brandPrimaryText,
                           fontSize: 20,
                           fontWeight: FontWeight.bold),
                       filled: true,
@@ -771,8 +821,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                               const BorderSide(color: AppColors.borderLight)),
                       focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(
-                              color: AppColors.primary, width: 1.5)),
+                          borderSide: BorderSide(
+                              color: tokens.brandPrimary, width: 1.5)),
                     ),
                   ),
                   if (amount > 0)
@@ -781,7 +831,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       child: Text(
                         'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(amount)} đồng',
                         style: AppTypography.bodySmall(
-                                color: AppColors.primaryDark)
+                                color: tokens.brandPrimaryText)
                             .copyWith(
                           fontStyle: FontStyle.italic,
                           fontWeight: FontWeight.w600,
@@ -841,10 +891,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                           vertical: 14, horizontal: 8),
                       decoration: BoxDecoration(
                         gradient: isSelected
-                            ? const LinearGradient(
+                            ? LinearGradient(
                                 colors: [
-                                  AppColors.primaryDark,
-                                  AppColors.primary
+                                  tokens.balanceCardColors[0],
+                                  tokens.balanceCardColors[1],
                                 ],
                               )
                             : null,
@@ -852,15 +902,15 @@ class _SavingsScreenState extends State<SavingsScreen> {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isSelected
-                              ? AppColors.bottomBarCyan
+                              ? tokens.brandPrimary
                               : AppColors.borderLight,
                           width: isSelected ? 2 : 1,
                         ),
                         boxShadow: isSelected
                             ? [
                                 BoxShadow(
-                                  color:
-                                      AppColors.bottomBarGlow.withOpacity(0.35),
+                                  color: tokens.buttonShadow
+                                      .withValues(alpha: 0.35),
                                   blurRadius: 10,
                                   offset: const Offset(0, 3),
                                 ),
@@ -877,7 +927,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? Colors.white
-                                    : AppColors.primary.withOpacity(0.1),
+                                    : tokens.brandPrimary
+                                        .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
@@ -885,9 +936,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.bold,
-                                  color: isSelected
-                                      ? AppColors.primaryDark
-                                      : AppColors.primary,
+                                  color: tokens.brandPrimaryText,
                                 ),
                               ),
                             )
@@ -948,7 +997,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                           Expanded(
                             child: Text('Bảng Tính Tăng Trưởng Lãi',
                                 style: AppTypography.titleMedium(
-                                    color: AppColors.primaryDark),
+                                    color: tokens.brandPrimaryText),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis),
                           ),
@@ -1012,7 +1061,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                               CurrencyFormatter.formatVND(
                                   depositAmt + totalInterest),
                               style: AppTypography.titleMedium(
-                                  color: AppColors.primaryDark)),
+                                  color: tokens.brandPrimaryText)),
                         ],
                       ),
                     ],
@@ -1042,7 +1091,6 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   RadioListTile<int>(
                     value: 0,
                     groupValue: _rolloverOption,
-                    activeColor: AppColors.primary,
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
                         'Tái tục toàn bộ Gốc và Lãi (Lãi kép sinh lời)',
@@ -1054,7 +1102,6 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   RadioListTile<int>(
                     value: 1,
                     groupValue: _rolloverOption,
-                    activeColor: AppColors.primary,
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
                         'Tái tục Gốc, chuyển Lãi về tài khoản thanh toán',
@@ -1066,7 +1113,6 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   RadioListTile<int>(
                     value: 2,
                     groupValue: _rolloverOption,
-                    activeColor: AppColors.primary,
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
                         'Tất toán toàn bộ Gốc và Lãi về tài khoản khi đáo hạn',
@@ -1090,14 +1136,16 @@ class _SavingsScreenState extends State<SavingsScreen> {
             child: ElevatedButton(
               onPressed: _isSubmitting ? null : _handleOpenSavings,
               style: ElevatedButton.styleFrom(
+                backgroundColor: tokens.resolvedElevatedBg,
+                foregroundColor: tokens.resolvedElevatedFg,
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
               child: _isSubmitting
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
-                          color: Colors.white, strokeWidth: 2))
+                          color: tokens.resolvedElevatedFg, strokeWidth: 2))
                   : const Text('Mở sổ tiết kiệm ngay',
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -1108,7 +1156,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
     );
   }
 
-  Widget _buildHeroSavingsBanner() {
+  Widget _buildHeroSavingsBanner(SenThemeTokens tokens) {
     return Container(
       width: double.infinity,
       height: 195,
@@ -1117,15 +1165,18 @@ class _SavingsScreenState extends State<SavingsScreen> {
         gradient: LinearGradient(
           colors: [
             Colors.white.withValues(alpha: 0.96),
-            AppColors.infoBg,
+            tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: AppColors.infoBorder, width: 1.0),
+        border: Border.all(
+          color: tokens.brandPrimary.withValues(alpha: 0.26),
+          width: 1.0,
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.08),
+            color: tokens.brandPrimary.withValues(alpha: 0.10),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -1153,7 +1204,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   errorBuilder: (context, error, stackTrace) => Icon(
                     CupertinoIcons.archivebox_fill,
                     size: 90,
-                    color: AppColors.primary.withValues(alpha: 0.14),
+                    color: tokens.brandPrimary.withValues(alpha: 0.14),
                   ),
                 ),
               ),
@@ -1172,20 +1223,22 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.9),
+                        color: Colors.white.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.infoBorder),
+                        border: Border.all(
+                          color: tokens.brandPrimary.withValues(alpha: 0.28),
+                        ),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(CupertinoIcons.lock_circle_fill,
-                              color: AppColors.primary, size: 14),
-                          SizedBox(width: 4),
+                              color: tokens.brandPrimaryText, size: 14),
+                          const SizedBox(width: 4),
                           Text(
                             'TIẾT KIỆM BẢO CHỨNG NHNN',
                             style: TextStyle(
-                                color: AppColors.primary,
+                                color: tokens.brandPrimaryText,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold),
                           ),
@@ -1223,10 +1276,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
       padding: const EdgeInsets.only(right: 8),
       child: ActionChip(
         label: Text(label,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AppColors.primaryDark)),
+                color: SenThemeTokens.of(context).brandPrimaryText)),
         backgroundColor: AppColors.dividerLight,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -1306,11 +1359,12 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   Widget _buildMyPassbooksTab() {
+    final tokens = SenThemeTokens.of(context);
     if (_isLoadingPassbooks) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(40),
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(),
         ),
       );
     }
@@ -1326,19 +1380,19 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.1),
+                  color: tokens.brandPrimary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(CupertinoIcons.archivebox_fill,
-                    size: 36, color: AppColors.primary),
+                child: Icon(CupertinoIcons.archivebox_fill,
+                    size: 36, color: tokens.brandPrimary),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Chưa có sổ tiết kiệm nào',
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primaryDark),
+                    color: tokens.brandPrimaryText),
               ),
               const SizedBox(height: 8),
               const Text(
@@ -1349,6 +1403,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
+                ),
                 onPressed: () => setState(() => _tabIndex = 0),
                 icon: const Icon(CupertinoIcons.plus_circle_fill, size: 18),
                 label: const Text('Mở sổ tiết kiệm ngay'),
@@ -1385,7 +1443,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                             Text(
                               pb['code'] as String,
                               style: AppTypography.titleMedium(
-                                      color: AppColors.primaryDark)
+                                      color: tokens.brandPrimaryText)
                                   .copyWith(fontWeight: FontWeight.bold),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1427,11 +1485,11 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   Text(
                       CurrencyFormatter.formatVND(
                           (pb['principal'] as num?)?.toDouble() ?? 0.0),
-                      style: const TextStyle(
-                          color: AppColors.primaryDark,
+                      style: TextStyle(
+                          color: tokens.brandPrimaryText,
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
-                          fontFeatures: [FontFeature.tabularFigures()])),
+                          fontFeatures: const [FontFeature.tabularFigures()])),
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -1478,9 +1536,9 @@ class _SavingsScreenState extends State<SavingsScreen> {
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 10),
-                            side: const BorderSide(
-                                color: AppColors.bottomBarCyan),
-                            foregroundColor: AppColors.bottomBarCyan,
+                            side:
+                                BorderSide(color: tokens.buttonOutlinedBorder),
+                            foregroundColor: tokens.buttonOutlinedFg,
                           ),
                           onPressed: () =>
                               context.push('/savings/detail', extra: pb),
@@ -1496,9 +1554,9 @@ class _SavingsScreenState extends State<SavingsScreen> {
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 10),
-                            side: const BorderSide(
-                                color: AppColors.bottomBarCyan),
-                            foregroundColor: AppColors.bottomBarCyan,
+                            side:
+                                BorderSide(color: tokens.buttonOutlinedBorder),
+                            foregroundColor: tokens.buttonOutlinedFg,
                           ),
                           onPressed: () => _showWithdrawPartialModal(pb),
                           icon: const Icon(CupertinoIcons.arrow_down_circle,
@@ -1585,6 +1643,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       Expanded(
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
+                            backgroundColor: tokens.resolvedElevatedBg,
+                            foregroundColor: tokens.resolvedElevatedFg,
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
                           onPressed: () async {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/apple_hig_tokens.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 class CustomPinNumpad extends StatelessWidget {
   final String pin;
@@ -36,6 +37,7 @@ class CustomPinNumpad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -51,18 +53,17 @@ class CustomPinNumpad extends StatelessWidget {
               height: isFilled ? 18 : 14,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                // primaryDark để chấm PIN nổi rõ trên nền sáng (primary #00B4D8 chỉ 2.46:1).
-                color: isFilled ? AppColors.primaryDark : Colors.transparent,
+                color: isFilled ? tokens.brandPrimaryDark : Colors.transparent,
                 border: Border.all(
                   color: isFilled
-                      ? AppColors.primaryDark
+                      ? tokens.brandPrimaryDark
                       : AppColors.borderSubtle,
                   width: 2,
                 ),
                 boxShadow: isFilled
                     ? [
                         BoxShadow(
-                          color: AppColors.primaryDark.withOpacity(0.5),
+                          color: tokens.brandPrimaryDark.withOpacity(0.5),
                           blurRadius: 8,
                           spreadRadius: 1,
                         ),
@@ -79,11 +80,11 @@ class CustomPinNumpad extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             children: [
-              _buildRow(['1', '2', '3']),
+              _buildRow(['1', '2', '3'], tokens),
               const SizedBox(height: 16),
-              _buildRow(['4', '5', '6']),
+              _buildRow(['4', '5', '6'], tokens),
               const SizedBox(height: 16),
-              _buildRow(['7', '8', '9']),
+              _buildRow(['7', '8', '9'], tokens),
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -92,12 +93,14 @@ class CustomPinNumpad extends StatelessWidget {
                       ? _buildSpecialButton(
                           icon: CupertinoIcons.viewfinder_circle_fill,
                           onPressed: onBiometricPressed,
+                          tokens: tokens,
                         )
                       : const SizedBox(width: 72, height: 72),
-                  _buildNumberButton('0'),
+                  _buildNumberButton('0', tokens),
                   _buildSpecialButton(
                     icon: CupertinoIcons.delete_left_fill,
                     onPressed: _onBackspace,
+                    tokens: tokens,
                   ),
                 ],
               ),
@@ -108,14 +111,14 @@ class CustomPinNumpad extends StatelessWidget {
     );
   }
 
-  Widget _buildRow(List<String> numbers) {
+  Widget _buildRow(List<String> numbers, SenThemeTokens tokens) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: numbers.map((n) => _buildNumberButton(n)).toList(),
+      children: numbers.map((n) => _buildNumberButton(n, tokens)).toList(),
     );
   }
 
-  Widget _buildNumberButton(String number) {
+  Widget _buildNumberButton(String number, SenThemeTokens tokens) {
     return SizedBox(
       width: 72,
       height: 72,
@@ -127,7 +130,7 @@ class CustomPinNumpad extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: () => _onKeyPress(number),
-          splashColor: AppColors.primary.withOpacity(0.3),
+          splashColor: tokens.brandPrimary.withValues(alpha: 0.3),
           child: Center(
             child: Text(
               number,
@@ -139,7 +142,11 @@ class CustomPinNumpad extends StatelessWidget {
     );
   }
 
-  Widget _buildSpecialButton({required IconData icon, VoidCallback? onPressed}) {
+  Widget _buildSpecialButton({
+    required IconData icon,
+    VoidCallback? onPressed,
+    required SenThemeTokens tokens,
+  }) {
     return SizedBox(
       width: 72,
       height: 72,
@@ -153,7 +160,7 @@ class CustomPinNumpad extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onPressed,
-          splashColor: AppColors.primary.withOpacity(0.3),
+          splashColor: tokens.brandPrimary.withValues(alpha: 0.3),
           child: Center(
             child: Icon(icon, color: AppColors.textPrimaryDark, size: 28),
           ),

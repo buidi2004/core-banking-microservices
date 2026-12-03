@@ -3,10 +3,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'app_colors.dart';
+import 'sen_theme_tokens.dart';
 import '../../presentation/routes/smooth_page_transitions_builder.dart';
 
 class AppTheme {
   AppTheme._();
+
+  static final Map<String, ThemeData> _lightThemeCache =
+      <String, ThemeData>{};
 
   /// Font bundle cục bộ (assets/fonts + đăng ký trong pubspec.yaml).
   /// Dùng font bundle thay vì google_fonts runtime: offline 100%, không nháy
@@ -101,21 +105,40 @@ class AppTheme {
         );
   }
 
-  static ThemeData get lightTheme {
-    return ThemeData(
+  static ThemeData get lightTheme =>
+      buildLightTheme(SenThemeTokens.classicSapphire);
+
+  /// Dựng [ThemeData] sáng với bộ token màu chủ đề & nút bấm phản ứng tức thì
+  /// (memoized theo presetId + buttonFinish để tránh re-diff cây widget).
+  static ThemeData buildLightTheme(SenThemeTokens tokens) {
+    final cacheKey = '${tokens.presetId}:${tokens.buttonFinish.id}';
+    final cached = _lightThemeCache[cacheKey];
+    if (cached != null && cached.extension<SenThemeTokens>() == tokens) {
+      return cached;
+    }
+    final outlinedSide = BorderSide(
+      color: tokens.buttonOutlinedBorder.withValues(alpha: 0.45),
+    );
+    final built = ThemeData(
       useMaterial3: true,
       splashFactory: InkRipple.splashFactory,
       brightness: Brightness.light,
       scaffoldBackgroundColor: AppColors.bgLight,
-      primaryColor: AppColors.primary,
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.primary,
-        secondary: AppColors.primaryLight,
+      primaryColor: tokens.brandPrimary,
+      colorScheme: ColorScheme.light(
+        primary: tokens.brandPrimary,
+        onPrimary: tokens.buttonPrimaryFg,
+        primaryContainer: tokens.buttonSecondaryBg,
+        onPrimaryContainer: tokens.buttonSecondaryFg,
+        secondary: tokens.brandPrimaryLight,
+        secondaryContainer: tokens.buttonSecondaryBg,
+        onSecondaryContainer: tokens.buttonSecondaryFg,
         surface: AppColors.bgSurfaceLight,
-        error: AppColors.error,
-        onPrimary: Colors.white,
         onSurface: AppColors.textPrimaryLight,
+        error: AppColors.error,
+        surfaceTint: Colors.transparent,
       ),
+      extensions: <ThemeExtension<dynamic>>[tokens],
       textTheme: _lightTextTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -145,6 +168,66 @@ class AppTheme {
         ),
       ),
       snackBarTheme: _buildSnackBarTheme(const Color(0xFF0F172A)),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: tokens.brandPrimary,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: tokens.buttonPrimaryBg,
+        foregroundColor: tokens.buttonPrimaryFg,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: tokens.brandPrimary,
+        selectionColor: tokens.brandPrimary.withValues(alpha: 0.22),
+        selectionHandleColor: tokens.brandPrimary,
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: tokens.brandPrimary,
+        thumbColor: tokens.brandPrimary,
+        overlayColor: tokens.brandPrimary.withValues(alpha: 0.14),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: tokens.brandPrimaryText,
+        indicatorColor: tokens.brandPrimary,
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return tokens.brandPrimary;
+          return null;
+        }),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          return null;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return tokens.brandPrimary;
+          return null;
+        }),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return tokens.buttonPrimaryBg;
+          return null;
+        }),
+      ),
+      chipTheme: ChipThemeData(
+        selectedColor: tokens.buttonSecondaryBg,
+        checkmarkColor: tokens.brandPrimaryText,
+        side: BorderSide(
+          color: tokens.buttonOutlinedBorder.withValues(alpha: 0.25),
+        ),
+        labelStyle: font(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimaryLight,
+        ),
+        secondaryLabelStyle: font(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: tokens.brandPrimaryText,
+        ),
+      ),
       cardTheme: CardThemeData(
         color: AppColors.cardLight,
         elevation: 0,
@@ -155,14 +238,35 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          // Primary dark surface keeps white CTA labels clearly readable.
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
+          backgroundColor: tokens.resolvedElevatedBg,
+          foregroundColor: tokens.resolvedElevatedFg,
           minimumSize: const Size(double.infinity, 52),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          elevation: 3,
-          shadowColor: AppColors.bottomBarGlow.withOpacity(0.45),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: tokens.buttonFinish == AppButtonFinish.tintedGlass
+                ? BorderSide(
+                    color: tokens.buttonPrimaryBg.withValues(alpha: 0.45),
+                    width: 1.1,
+                  )
+                : BorderSide.none,
+          ),
+          elevation: tokens.buttonFinish == AppButtonFinish.tintedGlass ? 0 : 3,
+          shadowColor: tokens.buttonShadow.withValues(alpha: 0.40),
+          textStyle: font(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: tokens.buttonPrimaryBg,
+          foregroundColor: tokens.buttonPrimaryFg,
+          minimumSize: const Size(double.infinity, 52),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           textStyle: font(
             fontSize: 16,
             fontWeight: FontWeight.bold,
@@ -172,11 +276,20 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          side: BorderSide(color: AppColors.primary.withOpacity(0.4)),
+          foregroundColor: tokens.buttonOutlinedFg,
+          side: outlinedSide,
           minimumSize: const Size(double.infinity, 48),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: font(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: tokens.brandPrimaryText,
           textStyle: font(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -208,6 +321,8 @@ class AppTheme {
         },
       ),
     );
+    _lightThemeCache[cacheKey] = built;
+    return built;
   }
 
   static TextTheme get _darkTextTheme {

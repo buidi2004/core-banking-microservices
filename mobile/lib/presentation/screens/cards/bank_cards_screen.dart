@@ -8,6 +8,7 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
@@ -152,7 +153,9 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
+        builder: (ctx, setModalState) {
+          final tokens = SenThemeTokens.of(ctx);
+          return Padding(
           padding: EdgeInsets.fromLTRB(
               24, 20, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
           child: SingleChildScrollView(
@@ -227,8 +230,8 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                   enabled: !isSubmitting,
                   style: const TextStyle(color: AppColors.textPrimaryLight),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(CupertinoIcons.creditcard,
-                        color: AppColors.primaryText),
+                    prefixIcon: Icon(CupertinoIcons.creditcard,
+                        color: tokens.brandPrimaryText),
                     hintText: 'Nhập số tài khoản ngân hàng chính chủ',
                     hintStyle: const TextStyle(color: AppColors.textMutedLight),
                     filled: true,
@@ -258,8 +261,8 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                       color: AppColors.textPrimaryLight,
                       fontWeight: FontWeight.bold),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(CupertinoIcons.person_fill,
-                        color: AppColors.primaryText),
+                    prefixIcon: Icon(CupertinoIcons.person_fill,
+                        color: tokens.brandPrimaryText),
                     hintText: 'HỌ VÀ TÊN (KHÔNG DẤU)',
                     hintStyle: const TextStyle(color: AppColors.textMutedLight),
                     filled: true,
@@ -281,6 +284,10 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: tokens.resolvedElevatedBg,
+                      foregroundColor: tokens.resolvedElevatedFg,
+                    ),
                     onPressed: isSubmitting
                         ? null
                         : () async {
@@ -345,12 +352,12 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                             }
                           },
                     child: isSubmitting
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: AppColors.textPrimaryLight),
+                                color: tokens.resolvedElevatedFg),
                           )
                         : const Text('Xác nhận liên kết ngân hàng'),
                   ),
@@ -358,7 +365,8 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
               ],
             ),
           ),
-        ),
+        );
+        },
       ),
     );
   }
@@ -470,6 +478,7 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -480,7 +489,8 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
       ),
       body: SafeArea(
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? Center(
+                child: CircularProgressIndicator(color: tokens.brandPrimary))
             : RefreshIndicator(
                 onRefresh: _initData,
                 child: ListView(
@@ -522,6 +532,10 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                               ),
                               const SizedBox(height: 20),
                               ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: tokens.resolvedElevatedBg,
+                                  foregroundColor: tokens.resolvedElevatedFg,
+                                ),
                                 onPressed: _showAddBankModal,
                                 icon: const Icon(
                                     CupertinoIcons.plus_circle_fill,
@@ -546,12 +560,12 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                                   Row(
                                     children: [
                                       CircleAvatar(
-                                        backgroundColor:
-                                            AppColors.primary.withOpacity(0.18),
+                                        backgroundColor: tokens.brandPrimary
+                                            .withValues(alpha: 0.18),
                                         child: Text(
                                           b['shortName'] as String,
-                                          style: const TextStyle(
-                                              color: AppColors.primaryText,
+                                          style: TextStyle(
+                                              color: tokens.brandPrimaryText,
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11),
                                         ),
@@ -648,11 +662,12 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                                           ),
                                           onPressed: () =>
                                               context.push('/withdraw'),
-                                          icon: const Icon(
+                                          icon: Icon(
                                               CupertinoIcons
                                                   .arrow_up_circle_fill,
                                               size: 16,
-                                              color: AppColors.primaryText),
+                                              color: SenThemeTokens.of(context)
+                                                  .brandPrimaryText),
                                           label: const Text('Rút tiền',
                                               style: TextStyle(
                                                   fontSize: 12,
@@ -671,6 +686,10 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
                     if (_banks.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: tokens.resolvedElevatedBg,
+                          foregroundColor: tokens.resolvedElevatedFg,
+                        ),
                         onPressed: _showAddBankModal,
                         icon: const Icon(CupertinoIcons.plus_circle_fill),
                         label: const Text('Thêm tài khoản ngân hàng mới'),

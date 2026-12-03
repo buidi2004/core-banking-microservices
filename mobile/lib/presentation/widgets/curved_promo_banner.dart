@@ -3,38 +3,33 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_carousel_widget/flutter_carousel_widget.dart';
-import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/sen_theme_tokens.dart';
 import '../../data/datasources/remote/promotion_remote_datasource.dart';
+import 'banner_image_helper.dart';
 
 /// Mô tả một banner khuyến mãi (nội dung từ Backend /promotions/campaigns)
 class _PromoData {
   final String badgeText;
-  final IconData badgeIcon;
   final String title;
   final String highlightValue;
-  final String highlightText;
   final String buttonText;
-  final List<Color> gradientColors;
-  final Color shadowColor;
   final String route;
   final String imageAsset;
-  final Color accentColor;
+  final String fallbackAsset;
   final String category;
+  final String placement;
 
   const _PromoData({
     required this.badgeText,
-    required this.badgeIcon,
     required this.title,
     required this.highlightValue,
-    required this.highlightText,
     required this.buttonText,
-    required this.gradientColors,
-    required this.shadowColor,
     required this.route,
     required this.imageAsset,
-    required this.accentColor,
+    required this.fallbackAsset,
     required this.category,
+    required this.placement,
   });
 }
 
@@ -67,45 +62,70 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
   static const Map<String, Map<String, Object>> _campaignVisuals = {
     'deposit': {
       'asset': 'assets/images/banners/clean_visa_banner.png',
-      'accent': Color(0xFF38BDF8),
     },
     'referral': {
       'asset': 'assets/images/banners/vietnam_halong_bay.jpg',
-      'accent': Color(0xFF2DD4BF),
     },
     'savings': {
       'asset': 'assets/images/banners/clean_stellar_banner.png',
-      'accent': Color(0xFFF59E0B),
     },
     'bills': {
       'asset': 'assets/images/banners/clean_jcb_banner.png',
-      'accent': Color(0xFF60A5FA),
     },
     'p2p': {
       'asset': 'assets/images/banners/vietnam_phu_quoc.jpg',
-      'accent': Color(0xFFA78BFA),
     },
     'default': {
       'asset': 'assets/images/banners/clean_visa_banner.png',
-      'accent': Color(0xFFF2B84B),
     },
   };
 
   @override
   void initState() {
     super.initState();
-    _loadCampaignPromos();
+    PromotionRemoteDataSource.campaignsRevision.addListener(_onCampaignsChanged);
+    final cached = PromotionRemoteDataSource.cachedCampaignsSync;
+    if (cached != null) {
+      _promos = _mapCampaigns(cached);
+      _loadingPromos = false;
+    } else {
+      _loadCampaignPromos();
+    }
   }
 
-  Future<void> _loadCampaignPromos() async {
+  @override
+  void dispose() {
+    PromotionRemoteDataSource.campaignsRevision.removeListener(_onCampaignsChanged);
+    super.dispose();
+  }
+
+  void _onCampaignsChanged() {
+    if (!mounted) return;
+    _loadCampaignPromos(forceRefresh: true);
+  }
+
+  List<_PromoData> _mapCampaigns(List<Map<String, dynamic>> list) {
+    return list.map(_campaignToPromo).where((p) {
+      if (widget.onlyCategory != null && p.category != widget.onlyCategory) {
+        return false;
+      }
+      if (widget.isDiagonalSlanted) {
+        return p.placement == 'ALL' ||
+            p.placement == 'HOME_SLANTED' ||
+            p.placement == 'HOME_CAROUSEL';
+      }
+      return p.placement == 'ALL' || p.placement == 'HOME_CAROUSEL';
+    }).toList();
+  }
+
+  Future<void> _loadCampaignPromos({bool forceRefresh = false}) async {
     try {
-      final list = await PromotionRemoteDataSource().getCampaigns();
+      final list = await PromotionRemoteDataSource()
+          .getCampaigns(forceRefresh: forceRefresh);
       if (!mounted) return;
-      final mapped = list.map(_campaignToPromo).toList();
+      final mapped = _mapCampaigns(list);
       setState(() {
-        _promos = widget.onlyCategory == null
-            ? mapped
-            : mapped.where((p) => p.category == widget.onlyCategory).toList();
+        _promos = mapped;
         _loadingPromos = false;
       });
     } catch (_) {
@@ -125,35 +145,49 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
 
   _PromoData _campaignToPromo(Map<String, dynamic> c) {
     final rules = _parseRulesJson(c['rulesJson']);
-    final category =
-        ((rules['category'] as String?) ?? (c['type'] as String? ?? ''))
-            .toLowerCase();
+    final category = ((c['category'] as String?) ??
+            (rules['category'] as String?) ??
+            (c['type'] as String? ?? ''))
+        .toLowerCase();
     final visual = _campaignVisuals[category] ?? _campaignVisuals['default']!;
+    final fallbackAsset = visual['asset'] as String;
+    final rawImageUrl = ((c['imageUrl'] as String?) ??
+            (rules['imagePath'] as String?) ??
+            '')
+        .trim();
+    final imageAsset = rawImageUrl.isNotEmpty ? rawImageUrl : fallbackAsset;
     final reward = (c['rewardAmount'] as num?)?.toInt() ?? 0;
     final rewardText = reward >= 1000000
         ? 'THƯỞNG ${(reward / 1000000).toStringAsFixed(1)} TRIỆU'
         : reward > 0
             ? 'THƯỞNG ${(reward / 1000).round()}K'
             : 'ƯU ĐÃI THẬT';
+    final badgeRaw = (c['badgeText'] as String?) ??
+        (rules['badge'] as String?) ??
+        (c['type'] as String? ?? 'SEN HỒNG');
+    final buttonRaw = (c['buttonText'] as String?) ??
+        (rules['buttonText'] as String?) ??
+        'KHÁM PHÁ';
+    final routeRaw = (c['targetRoute'] as String?) ??
+        (rules['route'] as String?) ??
+        '/promotions';
+    final placementRaw =
+        ((c['placement'] as String?) ?? 'ALL').trim().toUpperCase();
+
     return _PromoData(
-      badgeText: ((rules['badge'] as String?) ?? (c['type'] as String? ?? 'SEN HỒNG'))
-          .toUpperCase(),
-      badgeIcon: CupertinoIcons.rosette,
+      badgeText: badgeRaw.trim().isNotEmpty
+          ? badgeRaw.trim().toUpperCase()
+          : 'SEN HỒNG',
       title: ((c['name'] as String?) ?? '').toUpperCase(),
       highlightValue: rewardText,
-      highlightText: 'TỪ SEN HỒNG BANK',
-      buttonText: ((rules['buttonText'] as String?) ?? 'KHÁM PHÁ').toUpperCase(),
-      gradientColors: const [
-        Color(0xFFF7FBFF),
-        Color(0xF2E6F3FF),
-        Color(0x99CBE8FF),
-        Color(0x00E0F2FE),
-      ],
-      shadowColor: AppColors.primary,
-      route: (rules['route'] as String?) ?? '/promotions',
-      imageAsset: visual['asset'] as String,
-      accentColor: visual['accent'] as Color,
+      buttonText: buttonRaw.trim().isNotEmpty
+          ? buttonRaw.trim().toUpperCase()
+          : 'KHÁM PHÁ',
+      route: routeRaw.trim().isNotEmpty ? routeRaw.trim() : '/promotions',
+      imageAsset: imageAsset,
+      fallbackAsset: fallbackAsset,
       category: category,
+      placement: placementRaw.isNotEmpty ? placementRaw : 'ALL',
     );
   }
 
@@ -163,12 +197,21 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
       return const SizedBox.shrink();
     }
     if (widget.isDiagonalSlanted) {
-      return _buildDiagonalSlantedBanner(context);
+      _PromoData? slantedPromo;
+      for (final p in _promos) {
+        if (p.placement == 'HOME_SLANTED') {
+          slantedPromo = p;
+          break;
+        }
+      }
+      return _buildDiagonalSlantedBanner(context, slantedPromo);
     }
     return _buildAutoRunningBanner(context);
   }
 
   Widget _buildAutoRunningBanner(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    final hasMultiple = _promos.length > 1;
     return FlutterCarousel.builder(
       itemCount: _promos.length,
       itemBuilder: (context, index, _) {
@@ -178,15 +221,15 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
         );
       },
       height: 164,
-      viewportFraction: 0.86,
-      infinite: true,
+      viewportFraction: hasMultiple ? 0.86 : 0.92,
+      infinite: hasMultiple,
       padEnds: true,
       effect: const CarouselEffect.enlarge(factor: 0.08),
-      indicator: const CarouselIndicator(
+      indicator: CarouselIndicator(
         painter: CircularSlideIndicator(
           style: SlideIndicatorStyle(
-            activeColor: AppColors.primary,
-            inactiveColor: Color(0xCCFFFFFF),
+            activeColor: tokens.brandPrimary,
+            inactiveColor: const Color(0xCCFFFFFF),
             radius: 3,
             spacing: 8,
             animated: true,
@@ -194,9 +237,9 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
         ),
         placement: CarouselIndicatorPlacement.overlay,
         alignment: Alignment.bottomRight,
-        margin: EdgeInsets.fromLTRB(0, 0, 14, 10),
+        margin: const EdgeInsets.fromLTRB(0, 0, 14, 10),
       ),
-      autoPlay: TickerMode.of(context)
+      autoPlay: (hasMultiple && TickerMode.of(context))
           ? const CarouselAutoPlay(
               interval: Duration(seconds: 4),
               duration: Duration(milliseconds: 650),
@@ -208,545 +251,417 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
   }
 
   Widget _buildSinglePromoCard(BuildContext context, _PromoData promo) {
+    final tokens = SenThemeTokens.of(context);
+
+    void handlePromoTap() {
+      if (widget.onRegisterTap != null) {
+        widget.onRegisterTap!();
+      } else {
+        navigateBannerRoute(context, promo.route);
+      }
+    }
+
     return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-      child: Container(
-        height: 164,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF2F9FF),
+      child: Semantics(
+        button: true,
+        label: promo.title.isNotEmpty ? promo.title : 'Banner khuyến mãi',
+        child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: Colors.white.withOpacity(0.95),
-            width: 0.9,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: promo.shadowColor.withOpacity(0.10),
-              blurRadius: 12,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            // 1. Ảnh minh họa sản phẩm ngân hàng bên phải
-            Positioned.fill(
-              child: Image.asset(
-                promo.imageAsset,
-                fit: BoxFit.cover,
-                alignment: Alignment.centerRight,
-                cacheWidth: 900,
+          child: Container(
+            height: 164,
+            decoration: BoxDecoration(
+              color: tokens.meshColors[1],
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: Colors.black.withValues(alpha: 0.06),
+                width: 0.6,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: tokens.buttonShadow.withValues(alpha: 0.12),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-
-            // 2. Lớp phủ trắng ánh xanh trời sáng tinh khiết bên trái tan mượt sang phải
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      promo.gradientColors[0],
-                      promo.gradientColors[1],
-                      promo.gradientColors[2],
-                      promo.gradientColors[3],
-                    ],
-                    stops: const [0.0, 0.48, 0.74, 1.0],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
+            child: Stack(
+              children: [
+                // Hiển thị toàn bộ ảnh banner sạch từ Web CMS (không chữ, không lớp phủ mờ)
+                Positioned.fill(
+                  child: buildBannerImage(
+                    promo.imageAsset,
+                    fallbackAsset: promo.fallbackAsset,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    cacheWidth: 900,
                   ),
                 ),
-              ),
-            ),
-
-            // Ánh sáng xanh nhạt nhẹ đồng bộ thương hiệu
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                    colors: [
-                      Colors.white.withOpacity(0.08),
-                      Colors.transparent,
-                      const Color(0xFFE0F2FE).withOpacity(0.25),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // 4. Nội dung chính bên trái
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 1,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Tag huy hiệu trắng sáng viền xanh mảnh
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.95),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AppColors.primary.withOpacity(0.22),
-                              width: 0.7,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(promo.badgeIcon,
-                                  color: AppColors.primary, size: 10),
-                              const SizedBox(width: 3),
-                              Flexible(
-                                child: Text(
-                                  promo.badgeText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.primary,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.3,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-
-                        // Tiêu đề chương trình ưu đãi rõ nét trên nền sáng
-                        Text(
-                          promo.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimaryLight,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-
-                        const SizedBox(height: 4),
-
-                        // Dòng phụ: Huy hiệu xanh nổi bật + chữ xanh rõ nét
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                promo.highlightValue,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Expanded(
-                              child: Text(
-                                promo.highlightText,
-                                style: const TextStyle(
-                                  color: AppColors.primaryText,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 7),
-
-                        // Nút hành động (SĂN DEAL NGAY, MỞ THẺ NGAY...)
-                        InkWell(
-                          onTap: () {
-                            if (widget.onRegisterTap != null) {
-                              widget.onRegisterTap!();
-                            } else {
-                              context.push(promo.route);
-                            }
-                          },
-                          borderRadius: BorderRadius.circular(14),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 44),
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      promo.buttonText,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AppColors.primary,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.2,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 3),
-                                  const Icon(
-                                    CupertinoIcons.arrow_right,
-                                    size: 10,
-                                    color: AppColors.primary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                Positioned.fill(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: handlePromoTap,
                     ),
                   ),
-
-                  // Khoảng đệm bên phải (flex 5) để ảnh người thật thời trang hiển thị tự nhiên
-                  const SizedBox.shrink(),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
 
   /// Bố cục Ghép ảnh chéo (Diagonal Slanted Composite Banner)
-  /// Khớp chính xác góc nghiêng, dải màu teal-yellow và ảnh ghép chéo người thật du lịch
-  Widget _buildDiagonalSlantedBanner(BuildContext context) {
-    return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-      child: Container(
-        height: 136,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-            colors: [
-              Color(0xFFF6FBFF),
-              Color(0xFFE6F3FF),
-              Color(0xFFCCE7FF),
-              Color(0xFF93D5FF),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          border: Border.all(color: AppColors.infoBorder, width: 0.9),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(0.08),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            // 1. Dải sóng chéo nền (Diagonal Wave Streaks)
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _DiagonalWaveBackgroundPainter(),
-              ),
-            ),
+  /// Hỗ trợ hiển thị campaign có `placement == 'HOME_SLANTED'` hoặc giữ giao diện mặc định khi có dữ liệu
+  Widget _buildDiagonalSlantedBanner(BuildContext context, [_PromoData? slantedPromo]) {
+    final tokens = SenThemeTokens.of(context);
+    final badgeLabel = slantedPromo?.badgeText ?? 'ƯU ĐÃI ĐẶC QUYỀN';
+    final titleLabel = slantedPromo?.title ?? 'GÓI TIẾT KIỆM';
+    final highlightPill = slantedPromo != null
+        ? slantedPromo.highlightValue.replaceFirst('THƯỞNG ', '')
+        : '100K';
+    final ctaLabel = slantedPromo?.buttonText ?? 'ĐĂNG KÝ NGAY';
+    final imageSrc = slantedPromo?.imageAsset ?? 'assets/images/banners/slanted_travel_photo.jpg';
+    void handleSlantedTap() {
+      if (slantedPromo != null) {
+        navigateBannerRoute(context, slantedPromo.route);
+      } else {
+        widget.onRegisterTap?.call();
+      }
+    }
 
-            // 2. ẢNH GHÉP CHÉO BÊN PHẢI (Diagonal Photo Card - Người thật du lịch nghỉ dưỡng)
-            Positioned(
-              right: -10,
-              top: -8,
-              bottom: -12,
-              child: Transform.rotate(
-                angle: -0.18,
-                child: Container(
-                  width: 120,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: Colors.white,
-                      width: 2.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.25),
-                        blurRadius: 12,
-                        offset: const Offset(-2, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.asset(
-                          'assets/images/banners/slanted_travel_photo.jpg',
-                          fit: BoxFit.cover,
-                          alignment: Alignment.center,
-                          cacheWidth: 420,
-                        ),
-                        // Gradient trắng xanh nhẹ ở đáy ảnh
-                        Positioned(
-                          bottom: 0,
-                          left: 0,
-                          right: 0,
-                          height: 38,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.transparent,
-                                  Colors.white.withOpacity(0.82),
-                                ],
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                              ),
-                            ),
-                          ),
-                        ),
-                        // Huy hiệu tag du lịch hè
-                        Positioned(
-                          bottom: 6,
-                          left: 6,
-                          right: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.92),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              'DU LỊCH HÈ',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.brandBlue,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+    return RepaintBoundary(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: handleSlantedTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            height: 136,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                colors: [
+                  tokens.meshColors[0],
+                  tokens.meshColors[1],
+                  Color.lerp(
+                    tokens.meshColors[2],
+                    tokens.brandPrimaryLight,
+                    0.14,
+                  )!,
+                  Color.lerp(
+                    tokens.meshColors[2],
+                    tokens.accentGlow,
+                    0.28,
+                  )!,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              border: Border.all(
+                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.28),
+                width: 0.9,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: tokens.buttonShadow.withValues(alpha: 0.16),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
+              // 1. Dải sóng chéo nền (Diagonal Wave Streaks) đồng bộ chủ đề
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _DiagonalWaveBackgroundPainter(
+                    accentColor: tokens.brandPrimary,
+                    glowColor: tokens.accentGlow,
                   ),
                 ),
               ),
-            ),
 
-            // 3. NỘI DUNG CHÉO BÊN TRÁI (Slanted Typography & Yellow 100K Badge)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 85, 10),
-              child: Transform.rotate(
-                angle: -0.05,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Badge nhỏ trên đỉnh
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.92),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: AppColors.infoBorder,
-                          width: 0.7,
-                        ),
+              // 2. ẢNH GHÉP CHÉO BÊN PHẢI (Diagonal Photo Card - Người thật du lịch nghỉ dưỡng)
+              Positioned(
+                right: -10,
+                top: -8,
+                bottom: -12,
+                child: Transform.rotate(
+                  angle: -0.18,
+                  child: Container(
+                    width: 120,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white,
+                        width: 2.0,
                       ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.25),
+                          blurRadius: 12,
+                          offset: const Offset(-2, 4),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Icon(CupertinoIcons.gift_fill,
-                              color: AppColors.primary, size: 11),
-                          SizedBox(width: 3),
-                          Text(
-                            'ƯU ĐÃI ĐẶC QUYỀN',
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.4,
+                          buildBannerImage(
+                            imageSrc,
+                            fallbackAsset: 'assets/images/banners/slanted_travel_photo.jpg',
+                            fit: BoxFit.cover,
+                            alignment: Alignment.center,
+                            cacheWidth: 420,
+                          ),
+                          // Gradient trắng xanh nhẹ ở đáy ảnh
+                          Positioned(
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            height: 38,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.white.withOpacity(0.82),
+                                  ],
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Huy hiệu tag du lịch hè
+                          Positioned(
+                            bottom: 6,
+                            left: 6,
+                            right: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.92),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'DU LỊCH HÈ',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: tokens.brandPrimaryText,
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 3),
-
-                    // Tiêu đề: GÓI TIẾT KIỆM rõ nét trên nền sáng
-                    const Text(
-                      'GÓI TIẾT KIỆM',
-                      style: TextStyle(
-                        color: AppColors.textPrimaryLight,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-
-                    // Dòng huy hiệu: 100K ƯU ĐÃI
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                AppColors.primary,
-                                AppColors.bottomBarOcean,
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            '100K',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.92),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AppColors.infoBorder,
-                              width: 0.6,
-                            ),
-                          ),
-                          child: const Text(
-                            'ƯU ĐÃI',
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 5),
-
-                    // Nút ĐĂNG KÝ NGAY
-                    InkWell(
-                      onTap: widget.onRegisterTap,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 3.5),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.18),
-                              blurRadius: 5,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'ĐĂNG KÝ NGAY',
-                              style: TextStyle(
-                                color: AppColors.brandBlue,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                            SizedBox(width: 3),
-                            Icon(
-                              CupertinoIcons.arrow_right,
-                              size: 9.5,
-                              color: AppColors.brandBlue,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+
+              // 3. NỘI DUNG CHÉO BÊN TRÁI (Slanted Typography & Yellow 100K Badge)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 85, 10),
+                child: Transform.rotate(
+                  angle: -0.05,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Badge nhỏ trên đỉnh
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.92),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: tokens.buttonOutlinedBorder
+                                .withValues(alpha: 0.30),
+                            width: 0.7,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(CupertinoIcons.gift_fill,
+                                color: tokens.brandPrimaryText, size: 11),
+                            const SizedBox(width: 3),
+                            Text(
+                              badgeLabel,
+                              style: TextStyle(
+                                color: tokens.brandPrimaryText,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+
+                      // Tiêu đề: GÓI TIẾT KIỆM hoặc từ campaign HOME_SLANTED
+                      Text(
+                        titleLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textPrimaryLight,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+
+                      // Dòng huy hiệu: 100K ƯU ĐÃI
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: tokens.primaryButtonDecoration(
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              highlightPill,
+                              style: TextStyle(
+                                color: tokens.primaryButtonForeground(),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.92),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: tokens.buttonOutlinedBorder
+                                    .withValues(alpha: 0.35),
+                                width: 0.6,
+                              ),
+                            ),
+                            child: Text(
+                              'ƯU ĐÃI',
+                              style: TextStyle(
+                                color: tokens.brandPrimaryText,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 5),
+
+                      // Nút ĐĂNG KÝ NGAY
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: handleSlantedTap,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: tokens.primaryButtonDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                ctaLabel,
+                                style: TextStyle(
+                                  color: tokens.primaryButtonForeground(),
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              Icon(
+                                CupertinoIcons.arrow_right,
+                                size: 9.5,
+                                color: tokens.primaryButtonForeground(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+        ),
       ),
     );
   }
 }
 
-/// CustomPainter vẽ các dải sóng và vệt sáng chéo cho banner ghép ảnh chéo
+/// CustomPainter vẽ các dải sóng và vệt sáng chéo cho banner ghép ảnh chéo theo chủ đề
 class _DiagonalWaveBackgroundPainter extends CustomPainter {
+  final Color accentColor;
+  final Color glowColor;
+
+  const _DiagonalWaveBackgroundPainter({
+    required this.accentColor,
+    required this.glowColor,
+  });
+
+  static final Paint _paint1 = Paint()
+    ..color = Colors.white.withValues(alpha: 0.40)
+    ..style = PaintingStyle.fill;
+  static final Paint _paint2 = Paint()
+    ..color = Colors.white.withValues(alpha: 0.55)
+    ..style = PaintingStyle.fill;
+  static final Paint _circlePaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _glowPaint = Paint()..style = PaintingStyle.fill;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint1 = Paint()
-      ..color = Colors.white.withOpacity(0.40)
-      ..style = PaintingStyle.fill;
+    final path1 = Path()
+      ..moveTo(0, size.height * 0.3)
+      ..lineTo(size.width * 0.85, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height * 0.7)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path1, _paint1);
 
-    final path1 = Path();
-    path1.moveTo(0, size.height * 0.3);
-    path1.lineTo(size.width * 0.85, 0);
-    path1.lineTo(size.width, 0);
-    path1.lineTo(size.width, size.height * 0.7);
-    path1.lineTo(0, size.height);
-    path1.close();
-    canvas.drawPath(path1, paint1);
+    final path2 = Path()
+      ..moveTo(size.width * 0.25, size.height)
+      ..lineTo(size.width * 0.95, size.height * 0.25)
+      ..lineTo(size.width, size.height * 0.35)
+      ..lineTo(size.width * 0.45, size.height)
+      ..close();
+    canvas.drawPath(path2, _paint2);
 
-    final paint2 = Paint()
-      ..color = Colors.white.withOpacity(0.55)
-      ..style = PaintingStyle.fill;
-
-    final path2 = Path();
-    path2.moveTo(size.width * 0.25, size.height);
-    path2.lineTo(size.width * 0.95, size.height * 0.25);
-    path2.lineTo(size.width, size.height * 0.35);
-    path2.lineTo(size.width * 0.45, size.height);
-    path2.close();
-    canvas.drawPath(path2, paint2);
-
-    final circlePaint = Paint()
-      ..color = AppColors.primary.withOpacity(0.08)
-      ..style = PaintingStyle.fill;
+    _circlePaint.color = accentColor.withValues(alpha: 0.09);
     canvas.drawCircle(
-        Offset(size.width * 0.15, size.height * 0.85), 55, circlePaint);
+        Offset(size.width * 0.15, size.height * 0.85), 55, _circlePaint);
+
+    _glowPaint.color = glowColor.withValues(alpha: 0.10);
+    canvas.drawCircle(
+        Offset(size.width * 0.78, size.height * 0.18), 42, _glowPaint);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _DiagonalWaveBackgroundPainter oldDelegate) =>
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.glowColor != glowColor;
 }

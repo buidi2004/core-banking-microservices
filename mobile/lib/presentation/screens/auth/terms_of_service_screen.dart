@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
 
@@ -61,93 +62,105 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: AppColors.borderSubtle,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.1),
-                      shape: BoxShape.circle,
+                      color: AppColors.borderSubtle,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    child: const Icon(CupertinoIcons.phone_circle_fill,
-                        color: AppColors.primary, size: 22),
                   ),
-                  const SizedBox(width: 12),
-                  Text('Phòng Pháp Chế & CSKH',
-                      style:
-                          AppTypography.titleLarge(color: AppColors.primary)),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Nếu quý khách có thắc mắc hoặc yêu cầu giải thích về điều khoản sử dụng, chính sách xử lý dữ liệu cá nhân hay thủ tục tra soát khiếu nại, vui lòng liên hệ:',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.textSecondaryLight,
-                  height: 1.5,
                 ),
-              ),
-              const SizedBox(height: 14),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(CupertinoIcons.phone_fill,
-                    color: AppColors.successText),
-                title: const Text('Hotline Pháp Lý 24/7',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                subtitle: const Text('1900 6868 (1.000đ/phút) • Nhánh 3'),
-                trailing: ElevatedButton(
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        behavior: SnackBarBehavior.floating,
-                        content: Text(
-                            'Đang gọi Tổng đài Hỗ trợ Pháp lý Sen Hồng 1900 6868...'),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: tokens.buttonSecondaryBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: tokens.buttonOutlinedBorder
+                              .withValues(alpha: 0.30),
+                        ),
                       ),
-                    );
-                  },
-                  child: const Text('Gọi ngay'),
+                      child: Icon(CupertinoIcons.phone_circle_fill,
+                          color: tokens.brandPrimary, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('Phòng Pháp Chế & CSKH',
+                        style: AppTypography.titleLarge(
+                            color: tokens.brandPrimaryText)),
+                  ],
                 ),
-              ),
-              const Divider(height: 1, color: AppColors.dividerLight),
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading:
-                    Icon(CupertinoIcons.mail, color: AppColors.primary),
-                title: Text('Hộp Thư Tiếp Nhận Khiếu Nại',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                subtitle: Text('legal@senhongbank.vn'),
-              ),
-            ],
+                const SizedBox(height: 14),
+                const Text(
+                  'Nếu quý khách có thắc mắc hoặc yêu cầu giải thích về điều khoản sử dụng, chính sách xử lý dữ liệu cá nhân hay thủ tục tra soát khiếu nại, vui lòng liên hệ:',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: AppColors.textSecondaryLight,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(CupertinoIcons.phone_fill,
+                      color: AppColors.successText),
+                  title: const Text('Hotline Pháp Lý 24/7',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  subtitle: const Text('1900 6868 (1.000đ/phút) • Nhánh 3'),
+                  trailing: ElevatedButton(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          behavior: SnackBarBehavior.floating,
+                          content: Text(
+                              'Đang gọi Tổng đài Hỗ trợ Pháp lý Sen Hồng 1900 6868...'),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: tokens.resolvedElevatedBg,
+                      foregroundColor: tokens.resolvedElevatedFg,
+                    ),
+                    child: const Text('Gọi ngay'),
+                  ),
+                ),
+                const Divider(height: 1, color: AppColors.dividerLight),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading:
+                      Icon(CupertinoIcons.mail, color: tokens.brandPrimaryText),
+                  title: const Text('Hộp Thư Tiếp Nhận Khiếu Nại',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  subtitle: const Text('legal@senhongbank.vn'),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -161,15 +174,15 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
           IconButton(
             tooltip: 'Tải văn bản PDF',
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            icon: const Icon(CupertinoIcons.arrow_down_doc,
-                color: AppColors.primary),
+            icon: Icon(CupertinoIcons.arrow_down_doc,
+                color: tokens.brandPrimaryText),
             onPressed: _downloadTermsPdf,
           ),
           IconButton(
             tooltip: 'Liên hệ pháp lý',
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            icon: const Icon(CupertinoIcons.question_circle,
-                color: AppColors.primary),
+            icon: Icon(CupertinoIcons.question_circle,
+                color: tokens.brandPrimaryText),
             onPressed: _contactLegalSupport,
           ),
         ],
@@ -251,18 +264,18 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                   gradient: LinearGradient(
                     colors: [
                       Colors.white.withValues(alpha: 0.96),
-                      AppColors.infoBg,
+                      tokens.buttonSecondaryBg,
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   border: Border.all(
-                    color: AppColors.infoBorder,
+                    color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
                     width: 1.0,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.06),
+                      color: tokens.buttonShadow.withValues(alpha: 0.08),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -276,11 +289,15 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                         Container(
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.1),
+                            color: tokens.buttonSecondaryBg,
                             shape: BoxShape.circle,
+                            border: Border.all(
+                              color: tokens.buttonOutlinedBorder
+                                  .withValues(alpha: 0.30),
+                            ),
                           ),
-                          child: const Icon(CupertinoIcons.doc_checkmark_fill,
-                              color: AppColors.primary, size: 18),
+                          child: Icon(CupertinoIcons.doc_checkmark_fill,
+                              color: tokens.brandPrimary, size: 18),
                         ),
                         const SizedBox(width: 10),
                         const Expanded(
@@ -344,13 +361,13 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                                 horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? AppColors.primary
-                                  : Colors.white.withOpacity(0.9),
+                                  ? tokens.chipSelectedBg
+                                  : Colors.white.withValues(alpha: 0.9),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color: isSelected
-                                    ? AppColors.primary
-                                    : Colors.black.withOpacity(0.08),
+                                    ? tokens.chipSelectedBorder
+                                    : Colors.black.withValues(alpha: 0.08),
                                 width: 0.8,
                               ),
                             ),
@@ -359,7 +376,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                                 _categories[idx],
                                 style: TextStyle(
                                   color: isSelected
-                                      ? Colors.white
+                                      ? tokens.chipSelectedFg
                                       : AppColors.textPrimaryLight,
                                   fontWeight: isSelected
                                       ? FontWeight.w700
@@ -387,9 +404,9 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                     children: [
                       Text(
                         'ĐIỀU KHOẢN & ĐIỀU KIỆN SỬ DỤNG VÍ ĐIỆN TỬ SEN HỒNG',
-                        style:
-                            AppTypography.titleLarge(color: AppColors.primary)
-                                .copyWith(
+                        style: AppTypography.titleLarge(
+                                color: tokens.brandPrimaryText)
+                            .copyWith(
                           fontWeight: FontWeight.w700,
                           height: 1.35,
                         ),
@@ -477,7 +494,8 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                           height: 44,
                           child: Checkbox(
                             value: _isAgreed,
-                            activeColor: AppColors.primary,
+                            activeColor: tokens.buttonPrimaryBg,
+                            checkColor: tokens.buttonPrimaryFg,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(5),
                             ),
@@ -531,13 +549,16 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                           }
                         : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
+                      backgroundColor:
+                          SenThemeTokens.of(context).resolvedElevatedBg,
+                      foregroundColor:
+                          SenThemeTokens.of(context).resolvedElevatedFg,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    icon: const Icon(CupertinoIcons.checkmark_seal_fill, size: 18),
+                    icon: const Icon(CupertinoIcons.checkmark_seal_fill,
+                        size: 18),
                     label: const Text(
                       'Tôi Đã Đọc Và Hoàn Toàn Đồng Ý',
                       style: TextStyle(
@@ -551,8 +572,8 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                 GlassCard(
                   quality: GlassQuality.standard,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: _buildRouterTile(
                       icon: CupertinoIcons.phone_circle_fill,
                       label: 'Trung tâm trợ giúp & Pháp lý CSKH 24/7',
@@ -572,20 +593,21 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
   }
 
   Widget _buildMetaBadge(String text) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppColors.infoBorder,
+          color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
           width: 0.8,
         ),
       ),
       child: Text(
         text,
-        style: const TextStyle(
-          color: AppColors.primary,
+        style: TextStyle(
+          color: tokens.brandPrimaryText,
           fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
@@ -609,8 +631,8 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
       const SnackBar(
         backgroundColor: AppColors.emeraldGreen,
         behavior: SnackBarBehavior.floating,
-        content:
-            Text('Đã chấp thuận Điều khoản dịch vụ! Bắt đầu đăng ký tài khoản.'),
+        content: Text(
+            'Đã chấp thuận Điều khoản dịch vụ! Bắt đầu đăng ký tài khoản.'),
         duration: Duration(seconds: 2),
       ),
     );
@@ -621,56 +643,59 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
     // Tối ưu: bỏ gate "cuộn xuống cuối để mở khóa" + progress %.
     // Nút luôn sẵn sàng — chỉ cần người dùng tích ô xác nhận phía trên
     // (_proceedToRegister tự nhắc nếu chưa tích).
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: EdgeInsets.fromLTRB(
-              20, 12, 20, MediaQuery.paddingOf(context).bottom + 12),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.88),
-            border: Border(
-              top: BorderSide(
-                color: Colors.black.withOpacity(0.08),
-                width: 0.5,
-              ),
-            ),
-          ),
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: _proceedToRegister,
-              style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    _isAgreed ? AppColors.primary : AppColors.surfaceLight,
-                foregroundColor: _isAgreed
-                    ? Colors.white
-                    : AppColors.textSecondaryLight,
-                elevation: 0,
-                side: _isAgreed
-                    ? BorderSide.none
-                    : BorderSide(
-                        color: Colors.black.withOpacity(0.1),
-                        width: 0.8,
-                      ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+    return RepaintBoundary(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            padding: EdgeInsets.fromLTRB(
+                20, 12, 20, MediaQuery.paddingOf(context).bottom + 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.88),
+              border: Border(
+                top: BorderSide(
+                  color: Colors.black.withOpacity(0.08),
+                  width: 0.5,
                 ),
               ),
-              icon: Icon(
-                _isAgreed
-                    ? CupertinoIcons.checkmark_seal_fill
-                    : CupertinoIcons.checkmark_circle,
-                size: 18,
-              ),
-              label: Text(
-                _isAgreed
-                    ? 'Chấp Nhận Điều Khoản & Mở Tài Khoản'
-                    : 'Vui lòng đánh dấu đồng ý ở trên',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: _proceedToRegister,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _isAgreed
+                      ? SenThemeTokens.of(context).resolvedElevatedBg
+                      : AppColors.surfaceLight,
+                  foregroundColor: _isAgreed
+                      ? SenThemeTokens.of(context).resolvedElevatedFg
+                      : AppColors.textSecondaryLight,
+                  elevation: 0,
+                  side: _isAgreed
+                      ? BorderSide.none
+                      : BorderSide(
+                          color: Colors.black.withOpacity(0.1),
+                          width: 0.8,
+                        ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: Icon(
+                  _isAgreed
+                      ? CupertinoIcons.checkmark_seal_fill
+                      : CupertinoIcons.checkmark_circle,
+                  size: 18,
+                ),
+                label: Text(
+                  _isAgreed
+                      ? 'Chấp Nhận Điều Khoản & Mở Tài Khoản'
+                      : 'Vui lòng đánh dấu đồng ý ở trên',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
                 ),
               ),
             ),
@@ -681,6 +706,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
   }
 
   Widget _buildSection(String title, String content, {bool isLast = false}) {
+    final tokens = SenThemeTokens.of(context);
     final paragraphs =
         content.split('\n').where((line) => line.trim().isNotEmpty).toList();
     return Padding(
@@ -694,7 +720,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                 width: 3.5,
                 height: 16,
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: tokens.brandPrimary,
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
@@ -702,9 +728,9 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
               Expanded(
                 child: Text(
                   title,
-                  style:
-                      AppTypography.titleSmall(color: AppColors.textPrimaryLight)
-                          .copyWith(fontWeight: FontWeight.w700),
+                  style: AppTypography.titleSmall(
+                          color: AppColors.textPrimaryLight)
+                      .copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -731,6 +757,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
     required String label,
     required VoidCallback onTap,
   }) {
+    final tokens = SenThemeTokens.of(context);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
@@ -740,7 +767,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             children: [
-              Icon(icon, color: AppColors.primaryText, size: 18),
+              Icon(icon, color: tokens.brandPrimaryText, size: 18),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

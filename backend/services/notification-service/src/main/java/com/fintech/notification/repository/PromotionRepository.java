@@ -11,4 +11,10 @@ import java.util.UUID;
 public interface PromotionRepository extends JpaRepository<Promotion, UUID> {
 
     List<Promotion> findByActiveTrue();
+
+    List<Promotion> findByDeletedFalseAndActiveTrueOrderByDisplayOrderAscCreatedAtAsc();
+
+    List<Promotion> findByDeletedFalseOrderByDisplayOrderAscCreatedAtDesc();
+
+    List<Promotion> findAllByOrderByDisplayOrderAscCreatedAtDesc();
 }

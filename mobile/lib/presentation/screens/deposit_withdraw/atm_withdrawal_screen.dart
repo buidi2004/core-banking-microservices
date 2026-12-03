@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
@@ -122,6 +123,7 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -151,16 +153,18 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                 gradient: LinearGradient(
                   colors: [
                     Colors.white.withValues(alpha: 0.96),
-                    AppColors.infoBg,
+                    tokens.meshColors[1],
                   ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                border: Border.all(color: AppColors.infoBorder, width: 1.0),
+                border: Border.all(
+                    color: tokens.brandPrimary.withValues(alpha: 0.25),
+                    width: 1.0),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.06),
+                    color: tokens.buttonShadow.withValues(alpha: 0.12),
                     blurRadius: 16,
                     offset: const Offset(0, 4),
                   ),
@@ -226,6 +230,9 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                           ),
                         ),
                         TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: tokens.brandPrimaryText,
+                          ),
                           onPressed: _loadBalance,
                           child: const Text('Thử lại'),
                         ),
@@ -299,17 +306,18 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                   label: Text(CurrencyFormatter.formatVND(_presetAmounts[idx])),
                   selected: isSelected,
                   onSelected: (_) => _onPresetSelected(idx),
-                  selectedColor: const Color(0xFF14B885).withOpacity(0.15),
+                  selectedColor: tokens.chipSelectedBg,
                   backgroundColor: Colors.white,
+                  checkmarkColor: tokens.chipSelectedFg,
                   side: BorderSide(
                     color: isSelected
-                        ? const Color(0xFF14B885)
+                        ? tokens.chipSelectedBorder
                         : const Color(0xFFE2E8F0),
                     width: isSelected ? 1.5 : 1,
                   ),
                   labelStyle: TextStyle(
                     color: isSelected
-                        ? const Color(0xFF0F766E)
+                        ? tokens.chipSelectedFg
                         : const Color(0xFF475569),
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     fontSize: 13,
@@ -330,12 +338,12 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(CupertinoIcons.info_circle_fill,
-                          color: Color(0xFF2563EB), size: 18),
-                      SizedBox(width: 8),
-                      Text(
+                          color: tokens.brandPrimaryText, size: 18),
+                      const SizedBox(width: 8),
+                      const Text(
                         'Cách rút tiền tại cây ATM',
                         style: TextStyle(
                           color: Color(0xFF1E293B),
@@ -347,13 +355,16 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                   ),
                   const SizedBox(height: 14),
                   _buildStepRow(1,
-                      'Đến bất kỳ cây ATM nào của Sen Hồng hoặc liên minh Napas.'),
+                      'Đến bất kỳ cây ATM nào của Sen Hồng hoặc liên minh Napas.',
+                      tokens: tokens),
                   const SizedBox(height: 10),
                   _buildStepRow(2,
-                      'Bấm phím "Rút tiền không dùng thẻ" hoặc "Rút tiền bằng QR".'),
+                      'Bấm phím "Rút tiền không dùng thẻ" hoặc "Rút tiền bằng QR".',
+                      tokens: tokens),
                   const SizedBox(height: 10),
                   _buildStepRow(3,
-                      'Nhập mã giao dịch 6 số hoặc quét mã QR trên màn hình ATM để nhận tiền.'),
+                      'Nhập mã giao dịch 6 số hoặc quét mã QR trên màn hình ATM để nhận tiền.',
+                      tokens: tokens),
                 ],
               ),
             ),
@@ -365,8 +376,8 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
               height: 52,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF14B885),
-                  foregroundColor: Colors.white,
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                   elevation: 0,
@@ -395,7 +406,7 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
     );
   }
 
-  Widget _buildStepRow(int number, String text) {
+  Widget _buildStepRow(int number, String text, {required SenThemeTokens tokens}) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -403,14 +414,14 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
           width: 20,
           height: 20,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: Color(0xFFF1F5F9),
+          decoration: BoxDecoration(
+            color: tokens.buttonSecondaryBg,
             shape: BoxShape.circle,
           ),
           child: Text(
             '$number',
-            style: const TextStyle(
-              color: Color(0xFF475569),
+            style: TextStyle(
+              color: tokens.buttonSecondaryFg,
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
             ),

@@ -13,17 +13,20 @@ import 'package:sen_hong_bank/core/network/push_notification_service.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
+import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ---------- Bảng màu giao diện Đăng nhập ----------
-const Color _kAccent = Color(0xFF7B52DF);
 const Color _kMuted = Color(0xFFE6DEFB);
 const Color _kNavy = Color(0xFF0B0F5C);
 Color _w(double o) => Color.fromRGBO(255, 255, 255, o);
@@ -39,15 +42,19 @@ class _LoginScreenState extends State<LoginScreen> {
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  bool _obscurePassword = true;
-  bool _rememberMe = true;
+  final ValueNotifier<bool> _obscurePasswordNotifier =
+      ValueNotifier<bool>(true);
+  final ValueNotifier<bool> _rememberMeNotifier = ValueNotifier<bool>(true);
   bool _isMaskedUser = false;
   String _accountName = '';
-  bool _isLoading = false;
-  String? _phoneError;
-  String? _passwordError;
+  final ValueNotifier<bool> _isLoadingNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String?> _phoneErrorNotifier =
+      ValueNotifier<String?>(null);
+  final ValueNotifier<String?> _passwordErrorNotifier =
+      ValueNotifier<String?>(null);
   final LocalAuthentication _localAuth = LocalAuthentication();
-  bool _hasSavedBiometric = false;
+  final ValueNotifier<bool> _hasSavedBiometricNotifier =
+      ValueNotifier<bool>(false);
   SharedPreferences? _prefs;
 
   Future<SharedPreferences> _getPrefs() async {
@@ -84,6 +91,18 @@ class _LoginScreenState extends State<LoginScreen> {
         systemNavigationBarContrastEnforced: false,
       ),
     );
+    // Nạp đồng bộ trạng thái tài khoản đã lưu từ L1 RAM cache ngay frame đầu
+    // để màn hình Đăng nhập không bị giật layout khi chuyển từ Splash sang.
+    final cachedPhone =
+        AppSecureStorage.readCached(AppConstants.keyPhoneNumber);
+    final cachedName = AppSecureStorage.readCached(AppConstants.keyFullName);
+    if (cachedPhone != null && cachedPhone.isNotEmpty) {
+      _phoneController.text = cachedPhone;
+      _isMaskedUser = true;
+      _accountName = (cachedName != null && cachedName.isNotEmpty)
+          ? cachedName
+          : 'Quý khách';
+    }
     _loadSavedUser();
   }
 
@@ -133,13 +152,16 @@ class _LoginScreenState extends State<LoginScreen> {
           effectivePassword != null && effectivePassword.isNotEmpty;
 
       if (effectivePhone != null && effectivePhone.isNotEmpty) {
-        _phoneController.text = effectivePhone;
-        if (mounted) {
+        if (_phoneController.text != effectivePhone) {
+          _phoneController.text = effectivePhone;
+        }
+        final resolvedName = (savedName != null && savedName.isNotEmpty)
+            ? savedName
+            : 'Quý khách';
+        if (mounted && (!_isMaskedUser || _accountName != resolvedName)) {
           setState(() {
             _isMaskedUser = true;
-            _accountName = (savedName != null && savedName.isNotEmpty)
-                ? savedName
-                : 'Quý khách';
+            _accountName = resolvedName;
           });
         }
 
@@ -153,7 +175,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 _localAuth.isDeviceSupported(),
               ]);
               if (mounted && (checks[0] || checks[1])) {
-                setState(() => _hasSavedBiometric = true);
+                _hasSavedBiometricNotifier.value = true;
               }
             } catch (_) {}
           });
@@ -166,19 +188,18 @@ class _LoginScreenState extends State<LoginScreen> {
     final phone = _phoneController.text.trim();
     final password = _passwordController.text;
     if (phone.isEmpty || password.isEmpty) {
-      setState(() {
-        _phoneError = phone.isEmpty ? 'Vui lòng nhập số điện thoại' : null;
-        _passwordError = password.isEmpty ? 'Vui lòng nhập mật khẩu' : null;
-      });
+      _phoneErrorNotifier.value =
+          phone.isEmpty ? 'Vui lòng nhập số điện thoại' : null;
+      _passwordErrorNotifier.value =
+          password.isEmpty ? 'Vui lòng nhập mật khẩu' : null;
       return;
     }
-    if (_phoneError != null || _passwordError != null) {
-      setState(() {
-        _phoneError = null;
-        _passwordError = null;
-      });
+    if (_phoneErrorNotifier.value != null ||
+        _passwordErrorNotifier.value != null) {
+      _phoneErrorNotifier.value = null;
+      _passwordErrorNotifier.value = null;
     }
-    setState(() => _isLoading = true);
+    _isLoadingNotifier.value = true;
     try {
       final prefs = await _getPrefs();
       final deviceId = _resolveDeviceId(prefs);
@@ -190,7 +211,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       const storage = AppSecureStorage.instance;
-      if (_rememberMe) {
+      if (_rememberMeNotifier.value) {
         final encodedPwd = base64Encode(utf8.encode(password));
         await Future.wait([
           AppSecureStorage.safeWriteBatch(storage, {
@@ -240,7 +261,7 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) _isLoadingNotifier.value = false;
     }
   }
 
@@ -253,7 +274,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handleBiometricLogin(
       {bool autoTrigger = false, int retryCount = 0}) async {
-    if (_isLoading) return;
+    if (_isLoadingNotifier.value) return;
     if (!autoTrigger) HapticFeedback.selectionClick();
     try {
       const storage = AppSecureStorage.instance;
@@ -352,7 +373,7 @@ class _LoginScreenState extends State<LoginScreen> {
           '[LoginScreen] Lỗi FaceID (autoTrigger: $autoTrigger, retry: $retryCount): $e');
       if (autoTrigger && retryCount == 0 && mounted) {
         Future.delayed(const Duration(milliseconds: 600), () {
-          if (mounted && !_isLoading) {
+          if (mounted && !_isLoadingNotifier.value) {
             _handleBiometricLogin(autoTrigger: true, retryCount: 1);
           }
         });
@@ -373,18 +394,24 @@ class _LoginScreenState extends State<LoginScreen> {
     _scrollController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
+    _obscurePasswordNotifier.dispose();
+    _rememberMeNotifier.dispose();
+    _isLoadingNotifier.dispose();
+    _phoneErrorNotifier.dispose();
+    _passwordErrorNotifier.dispose();
+    _hasSavedBiometricNotifier.dispose();
     super.dispose();
   }
 
   void _switchAccount() {
     HapticFeedback.selectionClick();
+    _phoneErrorNotifier.value = null;
+    _passwordErrorNotifier.value = null;
     setState(() {
       _isMaskedUser = false;
       _accountName = '';
       _phoneController.clear();
       _passwordController.clear();
-      _phoneError = null;
-      _passwordError = null;
     });
   }
 
@@ -423,13 +450,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _showBackgroundPickerSheet() {
     HapticFeedback.selectionClick();
+    final sheetTokens = SenThemeTokens.of(context);
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF171264),
+      backgroundColor: sheetTokens.balanceCardColors[1],
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
+        final tokens = SenThemeTokens.of(sheetContext);
         return ValueListenableBuilder<LoginBackgroundState>(
           valueListenable: LoginBackgroundNotifier.backgroundNotifier,
           builder: (context, bgState, _) {
@@ -468,8 +497,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         itemCount: LoginBackgroundNotifier.presets.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 10),
                         itemBuilder: (_, index) {
-                          final preset =
-                              LoginBackgroundNotifier.presets[index];
+                          final preset = LoginBackgroundNotifier.presets[index];
                           final selected = bgState.source == preset.assetPath;
                           return GestureDetector(
                             onTap: () async {
@@ -482,9 +510,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: selected
-                                      ? const Color(0xFF4FE3D2)
-                                      : _w(.22),
+                                  color: selected ? tokens.accentGlow : _w(.22),
                                   width: selected ? 2 : 1,
                                 ),
                               ),
@@ -624,13 +650,12 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _scrollController,
               physics: const BouncingScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ── Màn hình đầu tiên (full viewport): Header + LoginCard + 3 nút đáy + mũi tên cuộn ──
-                  ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: viewportHeight),
-                    child: Stack(
+              child: GlassBackdropGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ── Màn hình đầu tiên (full viewport): Header + LoginCard + 3 nút đáy + mũi tên cuộn ──
+                    Stack(
                       children: [
                         // Chỉ vẽ hoạ tiết minh hoạ trên nền mặc định để không đè lên ảnh nền tuỳ chỉnh
                         ValueListenableBuilder<LoginBackgroundState>(
@@ -644,7 +669,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               top: 0,
                               left: 0,
                               right: 0,
-                              height: targetCardTop + (_isMaskedUser ? 58.0 : 12.0),
+                              height:
+                                  targetCardTop + (_isMaskedUser ? 58.0 : 12.0),
                               child: const RepaintBoundary(
                                 child: IgnorePointer(
                                   child: CustomPaint(painter: _HeroPainter()),
@@ -654,7 +680,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           },
                         ),
                         ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: viewportHeight),
+                          constraints:
+                              BoxConstraints(minHeight: viewportHeight),
                           child: Column(
                             mainAxisSize: MainAxisSize.max,
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -664,20 +691,23 @@ class _LoginScreenState extends State<LoginScreen> {
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _TopOverlayBar(
-                                    topPadding: top,
-                                    onLanguageTap: () {
-                                      HapticFeedback.selectionClick();
-                                      AppAlerts.showInfo(
-                                        context,
-                                        'Ngôn ngữ hiện tại: Tiếng Việt (VI).',
-                                        title: 'Ngôn ngữ',
-                                      );
-                                    },
-                                    onNotificationTap: () => _openRouteOrNotify(
-                                        '/notifications', 'Thông báo'),
-                                    onSupportTap: () => _openRouteOrNotify(
-                                        '/support/help-center', 'Hỗ trợ'),
+                                  RepaintBoundary(
+                                    child: _TopOverlayBar(
+                                      topPadding: top,
+                                      onLanguageTap: () {
+                                        HapticFeedback.selectionClick();
+                                        AppAlerts.showInfo(
+                                          context,
+                                          'Ngôn ngữ hiện tại: Tiếng Việt (VI).',
+                                          title: 'Ngôn ngữ',
+                                        );
+                                      },
+                                      onNotificationTap: () =>
+                                          _openRouteOrNotify(
+                                              '/notifications', 'Thông báo'),
+                                      onSupportTap: () => _openRouteOrNotify(
+                                          '/support/help-center', 'Hỗ trợ'),
+                                    ),
                                   ),
                                   SizedBox(height: topGap),
                                   Padding(
@@ -689,35 +719,46 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               // Phần đáy màn hình đầu tiên: 3 lối tắt + mũi tên cuộn xuống xem thêm
                               Padding(
-                                padding:
-                                    EdgeInsets.fromLTRB(20, 14, 20, 12 + bottom),
+                                padding: EdgeInsets.fromLTRB(
+                                    20, 14, 20, 12 + bottom),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    _FirstFoldQuickActions(
-                                      onScanQrTap: () => _openRouteOrNotify(
-                                          '/scan-qr', 'Quét QR'),
-                                      onDigitalOtpTap: () => _openRouteOrNotify(
-                                          '/auth/otp', 'Xác thực D-OTP'),
-                                      onChangeWallpaperTap:
-                                          _showBackgroundPickerSheet,
+                                    RepaintBoundary(
+                                      child: _FirstFoldQuickActions(
+                                        onScanQrTap: () => _openRouteOrNotify(
+                                            '/scan-qr', 'Quét QR'),
+                                        onDigitalOtpTap: () =>
+                                            _openRouteOrNotify(
+                                                '/auth/otp', 'Xác thực D-OTP'),
+                                        onChangeWallpaperTap:
+                                            _showBackgroundPickerSheet,
+                                      ),
                                     ),
                                     const SizedBox(height: 10),
                                     Semantics(
                                       button: true,
                                       label: 'Vuốt hoặc nhấn để xem tiện ích',
-                                      child: InkWell(
-                                        onTap: () => _scrollToBottomSection(
-                                            viewportHeight),
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 20, vertical: 6),
-                                          child: Icon(
-                                            Icons
-                                                .keyboard_double_arrow_up_rounded,
-                                            size: 26,
-                                            color: _w(.88),
+                                      child: SoftPressScale(
+                                        pressedScale: 0.94,
+                                        child: InkWell(
+                                          onTap: () => _scrollToBottomSection(
+                                              viewportHeight),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 20, vertical: 6),
+                                            child: AnimatedServiceIcon(
+                                              motion:
+                                                  ServiceIconMotion.bounceLift,
+                                              child: Icon(
+                                                Icons
+                                                    .keyboard_double_arrow_up_rounded,
+                                                size: 26,
+                                                color: _w(.88),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -730,49 +771,54 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ),
-                  ),
 
-                  // ── Phần dưới (kéo cuộn xuống mới hiện): Bento + Cài đặt + Thẻ QR ──
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: _BentoGrid(
-                      onInstallmentTap: () =>
-                          _openRouteOrNotify('/cards', 'Trả góp 0%'),
-                      onShoppingTap: () => _openRouteOrNotify(
-                          '/promotions', 'Mua sắm & hoàn tiền'),
-                      onPromotionTap: () => _openRouteOrNotify(
-                          '/promotions', 'Khuyến mại hấp dẫn'),
-                      onVanSoTap: () =>
-                          _openRouteOrNotify('/van-so', 'Vận số'),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: _CircleBtn(
-                        tooltip: 'Cài đặt',
-                        size: 30,
-                        onTap: () =>
-                            _openRouteOrNotify('/settings/config', 'Cài đặt'),
-                        child: const Icon(
-                          Icons.settings_outlined,
-                          size: 16,
-                          color: Colors.white,
+                    // ── Phần dưới (kéo cuộn xuống mới hiện): Bento + Cài đặt + Thẻ QR ──
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: RepaintBoundary(
+                        child: _BentoGrid(
+                          onInstallmentTap: () =>
+                              _openRouteOrNotify('/cards', 'Trả góp 0%'),
+                          onShoppingTap: () => _openRouteOrNotify(
+                              '/promotions', 'Mua sắm & hoàn tiền'),
+                          onPromotionTap: () => _openRouteOrNotify(
+                              '/promotions', 'Khuyến mại hấp dẫn'),
+                          onVanSoTap: () =>
+                              _openRouteOrNotify('/van-so', 'Vận số'),
                         ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: _QrCard(
-                      onSetupTap: () =>
-                          _openRouteOrNotify('/my-qr', 'Mã QR của tôi'),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: _CircleBtn(
+                          tooltip: 'Cài đặt',
+                          size: 30,
+                          color: SenThemeTokens.of(context)
+                              .balanceCardColors[1]
+                              .withValues(alpha: 0.72),
+                          onTap: () =>
+                              _openRouteOrNotify('/settings/config', 'Cài đặt'),
+                          child: const Icon(
+                            Icons.settings_outlined,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 32 + bottom),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: _QrCard(
+                        onSetupTap: () =>
+                            _openRouteOrNotify('/my-qr', 'Mã QR của tôi'),
+                      ),
+                    ),
+                    SizedBox(height: 32 + bottom),
+                  ],
+                ),
               ),
             ),
           ),
@@ -782,297 +828,347 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildLoginCard(double minHeight) {
+    final tokens = SenThemeTokens.of(context);
     final displayName = _isMaskedUser
         ? (_accountName.isNotEmpty ? _accountName : 'Quý khách')
         : 'Quý khách\nSen Hồng';
 
-    return GlassContainer(
-      shape: const LiquidRoundedSuperellipse(borderRadius: 22),
-      padding: EdgeInsets.zero,
-      settings: kGlassCardClearMaterial,
-      useOwnLayer: true,
-      quality: GlassQuality.premium,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: minHeight),
-          child: Column(
-            mainAxisSize: MainAxisSize.max,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(26, 22, 26, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1CC6A0).withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.verified_user_rounded,
-                          size: 19,
-                          color: Color(0xFF47E5BF),
+    return RepaintBoundary(
+      child: GlassContainer(
+        shape: const LiquidRoundedSuperellipse(borderRadius: 22),
+        padding: EdgeInsets.zero,
+        settings: kGlassCardClearMaterial,
+        useOwnLayer: true,
+        quality: GlassQuality.premium,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight),
+            child: Column(
+              mainAxisSize: MainAxisSize.max,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(26, 22, 26, 0),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: AnimatedServiceIcon(
+                          motion: ServiceIconMotion.pulsePop,
+                          entranceGleam: true,
+                          entranceGleamDelayMs: 160,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1CC6A0)
+                                  .withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.verified_user_rounded,
+                              size: 19,
+                              color: Color(0xFF47E5BF),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  SizedBox(height: _isMaskedUser ? 34 : 14),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 26),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _isMaskedUser ? 'Xin chào,' : 'Chào mừng bạn,',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                displayName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.24,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        _CircleBtn(
-                          tooltip: _hasSavedBiometric
-                              ? 'Đăng nhập bằng vân tay / FaceID'
-                              : 'Kích hoạt sinh trắc học',
-                          size: 46,
-                          color: _w(.14),
-                          onTap: _handleBiometricLogin,
-                          child: const Icon(
-                            Icons.fingerprint,
-                            size: 27,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!_isMaskedUser) ...[
-                    const SizedBox(height: 12),
+                    SizedBox(height: _isMaskedUser ? 34 : 14),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 26),
-                      child: TextField(
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.telephoneNumber],
-                        onChanged: (_) {
-                          if (_phoneError != null) {
-                            setState(() => _phoneError = null);
-                          }
-                        },
-                        onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                        cursorColor: Colors.white,
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 15),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 8),
-                          hintText: 'Số điện thoại',
-                          hintStyle: const TextStyle(
-                              color: Color(0xFFD7CCF8), fontSize: 15),
-                          errorText: _phoneError,
-                          errorStyle: const TextStyle(
-                            color: Color(0xFFFFB3C0),
-                            fontSize: 12,
-                          ),
-                          enabledBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(color: _w(.35)),
-                          ),
-                          focusedBorder: const UnderlineInputBorder(
-                            borderSide: BorderSide(color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 26, 0),
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Checkbox(
-                            value: _rememberMe,
-                            activeColor: _kAccent,
-                            checkColor: Colors.white,
-                            side: BorderSide(color: _w(.65), width: 1.4),
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                            onChanged: (v) =>
-                                setState(() => _rememberMe = v ?? true),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _isMaskedUser
+                                      ? 'Xin chào,'
+                                      : 'Chào mừng bạn,',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  displayName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.24,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          const Expanded(
-                            child: Text(
-                              'Ghi nhớ tài khoản',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: _kMuted, fontSize: 12.5),
+                          const SizedBox(width: 12),
+                          RepaintBoundary(
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: _hasSavedBiometricNotifier,
+                              builder: (context, hasSavedBiometric, _) {
+                                return _CircleBtn(
+                                  tooltip: hasSavedBiometric
+                                      ? 'Đăng nhập bằng vân tay / FaceID'
+                                      : 'Kích hoạt sinh trắc học',
+                                  size: 46,
+                                  color: _w(.14),
+                                  onTap: _handleBiometricLogin,
+                                  child: AnimatedServiceIcon(
+                                    motion: ServiceIconMotion.pulsePop,
+                                    ambientPulse: hasSavedBiometric,
+                                    ambientPulseScale: 1.07,
+                                    child: const Icon(
+                                      Icons.fingerprint,
+                                      size: 27,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                  SizedBox(height: _isMaskedUser ? 22 : 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 26),
-                    child: TextField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      textAlignVertical: TextAlignVertical.center,
-                      autofillHints: const [AutofillHints.password],
-                      onChanged: (_) {
-                        if (_passwordError != null) {
-                          setState(() => _passwordError = null);
-                        }
-                      },
-                      onSubmitted: (_) => _login(),
-                      cursorColor: Colors.white,
-                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 10),
-                        hintText: 'Mật khẩu',
-                        hintStyle: const TextStyle(
-                            color: Color(0xFFD7CCF8), fontSize: 15),
-                        errorText: _passwordError,
-                        errorStyle: const TextStyle(
-                          color: Color(0xFFFFB3C0),
-                          fontSize: 12,
-                        ),
-                        suffixIconConstraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 28),
-                        suffixIcon: MorphEyeButton(
-                          isHidden: _obscurePassword,
-                          color: _kMuted,
-                          size: 18,
-                          padding: EdgeInsets.zero,
-                          onTap: () => setState(
-                              () => _obscurePassword = !_obscurePassword),
-                        ),
-                        enabledBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(color: _w(.35)),
-                        ),
-                        focusedBorder: const UnderlineInputBorder(
-                          borderSide: BorderSide(color: Colors.white),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 26),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: _LinkBtn(
-                              _isMaskedUser ? 'Tài khoản khác' : 'Đăng ký ngay',
-                              onPressed: _isMaskedUser
-                                  ? _switchAccount
-                                  : () => context
-                                      .push('/auth/terms?forRegistration=true'),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: _LinkBtn(
-                              'Quên mật khẩu?',
-                              onPressed: () =>
-                                  context.push('/auth/forgot-password'),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
-              ),
-              DecoratedBox(
-                decoration: const BoxDecoration(
-                  borderRadius:
-                      BorderRadius.vertical(bottom: Radius.circular(22)),
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      Color(0xFF8354E6),
-                      Color(0xFF6B43D1),
-                    ],
-                  ),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius:
-                      const BorderRadius.vertical(bottom: Radius.circular(22)),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: _isLoading
-                        ? null
-                        : () {
-                            HapticFeedback.mediumImpact();
-                            _login();
-                          },
-                    child: SizedBox(
-                      height: 54,
-                      width: double.infinity,
-                      child: Center(
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
+                    if (!_isMaskedUser) ...[
+                      const SizedBox(height: 12),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 26),
+                        child: ValueListenableBuilder<String?>(
+                          valueListenable: _phoneErrorNotifier,
+                          builder: (context, phoneError, _) {
+                            return TextField(
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [
+                                AutofillHints.telephoneNumber
+                              ],
+                              onChanged: (_) {
+                                if (_phoneErrorNotifier.value != null) {
+                                  _phoneErrorNotifier.value = null;
+                                }
+                              },
+                              onSubmitted: (_) =>
+                                  FocusScope.of(context).nextFocus(),
+                              cursorColor: Colors.white,
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 15),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                                hintText: 'Số điện thoại',
+                                hintStyle: const TextStyle(
+                                    color: Color(0xFFD7CCF8), fontSize: 15),
+                                errorText: phoneError,
+                                errorStyle: const TextStyle(
+                                  color: Color(0xFFFFB3C0),
+                                  fontSize: 12,
                                 ),
-                              )
-                            : const Text(
-                                'Đăng nhập',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
+                                enabledBorder: UnderlineInputBorder(
+                                  borderSide: BorderSide(color: _w(.35)),
+                                ),
+                                focusedBorder: const UnderlineInputBorder(
+                                  borderSide: BorderSide(color: Colors.white),
                                 ),
                               ),
+                            );
+                          },
+                        ),
                       ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 26, 0),
+                        child: Row(
+                          children: [
+                            ValueListenableBuilder<bool>(
+                              valueListenable: _rememberMeNotifier,
+                              builder: (context, rememberMe, _) {
+                                return Checkbox(
+                                  value: rememberMe,
+                                  activeColor: tokens.buttonPrimaryBg,
+                                  checkColor: tokens.buttonPrimaryFg,
+                                  side: BorderSide(color: _w(.65), width: 1.4),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  visualDensity: VisualDensity.compact,
+                                  onChanged: (v) =>
+                                      _rememberMeNotifier.value = v ?? true,
+                                );
+                              },
+                            ),
+                            const Expanded(
+                              child: Text(
+                                'Ghi nhớ tài khoản',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    TextStyle(color: _kMuted, fontSize: 12.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    SizedBox(height: _isMaskedUser ? 22 : 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 26),
+                      child: ValueListenableBuilder<String?>(
+                        valueListenable: _passwordErrorNotifier,
+                        builder: (context, passwordError, _) {
+                          return ValueListenableBuilder<bool>(
+                            valueListenable: _obscurePasswordNotifier,
+                            builder: (context, obscurePassword, _) {
+                              return TextField(
+                                controller: _passwordController,
+                                obscureText: obscurePassword,
+                                textInputAction: TextInputAction.done,
+                                textAlignVertical: TextAlignVertical.center,
+                                autofillHints: const [AutofillHints.password],
+                                onChanged: (_) {
+                                  if (_passwordErrorNotifier.value != null) {
+                                    _passwordErrorNotifier.value = null;
+                                  }
+                                },
+                                onSubmitted: (_) => _login(),
+                                cursorColor: Colors.white,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 15),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(vertical: 10),
+                                  hintText: 'Mật khẩu',
+                                  hintStyle: const TextStyle(
+                                      color: Color(0xFFD7CCF8), fontSize: 15),
+                                  errorText: passwordError,
+                                  errorStyle: const TextStyle(
+                                    color: Color(0xFFFFB3C0),
+                                    fontSize: 12,
+                                  ),
+                                  suffixIconConstraints: const BoxConstraints(
+                                      minWidth: 28, minHeight: 28),
+                                  suffixIcon: MorphEyeButton(
+                                    isHidden: obscurePassword,
+                                    color: _kMuted,
+                                    size: 18,
+                                    padding: EdgeInsets.zero,
+                                    onTap: () => _obscurePasswordNotifier
+                                        .value = !obscurePassword,
+                                  ),
+                                  enabledBorder: UnderlineInputBorder(
+                                    borderSide: BorderSide(color: _w(.35)),
+                                  ),
+                                  focusedBorder: const UnderlineInputBorder(
+                                    borderSide: BorderSide(color: Colors.white),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 26),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: _LinkBtn(
+                                _isMaskedUser
+                                    ? 'Tài khoản khác'
+                                    : 'Đăng ký ngay',
+                                onPressed: _isMaskedUser
+                                    ? _switchAccount
+                                    : () => context.push(
+                                        '/auth/terms?forRegistration=true'),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: _LinkBtn(
+                                'Quên mật khẩu?',
+                                onPressed: () =>
+                                    context.push('/auth/forgot-password'),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+                DecoratedBox(
+                  decoration: tokens.primaryButtonDecoration(
+                    borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(22)),
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(22)),
+                    clipBehavior: Clip.antiAlias,
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _isLoadingNotifier,
+                      child: Center(
+                        child: Text(
+                          'Đăng nhập',
+                          style: TextStyle(
+                            color: tokens.primaryButtonForeground(),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      builder: (context, isLoading, staticLabel) {
+                        return InkWell(
+                          onTap: isLoading
+                              ? null
+                              : () {
+                                  HapticFeedback.mediumImpact();
+                                  _login();
+                                },
+                          child: SizedBox(
+                            height: 54,
+                            width: double.infinity,
+                            child: isLoading
+                                ? Center(
+                                    child: SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: tokens.primaryButtonForeground(),
+                                      ),
+                                    ),
+                                  )
+                                : staticLabel,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1096,6 +1192,7 @@ class _TopOverlayBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canPop = Navigator.of(context).canPop();
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(18, topPadding + 14, 18, 0),
       child: Row(
@@ -1110,14 +1207,19 @@ class _TopOverlayBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
               ],
-              ClipOval(
-                child: Image.asset(
-                  'assets/icons/senbank_logo.png',
-                  width: 30,
-                  height: 30,
-                  fit: BoxFit.contain,
-                  cacheWidth: 120,
-                  cacheHeight: 120,
+              AnimatedServiceIcon(
+                motion: ServiceIconMotion.pulsePop,
+                entranceGleam: true,
+                entranceGleamDelayMs: 90,
+                child: ClipOval(
+                  child: Image.asset(
+                    'assets/icons/senbank_logo.png',
+                    width: 30,
+                    height: 30,
+                    fit: BoxFit.contain,
+                    cacheWidth: 120,
+                    cacheHeight: 120,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1144,10 +1246,13 @@ class _TopOverlayBar extends StatelessWidget {
               _GlassHeaderAction(
                 tooltip: 'Thông báo',
                 onTap: onNotificationTap,
-                child: const Icon(
-                  Icons.notifications_none_rounded,
-                  size: 20,
-                  color: Colors.white,
+                child: const AnimatedServiceIcon(
+                  motion: ServiceIconMotion.wiggleBell,
+                  child: Icon(
+                    Icons.notifications_none_rounded,
+                    size: 20,
+                    color: Colors.white,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1160,10 +1265,13 @@ class _TopOverlayBar extends StatelessWidget {
                     onTap: onSupportTap,
                     child: const Padding(
                       padding: EdgeInsets.only(bottom: 3),
-                      child: Icon(
-                        Icons.headset_mic_outlined,
-                        size: 19,
-                        color: Colors.white,
+                      child: AnimatedServiceIcon(
+                        motion: ServiceIconMotion.bounceLift,
+                        child: Icon(
+                          Icons.headset_mic_outlined,
+                          size: 19,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -1176,18 +1284,18 @@ class _TopOverlayBar extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1F1672),
+                          color: tokens.buttonPrimaryBg,
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
                             color: _w(.45),
                             width: 0.7,
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           'HỖ TRỢ',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Colors.white,
+                            color: tokens.buttonPrimaryFg,
                             fontSize: 8,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.3,
@@ -1224,25 +1332,42 @@ class _FirstFoldQuickActions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: _QuickActionItem(
-            icon: Icons.qr_code_scanner_rounded,
-            label: 'Quét QR',
-            onTap: onScanQrTap,
+          child: SoftStaggerEntrance(
+            index: 0,
+            slideOffset: 8.0,
+            child: _QuickActionItem(
+              icon: Icons.qr_code_scanner_rounded,
+              label: 'Quét QR',
+              motion: ServiceIconMotion.pulsePop,
+              gleamDelayMs: 110,
+              onTap: onScanQrTap,
+            ),
           ),
         ),
         Expanded(
-          child: _QuickActionItem(
-            icon: Icons.lock_outline_rounded,
-            label: 'Xác thực D-OTP',
-            onTap: onDigitalOtpTap,
+          child: SoftStaggerEntrance(
+            index: 1,
+            slideOffset: 8.0,
+            child: _QuickActionItem(
+              icon: Icons.lock_outline_rounded,
+              label: 'Xác thực D-OTP',
+              motion: ServiceIconMotion.tiltRight,
+              gleamDelayMs: 180,
+              onTap: onDigitalOtpTap,
+            ),
           ),
         ),
         Expanded(
-          child: _QuickActionItem(
-            icon: Icons.add_photo_alternate_outlined,
-            label: 'Thay ảnh nền',
-            badgeText: 'NEW',
-            onTap: onChangeWallpaperTap,
+          child: SoftStaggerEntrance(
+            index: 2,
+            slideOffset: 8.0,
+            child: _QuickActionItem(
+              icon: Icons.add_photo_alternate_outlined,
+              label: 'Thay ảnh nền',
+              motion: ServiceIconMotion.bounceLift,
+              gleamDelayMs: 250,
+              onTap: onChangeWallpaperTap,
+            ),
           ),
         ),
       ],
@@ -1255,65 +1380,49 @@ class _QuickActionItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.badgeText,
+    this.motion = ServiceIconMotion.bounceLift,
+    this.gleamDelayMs = 0,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final String? badgeText;
+  final ServiceIconMotion motion;
+  final int gleamDelayMs;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(icon, color: Colors.white, size: 28),
-                if (badgeText != null)
-                  Positioned(
-                    right: -18,
-                    top: -6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE5253A),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        badgeText!,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
+    return SoftPressScale(
+      pressedScale: 0.95,
+      spring: AppMotion.silkSpring,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedServiceIcon(
+                motion: motion,
+                entranceGleam: true,
+                entranceGleamDelayMs: gleamDelayMs,
+                child: Icon(icon, color: Colors.white, size: 28),
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1323,6 +1432,15 @@ class _QuickActionItem extends StatelessWidget {
 /// Vẽ dải cầu vồng phun từ bình xịt, ngôi sao và nhân vật đứng trên mép thẻ đăng nhập.
 class _HeroPainter extends CustomPainter {
   const _HeroPainter();
+
+  static final Paint _rainbowPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round;
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _skinStrokePaint = Paint()
+    ..strokeWidth = 8
+    ..strokeCap = StrokeCap.round
+    ..color = const Color(0xFFEFA87D);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1358,16 +1476,13 @@ class _HeroPainter extends CustomPainter {
           288 + spreadTop * 0.95,
           -10,
         );
-      canvas.drawPath(
-        p,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 18 - i * 1.4
-          ..strokeCap = StrokeCap.round
-          ..color = colors[i],
-      );
+      _rainbowPaint
+        ..strokeWidth = 18 - i * 1.4
+        ..color = colors[i];
+      canvas.drawPath(p, _rainbowPaint);
     }
 
+    _fillPaint.color = Colors.white;
     void star(double x, double y, double r) {
       final s = Path()
         ..moveTo(x, y - r)
@@ -1379,7 +1494,7 @@ class _HeroPainter extends CustomPainter {
         ..lineTo(x - r, y)
         ..lineTo(x - r * .28, y - r * .28)
         ..close();
-      canvas.drawPath(s, Paint()..color = Colors.white);
+      canvas.drawPath(s, _fillPaint);
     }
 
     star(44, 108, 7);
@@ -1389,64 +1504,67 @@ class _HeroPainter extends CustomPainter {
     star(282, 198, 5);
     star(244, 238, 5);
 
-    canvas.drawCircle(const Offset(42, 160), 3.2, Paint()..color = Colors.white);
-    canvas.drawCircle(const Offset(244, 170), 3.2, Paint()..color = Colors.white);
+    canvas.drawCircle(const Offset(42, 160), 3.2, _fillPaint);
+    canvas.drawCircle(const Offset(244, 170), 3.2, _fillPaint);
 
     // Nhân vật cầm bình xịt sơn đứng sát mép trên thẻ kính
     const skin = Color(0xFFEFA87D);
     const shirt = Color(0xFFF3CEF0);
-    final stroke = Paint()
-      ..strokeWidth = 8
-      ..strokeCap = StrokeCap.round;
 
     // Tay phải giơ cao cầm bình xịt
     canvas.drawLine(
-        const Offset(114, 194), const Offset(140, 158), stroke..color = skin);
+        const Offset(114, 194), const Offset(140, 158), _skinStrokePaint);
+    _fillPaint.color = const Color(0xFFD6DCFF);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
           const Rect.fromLTWH(136, 142, 9, 17), const Radius.circular(3)),
-      Paint()..color = const Color(0xFFD6DCFF),
+      _fillPaint,
     );
     // Tay trái
     canvas.drawLine(
-        const Offset(88, 202), const Offset(67, 232), stroke..color = skin);
+        const Offset(88, 202), const Offset(67, 232), _skinStrokePaint);
 
     // Đầu
-    canvas.drawCircle(const Offset(100, 174), 9.5, Paint()..color = skin);
+    _fillPaint.color = skin;
+    canvas.drawCircle(const Offset(100, 174), 9.5, _fillPaint);
+    _fillPaint.color = const Color(0xFF42273B);
     canvas.drawArc(
       Rect.fromCircle(center: const Offset(100, 174), radius: 9.5),
       math.pi * 0.9,
       math.pi * 1.1,
       true,
-      Paint()..color = const Color(0xFF42273B),
+      _fillPaint,
     );
 
     // Áo & quần đùi trắng
+    _fillPaint.color = shirt;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
           const Rect.fromLTWH(84, 184, 30, 36), const Radius.circular(9)),
-      Paint()..color = shirt,
+      _fillPaint,
     );
+    _fillPaint.color = Colors.white;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
           const Rect.fromLTWH(84, 218, 30, 28), const Radius.circular(6)),
-      Paint()..color = Colors.white,
+      _fillPaint,
     );
 
     // Chân đứng lướt nhẹ qua mép kính trên cùng (trên vùng chữ Xin chào,)
     canvas.drawLine(
-        const Offset(92, 246), const Offset(92, 286), stroke..color = skin);
+        const Offset(92, 246), const Offset(92, 286), _skinStrokePaint);
     canvas.drawLine(
-        const Offset(106, 246), const Offset(106, 286), stroke..color = skin);
+        const Offset(106, 246), const Offset(106, 286), _skinStrokePaint);
+    _fillPaint.color = const Color(0xFF8373C7);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
           const Rect.fromLTWH(85, 282, 14, 9), const Radius.circular(4)),
-      Paint()..color = const Color(0xFF8373C7),
+      _fillPaint,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
           const Rect.fromLTWH(100, 282, 14, 9), const Radius.circular(4)),
-      Paint()..color = const Color(0xFF8373C7),
+      _fillPaint,
     );
 
     canvas.restore();
@@ -1512,7 +1630,6 @@ class _BentoGrid extends StatelessWidget {
               _FeatureCard(
                 height: 145,
                 title: 'Trả góp 0%',
-                subtitle: 'Lãi suất hấp dẫn',
                 onTap: onInstallmentTap,
                 children: [
                   Positioned(
@@ -1612,7 +1729,7 @@ class _BentoGrid extends StatelessWidget {
                     right: 10,
                     top: 112,
                     child: Text(
-                      'Thần số học\ngiải mã bản thân',
+                      'Thần số học',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
@@ -1641,14 +1758,12 @@ class _FeatureCard extends StatelessWidget {
   const _FeatureCard({
     required this.height,
     required this.title,
-    this.subtitle,
     this.children = const [],
     this.onTap,
   });
 
   final double height;
   final String title;
-  final String? subtitle;
   final List<Widget> children;
   final VoidCallback? onTap;
 
@@ -1676,24 +1791,14 @@ class _FeatureCard extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          height: 1.25,
-                        ),
-                      ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          style: const TextStyle(fontSize: 13, color: _kMuted),
-                        ),
-                    ],
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
                   ),
                 ),
                 ...children,
@@ -1764,57 +1869,61 @@ class _QrCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassContainer(
-      shape: const LiquidRoundedSuperellipse(borderRadius: 20),
-      padding: EdgeInsets.zero,
-      settings: kGlassCardClearMaterial,
-      useOwnLayer: true,
-      quality: GlassQuality.premium,
-      child: SizedBox(
-        height: 120,
-        child: Stack(
-          children: [
-            const Positioned(
-              left: 28,
-              top: 20,
-              child: Column(
-                children: [
-                  Icon(Icons.error_rounded, size: 22, color: Color(0xFFD6CFF5)),
-                  Icon(Icons.inventory_2_rounded,
-                      size: 60, color: Color(0xFFC8BFEF)),
-                ],
-              ),
-            ),
-            const Positioned(
-              left: 124,
-              top: 24,
-              right: 20,
-              child: Text(
-                'Chưa có QR. Vui lòng cài đặt để hiển thị QR',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, height: 1.4, color: _kMuted),
-              ),
-            ),
-            Positioned(
-              right: 14,
-              bottom: 12,
-              child: FilledButton(
-                onPressed: onSetupTap,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFF1EDFF),
-                  foregroundColor: const Color(0xFF2B1B86),
-                  minimumSize: const Size(0, 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  textStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
+    final tokens = SenThemeTokens.of(context);
+    return RepaintBoundary(
+      child: GlassContainer(
+        shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+        padding: EdgeInsets.zero,
+        settings: kGlassCardClearMaterial,
+        useOwnLayer: true,
+        quality: GlassQuality.premium,
+        child: SizedBox(
+          height: 120,
+          child: Stack(
+            children: [
+              const Positioned(
+                left: 28,
+                top: 20,
+                child: Column(
+                  children: [
+                    Icon(Icons.error_rounded,
+                        size: 22, color: Color(0xFFD6CFF5)),
+                    Icon(Icons.inventory_2_rounded,
+                        size: 60, color: Color(0xFFC8BFEF)),
+                  ],
                 ),
-                child: const Text('Cài đặt'),
               ),
-            ),
-          ],
+              const Positioned(
+                left: 124,
+                top: 32,
+                right: 20,
+                child: Text(
+                  'Chưa thiết lập mã QR',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, height: 1.4, color: _kMuted),
+                ),
+              ),
+              Positioned(
+                right: 14,
+                bottom: 12,
+                child: FilledButton(
+                  onPressed: onSetupTap,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tokens.buttonSecondaryBg,
+                    foregroundColor: tokens.buttonSecondaryFg,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Cài đặt'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1837,40 +1946,44 @@ class _GlassHeaderAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Center(
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: _w(.38), width: 0.8),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0x47FFFFFF),
-                      Color(0x2E0B0F5C),
+      child: SoftPressScale(
+        pressedScale: 0.94,
+        spring: AppMotion.silkSpring,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _w(.38), width: 0.8),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0x47FFFFFF),
+                        Color(0x2E0B0F5C),
+                      ],
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x2604093B),
+                        blurRadius: 10,
+                        offset: Offset(0, 3),
+                      ),
                     ],
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x2604093B),
-                      blurRadius: 10,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
+                  child: Center(child: child),
                 ),
-                child: Center(child: child),
               ),
             ),
           ),
@@ -1891,30 +2004,28 @@ class _VnFlagBadge extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _VnFlagPainter()),
+      child: const CustomPaint(painter: _VnFlagPainter()),
     );
   }
 }
 
 class _VnFlagPainter extends CustomPainter {
+  const _VnFlagPainter();
+
+  static final Paint _redPaint = Paint()..color = const Color(0xFFDA251D);
+  static final Paint _rimPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.8
+    ..color = const Color(0x73FFFFFF);
+  static final Paint _starPaint = Paint()..color = const Color(0xFFFFD83B);
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
 
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()..color = const Color(0xFFDA251D),
-    );
-    canvas.drawCircle(
-      center,
-      radius - 0.4,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8
-        ..color = _w(.45),
-    );
+    canvas.drawCircle(center, radius, _redPaint);
+    canvas.drawCircle(center, radius - 0.4, _rimPaint);
 
     final starPath = Path();
     final outerR = radius * 0.56;
@@ -1933,7 +2044,7 @@ class _VnFlagPainter extends CustomPainter {
       }
     }
     starPath.close();
-    canvas.drawPath(starPath, Paint()..color = const Color(0xFFFFD83B));
+    canvas.drawPath(starPath, _starPaint);
   }
 
   @override
@@ -1960,16 +2071,20 @@ class _CircleBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: color,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap ?? () {},
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Center(child: child),
+      child: SoftPressScale(
+        pressedScale: 0.94,
+        spring: AppMotion.silkSpring,
+        child: Material(
+          color: color,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap ?? () {},
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Center(child: child),
+            ),
           ),
         ),
       ),

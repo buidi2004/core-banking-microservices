@@ -7,6 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/sen_theme_tokens.dart';
 import 'animated_tab_icon.dart';
 
 export 'animated_tab_icon.dart' show AnimatedTabType;
@@ -340,8 +341,9 @@ class _IOSLiquidGlassTabBarState extends State<IOSLiquidGlassTabBar>
   @override
   Widget build(BuildContext context) {
     final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final accent = widget.accentColor ??
-        (isDark ? AppColors.bottomBarCyan : AppColors.primary);
+    final tokens = SenThemeTokens.of(context);
+    final accent =
+        widget.accentColor ?? (isDark ? tokens.accentGlow : tokens.brandPrimary);
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Padding(
@@ -626,6 +628,7 @@ class _IOSLiquidGlassTabBarState extends State<IOSLiquidGlassTabBar>
     required double slotWidth,
     required double contentScale,
   }) {
+    final tokens = SenThemeTokens.of(context);
     return Semantics(
       button: true,
       label: 'Quét mã QR',
@@ -644,15 +647,15 @@ class _IOSLiquidGlassTabBarState extends State<IOSLiquidGlassTabBar>
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: isDark
-                    ? const [
-                        Color(0xFF0066CC),
-                        Color(0xFF00B4D8),
-                        Color(0xFF0056B3),
+                    ? [
+                        tokens.brandPrimary,
+                        tokens.accentGlow,
+                        tokens.brandPrimaryDark,
                       ]
-                    : const [
-                        Color(0xFF00B4D8),
-                        Color(0xFF0066CC),
-                        Color(0xFF003366),
+                    : [
+                        tokens.accentGlow,
+                        tokens.brandPrimary,
+                        tokens.brandPrimaryDark,
                       ],
               ),
               border: Border.all(
@@ -661,8 +664,7 @@ class _IOSLiquidGlassTabBarState extends State<IOSLiquidGlassTabBar>
               ),
               boxShadow: [
                 BoxShadow(
-                  color:
-                      const Color(0xFF06B6D4).withOpacity(isDark ? 0.50 : 0.35),
+                  color: tokens.accentGlow.withValues(alpha: isDark ? 0.50 : 0.35),
                   blurRadius: 10,
                   spreadRadius: 0.5,
                   offset: const Offset(0, 2),

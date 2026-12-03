@@ -6,7 +6,7 @@ import 'package:sen_hong_bank/presentation/screens/splash/splash_screen.dart';
 
 void main() {
   testWidgets(
-      'SplashScreen 5 giây dựng Liquid Glass 3D + Hoa Sen parallax + 2 nhịp Specular Sheen 45°',
+      'SplashScreen 2.8 giây dựng Luminous Pearl Lotus Dewdrop + Liquid Glass tối giản',
       (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -18,29 +18,18 @@ void main() {
       ),
     );
 
-    // Giai đoạn 1 (0–900ms): khởi sinh không gian + huy hiệu Liquid Glass
+    // Giai đoạn 1 (0ms): Sapphire Aurora + Soft Lotus Mist + Dewdrop Glass
     await tester.pump();
     expect(find.byType(SplashScreen), findsOneWidget);
     expect(find.byType(AdaptiveLiquidGlassLayer), findsOneWidget);
-    expect(find.text('Đang thiết lập phiên bảo mật...'), findsOneWidget);
 
-    // Giai đoạn 2 (1200ms): đóa sen 3D + wordmark định hình
-    await tester.pump(const Duration(milliseconds: 1200));
+    // Giai đoạn 2 (1480ms): Nhãn hiệu SEN HỒNG BANK + Specular Sheen dịu qua hoa sen & chữ
+    await tester.pump(const Duration(milliseconds: 1480));
     expect(find.text('SEN HỒNG BANK'), findsOneWidget);
-    expect(find.text('NGÂN HÀNG SỐ THẾ HỆ MỚI'), findsOneWidget);
-
-    // Giai đoạn 3 (2400ms — trong khoảng 1800–3100ms): Specular Sheen nhịp 1 đang quét
-    await tester.pump(const Duration(milliseconds: 1200));
     expect(find.byType(ShaderMask), findsNWidgets(2));
-    expect(find.text('Kiểm chứng chứng chỉ PCI-DSS...'), findsOneWidget);
 
-    // Giai đoạn 4 (3800ms — trong khoảng 3400–4300ms): Specular Sheen nhịp 2 + trạng thái sẵn sàng
-    await tester.pump(const Duration(milliseconds: 1400));
-    expect(find.byType(ShaderMask), findsNWidgets(2));
-    expect(find.text('Sẵn sàng • PCI-DSS Level 1 • NAPAS 24/7'), findsOneWidget);
-
-    // Giai đoạn 5 (5000ms): hoàn tất chu trình 5 giây
-    await tester.pump(const Duration(milliseconds: 1250));
+    // Giai đoạn 3 (2850ms): Hoàn tất hơi thở thoát vào Feathered Mist Reveal
+    await tester.pump(const Duration(milliseconds: 1370));
     expect(find.byType(RepaintBoundary), findsWidgets);
 
     // Clean teardown
@@ -60,7 +49,6 @@ void main() {
     );
     await tester.pump();
     expect(find.text('SEN HỒNG BANK'), findsOneWidget);
-    expect(find.text('Sẵn sàng • PCI-DSS Level 1 • NAPAS 24/7'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

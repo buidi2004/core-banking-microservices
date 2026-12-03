@@ -10,7 +10,9 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/network/permission_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/qr_remote_datasource.dart';
@@ -48,11 +50,24 @@ class _ScanQRScreenState extends State<ScanQRScreen>
     _laserAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
-    )..repeat(reverse: true);
+    );
 
     _laserAnimation = Tween<double>(begin: 0.05, end: 0.95).animate(
       CurvedAnimation(parent: _laserAnimController, curve: Curves.easeInOut),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.shouldAnimateAmbient(context)) {
+      if (!_laserAnimController.isAnimating) {
+        _laserAnimController.repeat(reverse: true);
+      }
+    } else {
+      _laserAnimController.stop();
+      _laserAnimController.value = 0.5;
+    }
   }
 
   /// Kiểm tra và xin quyền Camera khi màn hình QR mở
@@ -230,13 +245,13 @@ class _ScanQRScreenState extends State<ScanQRScreen>
               },
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 48),
-                backgroundColor: AppColors.primary,
+                backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
               ),
               child: const Text('Đồng ý đăng nhập',
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold)),
+                  style: TextStyle(fontWeight: FontWeight.bold)),
             ),
             const SizedBox(height: 10),
             TextButton(
@@ -326,8 +341,10 @@ class _ScanQRScreenState extends State<ScanQRScreen>
                             icon: const Icon(CupertinoIcons.refresh),
                             label: const Text('Thử lại'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
+                              backgroundColor:
+                                  SenThemeTokens.of(context).resolvedElevatedBg,
+                              foregroundColor:
+                                  SenThemeTokens.of(context).resolvedElevatedFg,
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 28, vertical: 12),
                               shape: RoundedRectangleBorder(
@@ -380,6 +397,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   }
 
   Widget _buildTopAppBar() {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
@@ -411,10 +429,10 @@ class _ScanQRScreenState extends State<ScanQRScreen>
                   color: Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Text(
+                child: Text(
                   'Chuẩn Napas 24/7 & EMVCo',
                   style: TextStyle(
-                      color: AppColors.bottomBarCyan,
+                      color: Color.lerp(tokens.accentGlow, Colors.white, 0.35),
                       fontSize: 10,
                       fontWeight: FontWeight.w600),
                 ),
@@ -424,7 +442,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
           Container(
             decoration: BoxDecoration(
               color: _isTorchOn
-                  ? AppColors.bottomBarCyan.withOpacity(0.3)
+                  ? tokens.accentGlow.withValues(alpha: 0.35)
                   : Colors.black.withOpacity(0.4),
               shape: BoxShape.circle,
             ),
@@ -437,7 +455,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
                 _isTorchOn
                     ? CupertinoIcons.lightbulb_fill
                     : CupertinoIcons.lightbulb_slash,
-                color: _isTorchOn ? AppColors.bottomBarCyan : Colors.white,
+                color: _isTorchOn ? tokens.accentGlow : Colors.white,
                 size: 26,
               ),
             ),
@@ -448,6 +466,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   }
 
   Widget _buildModeSelector() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       padding: const EdgeInsets.all(4),
@@ -466,12 +485,13 @@ class _ScanQRScreenState extends State<ScanQRScreen>
                 duration: const Duration(milliseconds: 250),
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: isSelected ? AppColors.primary : Colors.transparent,
+                  color:
+                      isSelected ? tokens.buttonPrimaryBg : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: AppColors.primary.withOpacity(0.4),
+                            color: tokens.accentGlow.withValues(alpha: 0.4),
                             blurRadius: 8,
                             spreadRadius: 1,
                           ),
@@ -519,37 +539,43 @@ class _ScanQRScreenState extends State<ScanQRScreen>
               right: 0,
               child: _buildCorner(isTop: false, isLeft: false)),
 
-          // Animated Glowing Laser Bar
-          AnimatedBuilder(
-            animation: _laserAnimation,
-            builder: (context, child) {
-              return Positioned(
-                top: _laserAnimation.value * (size - 10),
-                left: 14,
-                right: 14,
-                child: Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [
-                        Colors.transparent,
-                        AppColors.bottomBarCyan,
-                        Colors.white,
-                        AppColors.bottomBarCyan,
-                        Colors.transparent,
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.bottomBarCyan.withOpacity(0.8),
-                        blurRadius: 12,
-                        spreadRadius: 2,
-                      ),
+          // Animated Glowing Laser Bar (compositing-layer translation + static child)
+          Positioned(
+            top: 0,
+            left: 14,
+            right: 14,
+            child: AnimatedBuilder(
+              animation: _laserAnimation,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.transparent,
+                      SenThemeTokens.of(context).accentGlow,
+                      Colors.white,
+                      SenThemeTokens.of(context).accentGlow,
+                      Colors.transparent,
                     ],
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: SenThemeTokens.of(context)
+                          .accentGlow
+                          .withValues(alpha: 0.8),
+                      blurRadius: 12,
+                      spreadRadius: 2,
+                    ),
+                  ],
                 ),
-              );
-            },
+                child: const SizedBox(height: 3),
+              ),
+              builder: (context, child) {
+                return Transform.translate(
+                  offset: Offset(0, _laserAnimation.value * (size - 10)),
+                  child: child,
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -560,7 +586,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
     const double length = 32.0;
     const double thickness = 4.0;
     const double radius = 12.0;
-    const color = AppColors.bottomBarCyan;
+    final color = SenThemeTokens.of(context).accentGlow;
 
     return Container(
       width: length,
@@ -568,16 +594,16 @@ class _ScanQRScreenState extends State<ScanQRScreen>
       decoration: BoxDecoration(
         border: Border(
           top: isTop
-              ? const BorderSide(color: color, width: thickness)
+              ? BorderSide(color: color, width: thickness)
               : BorderSide.none,
           bottom: !isTop
-              ? const BorderSide(color: color, width: thickness)
+              ? BorderSide(color: color, width: thickness)
               : BorderSide.none,
           left: isLeft
-              ? const BorderSide(color: color, width: thickness)
+              ? BorderSide(color: color, width: thickness)
               : BorderSide.none,
           right: !isLeft
-              ? const BorderSide(color: color, width: thickness)
+              ? BorderSide(color: color, width: thickness)
               : BorderSide.none,
         ),
         borderRadius: BorderRadius.only(
@@ -595,6 +621,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   }
 
   Widget _buildScanningGuideAndBadges() {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32),
       child: Column(
@@ -608,8 +635,8 @@ class _ScanQRScreenState extends State<ScanQRScreen>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(CupertinoIcons.qrcode_viewfinder,
-                    color: AppColors.bottomBarCyan, size: 16),
+                Icon(CupertinoIcons.qrcode_viewfinder,
+                    color: tokens.accentGlow, size: 16),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -634,10 +661,10 @@ class _ScanQRScreenState extends State<ScanQRScreen>
             spacing: 8,
             runSpacing: 6,
             children: [
-              _buildPillBadge('Napas 24/7', AppColors.bottomBarCyan),
-              _buildPillBadge('VietQR', AppColors.primary),
-              _buildPillBadge('VNPAY-QR', AppColors.bottomBarCyan),
-              _buildPillBadge('EMVCo QRCPS', AppColors.primaryLight),
+              _buildPillBadge('Napas 24/7', tokens.accentGlow),
+              _buildPillBadge('VietQR', tokens.brandPrimary),
+              _buildPillBadge('VNPAY-QR', tokens.accentGlow),
+              _buildPillBadge('EMVCo QRCPS', tokens.brandPrimaryLight),
             ],
           ),
         ],
@@ -718,7 +745,8 @@ class _ScanQRScreenState extends State<ScanQRScreen>
                       children: [
                         CircleAvatar(
                           radius: 10,
-                          backgroundColor: AppColors.primary,
+                          backgroundColor:
+                              SenThemeTokens.of(context).buttonPrimaryBg,
                           child: Text(
                             (b['name'] != null && b['name']!.isNotEmpty)
                                 ? b['name']![0].toUpperCase()
@@ -985,6 +1013,7 @@ class _ScannedQrVerificationSheetState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: const BoxDecoration(
@@ -1018,11 +1047,11 @@ class _ScannedQrVerificationSheetState
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.12),
+                        color: tokens.buttonSecondaryBg,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(CupertinoIcons.qrcode_viewfinder,
-                          color: AppColors.primaryDark, size: 20),
+                      child: Icon(CupertinoIcons.qrcode_viewfinder,
+                          color: tokens.brandPrimaryDark, size: 20),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1059,13 +1088,13 @@ class _ScannedQrVerificationSheetState
               ),
               child: Column(
                 children: [
-                  const CircularProgressIndicator(
-                      color: AppColors.primary, strokeWidth: 3),
+                  CircularProgressIndicator(
+                      color: tokens.brandPrimary, strokeWidth: 3),
                   const SizedBox(height: 18),
                   Text(
                     'Đang truy vấn danh tính người nhận...',
                     style:
-                        AppTypography.titleSmall(color: AppColors.primaryDark)
+                        AppTypography.titleSmall(color: tokens.brandPrimaryText)
                             .copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 6),
@@ -1103,7 +1132,8 @@ class _ScannedQrVerificationSheetState
               label: const Text('Quét lại mã khác'),
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
-                backgroundColor: AppColors.primary,
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
@@ -1125,7 +1155,8 @@ class _ScannedQrVerificationSheetState
                     children: [
                       CircleAvatar(
                         radius: 24,
-                        backgroundColor: AppColors.primary,
+                        backgroundColor:
+                            SenThemeTokens.of(context).buttonPrimaryBg,
                         child: Text(
                           _recipientName.isNotEmpty
                               ? _recipientName[0].toUpperCase()
@@ -1272,10 +1303,10 @@ class _ScannedQrVerificationSheetState
                     ),
                   ] else ...[
                     const SizedBox(height: 8),
-                    const Row(
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Số tiền:',
+                        const Text('Số tiền:',
                             style: TextStyle(
                                 fontSize: 12.5,
                                 color: AppColors.textSecondaryLight,
@@ -1283,7 +1314,7 @@ class _ScannedQrVerificationSheetState
                         Text('Người chuyển tự nhập',
                             style: TextStyle(
                                 fontSize: 12.5,
-                                color: AppColors.primaryDark,
+                                color: tokens.brandPrimaryText,
                                 fontStyle: FontStyle.italic)),
                       ],
                     ),
@@ -1326,7 +1357,8 @@ class _ScannedQrVerificationSheetState
                   _walletId, _qrAmount, _qrNote),
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
-                backgroundColor: AppColors.primary,
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
@@ -1338,13 +1370,10 @@ class _ScannedQrVerificationSheetState
                         ? 'Xác nhận & Chuyển tiền'
                         : 'Tiếp tục nhập số tiền',
                     style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15),
+                        fontWeight: FontWeight.bold, fontSize: 15),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(CupertinoIcons.chevron_forward,
-                      color: Colors.white, size: 16),
+                  const Icon(CupertinoIcons.chevron_forward, size: 16),
                 ],
               ),
             ),

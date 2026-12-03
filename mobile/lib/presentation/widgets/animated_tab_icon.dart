@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 
 /// Các phân loại tab để áp dụng hiệu ứng chuyển động vi mô (Micro-animations) đặc thù
 enum AnimatedTabType {
@@ -46,31 +47,31 @@ class _AnimatedTabIconState extends State<AnimatedTabIcon>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 440),
     );
 
-    // Chuỗi biến đổi kích thước đàn hồi (Elastic Scale: Co lại -> Bung to -> Cân bằng)
+    // Chuyển động nảy êm ái (Soft Scale: nén nhẹ -> nâng dịu -> cân bằng)
     _scaleAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.0, end: 0.82)
+        tween: Tween<double>(begin: 1.0, end: 0.93)
             .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 25,
+        weight: 28,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.82, end: 1.22)
-            .chain(CurveTween(curve: Curves.easeOutBack)),
-        weight: 45,
+        tween: Tween<double>(begin: 0.93, end: 1.07)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 38,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.22, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 30,
+        tween: Tween<double>(begin: 1.07, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInOutSine)),
+        weight: 34,
       ),
     ]).animate(_controller);
 
     _semanticAnimation = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutBack,
+      curve: AppMotion.silkCurve,
     );
 
     if (widget.isSelected) {
@@ -79,8 +80,20 @@ class _AnimatedTabIconState extends State<AnimatedTabIcon>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.isReduceMotion(context)) {
+      _controller.value = widget.isSelected ? 1.0 : 0.0;
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant AnimatedTabIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (AppMotion.isReduceMotion(context)) {
+      _controller.value = widget.isSelected ? 1.0 : 0.0;
+      return;
+    }
     if (!oldWidget.isSelected && widget.isSelected) {
       _controller.forward(from: 0.0);
     } else if (oldWidget.isSelected && !widget.isSelected) {
@@ -99,6 +112,15 @@ class _AnimatedTabIconState extends State<AnimatedTabIcon>
     final iconData = (widget.isSelected && widget.selectedIcon != null)
         ? widget.selectedIcon!
         : widget.icon;
+    final iconWidget = Icon(
+      iconData,
+      size: widget.size,
+      color: widget.color,
+    );
+
+    if (AppMotion.isReduceMotion(context)) {
+      return iconWidget;
+    }
 
     return AnimatedBuilder(
       animation: _controller,
@@ -156,11 +178,7 @@ class _AnimatedTabIconState extends State<AnimatedTabIcon>
           child: transformed,
         );
       },
-      child: Icon(
-        iconData,
-        size: widget.size,
-        color: widget.color,
-      ),
+      child: iconWidget,
     );
   }
 }

@@ -14,6 +14,7 @@ public class WebSocketNotifier {
     private static final String USER_TOPIC = "/topic/users/%s/notifications";
     private static final String ADMIN_TOPIC = "/topic/admin/notifications";
     private static final String TRANSACTIONS_TOPIC = "/topic/transactions";
+    private static final String PROMOTIONS_TOPIC = "/topic/public/promotions";
 
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -43,6 +44,22 @@ public class WebSocketNotifier {
         }
         send(ADMIN_TOPIC, payload);
         send(TRANSACTIONS_TOPIC, payload);
+    }
+
+    public void pushPromotionsUpdated(String action, String promotionId) {
+        try {
+            java.util.Map<String, Object> signal = java.util.Map.of(
+                    "type", "PROMOTIONS_UPDATED",
+                    "action", action != null ? action : "UPDATED",
+                    "promotionId", promotionId != null ? promotionId : "",
+                    "timestamp", java.time.Instant.now().toString()
+            );
+            messagingTemplate.convertAndSend(PROMOTIONS_TOPIC, signal);
+            messagingTemplate.convertAndSend(ADMIN_TOPIC, signal);
+            log.info("Broadcasted promotion CMS update: action={}, id={}", action, promotionId);
+        } catch (Exception e) {
+            log.warn("Failed to broadcast promotion CMS update: {}", e.getMessage());
+        }
     }
 
     private void send(String destination, NotificationPayload payload) {

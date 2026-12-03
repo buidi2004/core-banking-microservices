@@ -1,11 +1,14 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/network/dio_client.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import '../../widgets/glass_back_button.dart';
 
 class ConfigScreen extends StatefulWidget {
@@ -23,6 +26,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   int _selectedGatewayIdx = 0;
   bool _isTesting = false;
+  bool _showPacketLogs = false;
   int _pingMs = 24;
   double _timeoutSeconds = 15;
   bool _sslPinningEnabled = true;
@@ -222,9 +226,10 @@ class _ConfigScreenState extends State<ConfigScreen> {
     await DioClient.updateBaseUrl(_apiUrlCtrl.text, newWsUrl: _wsUrlCtrl.text);
     RealtimeNotificationService().disconnect();
     if (!mounted) return;
+    final tokens = SenThemeTokens.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: AppColors.primaryDark,
+        backgroundColor: tokens.brandPrimaryDark,
         content: Text('Đã chuyển sang Gateway: ${_gateways[idx]['name']}'),
         behavior: SnackBarBehavior.floating,
       ),
@@ -254,140 +259,22 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: AppColors.inkNavy,
-      body: Stack(
-        children: [
-          // Background ambient gradient
-          Positioned(
-            top: -100,
-            left: -80,
-            child: Container(
-              width: 320,
-              height: 320,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.primary.withValues(alpha: 0.28),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 80,
-            right: -100,
-            child: Container(
-              width: 340,
-              height: 340,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.bottomBarCyan.withValues(alpha: 0.16),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: Column(
-              children: [
-                _buildAppBar(),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 14),
-                    children: [
-                      _buildNetworkHealthCard(),
-                      const SizedBox(height: 20),
-                      _buildSectionHeader('CỤM MÁY CHỦ GATEWAY ĐA VÙNG'),
-                      const SizedBox(height: 10),
-                      _buildGatewaysList(),
-                      const SizedBox(height: 20),
-                      _buildSectionHeader(
-                          'TÙY CHỈNH ĐỊA CHỈ KẾT NỐI TRỰC TIẾP'),
-                      const SizedBox(height: 10),
-                      _buildEndpointsInputCard(),
-                      const SizedBox(height: 20),
-                      _buildSectionHeader('GIAO THỨC & BẢO MẬT MÃ HÓA MẠNG'),
-                      const SizedBox(height: 10),
-                      _buildProtocolsCard(),
-                      const SizedBox(height: 20),
-                      _buildSectionHeader(
-                          'NHẬT KÝ GÓI TIN MẠNG (LIVE PACKET LOGS)'),
-                      const SizedBox(height: 10),
-                      _buildLivePacketLogsCard(),
-                      const SizedBox(height: 28),
-                      _buildActionButtons(),
-                      const SizedBox(height: 40),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAppBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.inkNavy.withValues(alpha: 0.75),
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.08),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          GlassBackButton(
-            iconColor: Colors.white,
-            onTap: () {
-              HapticFeedback.lightImpact();
-              context.pop();
-            },
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Cấu hình Server & Mạng',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 19,
-                  ),
-                ),
-                Text(
-                  'Quản lý Gateway API, STOMP & SSL Pinning',
-                  style: TextStyle(
-                    color: AppColors.bottomBarCyan,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        leading: const GlassBackButton(),
+        title: const Text('Cấu Hình Server & Mạng'),
+        backgroundColor: Colors.transparent,
+        flexibleSpace: const AppBarSeamFade(),
+        actions: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            margin: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
-              color: AppColors.emeraldGreen.withValues(alpha: 0.15),
+              color: AppColors.successBg,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: AppColors.emeraldGreen.withValues(alpha: 0.4)),
+              border: Border.all(color: AppColors.successBorder),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -396,146 +283,204 @@ class _ConfigScreenState extends State<ConfigScreen> {
                   width: 6,
                   height: 6,
                   decoration: const BoxDecoration(
-                    color: AppColors.emeraldGreen,
+                    color: AppColors.successText,
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 5),
-                const Text('ONLINE',
-                    style: TextStyle(
-                        color: AppColors.emeraldGreen,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold)),
+                const Text(
+                  'ONLINE',
+                  style: TextStyle(
+                    color: AppColors.successText,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ],
             ),
           ),
         ],
       ),
+      body: SafeArea(
+        child: ListView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(
+            20,
+            10,
+            20,
+            MediaQuery.paddingOf(context).bottom + 32,
+          ),
+          children: [
+            _buildNetworkHealthCard(tokens),
+            const SizedBox(height: 20),
+            _buildSectionHeader('CỤM MÁY CHỦ GATEWAY ĐA VÙNG', tokens),
+            const SizedBox(height: 10),
+            _buildGatewaysList(tokens),
+            const SizedBox(height: 18),
+            _buildSectionHeader('TÙY CHỈNH ĐỊA CHỈ KẾT NỐI TRỰC TIẾP', tokens),
+            const SizedBox(height: 10),
+            _buildEndpointsInputCard(tokens),
+            const SizedBox(height: 20),
+            _buildSectionHeader('GIAO THỨC & BẢO MẬT MÃ HÓA', tokens),
+            const SizedBox(height: 10),
+            _buildProtocolsCard(tokens),
+            const SizedBox(height: 20),
+            _buildLivePacketLogsSection(tokens),
+            const SizedBox(height: 24),
+            SenPrimaryButton(
+              height: 52,
+              borderRadius: 16,
+              icon: CupertinoIcons.checkmark_seal_fill,
+              label: 'Lưu cấu hình Gateway',
+              textStyle: AppTheme.font(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+              onPressed: _saveConfig,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildNetworkHealthCard() {
+  Widget _buildNetworkHealthCard(SenThemeTokens tokens) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
           colors: [
-            Color(0xFF102847),
-            Color(0xFF0F2B48),
-            Color(0xFF071526),
+            Colors.white.withValues(alpha: 0.96),
+            tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: AppColors.bottomBarCyan.withValues(alpha: 0.35),
+          color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.bottomBarCyan.withValues(alpha: 0.12),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              Icon(
+                CupertinoIcons.waveform_path_ecg,
+                color: tokens.brandPrimaryText,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
               const Expanded(
-                child: Row(
-                  children: [
-                    Icon(CupertinoIcons.waveform_path_ecg,
-                        color: AppColors.bottomBarCyan, size: 22),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Trạng Thái Đường Truyền Realtime',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Trạng Thái Đường Truyền Realtime',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textPrimaryLight,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
-              GestureDetector(
+              InkWell(
                 onTap: _testConnection,
+                borderRadius: BorderRadius.circular(10),
                 child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.35)),
+                      color: tokens.buttonOutlinedBorder.withValues(alpha: 0.35),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (_isTesting)
-                        const SizedBox(
+                        SizedBox(
                           width: 12,
                           height: 12,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: AppColors.bottomBarCyan),
+                            strokeWidth: 2,
+                            color: tokens.brandPrimary,
+                          ),
                         )
                       else
-                        const Icon(CupertinoIcons.arrow_clockwise,
-                            color: AppColors.bottomBarCyan, size: 14),
+                        Icon(
+                          CupertinoIcons.arrow_clockwise,
+                          color: tokens.brandPrimaryText,
+                          size: 13.5,
+                        ),
                       const SizedBox(width: 5),
-                      const Text('Đo lại Ping',
-                          style: TextStyle(
-                              color: AppColors.bottomBarCyan,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 11.5)),
+                      Text(
+                        'Đo lại Ping',
+                        style: TextStyle(
+                          color: tokens.brandPrimaryText,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: _buildMetricCol('Độ trễ phản hồi (RTT)', '$_pingMs ms',
-                    AppColors.emeraldGreen),
+                child: _buildMetricCol(
+                  'Độ trễ (RTT)',
+                  '$_pingMs ms',
+                  AppColors.successText,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildMetricCol(
-                    'Tỷ lệ mất gói (Loss)', '0.0 %', AppColors.emeraldGreen),
+                  'Mất gói (Loss)',
+                  '0.0 %',
+                  AppColors.successText,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildMetricCol(
-                    'Băng thông lý thuyết', '1.2 Gbps', AppColors.bottomBarCyan),
+                  'Băng thông',
+                  '1.2 Gbps',
+                  tokens.brandPrimaryText,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
               value: (_pingMs / 100).clamp(0.1, 1.0),
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.emeraldGreen),
+              backgroundColor: Colors.white,
+              valueColor: AlwaysStoppedAnimation<Color>(tokens.brandPrimary),
               minHeight: 6,
             ),
           ),
           const SizedBox(height: 8),
           const Text(
-            'Kết nối ổn định với tiêu chuẩn bảo mật ngân hàng cao nhất, đáp ứng các giao dịch chuyển tiền tức thì.',
-            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.3),
+            'Kết nối ổn định với tiêu chuẩn mã hóa ngân hàng, đáp ứng chuyển tiền tức thì.',
+            style: TextStyle(
+              color: AppColors.textSecondaryLight,
+              fontSize: 11.5,
+              height: 1.3,
+            ),
           ),
         ],
       ),
@@ -546,107 +491,142 @@ class _ConfigScreenState extends State<ConfigScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white54, fontSize: 11)),
-        const SizedBox(height: 3),
-        Text(val,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                color: valColor, fontWeight: FontWeight.w900, fontSize: 18)),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.textSecondaryLight,
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          val,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: valColor,
+            fontWeight: FontWeight.w800,
+            fontSize: 17,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(String title, SenThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.bottomBarCyan,
+        style: AppTheme.font(
+          color: tokens.brandPrimaryText,
           fontWeight: FontWeight.w700,
-          letterSpacing: 1.1,
+          letterSpacing: 1.0,
           fontSize: 12,
         ),
       ),
     );
   }
 
-  Widget _buildGatewaysList() {
+  Widget _buildGatewaysList(SenThemeTokens tokens) {
     return Column(
       children: List.generate(_gateways.length, (idx) {
         final g = _gateways[idx];
         final isSelected = _selectedGatewayIdx == idx;
-        return GestureDetector(
-          onTap: () => _selectGateway(idx),
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.cardNavy
-                  : AppColors.deepNavy.withValues(alpha: 0.8),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isSelected
-                    ? AppColors.bottomBarCyan
-                    : Colors.white.withValues(alpha: 0.08),
-                width: isSelected ? 1.5 : 1,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  isSelected
-                      ? CupertinoIcons.checkmark_circle_fill
-                      : CupertinoIcons.circle,
-                  color: isSelected ? AppColors.bottomBarCyan : Colors.white38,
-                  size: 20,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        g['name'] as String,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.5),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        g['url'] as String,
-                        style: const TextStyle(
-                            color: Colors.white54, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: isSelected
+                ? tokens.buttonSecondaryBg
+                : Colors.white.withValues(alpha: 0.90),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              onTap: () => _selectGateway(idx),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
                     color: isSelected
-                        ? AppColors.emeraldGreen.withValues(alpha: 0.2)
-                        : Colors.white.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${g['ping']} ms',
-                    style: TextStyle(
-                      color:
-                          isSelected ? const Color(0xFF34D399) : Colors.white60,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11,
-                    ),
+                        ? tokens.brandPrimary
+                        : AppColors.borderLight,
+                    width: isSelected ? 1.5 : 0.8,
                   ),
                 ),
-              ],
+                child: Row(
+                  children: [
+                    Icon(
+                      isSelected
+                          ? CupertinoIcons.checkmark_circle_fill
+                          : CupertinoIcons.circle,
+                      color: isSelected
+                          ? tokens.brandPrimary
+                          : AppColors.textMutedLight,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            g['name'] as String,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? tokens.brandPrimaryText
+                                  : AppColors.textPrimaryLight,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            g['url'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondaryLight,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.successBg
+                            : AppColors.surfaceLight,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.successBorder
+                              : AppColors.borderLight,
+                        ),
+                      ),
+                      child: Text(
+                        '${g['ping']} ms',
+                        style: TextStyle(
+                          color: isSelected
+                              ? AppColors.successText
+                              : AppColors.textSecondaryLight,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         );
@@ -654,47 +634,61 @@ class _ConfigScreenState extends State<ConfigScreen> {
     );
   }
 
-  Widget _buildEndpointsInputCard() {
+  Widget _buildEndpointsInputCard(SenThemeTokens tokens) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Expanded(
-                  child: Text('REST API Base URL (Chỉ cần dán link cổng 8080)',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  child: Text(
+                    'REST API Base URL (Dán link cổng 8080)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textPrimaryLight,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 8),
-                GestureDetector(
+                InkWell(
                   onTap: _pasteCodespacesUrl,
+                  borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
-                      color: AppColors.bottomBarCyan.withValues(alpha: 0.18),
+                      color: tokens.buttonSecondaryBg,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                          color:
-                              AppColors.bottomBarCyan.withValues(alpha: 0.45)),
+                        color:
+                            tokens.buttonOutlinedBorder.withValues(alpha: 0.35),
+                      ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(CupertinoIcons.doc_on_clipboard_fill,
-                            color: AppColors.bottomBarCyan, size: 12),
-                        SizedBox(width: 4),
+                        Icon(
+                          CupertinoIcons.doc_on_clipboard_fill,
+                          color: tokens.brandPrimaryText,
+                          size: 12,
+                        ),
+                        const SizedBox(width: 4),
                         Text(
                           'Dán nhanh',
                           style: TextStyle(
-                              color: AppColors.bottomBarCyan,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600),
+                            color: tokens.brandPrimaryText,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ],
                     ),
@@ -702,53 +696,65 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             TextField(
               controller: _apiUrlCtrl,
-              onChanged: (val) {
-                _wsUrlCtrl.text = DioClient.deriveWsUrl(val);
-              },
+              onChanged: (val) => _wsUrlCtrl.text = DioClient.deriveWsUrl(val),
               style: const TextStyle(
-                  color: Colors.white, fontSize: 13, fontFamily: 'monospace'),
+                color: AppColors.textPrimaryLight,
+                fontSize: 13,
+                fontFamily: 'monospace',
+              ),
               decoration: InputDecoration(
                 hintText: 'https://xxx-8080.app.github.dev/api/v1',
                 hintStyle: const TextStyle(
-                    color: Color(0xFF94A3B8), fontSize: 12),
+                  color: AppColors.textMutedLight,
+                  fontSize: 12,
+                ),
                 filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.05),
+                fillColor: AppColors.surfaceLight,
                 border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: Colors.white.withValues(alpha: 0.1))),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.borderLight),
+                ),
                 enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: Colors.white.withValues(alpha: 0.1))),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.borderLight),
+                ),
                 contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
             ),
-            const SizedBox(height: 14),
-            const Text('WebSocket STOMP URL (Tự động đồng bộ từ REST URL)',
-                style: TextStyle(color: Colors.white70, fontSize: 12)),
+            const SizedBox(height: 12),
+            const Text(
+              'WebSocket STOMP URL (Tự đồng bộ từ REST URL)',
+              style: TextStyle(
+                color: AppColors.textPrimaryLight,
+                fontWeight: FontWeight.w600,
+                fontSize: 12.5,
+              ),
+            ),
             const SizedBox(height: 6),
             TextField(
               controller: _wsUrlCtrl,
               style: const TextStyle(
-                  color: Colors.white, fontSize: 13, fontFamily: 'monospace'),
+                color: AppColors.textPrimaryLight,
+                fontSize: 13,
+                fontFamily: 'monospace',
+              ),
               decoration: InputDecoration(
                 filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.05),
+                fillColor: AppColors.surfaceLight,
                 border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: Colors.white.withValues(alpha: 0.1))),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.borderLight),
+                ),
                 enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: Colors.white.withValues(alpha: 0.1))),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.borderLight),
+                ),
                 contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
             ),
           ],
@@ -757,17 +763,18 @@ class _ConfigScreenState extends State<ConfigScreen> {
     );
   }
 
-  Widget _buildProtocolsCard() {
+  Widget _buildProtocolsCard(SenThemeTokens tokens) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           children: [
             _buildToggleRow(
               title: 'HTTP/2 Multiplexing',
               subtitle: 'Gộp luồng nhiều request cùng lúc, giảm độ trễ 40%',
               val: _http2Enabled,
+              tokens: tokens,
               onChanged: (v) => setState(() => _http2Enabled = v),
             ),
             _buildDivider(),
@@ -775,6 +782,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
               title: 'Giao thức HTTP/3 (QUIC/UDP)',
               subtitle: 'Chuyển mạch mạng không gián đoạn giữa Wifi và 4G/5G',
               val: _quicEnabled,
+              tokens: tokens,
               onChanged: (v) => setState(() => _quicEnabled = v),
             ),
             _buildDivider(),
@@ -782,6 +790,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
               title: 'Khóa ghim chứng chỉ SSL Pinning',
               subtitle: 'Ngăn chặn tấn công Man-In-The-Middle (Bắt buộc bật)',
               val: _sslPinningEnabled,
+              tokens: tokens,
               onChanged: (v) => setState(() => _sslPinningEnabled = v),
             ),
             _buildDivider(),
@@ -789,11 +798,11 @@ class _ConfigScreenState extends State<ConfigScreen> {
               title: 'Idempotency Key chống trùng lệnh',
               subtitle: 'Ngăn chặn trừ tiền 2 lần khi mạng chập chờn',
               val: _idempotencyLogEnabled,
+              tokens: tokens,
               onChanged: (v) => setState(() => _idempotencyLogEnabled = v),
             ),
             _buildDivider(),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Column(
@@ -802,7 +811,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                       const Text(
                         'Thời gian chờ kết nối (Timeout)',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: AppColors.textPrimaryLight,
                           fontWeight: FontWeight.w600,
                           fontSize: 13.5,
                         ),
@@ -811,13 +820,11 @@ class _ConfigScreenState extends State<ConfigScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${_timeoutSeconds.toInt()} giây (Mặc định chuẩn: 15s)',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          fontSize: 11.5,
+                        '${_timeoutSeconds.toInt()} giây (Mặc định: 15s)',
+                        style: const TextStyle(
+                          color: AppColors.textSecondaryLight,
+                          fontSize: 12,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -830,8 +837,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
                     min: 5,
                     max: 30,
                     divisions: 5,
-                    activeColor: AppColors.bottomBarCyan,
-                    inactiveColor: Colors.white12,
+                    activeColor: tokens.brandPrimary,
+                    inactiveColor: AppColors.borderLight,
                     onChanged: (v) => setState(() => _timeoutSeconds = v),
                   ),
                 ),
@@ -847,6 +854,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
     required String title,
     required String subtitle,
     required bool val,
+    required SenThemeTokens tokens,
     required ValueChanged<bool> onChanged,
   }) {
     return Row(
@@ -855,137 +863,168 @@ class _ConfigScreenState extends State<ConfigScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13.5)),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textPrimaryLight,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                ),
+              ),
               const SizedBox(height: 2),
-              Text(subtitle,
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
-                      fontSize: 11.5)),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: AppColors.textSecondaryLight,
+                  fontSize: 11.5,
+                ),
+              ),
             ],
           ),
         ),
+        const SizedBox(width: 8),
         CupertinoSwitch(
           value: val,
-          activeTrackColor: AppColors.bottomBarCyan,
-          onChanged: onChanged,
+          activeTrackColor: tokens.brandPrimary,
+          onChanged: (next) {
+            HapticFeedback.selectionClick();
+            onChanged(next);
+          },
         ),
       ],
     );
   }
 
   Widget _buildDivider() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Divider(color: Colors.white.withValues(alpha: 0.08), height: 1),
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 10),
+      child: Divider(
+        color: AppColors.borderLight,
+        height: 1,
+      ),
     );
   }
 
-  Widget _buildLivePacketLogsCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A1424),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: _packetLogs.map((p) {
-          final isOk =
-              (p['status'] as int) == 200 || (p['status'] as int) == 101;
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+  Widget _buildLivePacketLogsSection(SenThemeTokens tokens) {
+    final postTint = Color.lerp(tokens.brandPrimaryLight, Colors.white, 0.38)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _showPacketLogs = !_showPacketLogs);
+          },
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Row(
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: p['method'] == 'POST'
-                        ? AppColors.primaryLight.withValues(alpha: 0.2)
-                        : (p['method'] == 'WS'
-                            ? AppColors.bottomBarCyan.withValues(alpha: 0.2)
-                            : AppColors.bottomBarCyan.withValues(alpha: 0.2)),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: (p['method'] == 'POST'
-                              ? AppColors.primaryLight
-                              : AppColors.bottomBarCyan)
-                          .withValues(alpha: 0.3),
-                      width: 0.5,
-                    ),
-                  ),
-                  child: Text(
-                    p['method'] as String,
-                    style: TextStyle(
-                      color: p['method'] == 'POST'
-                          ? AppColors.primaryLight
-                          : (p['method'] == 'WS'
-                              ? AppColors.bottomBarCyan
-                              : AppColors.bottomBarCyan),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 10,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    p['path'] as String,
-                    style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 11,
-                        fontFamily: 'monospace'),
-                    overflow: TextOverflow.ellipsis,
+                    'NHẬT KÝ GÓI TIN MẠNG (LIVE LOGS)',
+                    style: AppTheme.font(
+                      color: tokens.brandPrimaryText,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
                 Text(
-                  p['duration'] as String,
+                  _showPacketLogs ? 'Thu gọn' : 'Mở xem (${_packetLogs.length})',
                   style: TextStyle(
-                    color: isOk ? const Color(0xFF34D399) : Colors.redAccent,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'monospace',
+                    color: tokens.brandPrimaryText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  _showPacketLogs
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  size: 14,
+                  color: tokens.brandPrimaryText,
                 ),
               ],
             ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildActionButtons() {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-        onPressed: _saveConfig,
-        child: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(CupertinoIcons.checkmark_seal_fill, size: 18),
-              SizedBox(width: 8),
-              Text('Lưu cấu hình Gateway',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            ],
           ),
         ),
-      ),
+        if (_showPacketLogs) ...[
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+            ),
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: _packetLogs.map((p) {
+                final isOk =
+                    (p['status'] as int) == 200 || (p['status'] as int) == 101;
+                final badgeAccent =
+                    p['method'] == 'POST' ? postTint : tokens.accentGlow;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeAccent.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: badgeAccent.withValues(alpha: 0.35),
+                            width: 0.5,
+                          ),
+                        ),
+                        child: Text(
+                          p['method'] as String,
+                          style: TextStyle(
+                            color: badgeAccent,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 10,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          p['path'] as String,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                            fontFamily: 'monospace',
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        p['duration'] as String,
+                        style: TextStyle(
+                          color: isOk
+                              ? const Color(0xFF34D399)
+                              : Colors.redAccent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

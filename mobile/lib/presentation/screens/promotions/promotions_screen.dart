@@ -5,9 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/promotion_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/banner_image_helper.dart';
+import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
 
 class PromotionsScreen extends StatefulWidget {
   const PromotionsScreen({super.key});
@@ -38,27 +43,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     'Voucher'
   ];
 
-  static List<Color> _safeGradient(dynamic val) {
-    List<Color> normalize(List<Color> colors) => colors
-        .map((color) => Color.fromARGB(
-              color.alpha,
-              (color.red * 0.70).round(),
-              (color.green * 0.70).round(),
-              (color.blue * 0.70).round(),
-            ))
-        .toList(growable: false);
-
-    if (val is List<Color> && val.length >= 2) return normalize(val);
-    if (val is List) {
-      final list = val.whereType<Color>().toList();
-      if (list.length >= 2) return normalize(list);
-      if (list.length == 1) return normalize([list.first, list.first]);
-    }
-    return const [Color(0xFF00537F), Color(0xFF007E97)];
-  }
-
-  static Color _safeColor(dynamic val,
-      [Color fallback = AppColors.bottomBarOcean]) {
+  static Color _safeColor(dynamic val, Color fallback) {
     if (val is Color) return val;
     return fallback;
   }
@@ -84,8 +69,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Nạp tiền lần đầu từ 500.000 VND nhận ngay ưu đãi 50.000 VND vào ví',
       'tag': 'CHÀO BẠN MỚI',
       'tagIcon': CupertinoIcons.sparkles,
-      'accentColor': AppColors.primary,
-      'gradient': const [Color(0xFFF6FBFF), Color(0xFFD6EEFF)],
       'route': '/deposit',
       'imagePath': 'assets/images/banners/banner_smartphone_tech.jpg',
       'cardImagePath': 'assets/images/banners/clean_visa_banner.png',
@@ -96,8 +79,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Sở hữu ô tô mơ ước dễ dàng, phê duyệt hồ sơ online nhanh chóng trong 15 phút',
       'tag': 'VAY MUA XE',
       'tagIcon': CupertinoIcons.car_detailed,
-      'accentColor': AppColors.primary,
-      'gradient': const [Color(0xFFF5FAFF), Color(0xFFE0F2FE)],
       'route': '/cards',
       'imagePath': 'assets/images/banners/banner_luxury_car.jpg',
       'cardImagePath': 'assets/images/banners/clean_stellar_banner.png',
@@ -108,8 +89,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Đặt vé máy bay & resort Phú Quốc, Đà Nẵng, Thái Lan hoàn tới 500.000 VND',
       'tag': 'DU LỊCH 2026',
       'tagIcon': CupertinoIcons.airplane,
-      'accentColor': AppColors.primary,
-      'gradient': const [Color(0xFFF7FBFF), Color(0xFFDCF0FF)],
       'route': '/imedia-flight',
       'imagePath': 'assets/images/banners/banner_tropical_travel.jpg',
       'cardImagePath': 'assets/images/banners/clean_thailand_banner.png',
@@ -120,8 +99,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Thanh toán hóa đơn điện nước tặng ngay voucher Highlands Coffee thơm ngon',
       'tag': 'ĐỜI SỐNG HẰNG NGÀY',
       'tagIcon': CupertinoIcons.gift_fill,
-      'accentColor': AppColors.primary,
-      'gradient': const [Color(0xFFF8FBFF), Color(0xFFE0F2FE)],
       'route': '/bills',
       'imagePath': 'assets/images/banners/highlands_drip.webp',
       'cardImagePath': 'assets/images/banners/clean_jcb_banner.png',
@@ -132,8 +109,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'Mời bạn bè mở ví Sen Hồng thành công, rinh ngay 100.000 VND tiền mặt',
       'tag': 'MỜI BẠN NHẬN QUÀ',
       'tagIcon': CupertinoIcons.person_2_fill,
-      'accentColor': AppColors.primary,
-      'gradient': const [Color(0xFFF5FAFF), Color(0xFFDBEAFE)],
       'route': '/referral',
       'imagePath': 'assets/images/banners/banner_car_loan_couple.png',
       'cardImagePath': 'assets/images/banners/clean_stellar_banner.png',
@@ -170,42 +145,55 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   @override
   void initState() {
     super.initState();
-    final isTest =
-        WidgetsBinding.instance.runtimeType.toString().contains('Test');
-    if (!isTest) {
-      _startBannerTimer();
+    PromotionRemoteDataSource.campaignsRevision.addListener(_onCampaignsChanged);
+    if (!_isTestBinding) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadPromotionContent();
       });
     }
   }
 
+  void _onCampaignsChanged() {
+    if (!mounted || _isTestBinding) return;
+    _loadPromotionContent(forceRefresh: true);
+  }
+
   /// Tải toàn bộ nội dung tab Ưu đãi từ Backend (100% dữ liệu thật):
   /// - /promotions/campaigns → banner chính + sự kiện (số người tham gia thật)
   /// - /promotions → danh mục voucher + tab voucher cá nhân
-  Future<void> _loadPromotionContent() async {
+  Future<void> _loadPromotionContent({bool forceRefresh = false}) async {
     final ds = PromotionRemoteDataSource();
     try {
       final results = await Future.wait([
-        ds.getCampaigns().catchError((_) => <Map<String, dynamic>>[]),
+        ds.getCampaigns(forceRefresh: forceRefresh).catchError((_) => <Map<String, dynamic>>[]),
         ds.getPromotions().catchError((_) => <Map<String, dynamic>>[]),
       ]);
       if (!mounted) return;
+      final campaigns = results[0].where((c) {
+        final placement = ((c['placement'] as String?) ?? 'ALL').toUpperCase();
+        return placement != 'HOME_SLANTED';
+      }).toList();
       setState(() {
-        final apiBanners = results[0].map(_campaignToBanner).toList();
+        final apiBanners = campaigns.map(_campaignToBanner).toList();
         if (apiBanners.isNotEmpty) {
           _heroBanners.clear();
           _heroBanners.addAll(apiBanners);
         } else if (_heroBanners.isEmpty) {
           _heroBanners.addAll(_defaultHeroBanners);
         }
-        _events.addAll(results[0].map(_campaignToEvent));
+        _events
+          ..clear()
+          ..addAll(campaigns.map(_campaignToEvent));
         final catalog = results[1];
-        _allPromotions.addAll(catalog
-            .asMap()
-            .entries
-            .map((e) => _voucherToPromotion(e.value, e.key)));
-        _apiVouchers.addAll(catalog);
+        _allPromotions
+          ..clear()
+          ..addAll(catalog
+              .asMap()
+              .entries
+              .map((e) => _voucherToPromotion(e.value, e.key)));
+        _apiVouchers
+          ..clear()
+          ..addAll(catalog);
         _loadingContent = false;
       });
     } catch (_) {
@@ -226,57 +214,41 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   static const Map<String, Map<String, Object>> _campaignVisuals = {
     'deposit': {
       'icon': CupertinoIcons.sparkles,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF6FBFF), Color(0xFFD6EEFF)],
       'image': 'assets/images/banners/banner_smartphone_tech.jpg',
       'card': 'assets/images/banners/clean_visa_banner.png',
     },
     'referral': {
       'icon': CupertinoIcons.person_2_fill,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF5FAFF), Color(0xFFDBEAFE)],
       'image': 'assets/images/banners/banner_car_loan_couple.png',
       'card': 'assets/images/banners/clean_stellar_banner.png',
     },
     'savings': {
       'icon': CupertinoIcons.gift_fill,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF7FBFF), Color(0xFFE0F2FE)],
       'image': 'assets/images/banners/banner_tropical_travel.jpg',
       'card': 'assets/images/banners/clean_thailand_banner.png',
     },
     'bills': {
       'icon': CupertinoIcons.doc_text_fill,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF8FBFF), Color(0xFFE0F2FE)],
       'image': 'assets/images/banners/highlands_drip.webp',
       'card': 'assets/images/banners/clean_jcb_banner.png',
     },
     'p2p': {
       'icon': CupertinoIcons.paperplane_fill,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF6FBFF), Color(0xFFDCEEFF)],
       'image': 'assets/images/banners/da_nang_golden_bridge.webp',
       'card': 'assets/images/banners/clean_visa_banner.png',
     },
     'car': {
       'icon': CupertinoIcons.car_detailed,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF5FAFF), Color(0xFFE0F2FE)],
       'image': 'assets/images/banners/banner_luxury_car.jpg',
       'card': 'assets/images/banners/clean_stellar_banner.png',
     },
     'travel': {
       'icon': CupertinoIcons.airplane,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF7FBFF), Color(0xFFDCF0FF)],
       'image': 'assets/images/banners/banner_tropical_travel.jpg',
       'card': 'assets/images/banners/clean_thailand_banner.png',
     },
     'default': {
       'icon': CupertinoIcons.sparkles,
-      'accent': AppColors.primary,
-      'gradient': [Color(0xFFF6FBFF), Color(0xFFD6EEFF)],
       'image': 'assets/images/banners/banner_smartphone_tech.jpg',
       'card': 'assets/images/banners/clean_visa_banner.png',
     },
@@ -284,32 +256,29 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
   Map<String, dynamic> _campaignToBanner(Map<String, dynamic> c) {
     final rules = _parseRulesJson(c['rulesJson']);
-    final category =
-        ((rules['category'] as String?) ?? (c['type'] as String? ?? ''))
-            .toLowerCase();
+    final category = ((c['category'] as String?) ??
+            (rules['category'] as String?) ??
+            (c['type'] as String? ?? ''))
+        .toLowerCase();
     final visual = _campaignVisuals[category] ?? _campaignVisuals['default']!;
+    final rawImage = (c['imageUrl'] as String?) ?? (rules['imagePath'] as String?);
     return {
       'title': (c['name'] as String?) ?? '',
-      'subtitle': (c['description'] as String?) ?? '',
-      'tag':
-          ((rules['badge'] as String?) ?? (c['type'] as String? ?? 'SEN HỒNG'))
-              .toUpperCase(),
-      'tagIcon': visual['icon'] as IconData,
-      'accentColor': visual['accent'] as Color,
-      'gradient': visual['gradient'] as List<Color>,
-      'route': (rules['route'] as String?) ?? '/promotions',
-      'imagePath':
-          (rules['imagePath'] as String?) ?? (visual['image'] as String?),
-      'cardImagePath':
-          (rules['cardImagePath'] as String?) ?? (visual['card'] as String?),
+      'route': (c['targetRoute'] as String?) ??
+          (rules['route'] as String?) ??
+          '/promotions',
+      'imagePath': (rawImage != null && rawImage.trim().isNotEmpty)
+          ? rawImage.trim()
+          : (visual['image'] as String?),
     };
   }
 
   Map<String, dynamic> _campaignToEvent(Map<String, dynamic> c) {
     final rules = _parseRulesJson(c['rulesJson']);
-    final category =
-        ((rules['category'] as String?) ?? (c['type'] as String? ?? ''))
-            .toLowerCase();
+    final category = ((c['category'] as String?) ??
+            (rules['category'] as String?) ??
+            (c['type'] as String? ?? ''))
+        .toLowerCase();
     final visual = _campaignVisuals[category] ?? _campaignVisuals['default']!;
     final participants = (c['participantsCount'] as num?)?.toInt() ?? 0;
     final rewardAmount = (c['rewardAmount'] as num?)?.toInt() ?? 0;
@@ -320,12 +289,14 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     return {
       'title': (c['name'] as String?) ?? '',
       'date': dateText,
-      'badge': ((rules['badge'] as String?) ?? (c['type'] as String? ?? ''))
+      'badge': ((c['badgeText'] as String?) ??
+              (rules['badge'] as String?) ??
+              (c['type'] as String? ?? ''))
           .toUpperCase(),
-      'badgeColor': visual['accent'] as Color,
       'icon': visual['icon'] as IconData,
-      'gradient': visual['gradient'] as List<Color>,
-      'route': (rules['route'] as String?) ?? '/promotions',
+      'route': (c['targetRoute'] as String?) ??
+          (rules['route'] as String?) ??
+          '/promotions',
       'reward': rewardAmount > 0
           ? CurrencyFormatter.formatVND(rewardAmount.toDouble())
           : 'Theo quy định chương trình',
@@ -347,7 +318,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     final expiry = validUntil != null
         ? 'HSD: ${validUntil.day}/${validUntil.month}/${validUntil.year}'
         : 'HSD: liên tục';
-    final visual = _promoVisualPalette[index % _promoVisualPalette.length];
     return {
       'id': (v['id'] ?? '').toString(),
       'brand': 'Sen Hồng Bank',
@@ -360,21 +330,29 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           ? 'Đơn tối thiểu ${CurrencyFormatter.formatVND(minOrder.toDouble())}'
           : 'Áp dụng mọi đơn hàng',
       'expiry': expiry,
-      'gradient': visual,
       'icon': CupertinoIcons.ticket_fill,
       'route': '/scan-qr',
     };
   }
 
-  static const List<List<Color>> _promoVisualPalette = [
-    [AppColors.brandBlue, AppColors.bottomBarOcean],
-    [AppColors.royalBlue, AppColors.oceanCyan],
-    [AppColors.brandNavy, AppColors.tealNavy],
-  ];
+  static bool get _isTestBinding =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   void _startBannerTimer() {
+    if (_isTestBinding ||
+        !mounted ||
+        !_bannerAutoScrollEnabled ||
+        AppMotion.isReduceMotion(context) ||
+        _heroBanners.length < 2) {
+      return;
+    }
+    _bannerTimer?.cancel();
     _bannerTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (_heroBanners.isEmpty) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_heroBanners.length < 2) return;
       if (_bannerController.hasClients) {
         final nextPage =
             (_currentBannerIndexNotifier.value + 1) % _heroBanners.length;
@@ -390,8 +368,12 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final enabled = TickerMode.of(context);
-    if (enabled == _bannerAutoScrollEnabled) return;
+    final enabled =
+        TickerMode.of(context) && !AppMotion.isReduceMotion(context);
+    if (enabled == _bannerAutoScrollEnabled &&
+        (_bannerTimer != null || !enabled)) {
+      return;
+    }
     _bannerAutoScrollEnabled = enabled;
     if (enabled) {
       _startBannerTimer();
@@ -403,6 +385,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
   @override
   void dispose() {
+    PromotionRemoteDataSource.campaignsRevision
+        .removeListener(_onCampaignsChanged);
     _bannerTimer?.cancel();
     _bannerController.dispose();
     _currentBannerIndexNotifier.dispose();
@@ -496,25 +480,21 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   List<Map<String, dynamic>> get _filteredPromotions {
+    final query = _searchQuery.trim().toLowerCase();
     return _allPromotions.where((p) {
       final matchesCategory = _selectedCategoryIndex == 0 ||
           p['category'] == _categories[_selectedCategoryIndex];
-      final matchesSearch = _searchQuery.isEmpty ||
-          (p['title'] as String)
-              .toLowerCase()
-              .contains(_searchQuery.toLowerCase()) ||
-          (p['brand'] as String)
-              .toLowerCase()
-              .contains(_searchQuery.toLowerCase()) ||
-          (p['code'] as String)
-              .toLowerCase()
-              .contains(_searchQuery.toLowerCase());
+      final matchesSearch = query.isEmpty ||
+          (p['title'] as String).toLowerCase().contains(query) ||
+          (p['brand'] as String).toLowerCase().contains(query) ||
+          (p['code'] as String).toLowerCase().contains(query);
       return matchesCategory && matchesSearch;
     }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -535,8 +515,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             icon: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(CupertinoIcons.gift_fill,
-                    color: AppColors.primary, size: 24),
+                Icon(CupertinoIcons.gift_fill,
+                    color: tokens.brandPrimaryText, size: 24),
                 Positioned(
                   top: -3,
                   right: -3,
@@ -592,6 +572,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // NAVIGATION PILLS (TABS)
   // ===========================================================================
   Widget _buildCustomTabBar() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       height: 48,
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -599,10 +580,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primary.withOpacity(0.20)),
+        border: Border.all(color: tokens.brandPrimary.withValues(alpha: 0.20)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.08),
+            color: tokens.buttonShadow.withValues(alpha: 0.08),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -626,33 +607,21 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                   duration: const Duration(milliseconds: 200),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    gradient: isSelected
-                        ? const LinearGradient(
-                            colors: [AppColors.primary, AppColors.primaryDark],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          )
-                        : null,
-                    color: isSelected ? null : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: AppColors.primary.withOpacity(0.40),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            )
-                          ]
-                        : null,
-                  ),
+                  decoration: isSelected
+                      ? tokens.primaryButtonDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                        )
+                      : BoxDecoration(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                   child: Center(
                     child: Text(
                       _tabs[idx],
                       maxLines: 1,
                       style: TextStyle(
                         color: isSelected
-                            ? Colors.white
+                            ? tokens.primaryButtonForeground()
                             : AppColors.textSecondaryLight,
                         fontWeight:
                             isSelected ? FontWeight.bold : FontWeight.w600,
@@ -689,57 +658,101 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // TAB 1: TẤT CẢ ƯU ĐÃI
   // ===========================================================================
   Widget _buildUuDaiTab() {
+    final tokens = SenThemeTokens.of(context);
     final filteredPromotions = _filteredPromotions;
-    return ListView(
+    return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
           const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: const EdgeInsets.only(bottom: 110),
-      children: [
-        // Search Bar
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-          child: _buildSearchBar(),
-        ),
-
-        // Hero Mega Banners Carousel
-        RepaintBoundary(child: _buildHeroBannerCarousel()),
-
-        // SenPoint Club Bar
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-          child: _buildSenPointClubCard(),
-        ),
-
-        // Quick Category Icons Grid
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          child: _buildQuickActions(),
-        ),
-
-        // Flash Sale Giờ Vàng
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-          child: _buildFlashSaleHeader(),
-        ),
-        _buildFlashSaleList(),
-
-        // Tiêu Điểm: Trả Góp Xe & Nhà Preview Strip
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Expanded(
+              // Search Bar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                child: _buildSearchBar(),
+              ),
+
+              // Hero Mega Banners Carousel
+              RepaintBoundary(child: _buildHeroBannerCarousel()),
+
+              // SenPoint Club Bar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                child: _buildSenPointClubCard(),
+              ),
+
+              // Quick Category Icons Grid
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: _buildQuickActions(),
+              ),
+
+              // Flash Sale Giờ Vàng
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+                child: _buildFlashSaleHeader(),
+              ),
+              _buildFlashSaleList(),
+
+              // Tiêu Điểm: Trả Góp Xe & Nhà Preview Strip
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(CupertinoIcons.house_fill,
-                        color: AppColors.primary, size: 20),
-                    SizedBox(width: 8),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Icon(CupertinoIcons.house_fill,
+                              color: tokens.brandPrimaryText, size: 20),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Ưu Đãi Trả Góp Xe & Nhà Hot',
+                              style: TextStyle(
+                                  color: AppColors.textPrimaryLight,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () => setState(() => _selectedTab = 1),
+                      child: Text('Xem tất cả →',
+                          style: TextStyle(
+                              color: tokens.brandPrimaryText,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+              ),
+              _buildInstallmentCarouselPreview(),
+
+              // Category Filter Chips
+              Padding(
+                padding: const EdgeInsets.only(top: 18, bottom: 10),
+                child: _buildCategoryChips(),
+              ),
+
+              // Section Label
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
                     Expanded(
                       child: Text(
-                        'Ưu Đãi Trả Góp Xe & Nhà Hot',
-                        style: TextStyle(
+                        'Ưu đãi hấp dẫn (${filteredPromotions.length})',
+                        style: const TextStyle(
                             color: AppColors.textPrimaryLight,
                             fontSize: 16,
                             fontWeight: FontWeight.bold),
@@ -747,83 +760,55 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Text('Mới nhất',
+                        style: TextStyle(
+                            color: tokens.brandPrimaryText,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: () => setState(() => _selectedTab = 1),
-                child: const Text('Xem tất cả →',
-                    style: TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600)),
-              ),
             ],
           ),
         ),
-        _buildInstallmentCarouselPreview(),
-
-        // Category Filter Chips
-        Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 10),
-          child: _buildCategoryChips(),
-        ),
-
-        // Section Label
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Ưu đãi hấp dẫn (${filteredPromotions.length})',
-                  style: const TextStyle(
-                      color: AppColors.textPrimaryLight,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text('Mới nhất',
-                  style: TextStyle(
-                      color: AppColors.primaryDark,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600)),
-            ],
-          ),
-        ),
-
         if (filteredPromotions.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(40),
-            child: Center(
-              child: Column(
-                children: [
-                  Icon(CupertinoIcons.tag_fill,
-                      size: 64, color: AppColors.textMutedLight),
-                  SizedBox(height: 12),
-                  Text('Không tìm thấy ưu đãi phù hợp',
-                      style: TextStyle(
-                          color: AppColors.textPrimaryLight,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold)),
-                  SizedBox(height: 6),
-                  Text('Hãy thử tìm từ khóa khác hoặc đổi danh mục',
-                      style: TextStyle(
-                          color: AppColors.textSecondaryLight, fontSize: 13)),
-                ],
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(40),
+              child: Center(
+                child: Column(
+                  children: [
+                    Icon(CupertinoIcons.tag_fill,
+                        size: 64, color: AppColors.textMutedLight),
+                    SizedBox(height: 12),
+                    Text('Không tìm thấy ưu đãi phù hợp',
+                        style: TextStyle(
+                            color: AppColors.textPrimaryLight,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold)),
+                    SizedBox(height: 6),
+                    Text('Hãy thử tìm từ khóa khác hoặc đổi danh mục',
+                        style: TextStyle(
+                            color: AppColors.textSecondaryLight, fontSize: 13)),
+                  ],
+                ),
               ),
             ),
           )
         else
-          ...filteredPromotions.map((p) => Padding(
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: RepaintBoundary(child: _buildPromotionCard(p)),
-              )),
+                child: RepaintBoundary(
+                  child: _buildPromotionCard(filteredPromotions[index]),
+                ),
+              ),
+              childCount: filteredPromotions.length,
+            ),
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 110)),
       ],
     );
   }
@@ -832,6 +817,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // TAB 2: TRẢ GÓP & VAY XE, NHÀ
   // ===========================================================================
   Widget _buildTraGopTab() {
+    final tokens = SenThemeTokens.of(context);
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
@@ -845,16 +831,17 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             gradient: LinearGradient(
               colors: [
                 Colors.white.withValues(alpha: 0.96),
-                AppColors.infoBg,
+                tokens.buttonSecondaryBg,
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.infoBorder),
+            border: Border.all(
+                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.35)),
             boxShadow: [
               BoxShadow(
-                  color: AppColors.primary.withOpacity(0.08),
+                  color: tokens.buttonShadow.withValues(alpha: 0.08),
                   blurRadius: 16,
                   offset: const Offset(0, 6)),
             ],
@@ -865,11 +852,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                 width: 54,
                 height: 54,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.10),
+                  color: tokens.brandPrimary.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Icon(CupertinoIcons.graph_square_fill,
-                    color: AppColors.primary, size: 28),
+                child: Icon(CupertinoIcons.graph_square_fill,
+                    color: tokens.brandPrimaryText, size: 28),
               ),
               const SizedBox(width: 14),
               const Expanded(
@@ -922,10 +909,16 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   /// Gợi ý trung thực khi chưa có nội dung từ Backend (không còn dữ liệu cứng)
   Widget _buildEmptyContentHint(
       {required IconData icon, required String message}) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color: const Color(0xF20C1E36),
+        color: Color.lerp(
+          const Color(0xFF0C1E36),
+          tokens.balanceCardColors.first,
+          0.45,
+        )!
+            .withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withOpacity(0.12)),
       ),
@@ -948,6 +941,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // TAB 3: SỰ KIỆN & QUÀ TẶNG
   // ===========================================================================
   Widget _buildSuKienTab() {
+    final tokens = SenThemeTokens.of(context);
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
@@ -961,13 +955,14 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.14),
+                color: tokens.brandPrimary.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                    color: AppColors.primary.withOpacity(0.25), width: 1),
+                    color: tokens.brandPrimary.withValues(alpha: 0.25),
+                    width: 1),
               ),
-              child: const Icon(CupertinoIcons.sparkles,
-                  color: AppColors.primary, size: 18),
+              child: Icon(CupertinoIcons.sparkles,
+                  color: tokens.brandPrimaryText, size: 18),
             ),
             const SizedBox(width: 8),
             const Text('Sự kiện đang diễn ra',
@@ -1010,6 +1005,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // TAB 4: MÃ VOUCHER & ĐÃ LƯU
   // ===========================================================================
   Widget _buildVoucherTab() {
+    final tokens = SenThemeTokens.of(context);
+    final glowColor = Color.lerp(tokens.accentGlow, Colors.white, 0.25)!;
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
@@ -1020,12 +1017,17 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: const Color(0xF20C1E36),
+            color: Color.lerp(
+              const Color(0xFF0C1E36),
+              tokens.balanceCardColors.first,
+              0.45,
+            )!
+                .withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: Colors.white.withOpacity(0.18)),
             boxShadow: [
               BoxShadow(
-                  color: AppColors.brandBlue.withOpacity(0.15),
+                  color: tokens.brandPrimary.withValues(alpha: 0.18),
                   blurRadius: 14,
                   offset: const Offset(0, 4)),
             ],
@@ -1033,12 +1035,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(CupertinoIcons.gift_fill,
-                      color: AppColors.bottomBarCyan, size: 24),
-                  SizedBox(width: 10),
-                  Text('Nhập Mã Ưu Đãi Độc Quyền',
+                  Icon(CupertinoIcons.gift_fill, color: glowColor, size: 24),
+                  const SizedBox(width: 10),
+                  const Text('Nhập Mã Ưu Đãi Độc Quyền',
                       style: TextStyle(
                           color: Colors.white,
                           fontSize: 16,
@@ -1060,8 +1061,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 child: Row(
                   children: [
-                    const Icon(CupertinoIcons.tickets_fill,
-                        color: AppColors.bottomBarCyan, size: 20),
+                    Icon(CupertinoIcons.tickets_fill,
+                        color: glowColor, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
@@ -1083,8 +1084,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     ElevatedButton(
                       onPressed: _isApplyingVoucher ? null : _applyVoucherCode,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.bottomBarCyan,
-                        foregroundColor: AppColors.textPrimaryLight,
+                        backgroundColor: tokens.resolvedElevatedBg,
+                        foregroundColor: tokens.resolvedElevatedFg,
                         elevation: 0,
                         minimumSize: Size.zero,
                         shape: RoundedRectangleBorder(
@@ -1093,12 +1094,12 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                             horizontal: 16, vertical: 10),
                       ),
                       child: _isApplyingVoucher
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 14,
                               height: 14,
                               child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppColors.textPrimaryLight),
+                                  color: tokens.resolvedElevatedFg),
                             )
                           : const Text('Áp dụng',
                               style: TextStyle(
@@ -1138,14 +1139,15 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // ===========================================================================
 
   Widget _buildSearchBar() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primary.withOpacity(0.20)),
+        border: Border.all(color: tokens.brandPrimary.withValues(alpha: 0.20)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.08),
+            color: tokens.buttonShadow.withValues(alpha: 0.08),
             blurRadius: 12,
             offset: const Offset(0, 3),
           ),
@@ -1154,7 +1156,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Row(
         children: [
-          const Icon(CupertinoIcons.search, color: AppColors.primary, size: 20),
+          Icon(CupertinoIcons.search, color: tokens.brandPrimaryText, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -1186,8 +1188,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             child: ElevatedButton(
               onPressed: () => _showRedeemDialog(),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.infoBg,
-                foregroundColor: AppColors.primary,
+                backgroundColor: tokens.buttonSecondaryBg,
+                foregroundColor: tokens.buttonSecondaryFg,
                 elevation: 0,
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1195,7 +1197,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: AppColors.primary, width: 1),
+                  side:
+                      BorderSide(color: tokens.buttonOutlinedBorder, width: 1),
                 ),
               ),
               child: const Row(
@@ -1219,8 +1222,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     if (_loadingContent) {
       return const SizedBox(
         height: 202,
-        child:
-            Center(child: CircularProgressIndicator(color: AppColors.primary)),
+        child: Center(child: CircularProgressIndicator()),
       );
     }
     if (_heroBanners.isEmpty) {
@@ -1238,270 +1240,66 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             },
             itemCount: _heroBanners.length,
             itemBuilder: (context, index) {
+              final tokens = SenThemeTokens.of(context);
               final banner = _heroBanners[index];
               final String? imagePath =
                   (banner['imagePath'] ?? banner['image']) as String?;
-              final String? cardImagePath = (banner['cardImagePath'] ??
-                  banner['cardImage'] ??
-                  banner['card']) as String?;
-              final List<Color> gradient =
-                  (banner['gradient'] as List<Color>?) ??
-                      const [Color(0xFFF6FBFF), Color(0xFFE0F2FE)];
-              final Color accentColor =
-                  (banner['accentColor'] as Color?) ?? AppColors.primary;
-              final IconData? tagIcon = banner['tagIcon'] as IconData?;
-              final String tag = (banner['tag'] as String?) ?? '';
               final String title = (banner['title'] as String?) ?? '';
-              final String subtitle = (banner['subtitle'] as String?) ?? '';
               final String route =
                   (banner['route'] as String?) ?? '/promotions';
 
               return RepaintBoundary(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    try {
-                      context.push(route);
-                    } catch (_) {
-                      Navigator.of(context).pushNamed(route);
-                    }
-                  },
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: Container(
-                      height: 202,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: gradient,
+                  child: Semantics(
+                    button: true,
+                    label: title.isNotEmpty ? title : 'Banner ưu đãi',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: Container(
+                        height: 202,
+                        decoration: BoxDecoration(
+                          color: tokens.meshColors[0],
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            width: 0.7,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  tokens.buttonShadow.withValues(alpha: 0.12),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
+                            ),
+                          ],
                         ),
-                        border: Border.all(
-                          color: AppColors.infoBorder,
-                          width: 1.0,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: buildBannerImage(
+                                imagePath,
+                                fallbackAsset:
+                                    'assets/images/banners/banner_smartphone_tech.jpg',
+                                fit: BoxFit.cover,
+                                alignment: Alignment.center,
+                                cacheWidth: 900,
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: () =>
+                                      navigateBannerRoute(context, route),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primary.withOpacity(0.10),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Stack(
-                        children: [
-                          // 1. Ảnh chân thật người thật / phong cảnh / xe cộ / điện thoại
-                          if (imagePath != null)
-                            Positioned(
-                              right: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: MediaQuery.sizeOf(context).width * 0.58,
-                              child: ShaderMask(
-                                shaderCallback: (rect) {
-                                  return const LinearGradient(
-                                    begin: Alignment.centerLeft,
-                                    end: Alignment.centerRight,
-                                    stops: [0.0, 0.40, 1.0],
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.white70,
-                                      Colors.white,
-                                    ],
-                                  ).createShader(rect);
-                                },
-                                blendMode: BlendMode.dstIn,
-                                child: Image.asset(
-                                  imagePath,
-                                  fit: BoxFit.cover,
-                                  alignment: Alignment.center,
-                                  cacheWidth: 900,
-                                  errorBuilder: (_, __, ___) =>
-                                      const SizedBox.shrink(),
-                                ),
-                              ),
-                            ),
-
-                          // 2. Lớp phủ trắng xanh sáng bên trái để giữ chữ rõ nét, không ám tối
-                          const Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.centerLeft,
-                                  end: Alignment.centerRight,
-                                  stops: [0.0, 0.48, 0.78, 1.0],
-                                  colors: [
-                                    Color(0xFFF7FBFF),
-                                    Color(0xF0E6F3FF),
-                                    Color(0x99CBE8FF),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          // 3. Hiệu ứng Ambient Glow góc phải trên
-                          Positioned(
-                            top: -30,
-                            right: -20,
-                            child: Container(
-                              width: 120,
-                              height: 120,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: accentColor.withOpacity(0.20),
-                              ),
-                            ),
-                          ),
-
-                          // 4. Thẻ ngân hàng thực tế dập nổi (Realistic Card Overlay nếu có)
-                          if (cardImagePath != null)
-                            Positioned(
-                              right: -4,
-                              bottom: 10,
-                              child: Transform.rotate(
-                                angle: -0.09,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withOpacity(0.55),
-                                        blurRadius: 18,
-                                        offset: const Offset(4, 8),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Image.asset(
-                                    cardImagePath,
-                                    height: 100,
-                                    fit: BoxFit.contain,
-                                    cacheWidth: 420,
-                                    errorBuilder: (_, __, ___) =>
-                                        const SizedBox.shrink(),
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                          // 5. Nội dung thông tin Text & CTA Button
-                          Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                // Tag Badge
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 4.5),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.94),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: AppColors.infoBorder,
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (tagIcon != null) ...[
-                                        Icon(tagIcon,
-                                            size: 12, color: accentColor),
-                                        const SizedBox(width: 5),
-                                      ],
-                                      Text(
-                                        tag,
-                                        style: TextStyle(
-                                          color: accentColor,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 0.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                // Title, Subtitle và CTA Button
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth:
-                                        MediaQuery.sizeOf(context).width *
-                                            0.56,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        title,
-                                        style: const TextStyle(
-                                          color: AppColors.textPrimaryLight,
-                                          fontSize: 16.5,
-                                          fontWeight: FontWeight.w800,
-                                          height: 1.25,
-                                          letterSpacing: -0.2,
-                                        ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Text(
-                                        subtitle,
-                                        style: const TextStyle(
-                                          color: AppColors.textSecondaryLight,
-                                          fontSize: 11.5,
-                                          height: 1.32,
-                                        ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 14, vertical: 7.5),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.primary,
-                                          borderRadius:
-                                              BorderRadius.circular(11),
-                                        ),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              'Khám phá ngay',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                            SizedBox(width: 4),
-                                            Icon(
-                                              CupertinoIcons.arrow_right,
-                                              size: 11.5,
-                                              color: Colors.white,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ),
-                ),
                 ),
               );
             },
@@ -1522,8 +1320,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                 width: activeIdx == idx ? 22 : 6,
                 decoration: BoxDecoration(
                   color: activeIdx == idx
-                      ? AppColors.brandBlue
-                      : AppColors.brandNavy.withOpacity(0.20),
+                      ? SenThemeTokens.of(context).brandPrimary
+                      : SenThemeTokens.of(context)
+                          .brandPrimaryDark
+                          .withValues(alpha: 0.20),
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
@@ -1535,15 +1335,18 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildSenPointClubCard() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.90),
         borderRadius: BorderRadius.circular(18),
-        border:
-            Border.all(color: AppColors.primary.withOpacity(0.2), width: 1.0),
+        border: Border.all(
+          color: tokens.brandPrimary.withValues(alpha: 0.20),
+          width: 1.0,
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.06),
+            color: tokens.buttonShadow.withValues(alpha: 0.10),
             blurRadius: 14,
             offset: const Offset(0, 3),
           ),
@@ -1557,8 +1360,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             height: 46,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFF2F8FD), Colors.white],
+              gradient: LinearGradient(
+                colors: [tokens.meshColors[0], Colors.white],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -1569,7 +1372,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.primary.withOpacity(0.08),
+                  color: tokens.brandPrimary.withValues(alpha: 0.08),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
                 ),
@@ -1585,9 +1388,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               fit: BoxFit.contain,
               cacheWidth: 150,
               cacheHeight: 150,
-              errorBuilder: (_, __, ___) => const Icon(
+              errorBuilder: (_, __, ___) => Icon(
                 CupertinoIcons.suit_diamond_fill,
-                color: AppColors.primary,
+                color: tokens.brandPrimary,
                 size: 24,
               ),
             ),
@@ -1599,11 +1402,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               children: [
                 Row(
                   children: [
-                    const Flexible(
+                    Flexible(
                       child: Text(
                         'SenPoint Club',
                         style: TextStyle(
-                            color: AppColors.primary,
+                            color: tokens.brandPrimaryText,
                             fontSize: 13,
                             fontWeight: FontWeight.bold),
                         overflow: TextOverflow.ellipsis,
@@ -1658,8 +1461,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               );
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+              foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
               elevation: 0,
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1682,6 +1485,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_car.png',
         'label': 'Vay xe 0%',
         'accent': const Color(0xFF0878A5),
+        'motion': ServiceIconMotion.tiltRight,
         'action': () => _openPromotionCategory('car'),
       },
       {
@@ -1689,6 +1493,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_house.png',
         'label': 'Mua nhà',
         'accent': const Color(0xFF537A68),
+        'motion': ServiceIconMotion.bounceLift,
         'action': () => _openPromotionCategory('home'),
       },
       {
@@ -1696,6 +1501,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_phone.png',
         'label': 'Điện máy',
         'accent': const Color(0xFF1976A8),
+        'motion': ServiceIconMotion.pulsePop,
         'action': () => _openPromotionCategory('electronics'),
       },
       {
@@ -1703,6 +1509,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_coffee.png',
         'label': 'Highlands',
         'accent': const Color(0xFF8A3F2D),
+        'motion': ServiceIconMotion.bounceLift,
         'action': () => _openPromotionCategory('highlands'),
       },
       {
@@ -1710,6 +1517,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_airplane.png',
         'label': 'Vé bay',
         'accent': const Color(0xFF087F8C),
+        'motion': ServiceIconMotion.flightTakeoff,
         'action': () => _openPromotionCategory('travel'),
       },
       {
@@ -1717,6 +1525,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_bag.png',
         'label': 'Shopee',
         'accent': const Color(0xFFDA4B36),
+        'motion': ServiceIconMotion.tiltRight,
         'action': () => _openPromotionCategory('shopee'),
       },
       {
@@ -1724,6 +1533,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_card.png',
         'label': 'Thẻ hoàn tiền',
         'accent': const Color(0xFF345C9B),
+        'motion': ServiceIconMotion.tiltRight,
         'action': () => _openPromotionCategory('cashback'),
       },
       {
@@ -1731,80 +1541,92 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'image': 'assets/images/service-icons/promo_3d_gift.png',
         'label': 'Vòng quay',
         'accent': const Color(0xFFB97922),
+        'motion': ServiceIconMotion.coinSpin,
         'action': () => _openPromotionCategory('wheel'),
       },
     ];
 
-    Widget buildItem(Map<String, dynamic> item) {
+    Widget buildItem(Map<String, dynamic> item, int index) {
       final imagePath = item['image'] as String?;
       final accent = item['accent'] as Color;
+      final motion =
+          item['motion'] as ServiceIconMotion? ?? ServiceIconMotion.bounceLift;
       return Expanded(
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            (item['action'] as VoidCallback)();
-          },
-          borderRadius: BorderRadius.circular(18),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: accent.withOpacity(0.07),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: accent.withOpacity(0.20),
-                      width: 0.8,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withOpacity(0.07),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
+        child: SoftPressScale(
+          pressedScale: 0.94,
+          spring: AppMotion.bouncySpring,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              (item['action'] as VoidCallback)();
+            },
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: accent.withOpacity(0.07),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: accent.withOpacity(0.20),
+                        width: 0.8,
                       ),
-                    ],
-                  ),
-                  child: imagePath != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Image.asset(
-                            imagePath,
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.contain,
-                            cacheWidth: 144,
-                            cacheHeight: 144,
-                            errorBuilder: (_, __, ___) => Icon(
+                      boxShadow: [
+                        BoxShadow(
+                          color: accent.withOpacity(0.07),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: AnimatedServiceIcon(
+                      motion: motion,
+                      entranceGleam: true,
+                      entranceGleamDelayMs: (index % 4) * 60,
+                      child: imagePath != null
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.asset(
+                                imagePath,
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.contain,
+                                cacheWidth: 144,
+                                cacheHeight: 144,
+                                errorBuilder: (_, __, ___) => Icon(
+                                  item['icon'] as IconData,
+                                  color: accent,
+                                  size: 24,
+                                ),
+                              ),
+                            )
+                          : Icon(
                               item['icon'] as IconData,
                               color: accent,
                               size: 24,
                             ),
-                          ),
-                        )
-                      : Icon(
-                          item['icon'] as IconData,
-                          color: accent,
-                          size: 24,
-                        ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  item['label'] as String,
-                  style: const TextStyle(
-                    color: AppColors.textPrimaryLight,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    item['label'] as String,
+                    style: const TextStyle(
+                      color: AppColors.textPrimaryLight,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1815,12 +1637,12 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: items.sublist(0, 4).map(buildItem).toList(),
+          children: List.generate(4, (i) => buildItem(items[i], i)),
         ),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: items.sublist(4, 8).map(buildItem).toList(),
+          children: List.generate(4, (i) => buildItem(items[i + 4], i + 4)),
         ),
       ],
     );
@@ -1912,18 +1734,19 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildFlashSaleHeader() {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       children: [
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: AppColors.primary.withOpacity(0.14),
+            color: tokens.brandPrimary.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-                color: AppColors.primary.withOpacity(0.25), width: 1),
+                color: tokens.brandPrimary.withValues(alpha: 0.25), width: 1),
           ),
-          child: const Icon(CupertinoIcons.gift_fill,
-              color: AppColors.primary, size: 18),
+          child: Icon(CupertinoIcons.gift_fill,
+              color: tokens.brandPrimaryText, size: 18),
         ),
         const SizedBox(width: 8),
         const Expanded(
@@ -1941,19 +1764,19 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
           decoration: BoxDecoration(
-            color: AppColors.primary,
+            color: tokens.buttonPrimaryBg,
             borderRadius: BorderRadius.circular(8),
             boxShadow: [
               BoxShadow(
-                color: AppColors.bottomBarOcean.withOpacity(0.35),
+                color: tokens.buttonShadow.withValues(alpha: 0.35),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
             ],
           ),
-          child: const Text('02:45:18',
+          child: Text('02:45:18',
               style: TextStyle(
-                  color: Colors.white,
+                  color: tokens.buttonPrimaryFg,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 0.5)),
@@ -1986,7 +1809,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         itemCount: _flashDeals.length,
         itemBuilder: (context, index) {
           final deal = _flashDeals[index];
-          final gradient = _safeGradient(deal['gradient']);
+          final tokens = SenThemeTokens.of(context);
+          final gradient = [
+            tokens.balanceCardColors.first,
+            tokens.brandPrimary,
+          ];
           return Container(
             width: 155,
             margin: const EdgeInsets.only(right: 12),
@@ -2113,21 +1940,27 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         itemBuilder: (context, index) {
           final deal = _installmentDeals[index];
           final String? imagePath = deal['image'] as String?;
+          final tokens = SenThemeTokens.of(context);
+          final midTint = Color.lerp(
+            tokens.meshColors[1],
+            tokens.buttonSecondaryBg,
+            0.45,
+          )!;
           return ClipRRect(
             borderRadius: BorderRadius.circular(18),
             child: Container(
               width: 260,
               margin: const EdgeInsets.only(right: 12),
               decoration: BoxDecoration(
-                color: const Color(0xFFF5FAFF),
+                color: tokens.meshColors[1],
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: AppColors.infoBorder,
+                  color: tokens.buttonOutlinedBorder.withValues(alpha: 0.28),
                   width: 0.9,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withOpacity(0.08),
+                    color: tokens.buttonShadow.withValues(alpha: 0.12),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -2147,18 +1980,18 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                       ),
                     ),
 
-                  // Lớp phủ trắng ánh xanh sáng đa lớp
-                  const Positioned.fill(
+                  // Lớp phủ sáng pha sắc độ chủ đề đa lớp
+                  Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
-                          stops: [0.0, 0.56, 1.0],
+                          stops: const [0.0, 0.56, 1.0],
                           colors: [
-                            Color(0xFFF7FBFF),
-                            Color(0xEAE6F3FF),
-                            Color(0x4DE0F2FE),
+                            tokens.meshColors[0],
+                            midTint.withValues(alpha: 0.92),
+                            tokens.meshColors[2].withValues(alpha: 0.30),
                           ],
                         ),
                       ),
@@ -2188,15 +2021,16 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                     color: Colors.white.withOpacity(0.94),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                        color: AppColors.infoBorder,
+                                        color: tokens.buttonOutlinedBorder
+                                            .withValues(alpha: 0.30),
                                         width: 0.6),
                                   ),
                                   child: Text(
                                     (deal['tag'] ?? '').toString(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: AppColors.primary,
+                                    style: TextStyle(
+                                        color: tokens.brandPrimaryText,
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold),
                                   ),
@@ -2206,7 +2040,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               Icon(
                                   (deal['icon'] as IconData?) ??
                                       CupertinoIcons.tickets_fill,
-                                  color: AppColors.primary,
+                                  color: tokens.brandPrimary,
                                   size: 20),
                             ],
                           ),
@@ -2235,8 +2069,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                     children: [
                                       TextSpan(
                                         text: deal['interest'] as String,
-                                        style: const TextStyle(
-                                            color: AppColors.primary,
+                                        style: TextStyle(
+                                            color: tokens.brandPrimaryText,
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold),
                                       ),
@@ -2247,9 +2081,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              const Text('Xem ngay →',
+                              Text('Xem ngay →',
                                   style: TextStyle(
-                                      color: AppColors.primary,
+                                      color: tokens.brandPrimaryText,
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)),
                             ],
@@ -2268,6 +2102,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildCategoryChips() {
+    final tokens = SenThemeTokens.of(context);
     return SizedBox(
       height: 38,
       child: ListView.builder(
@@ -2287,21 +2122,19 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
-                  gradient: isSelected
-                      ? const LinearGradient(
-                          colors: [AppColors.primary, AppColors.primaryDark])
-                      : null,
-                  color: isSelected ? null : Colors.white.withOpacity(0.85),
+                  color: isSelected
+                      ? tokens.chipSelectedBg
+                      : Colors.white.withValues(alpha: 0.85),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: isSelected
-                        ? AppColors.bottomBarCyan
+                        ? tokens.chipSelectedBorder
                         : AppColors.borderLight,
                   ),
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: AppColors.bottomBarOcean.withOpacity(0.35),
+                            color: tokens.buttonShadow.withValues(alpha: 0.25),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -2312,8 +2145,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                   child: Text(
                     _categories[index],
                     style: TextStyle(
-                      color:
-                          isSelected ? Colors.white : const Color(0xFF475569),
+                      color: isSelected
+                          ? tokens.chipSelectedFg
+                          : const Color(0xFF475569),
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.w500,
                       fontSize: 12,
@@ -2329,7 +2163,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildPromotionCard(Map<String, dynamic> item) {
-    final gradient = _safeGradient(item['gradient']);
+    final tokens = SenThemeTokens.of(context);
+    final gradient = [
+      tokens.balanceCardColors.first,
+      tokens.brandPrimary,
+    ];
     final discountStr = (item['discount'] as String? ?? '');
     final isHot = discountStr.contains('50%') ||
         discountStr.contains('100%') ||
@@ -2344,24 +2182,24 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         borderRadius: BorderRadius.circular(cornerRadius),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.20),
+            color: tokens.brandPrimary.withValues(alpha: 0.20),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
           BoxShadow(
-            color: (isHot ? const Color(0xFFE11D48) : AppColors.bottomBarOcean)
-                .withOpacity(0.08),
+            color: (isHot ? const Color(0xFFE11D48) : tokens.accentGlow)
+                .withValues(alpha: 0.10),
             blurRadius: 16,
             offset: const Offset(0, 2),
           ),
         ],
       ),
       child: CustomPaint(
-        foregroundPainter: const TicketBorderPainter(
+        foregroundPainter: TicketBorderPainter(
           bottomBarHeight: bottomBarHeight,
           notchRadius: notchRadius,
           cornerRadius: cornerRadius,
-          borderColor: AppColors.cardBorderDark, // Use token instead
+          borderColor: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
           borderWidth: 1.0,
         ),
         child: ClipPath(
@@ -2421,8 +2259,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                     Expanded(
                                       child: Text(
                                         item['brand'] as String,
-                                        style: const TextStyle(
-                                          color: AppColors.bottomBarCyan,
+                                        style: TextStyle(
+                                          color: Color.lerp(tokens.accentGlow,
+                                              Colors.white, 0.30)!,
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
                                           letterSpacing: 0.3,
@@ -2438,14 +2277,14 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                       decoration: BoxDecoration(
                                         color: isHot
                                             ? const Color(0xFFE11D48)
-                                            : AppColors.primary,
+                                            : tokens.brandPrimary,
                                         borderRadius: BorderRadius.circular(8),
                                         boxShadow: [
                                           BoxShadow(
                                             color: (isHot
                                                     ? const Color(0xFFE11D48)
-                                                    : AppColors.bottomBarOcean)
-                                                .withOpacity(0.35),
+                                                    : tokens.brandPrimaryDark)
+                                                .withValues(alpha: 0.35),
                                             blurRadius: 6,
                                           ),
                                         ],
@@ -2555,8 +2394,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                 ElevatedButton(
                                   onPressed: () => _onUseVoucher(item),
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.bottomBarCyan,
-                                    foregroundColor: Colors.black,
+                                    backgroundColor: tokens.resolvedElevatedBg,
+                                    foregroundColor: tokens.resolvedElevatedFg,
                                     elevation: 0,
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 14, vertical: 8),
@@ -2567,16 +2406,16 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                                         borderRadius:
                                             BorderRadius.circular(10)),
                                   ),
-                                  child: const Row(
+                                  child: Row(
                                     children: [
-                                      Text('Dùng ngay',
+                                      const Text('Dùng ngay',
                                           style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold)),
-                                      SizedBox(width: 4),
+                                      const SizedBox(width: 4),
                                       Icon(CupertinoIcons.chevron_forward,
                                           size: 14,
-                                          color: AppColors.textPrimaryLight),
+                                          color: tokens.resolvedElevatedFg),
                                     ],
                                   ),
                                 ),
@@ -2598,18 +2437,28 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
   // Card chi tiết cho Tab Trả Góp Xe & Nhà
   Widget _buildFullInstallmentCard(Map<String, dynamic> deal) {
-    final gradient = _safeGradient(deal['gradient']);
-    final badgeColor = _safeColor(deal['badgeColor']);
+    final tokens = SenThemeTokens.of(context);
+    final gradient = [
+      tokens.balanceCardColors.first,
+      tokens.brandPrimary,
+    ];
+    final badgeColor = _safeColor(
+        deal['badgeColor'], Color.lerp(tokens.accentGlow, Colors.white, 0.25)!);
     final String? imagePath = deal['image'] as String?;
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xF20C1E36),
+        color: Color.lerp(
+          const Color(0xFF0C1E36),
+          tokens.balanceCardColors.first,
+          0.45,
+        )!
+            .withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: Colors.white.withOpacity(0.18)),
         boxShadow: [
           BoxShadow(
-              color: AppColors.primary.withOpacity(0.22),
+              color: tokens.brandPrimary.withValues(alpha: 0.22),
               blurRadius: 16,
               offset: const Offset(0, 6)),
         ],
@@ -2706,8 +2555,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               TextStyle(color: Colors.white54, fontSize: 10)),
                       const SizedBox(height: 2),
                       Text(deal['interest'] as String,
-                          style: const TextStyle(
-                              color: AppColors.bottomBarCyan,
+                          style: TextStyle(
+                              color: Color.lerp(
+                                  tokens.accentGlow, Colors.white, 0.30)!,
                               fontSize: 13,
                               fontWeight: FontWeight.bold)),
                     ],
@@ -2720,8 +2570,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                               TextStyle(color: Colors.white54, fontSize: 10)),
                       const SizedBox(height: 2),
                       Text(deal['maxLimit'] as String,
-                          style: const TextStyle(
-                              color: AppColors.bottomBarCyan,
+                          style: TextStyle(
+                              color: Color.lerp(
+                                  tokens.accentGlow, Colors.white, 0.30)!,
                               fontSize: 13,
                               fontWeight: FontWeight.bold)),
                     ],
@@ -2773,8 +2624,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                   child: ElevatedButton(
                     onPressed: () => context.push('/bills/quick-loan'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.bottomBarCyan,
-                      foregroundColor: Colors.black,
+                      backgroundColor: tokens.resolvedElevatedBg,
+                      foregroundColor: tokens.resolvedElevatedFg,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -2793,19 +2644,22 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildEventBannerStrip() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
             Colors.white.withValues(alpha: 0.96),
-            AppColors.infoBg,
+            tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.infoBorder),
+        border: Border.all(
+          color: tokens.buttonOutlinedBorder.withValues(alpha: 0.28),
+        ),
       ),
       child: Row(
         children: [
@@ -2817,7 +2671,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: AppColors.infoBorder,
+                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.28),
                 width: 0.8,
               ),
             ),
@@ -2826,8 +2680,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               fit: BoxFit.contain,
               cacheWidth: 144,
               cacheHeight: 144,
-              errorBuilder: (_, __, ___) => const Icon(CupertinoIcons.rosette,
-                  color: AppColors.primary, size: 26),
+              errorBuilder: (_, __, ___) => Icon(CupertinoIcons.rosette,
+                  color: tokens.brandPrimary, size: 26),
             ),
           ),
           const SizedBox(width: 14),
@@ -2853,17 +2707,27 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildEventCard(Map<String, dynamic> event) {
-    final gradient = _safeGradient(event['gradient']);
-    final badgeColor = _safeColor(event['badgeColor'], AppColors.primary);
+    final tokens = SenThemeTokens.of(context);
+    final gradient = [
+      tokens.balanceCardColors.first,
+      tokens.brandPrimary,
+    ];
+    final badgeColor = _safeColor(event['badgeColor'],
+        Color.lerp(tokens.accentGlow, Colors.white, 0.25)!);
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xF20C1E36),
+        color: Color.lerp(
+          const Color(0xFF0C1E36),
+          tokens.balanceCardColors.first,
+          0.45,
+        )!
+            .withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withOpacity(0.18)),
         boxShadow: [
           BoxShadow(
-              color: AppColors.primary.withOpacity(0.22),
+              color: tokens.brandPrimary.withValues(alpha: 0.22),
               blurRadius: 16,
               offset: const Offset(0, 6)),
         ],
@@ -2925,13 +2789,15 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             ),
             child: Row(
               children: [
-                const Icon(CupertinoIcons.gift_fill,
-                    color: AppColors.bottomBarCyan, size: 16),
+                Icon(CupertinoIcons.gift_fill,
+                    color: Color.lerp(tokens.accentGlow, Colors.white, 0.30)!,
+                    size: 16),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('Phần thưởng: ${event['reward']}',
-                      style: const TextStyle(
-                          color: AppColors.bottomBarCyan,
+                      style: TextStyle(
+                          color: Color.lerp(
+                              tokens.accentGlow, Colors.white, 0.30)!,
                           fontSize: 12,
                           fontWeight: FontWeight.w600)),
                 ),
@@ -2955,8 +2821,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.bottomBarCyan,
-                  foregroundColor: Colors.black,
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   minimumSize: Size.zero,
@@ -2976,6 +2842,14 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   List<Widget> _buildPopularVoucherList() {
+    final tokens = SenThemeTokens.of(context);
+    final accentLight = Color.lerp(tokens.accentGlow, Colors.white, 0.30)!;
+    final cardSurface = Color.lerp(
+      const Color(0xFF0C1E36),
+      tokens.balanceCardColors.first,
+      0.45,
+    )!
+        .withValues(alpha: 0.95);
     final List<Map<String, dynamic>> codes = [];
     if (_apiVouchers.isNotEmpty) {
       for (final v in _apiVouchers) {
@@ -2983,7 +2857,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
           'code': (v['code'] ?? 'SENBANK').toString(),
           'desc':
               (v['title'] ?? v['description'] ?? 'Ưu đãi tài khoản').toString(),
-          'color': AppColors.bottomBarOcean,
+          'color': tokens.brandPrimary,
         });
       }
     }
@@ -2991,27 +2865,27 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       {
         'code': 'WELCOME100K',
         'desc': 'Tặng 100.000đ cho tài khoản mới',
-        'color': AppColors.bottomBarCyan
+        'color': tokens.accentGlow,
       },
       {
         'code': 'VAYXE0PERCENT',
         'desc': 'Gói vay ô tô điện VinFast - Lãi suất 0%',
-        'color': AppColors.bottomBarOcean
+        'color': tokens.brandPrimary,
       },
       {
         'code': 'NHAPHO52',
         'desc': 'Vay mua nhà phố & căn hộ - Lãi suất 5.2%',
-        'color': AppColors.primary
+        'color': tokens.brandPrimaryLight,
       },
       {
         'code': 'SENBANK9',
         'desc': 'Ưu đãi tháng 9 - Giảm 5% mọi giao dịch',
-        'color': AppColors.brandBlue
+        'color': tokens.brandPrimary,
       },
       {
         'code': 'FRIEND50K',
         'desc': 'Giới thiệu bạn bè - Nhận 50.000đ',
-        'color': AppColors.bottomBarCyan
+        'color': tokens.accentGlow,
       },
     ]);
     return codes
@@ -3019,12 +2893,12 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xF20C1E36),
+                  color: cardSurface,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.white.withOpacity(0.18)),
                   boxShadow: [
                     BoxShadow(
-                        color: AppColors.primary.withOpacity(0.16),
+                        color: tokens.brandPrimary.withValues(alpha: 0.16),
                         blurRadius: 10,
                         offset: const Offset(0, 3)),
                   ],
@@ -3037,7 +2911,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                          color: _safeColor(c['color']),
+                          color: _safeColor(c['color'], tokens.accentGlow),
                           shape: BoxShape.circle),
                     ),
                     const SizedBox(width: 12),
@@ -3046,8 +2920,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(c['code'] as String,
-                              style: const TextStyle(
-                                  color: AppColors.bottomBarCyan,
+                              style: TextStyle(
+                                  color: accentLight,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 1,
                                   fontSize: 13.5)),
@@ -3059,8 +2933,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(CupertinoIcons.doc_on_doc_fill,
-                          size: 18, color: AppColors.bottomBarCyan),
+                      icon: Icon(CupertinoIcons.doc_on_doc_fill,
+                          size: 18, color: accentLight),
                       onPressed: () => _copyVoucherCode(c['code'] as String),
                     ),
                   ],
@@ -3071,6 +2945,14 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildHowToGetVoucher() {
+    final tokens = SenThemeTokens.of(context);
+    final accentLight = Color.lerp(tokens.accentGlow, Colors.white, 0.30)!;
+    final cardSurface = Color.lerp(
+      const Color(0xFF0C1E36),
+      tokens.balanceCardColors.first,
+      0.45,
+    )!
+        .withValues(alpha: 0.95);
     final steps = [
       {
         'icon': CupertinoIcons.creditcard_fill,
@@ -3099,7 +2981,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xF20C1E36),
+                    color: cardSurface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: Colors.white.withOpacity(0.14)),
                   ),
@@ -3110,11 +2992,11 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: AppColors.bottomBarCyan.withOpacity(0.18),
+                          color: tokens.accentGlow.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(s['icon'] as IconData,
-                            color: AppColors.bottomBarCyan, size: 20),
+                            color: accentLight, size: 20),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -3142,11 +3024,21 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildDetailBottomSheet(BuildContext ctx, Map<String, dynamic> item) {
-    final gradient = _safeGradient(item['gradient']);
+    final tokens = SenThemeTokens.of(ctx);
+    final accentLight = Color.lerp(tokens.accentGlow, Colors.white, 0.30)!;
+    final gradient = [
+      tokens.balanceCardColors.first,
+      tokens.brandPrimary,
+    ];
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xEB0A192E),
+        color: Color.lerp(
+          const Color(0xFF0A192E),
+          tokens.balanceCardColors.first,
+          0.42,
+        )!
+            .withValues(alpha: 0.94),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         border: Border.all(color: Colors.white.withOpacity(0.18)),
         boxShadow: [
@@ -3190,8 +3082,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(item['brand'] as String,
-                        style: const TextStyle(
-                            color: AppColors.bottomBarCyan,
+                        style: TextStyle(
+                            color: accentLight,
                             fontSize: 13,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 2),
@@ -3218,7 +3110,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               color: Colors.black.withOpacity(0.3),
               borderRadius: BorderRadius.circular(14),
               border:
-                  Border.all(color: AppColors.bottomBarCyan.withOpacity(0.4)),
+                  Border.all(color: tokens.accentGlow.withValues(alpha: 0.45)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3230,8 +3122,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                         style: TextStyle(color: Colors.white54, fontSize: 10)),
                     const SizedBox(height: 2),
                     Text(item['code'] as String,
-                        style: const TextStyle(
-                            color: AppColors.bottomBarCyan,
+                        style: TextStyle(
+                            color: accentLight,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1)),
@@ -3240,8 +3132,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                 ElevatedButton(
                   onPressed: () => _copyVoucherCode(item['code'] as String),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.bottomBarCyan,
-                    foregroundColor: Colors.black,
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding:
@@ -3278,8 +3170,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                 _onUseVoucher(item);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.bottomBarCyan,
-                foregroundColor: Colors.black,
+                backgroundColor: tokens.resolvedElevatedBg,
+                foregroundColor: tokens.resolvedElevatedFg,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
@@ -3297,89 +3189,100 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     final codeCtrl = TextEditingController();
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xF20B1C32),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: BorderSide(
-              color: AppColors.bottomBarCyan.withOpacity(0.5), width: 1.2),
-        ),
-        title: const Row(
-          children: [
-            Icon(CupertinoIcons.gift_fill, color: AppColors.bottomBarCyan),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text('Nhập Mã Quà Tặng',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-                'Nhập mã voucher hoặc mã quà tặng từ SenBank và đối tác.',
-                style: TextStyle(color: Colors.white70, fontSize: 12.5)),
-            const SizedBox(height: 14),
-            TextField(
-              controller: codeCtrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1),
-              decoration: InputDecoration(
-                hintText: 'Ví dụ: VINFAST0, HOMELOAN52...',
-                hintStyle: const TextStyle(
-                    color: Colors.white30, fontSize: 12.5, letterSpacing: 0),
-                filled: true,
-                fillColor: Colors.black.withOpacity(0.3),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        final accentLight = Color.lerp(tokens.accentGlow, Colors.white, 0.25)!;
+        return AlertDialog(
+          backgroundColor: Color.lerp(
+            const Color(0xFF0B1C32),
+            tokens.balanceCardColors.first,
+            0.42,
+          )!
+              .withValues(alpha: 0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(
+                color: tokens.accentGlow.withValues(alpha: 0.5), width: 1.2),
+          ),
+          title: Row(
+            children: [
+              Icon(CupertinoIcons.gift_fill, color: accentLight),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('Nhập Mã Quà Tặng',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold)),
               ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                  'Nhập mã voucher hoặc mã quà tặng từ SenBank và đối tác.',
+                  style: TextStyle(color: Colors.white70, fontSize: 12.5)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: codeCtrl,
+                autofocus: true,
+                textCapitalization: TextCapitalization.characters,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1),
+                decoration: InputDecoration(
+                  hintText: 'Ví dụ: VINFAST0, HOMELOAN52...',
+                  hintStyle: const TextStyle(
+                      color: Colors.white30, fontSize: 12.5, letterSpacing: 0),
+                  filled: true,
+                  fillColor: Colors.black.withOpacity(0.3),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy', style: TextStyle(color: Colors.white60)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final code = codeCtrl.text.trim();
+                Navigator.pop(ctx);
+                if (code.isNotEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      backgroundColor: AppColors.emeraldGreen,
+                      content:
+                          Text('Đã kích hoạt thành công mã ưu đãi "$code"!'),
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: tokens.resolvedElevatedBg,
+                foregroundColor: tokens.resolvedElevatedFg,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('Áp dụng',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final code = codeCtrl.text.trim();
-              Navigator.pop(ctx);
-              if (code.isNotEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    backgroundColor: AppColors.emeraldGreen,
-                    content: Text('Đã kích hoạt thành công mã ưu đãi "$code"!'),
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.bottomBarCyan,
-              foregroundColor: Colors.black,
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Áp dụng',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -3464,11 +3367,12 @@ class TicketBorderPainter extends CustomPainter {
     this.borderWidth = 1.0,
   });
 
+  static final Paint _borderPaint = Paint()..style = PaintingStyle.stroke;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
+    _borderPaint
       ..color = borderColor
-      ..style = PaintingStyle.stroke
       ..strokeWidth = borderWidth;
 
     final clipper = TicketCardClipper(
@@ -3477,7 +3381,7 @@ class TicketBorderPainter extends CustomPainter {
       cornerRadius: cornerRadius,
     );
     final path = clipper.getClip(size);
-    canvas.drawPath(path, paint);
+    canvas.drawPath(path, _borderPaint);
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/referral_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
@@ -114,7 +115,9 @@ class _ReferralScreenState extends State<ReferralScreen> {
       backgroundColor: AppColors.surfaceLight,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -144,10 +147,10 @@ class _ReferralScreenState extends State<ReferralScreen> {
             const SizedBox(height: 16),
             Text(
               'Mã: $_myRefCode',
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
-                  color: AppColors.primaryText,
+                  color: tokens.brandPrimaryText,
                   letterSpacing: 2),
             ),
             const SizedBox(height: 6),
@@ -159,12 +162,14 @@ class _ReferralScreenState extends State<ReferralScreen> {
             const SizedBox(height: 16),
           ],
         ),
-      ),
+      );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final friendsCount = _invitedFriends.length;
 
     return Scaffold(
@@ -177,7 +182,8 @@ class _ReferralScreenState extends State<ReferralScreen> {
       ),
       body: SafeArea(
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? Center(
+                child: CircularProgressIndicator(color: tokens.brandPrimary))
             : RefreshIndicator(
                 onRefresh: _loadData,
                 child: SingleChildScrollView(
@@ -194,11 +200,10 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
+                          gradient: LinearGradient(
                             colors: [
-                              AppColors.primaryDark,
-                              AppColors.primary,
-                              AppColors.bottomBarCyan
+                              tokens.balanceCardColors[0],
+                              tokens.balanceCardColors[1],
                             ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
@@ -206,7 +211,8 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.bottomBarGlow.withOpacity(0.25),
+                              color:
+                                  tokens.buttonShadow.withValues(alpha: 0.25),
                               blurRadius: 14,
                               offset: const Offset(0, 6),
                             ),
@@ -220,19 +226,18 @@ class _ReferralScreenState extends State<ReferralScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.2),
+                                    color: Colors.white.withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: const Icon(CupertinoIcons.gift_fill,
-                                      color: AppColors.textPrimaryLight,
-                                      size: 20),
+                                      color: Colors.white, size: 20),
                                 ),
                                 const SizedBox(width: 10),
                                 const Expanded(
                                   child: Text(
                                     'LAN TỎA NIỀM VUI - NHẬN QUÀ KHỦNG',
                                     style: TextStyle(
-                                        color: AppColors.textPrimaryLight,
+                                        color: Colors.white,
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                         letterSpacing: 0.5),
@@ -246,7 +251,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                             const Text(
                               'Nhận ngay 50.000đ khi mời bạn bè mở tài khoản',
                               style: TextStyle(
-                                  color: AppColors.textPrimaryLight,
+                                  color: Colors.white,
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
                                   height: 1.3),
@@ -255,8 +260,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                             Text(
                               'Bạn bè nhận gói voucher 500.000đ thanh toán hóa đơn và nạp thẻ sau khi kích hoạt thành công.',
                               style: TextStyle(
-                                  color: AppColors.textPrimaryLight
-                                      .withOpacity(0.9),
+                                  color: Colors.white.withValues(alpha: 0.9),
                                   fontSize: 12,
                                   height: 1.4),
                             ),
@@ -279,17 +283,17 @@ class _ReferralScreenState extends State<ReferralScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 24, vertical: 10),
                                 decoration: BoxDecoration(
-                                  color: AppColors.dividerLight,
+                                  color: tokens.buttonSecondaryBg,
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
-                                      color: AppColors.primaryDark
-                                          .withOpacity(0.3),
+                                      color: tokens.buttonOutlinedBorder
+                                          .withValues(alpha: 0.30),
                                       width: 1.5),
                                 ),
                                 child: Text(
                                   _myRefCode,
-                                  style: const TextStyle(
-                                    color: AppColors.primaryText,
+                                  style: TextStyle(
+                                    color: tokens.brandPrimaryText,
                                     fontSize: 24,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 4,
@@ -301,6 +305,12 @@ class _ReferralScreenState extends State<ReferralScreen> {
                                 children: [
                                   Expanded(
                                     child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            tokens.resolvedElevatedBg,
+                                        foregroundColor:
+                                            tokens.resolvedElevatedFg,
+                                      ),
                                       onPressed: () {
                                         HapticFeedback.selectionClick();
                                         Clipboard.setData(ClipboardData(
@@ -325,8 +335,9 @@ class _ReferralScreenState extends State<ReferralScreen> {
                                   const SizedBox(width: 10),
                                   OutlinedButton.icon(
                                     style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(
-                                          color: AppColors.borderSubtle),
+                                      foregroundColor: tokens.buttonOutlinedFg,
+                                      side: BorderSide(
+                                          color: tokens.buttonOutlinedBorder),
                                       shape: RoundedRectangleBorder(
                                           borderRadius:
                                               BorderRadius.circular(16)),
@@ -334,12 +345,12 @@ class _ReferralScreenState extends State<ReferralScreen> {
                                           horizontal: 16, vertical: 14),
                                     ),
                                     onPressed: () => _showQrModal(context),
-                                    icon: const Icon(CupertinoIcons.qrcode,
-                                        color: AppColors.primaryLight,
+                                    icon: Icon(CupertinoIcons.qrcode,
+                                        color: tokens.buttonOutlinedFg,
                                         size: 18),
-                                    label: const Text('Mã QR',
+                                    label: Text('Mã QR',
                                         style: TextStyle(
-                                            color: AppColors.primaryLight,
+                                            color: tokens.buttonOutlinedFg,
                                             fontWeight: FontWeight.bold)),
                                   ),
                                 ],
@@ -568,11 +579,10 @@ class _ReferralScreenState extends State<ReferralScreen> {
                                   children: [
                                     CircleAvatar(
                                       radius: 18,
-                                      backgroundColor:
-                                          AppColors.primary.withOpacity(0.15),
-                                      child: const Icon(
+                                      backgroundColor: tokens.buttonSecondaryBg,
+                                      child: Icon(
                                           CupertinoIcons.person_fill,
-                                          color: AppColors.primaryText,
+                                          color: tokens.brandPrimaryText,
                                           size: 16),
                                     ),
                                     const SizedBox(width: 12),
@@ -679,15 +689,16 @@ class _ReferralScreenState extends State<ReferralScreen> {
   }
 
   Widget _buildStepItem(String step, String title, String desc) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         CircleAvatar(
           radius: 14,
-          backgroundColor: AppColors.primary.withOpacity(0.15),
+          backgroundColor: tokens.buttonSecondaryBg,
           child: Text(step,
-              style: const TextStyle(
-                  color: AppColors.primaryText,
+              style: TextStyle(
+                  color: tokens.brandPrimaryText,
                   fontWeight: FontWeight.bold,
                   fontSize: 12)),
         ),
@@ -717,12 +728,13 @@ class _ReferralScreenState extends State<ReferralScreen> {
   }
 
   Widget _buildRuleBullet(String text) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('• ',
+        Text('• ',
             style: TextStyle(
-                color: AppColors.primaryText, fontWeight: FontWeight.bold)),
+                color: tokens.brandPrimaryText, fontWeight: FontWeight.bold)),
         Expanded(
             child: Text(text,
                 style: const TextStyle(

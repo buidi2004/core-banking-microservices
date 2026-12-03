@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/promotion_remote_datasource.dart';
@@ -184,97 +185,103 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
       backgroundColor: AppColors.surfaceLight,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Mã Giảm Giá / Voucher Sen Hồng',
-                    style:
-                        AppTypography.titleLarge(color: AppColors.primaryDark)),
-                IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(CupertinoIcons.xmark_circle_fill,
-                        color: AppColors.textMutedLight)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_vouchers.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Center(
-                    child:
-                        Text('Hiện chưa có voucher khả dụng cho hóa đơn này.')),
-              )
-            else
-              ..._vouchers.map((v) {
-                final isApplied = _selectedVoucherCode == v['code'];
-                final discount = (v['discount'] as num?)?.toDouble() ?? 0.0;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                        color: isApplied
-                            ? AppColors.bottomBarCyan
-                            : AppColors.borderLight,
-                        width: isApplied ? 2 : 1),
-                    color: isApplied
-                        ? AppColors.bottomBarCyan.withOpacity(0.08)
-                        : Colors.white,
-                  ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor:
-                          AppColors.bottomBarCyan.withOpacity(0.15),
-                      child: const Icon(CupertinoIcons.tickets_fill,
-                          color: AppColors.bottomBarCyan, size: 20),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Mã Giảm Giá / Voucher Sen Hồng',
+                      style:
+                          AppTypography.titleLarge(color: tokens.brandPrimaryText)),
+                  IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(CupertinoIcons.xmark_circle_fill,
+                          color: AppColors.textMutedLight)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_vouchers.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                      child:
+                          Text('Hiện chưa có voucher khả dụng cho hóa đơn này.')),
+                )
+              else
+                ..._vouchers.map((v) {
+                  final isApplied = _selectedVoucherCode == v['code'];
+                  final discount = (v['discount'] as num?)?.toDouble() ?? 0.0;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                          color: isApplied
+                              ? tokens.chipSelectedBorder
+                              : AppColors.borderLight,
+                          width: isApplied ? 2 : 1),
+                      color: isApplied
+                          ? tokens.brandPrimary.withValues(alpha: 0.08)
+                          : Colors.white,
                     ),
-                    title: Text(v['code'] as String,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: AppColors.textPrimaryLight)),
-                    subtitle: Text(v['title'] as String,
-                        style: const TextStyle(
-                            fontSize: 11, color: AppColors.textSecondaryLight)),
-                    trailing: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isApplied
-                            ? AppColors.bottomBarCyan
-                            : AppColors.primary,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor:
+                            tokens.brandPrimary.withValues(alpha: 0.14),
+                        child: Icon(CupertinoIcons.tickets_fill,
+                            color: tokens.brandPrimaryText, size: 20),
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _selectedVoucherCode = v['code'] as String;
-                          _discountAmount = discount;
-                        });
-                        Navigator.pop(ctx);
-                        HapticFeedback.lightImpact();
-                        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: AppColors.emeraldGreen,
-                            content: Text(
-                                'Đã áp dụng mã ${v['code']}! Tiết kiệm ${CurrencyFormatter.formatVND(discount)}'),
-                          ),
-                        );
-                      },
-                      child: Text(isApplied ? 'Đang dùng' : 'Dùng mã',
-                          style: const TextStyle(fontSize: 12)),
+                      title: Text(v['code'] as String,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: AppColors.textPrimaryLight)),
+                      subtitle: Text(v['title'] as String,
+                          style: const TextStyle(
+                              fontSize: 11, color: AppColors.textSecondaryLight)),
+                      trailing: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isApplied
+                              ? AppColors.emeraldGreen
+                              : tokens.resolvedElevatedBg,
+                          foregroundColor: isApplied
+                              ? Colors.white
+                              : tokens.resolvedElevatedFg,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _selectedVoucherCode = v['code'] as String;
+                            _discountAmount = discount;
+                          });
+                          Navigator.pop(ctx);
+                          HapticFeedback.lightImpact();
+                          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppColors.emeraldGreen,
+                              content: Text(
+                                  'Đã áp dụng mã ${v['code']}! Tiết kiệm ${CurrencyFormatter.formatVND(discount)}'),
+                            ),
+                          );
+                        },
+                        child: Text(isApplied ? 'Đang dùng' : 'Dùng mã',
+                            style: const TextStyle(fontSize: 12)),
+                      ),
                     ),
-                  ),
-                );
-              }),
-          ],
-        ),
-      ),
+                  );
+                }),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -297,44 +304,51 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
       HapticFeedback.vibrate();
       showDialog(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.surfaceLight,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(CupertinoIcons.exclamationmark_triangle_fill,
-                  color: AppColors.warningText),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text('Số Dư Ví Không Đủ',
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                        color: AppColors.textPrimaryLight)),
+        builder: (ctx) {
+          final tokens = SenThemeTokens.of(ctx);
+          return AlertDialog(
+            backgroundColor: AppColors.surfaceLight,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Row(
+              children: [
+                Icon(CupertinoIcons.exclamationmark_triangle_fill,
+                    color: AppColors.warningText),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text('Số Dư Ví Không Đủ',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                          color: AppColors.textPrimaryLight)),
+                ),
+              ],
+            ),
+            content: Text(
+              'Số dư Ví Sen Hồng của bạn hiện có ${CurrencyFormatter.formatVND(_walletBalance)}, không đủ để thanh toán hóa đơn ${CurrencyFormatter.formatVND(_finalAmount)}.\n\nBạn có muốn nạp thêm tiền vào ví ngay bây giờ?',
+              style: const TextStyle(
+                  fontSize: 13, color: AppColors.textSecondaryLight, height: 1.4),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Hủy',
+                    style: TextStyle(color: AppColors.textMutedLight)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  context.push('/deposit');
+                },
+                child: const Text('Nạp tiền ngay'),
               ),
             ],
-          ),
-          content: Text(
-            'Số dư Ví Sen Hồng của bạn hiện có ${CurrencyFormatter.formatVND(_walletBalance)}, không đủ để thanh toán hóa đơn ${CurrencyFormatter.formatVND(_finalAmount)}.\n\nBạn có muốn nạp thêm tiền vào ví ngay bây giờ?',
-            style: const TextStyle(
-                fontSize: 13, color: AppColors.textSecondaryLight, height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy',
-                  style: TextStyle(color: AppColors.textMutedLight)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                context.push('/deposit');
-              },
-              child: const Text('Nạp tiền ngay'),
-            ),
-          ],
-        ),
+          );
+        },
       );
       return;
     }
@@ -356,6 +370,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -388,8 +403,8 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                       const SizedBox(height: 6),
                       Text(
                         CurrencyFormatter.formatVND(_finalAmount),
-                        style: const TextStyle(
-                            color: AppColors.primaryDark,
+                        style: TextStyle(
+                            color: tokens.brandPrimaryText,
                             fontSize: 32,
                             fontWeight: FontWeight.w900),
                       ),
@@ -400,7 +415,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                           'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(_finalAmount)} đồng',
                           textAlign: TextAlign.center,
                           style: AppTypography.bodySmall(
-                                  color: AppColors.primaryDark)
+                                  color: tokens.brandPrimaryText)
                               .copyWith(
                             fontStyle: FontStyle.italic,
                             fontWeight: FontWeight.w600,
@@ -413,12 +428,12 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.12),
+                          color: tokens.brandPrimary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Text('Chờ thanh toán',
+                        child: Text('Chờ thanh toán',
                             style: TextStyle(
-                                color: AppColors.primaryDark,
+                                color: tokens.brandPrimaryText,
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold)),
                       ),
@@ -451,8 +466,8 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
               GlassCard(
                 child: ListTile(
                   onTap: _showVoucherPicker,
-                  leading: const Icon(CupertinoIcons.tickets_fill,
-                      color: AppColors.bottomBarCyan, size: 24),
+                  leading: Icon(CupertinoIcons.tickets_fill,
+                      color: tokens.brandPrimaryText, size: 24),
                   title: const Text('Mã giảm giá / Voucher',
                       style: TextStyle(
                           fontWeight: FontWeight.bold,
@@ -470,17 +485,17 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  trailing: const Row(
+                  trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text('Chọn mã',
                           style: TextStyle(
-                              color: AppColors.primary,
+                              color: tokens.brandPrimaryText,
                               fontSize: 12,
                               fontWeight: FontWeight.bold)),
-                      SizedBox(width: 4),
+                      const SizedBox(width: 4),
                       Icon(CupertinoIcons.chevron_forward,
-                          color: AppColors.primary, size: 14),
+                          color: tokens.brandPrimaryText, size: 14),
                     ],
                   ),
                 ),
@@ -508,10 +523,10 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                                 setState(() => _selectedSourceIdx = idx),
                             leading: CircleAvatar(
                               backgroundColor:
-                                  AppColors.primary.withOpacity(0.12),
+                                  tokens.brandPrimary.withValues(alpha: 0.12),
                               child: Text(s['logo']!,
-                                  style: const TextStyle(
-                                      color: AppColors.primaryDark,
+                                  style: TextStyle(
+                                      color: tokens.brandPrimaryText,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11)),
                             ),
@@ -547,7 +562,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
               GlassCard(
                 child: SwitchListTile.adaptive(
                   value: _autoPayNextMonth,
-                  activeTrackColor: AppColors.primary,
+                  activeTrackColor: tokens.brandPrimary,
                   title: Text('Tự động thanh toán các kỳ sau',
                       style: AppTypography.titleSmall(
                               color: AppColors.textPrimaryLight)
@@ -568,7 +583,7 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                   children: [
                     SwitchListTile.adaptive(
                       value: _requestVatInvoice,
-                      activeTrackColor: AppColors.primary,
+                      activeTrackColor: tokens.brandPrimary,
                       title: Text('Yêu cầu xuất hóa đơn điện tử GTGT',
                           style: AppTypography.titleSmall(
                                   color: AppColors.textPrimaryLight)
@@ -595,8 +610,8 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                                   color: AppColors.textPrimaryLight),
                               decoration: InputDecoration(
                                 labelText: 'Mã số thuế doanh nghiệp (MST)',
-                                prefixIcon: const Icon(CupertinoIcons.number,
-                                    size: 16, color: AppColors.primary),
+                                prefixIcon: Icon(CupertinoIcons.number,
+                                    size: 16, color: tokens.brandPrimaryText),
                                 filled: true,
                                 fillColor: AppColors.surfaceLight,
                                 border: OutlineInputBorder(
@@ -613,10 +628,10 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                                   color: AppColors.textPrimaryLight),
                               decoration: InputDecoration(
                                 labelText: 'Tên cơ quan / Doanh nghiệp',
-                                prefixIcon: const Icon(
+                                prefixIcon: Icon(
                                     CupertinoIcons.building_2_fill,
                                     size: 16,
-                                    color: AppColors.primary),
+                                    color: tokens.brandPrimaryText),
                                 filled: true,
                                 fillColor: AppColors.surfaceLight,
                                 border: OutlineInputBorder(
@@ -633,10 +648,10 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                                   color: AppColors.textPrimaryLight),
                               decoration: InputDecoration(
                                 labelText: 'Email nhận hóa đơn điện tử',
-                                prefixIcon: const Icon(
+                                prefixIcon: Icon(
                                     CupertinoIcons.mail_solid,
                                     size: 16,
-                                    color: AppColors.primary),
+                                    color: tokens.brandPrimaryText),
                                 filled: true,
                                 fillColor: AppColors.surfaceLight,
                                 border: OutlineInputBorder(
@@ -661,18 +676,20 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                 child: ElevatedButton.icon(
                   onPressed: _isSubmitting ? null : _proceedPayment,
                   icon: _isSubmitting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
-                      : const Icon(CupertinoIcons.checkmark_seal_fill,
-                          color: Colors.white),
+                              color: tokens.resolvedElevatedFg, strokeWidth: 2))
+                      : Icon(CupertinoIcons.checkmark_seal_fill,
+                          color: tokens.resolvedElevatedFg),
                   label: Text(
                       'Xác nhận & Tiếp tục (${CurrencyFormatter.formatVND(_finalAmount)})',
                       style: const TextStyle(
                           fontSize: 15, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16)),
                   ),

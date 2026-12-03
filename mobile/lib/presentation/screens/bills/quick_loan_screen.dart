@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
@@ -215,39 +216,46 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
         if (!mounted) return;
         showDialog(
           context: context,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: AppColors.surfaceLight,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Row(
-              children: [
-                Icon(CupertinoIcons.checkmark_circle_fill,
-                    color: AppColors.emeraldGreen, size: 28),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text('Nộp Hồ Sơ Thành Công!',
-                      style: TextStyle(
-                          color: AppColors.textPrimaryLight,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold)),
+          builder: (ctx) {
+            final tokens = SenThemeTokens.of(ctx);
+            return AlertDialog(
+              backgroundColor: AppColors.surfaceLight,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(CupertinoIcons.checkmark_circle_fill,
+                      color: AppColors.emeraldGreen, size: 28),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Nộp Hồ Sơ Thành Công!',
+                        style: TextStyle(
+                            color: AppColors.textPrimaryLight,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+              content: Text(
+                'Hợp đồng số ${res['contractNumber'] ?? ''} với số tiền ${CurrencyFormatter.formatVND(_loanAmount)} (kỳ hạn $_loanMonths tháng) đã được tiếp nhận thành công và gửi tới hệ thống phê duyệt.',
+                style: const TextStyle(
+                    color: AppColors.textSecondaryLight, height: 1.4),
+              ),
+              actions: [
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    context.go('/');
+                  },
+                  child: const Text('Về màn hình chính'),
                 ),
               ],
-            ),
-            content: Text(
-              'Hợp đồng số ${res['contractNumber'] ?? ''} với số tiền ${CurrencyFormatter.formatVND(_loanAmount)} (kỳ hạn $_loanMonths tháng) đã được tiếp nhận thành công và gửi tới hệ thống phê duyệt.',
-              style: const TextStyle(
-                  color: AppColors.textSecondaryLight, height: 1.4),
-            ),
-            actions: [
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  context.go('/');
-                },
-                child: const Text('Về màn hình chính'),
-              ),
-            ],
-          ),
+            );
+          },
         );
       }
     } catch (e) {
@@ -266,6 +274,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -286,16 +295,15 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildActiveLoanBanner(),
+              _buildActiveLoanBanner(tokens),
               // Loan Limit Banner
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     colors: [
-                      AppColors.primary,
-                      AppColors.tealNavy,
-                      AppColors.oceanCyan,
+                      tokens.balanceCardColors[0],
+                      tokens.balanceCardColors[1],
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -303,7 +311,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.bottomBarGlow.withOpacity(0.25),
+                      color: tokens.buttonShadow.withValues(alpha: 0.25),
                       blurRadius: 14,
                       offset: const Offset(0, 4),
                     ),
@@ -311,8 +319,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(CupertinoIcons.sparkles,
-                        color: AppColors.bottomBarCyan, size: 40),
+                    Icon(CupertinoIcons.sparkles,
+                        color: Colors.white.withValues(alpha: 0.92), size: 40),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -372,7 +380,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: isSelected
-                                  ? AppColors.primary
+                                  ? tokens.brandPrimary
                                   : AppColors.borderLight,
                               width: isSelected ? 1.5 : 1.0,
                             ),
@@ -384,27 +392,27 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Icon(pkg['icon'] as IconData,
-                                    color: AppColors.primary, size: 22),
+                                    color: tokens.brandPrimaryText, size: 22),
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
-                                      color:
-                                          AppColors.primary.withOpacity(0.12),
+                                      color: tokens.brandPrimary
+                                          .withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
-                                        color:
-                                            AppColors.primary.withOpacity(0.25),
+                                        color: tokens.brandPrimary
+                                            .withValues(alpha: 0.25),
                                         width: 0.5,
                                       ),
                                     ),
                                     child: Text(pkg['tag'] as String,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            color: AppColors.primaryDark,
+                                        style: TextStyle(
+                                            color: tokens.brandPrimaryText,
                                             fontSize: 10,
                                             fontWeight: FontWeight.bold)),
                                   ),
@@ -450,14 +458,14 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                       Text(
                         CurrencyFormatter.formatVND(_loanAmount),
                         style: AppTypography.displayMedium(
-                                color: AppColors.primaryDark)
+                                color: tokens.brandPrimaryText)
                             .copyWith(fontWeight: FontWeight.w900),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(_loanAmount)} đồng',
                         style: AppTypography.bodySmall(
-                                color: AppColors.primaryDark)
+                                color: tokens.brandPrimaryText)
                             .copyWith(
                           fontStyle: FontStyle.italic,
                           fontWeight: FontWeight.w600,
@@ -470,7 +478,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                         divisions: ((_maxAmount - _minAmount) / 5000000)
                             .round()
                             .clamp(1, 20),
-                        activeColor: AppColors.primary,
+                        activeColor: tokens.brandPrimary,
+                        thumbColor: tokens.brandPrimaryDark,
                         inactiveColor: AppColors.borderSubtle,
                         onChanged: (val) {
                           if (val != _loanAmount) {
@@ -528,12 +537,12 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                                       horizontal: 14, vertical: 8),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? AppColors.primary
+                                        ? tokens.chipSelectedBg
                                         : Colors.white,
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
                                       color: isSelected
-                                          ? AppColors.primary
+                                          ? tokens.chipSelectedBorder
                                           : AppColors.cardBorderLight,
                                     ),
                                   ),
@@ -541,7 +550,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                                     '$m tháng',
                                     style: TextStyle(
                                       color: isSelected
-                                          ? Colors.white
+                                          ? tokens.chipSelectedFg
                                           : AppColors.textPrimaryLight,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 12,
@@ -619,18 +628,19 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 10),
-                            side: const BorderSide(color: AppColors.primary),
+                            foregroundColor: tokens.buttonOutlinedFg,
+                            side: BorderSide(color: tokens.buttonOutlinedBorder),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12)),
                           ),
                           onPressed: () => context.push('/loan/schedule',
                               extra: _activeLoan),
-                          icon: const Icon(CupertinoIcons.calendar_today,
-                              size: 16, color: AppColors.primary),
-                          label: const Text(
+                          icon: Icon(CupertinoIcons.calendar_today,
+                              size: 16, color: tokens.buttonOutlinedFg),
+                          label: Text(
                             'Xem bảng khấu hao 12 kỳ chi tiết',
                             style: TextStyle(
-                                color: AppColors.primary,
+                                color: tokens.buttonOutlinedFg,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13),
                           ),
@@ -654,19 +664,23 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                   child: Column(
                     children: [
                       _buildStepItem('1', 'Đăng ký khoản vay',
-                          'Chọn số tiền và kỳ hạn trả góp phù hợp với nhu cầu.'),
+                          'Chọn số tiền và kỳ hạn trả góp phù hợp với nhu cầu.',
+                          tokens),
                       const Divider(
                           height: 16, color: AppColors.cardBorderLight),
                       _buildStepItem('2', 'AI thẩm định tự động',
-                          'Hệ thống đối chiếu CCCD và điểm tín dụng CIC trong 3 phút.'),
+                          'Hệ thống đối chiếu CCCD và điểm tín dụng CIC trong 3 phút.',
+                          tokens),
                       const Divider(
                           height: 16, color: AppColors.cardBorderLight),
                       _buildStepItem('3', 'Ký hợp đồng điện tử',
-                          'Xác thực ký số an toàn bằng Smart OTP trực tiếp trên app.'),
+                          'Xác thực ký số an toàn bằng Smart OTP trực tiếp trên app.',
+                          tokens),
                       const Divider(
                           height: 16, color: AppColors.cardBorderLight),
                       _buildStepItem('4', 'Nhận tiền ngay',
-                          'Tiền giải ngân vào số dư ví Sen Hồng, có thể rút về ngân hàng ngay.'),
+                          'Tiền giải ngân vào số dư ví Sen Hồng, có thể rút về ngân hàng ngay.',
+                          tokens),
                     ],
                   ),
                 ),
@@ -705,7 +719,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _agreeTerms,
-                activeColor: AppColors.primary,
+                activeColor: tokens.brandPrimary,
+                checkColor: tokens.buttonPrimaryFg,
                 onChanged: (v) => setState(() => _agreeTerms = v ?? true),
                 title: const Text(
                   'Tôi đồng ý với điều khoản hợp đồng tín dụng và ủy quyền cho Sen Hồng Bank tra cứu điểm tín dụng CIC tự động.',
@@ -719,13 +734,19 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.resolvedElevatedBg,
+                    foregroundColor: tokens.resolvedElevatedFg,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
                   onPressed: _isLoading ? null : _submitApplication,
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 22,
                           height: 22,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
+                              color: tokens.resolvedElevatedFg, strokeWidth: 2))
                       : const Text('Nộp hồ sơ vay ngay'),
                 ),
               ),
@@ -755,7 +776,7 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
     );
   }
 
-  Widget _buildActiveLoanBanner() {
+  Widget _buildActiveLoanBanner(SenThemeTokens tokens) {
     if (_activeLoan == null) return const SizedBox.shrink();
     final contractNo = _activeLoan!['contractNumber'] ?? 'Hợp đồng';
     final status = _activeLoan!['status'] ?? '';
@@ -771,9 +792,9 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
       margin: const EdgeInsets.only(bottom: 18),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.1),
+        color: tokens.brandPrimary.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+        border: Border.all(color: tokens.brandPrimary.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
@@ -781,11 +802,11 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.15),
+              color: tokens.brandPrimary.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: const Icon(CupertinoIcons.doc_checkmark_fill,
-                color: AppColors.primary, size: 20),
+            child: Icon(CupertinoIcons.doc_checkmark_fill,
+                color: tokens.brandPrimaryText, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -840,8 +861,8 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
           const SizedBox(width: 8),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: tokens.resolvedElevatedBg,
+              foregroundColor: tokens.resolvedElevatedFg,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -889,16 +910,17 @@ class _QuickLoanScreenState extends State<QuickLoanScreen> {
     );
   }
 
-  Widget _buildStepItem(String step, String title, String desc) {
+  Widget _buildStepItem(
+      String step, String title, String desc, SenThemeTokens tokens) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         CircleAvatar(
           radius: 14,
-          backgroundColor: AppColors.primary.withOpacity(0.15),
+          backgroundColor: tokens.brandPrimary.withValues(alpha: 0.15),
           child: Text(step,
-              style: const TextStyle(
-                  color: AppColors.primaryDark,
+              style: TextStyle(
+                  color: tokens.brandPrimaryText,
                   fontWeight: FontWeight.bold,
                   fontSize: 12)),
         ),
@@ -1085,6 +1107,7 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return Container(
       padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + bottomInset),
@@ -1135,9 +1158,10 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.08),
+              color: tokens.brandPrimary.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+              border: Border.all(
+                  color: tokens.brandPrimary.withValues(alpha: 0.2)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1151,8 +1175,8 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
                     const SizedBox(height: 2),
                     Text(
                       CurrencyFormatter.formatVND(widget.loanAmount),
-                      style: const TextStyle(
-                          color: AppColors.primaryDark,
+                      style: TextStyle(
+                          color: tokens.brandPrimaryText,
                           fontSize: 16,
                           fontWeight: FontWeight.bold),
                     ),
@@ -1188,13 +1212,13 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
                         color: _selectedTab == 0
-                            ? Colors.white
+                            ? tokens.chipSelectedBg
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                         boxShadow: _selectedTab == 0
                             ? [
                                 BoxShadow(
-                                    color: Colors.black.withOpacity(0.06),
+                                    color: Colors.black.withValues(alpha: 0.06),
                                     blurRadius: 4,
                                     offset: const Offset(0, 2))
                               ]
@@ -1209,7 +1233,7 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
                               ? FontWeight.bold
                               : FontWeight.normal,
                           color: _selectedTab == 0
-                              ? AppColors.primaryDark
+                              ? tokens.chipSelectedFg
                               : AppColors.textSecondaryLight,
                         ),
                       ),
@@ -1226,13 +1250,13 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
                         color: _selectedTab == 1
-                            ? Colors.white
+                            ? tokens.chipSelectedBg
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                         boxShadow: _selectedTab == 1
                             ? [
                                 BoxShadow(
-                                    color: Colors.black.withOpacity(0.06),
+                                    color: Colors.black.withValues(alpha: 0.06),
                                     blurRadius: 4,
                                     offset: const Offset(0, 2))
                               ]
@@ -1247,7 +1271,7 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
                               ? FontWeight.bold
                               : FontWeight.normal,
                           color: _selectedTab == 1
-                              ? AppColors.primaryDark
+                              ? tokens.chipSelectedFg
                               : AppColors.textSecondaryLight,
                         ),
                       ),
@@ -1280,10 +1304,11 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
             const SizedBox(height: 16),
 
             if (_isVerifying)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Center(
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.5, color: tokens.brandPrimary),
                 ),
               )
             else
@@ -1355,13 +1380,17 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: tokens.brandPrimaryText,
+                  ),
                   onPressed:
                       (_countdown > 0 || _isSendingOtp) ? null : _sendOtp,
                   icon: _isSendingOtp
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2))
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: tokens.brandPrimary))
                       : const Icon(CupertinoIcons.mail_solid, size: 16),
                   label: Text(
                     _countdown > 0
@@ -1381,13 +1410,19 @@ class _LoanSigningModalState extends State<_LoanSigningModal> {
               width: double.infinity,
               height: 48,
               child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
                 onPressed: _isVerifying ? null : _verifyOtp,
                 child: _isVerifying
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
+                            color: tokens.resolvedElevatedFg, strokeWidth: 2))
                     : const Text('Xác nhận & Ký số hợp đồng'),
               ),
             ),

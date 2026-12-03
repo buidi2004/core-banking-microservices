@@ -2,7 +2,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -132,6 +134,8 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final list = _filteredAccounts;
+    final tokens = SenThemeTokens.of(context);
+    final vipTextAccent = tokens.buttonPrimaryFg.withValues(alpha: 0.85);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -157,36 +161,47 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF2B44D6), Color(0xFF14B885)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              gradient: tokens.balanceCardGradient,
               borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: tokens.buttonShadow.withValues(alpha: 0.22),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Icon(CupertinoIcons.sparkles,
-                        color: Colors.amberAccent, size: 20),
-                    SizedBox(width: 8),
-                    Text(
-                      'Tài khoản phong thủy & VIP',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                    Icon(
+                      CupertinoIcons.sparkles,
+                      color: Color.lerp(tokens.accentGlow, Colors.white, 0.40)!,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tài khoản phong thủy & VIP',
+                        style: TextStyle(
+                          color: tokens.buttonPrimaryFg,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
                   'Miễn phí mở tài khoản theo ngày sinh & bộ số Lộc Phát. Kích hoạt tức thì.',
                   style: TextStyle(
-                      color: Colors.white70, fontSize: 13, height: 1.3),
+                    color: vipTextAccent,
+                    fontSize: 13,
+                    height: 1.3,
+                  ),
                 ),
               ],
             ),
@@ -229,7 +244,7 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide:
-                      const BorderSide(color: Color(0xFF2B44D6), width: 1.5),
+                      BorderSide(color: tokens.brandPrimary, width: 1.5),
                 ),
               ),
             ),
@@ -253,15 +268,17 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                     HapticFeedback.selectionClick();
                     setState(() => _selectedCategoryIndex = idx);
                   },
-                  selectedColor: const Color(0xFF2B44D6),
+                  selectedColor: tokens.buttonPrimaryBg,
                   backgroundColor: Colors.white,
                   side: BorderSide(
                     color: isSelected
-                        ? const Color(0xFF2B44D6)
+                        ? tokens.buttonPrimaryBg
                         : const Color(0xFFE2E8F0),
                   ),
                   labelStyle: TextStyle(
-                    color: isSelected ? Colors.white : const Color(0xFF475569),
+                    color: isSelected
+                        ? tokens.buttonPrimaryFg
+                        : const Color(0xFF475569),
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     fontSize: 12.5,
                   ),
@@ -322,8 +339,7 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                                           color: price == 0
                                               ? const Color(0xFF14B885)
                                                   .withOpacity(0.12)
-                                              : const Color(0xFF2B44D6)
-                                                  .withOpacity(0.1),
+                                              : tokens.buttonSecondaryBg,
                                           borderRadius:
                                               BorderRadius.circular(6),
                                         ),
@@ -332,7 +348,7 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                                           style: TextStyle(
                                             color: price == 0
                                                 ? const Color(0xFF0F766E)
-                                                : const Color(0xFF1E3A8A),
+                                                : tokens.brandPrimaryText,
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -383,8 +399,9 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                                 const SizedBox(height: 8),
                                 ElevatedButton(
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF0F172A),
-                                    foregroundColor: Colors.white,
+                                    backgroundColor: tokens.resolvedElevatedBg,
+                                    foregroundColor: tokens.resolvedElevatedFg,
+                                    minimumSize: const Size(88, 36),
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 14, vertical: 8),
                                     shape: RoundedRectangleBorder(
@@ -480,30 +497,21 @@ class _ConfirmRegisterSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
+          SenPrimaryButton(
+            label: 'Xác nhận đăng ký ngay',
             height: 50,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF14B885),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                        'Chúc mừng! Đã mở thành công tài khoản ${item['account']}'),
-                    backgroundColor: const Color(0xFF14B885),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-              child: const Text('Xác nhận đăng ký ngay',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-            ),
+            borderRadius: 14,
+            onPressed: () {
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                      'Chúc mừng! Đã mở thành công tài khoản ${item['account']}'),
+                  backgroundColor: SenThemeTokens.of(context).brandPrimaryDark,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
           ),
           const SizedBox(height: 16),
         ],

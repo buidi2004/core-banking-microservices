@@ -59,6 +59,12 @@ class GlassOverImage extends StatelessWidget {
   /// Padding bên trong cho nội dung Layer 3
   final EdgeInsetsGeometry? padding;
 
+  /// Giới hạn chiều rộng giải mã ảnh nền để tránh tốn RAM/GPU khi không truyền kích thước.
+  final int? cacheWidth;
+
+  /// Giới hạn chiều cao giải mã ảnh nền (tùy chọn).
+  final int? cacheHeight;
+
   const GlassOverImage({
     super.key,
     this.background,
@@ -74,6 +80,8 @@ class GlassOverImage extends StatelessWidget {
     this.width,
     this.height,
     this.padding,
+    this.cacheWidth,
+    this.cacheHeight,
   });
 
   /// Factory constructor tiện lợi dùng cho ảnh Asset
@@ -90,6 +98,8 @@ class GlassOverImage extends StatelessWidget {
     double? width,
     double? height,
     EdgeInsetsGeometry? padding,
+    int? cacheWidth,
+    int? cacheHeight,
   }) {
     return GlassOverImage(
       key: key,
@@ -104,6 +114,8 @@ class GlassOverImage extends StatelessWidget {
       width: width,
       height: height,
       padding: padding,
+      cacheWidth: cacheWidth,
+      cacheHeight: cacheHeight,
     );
   }
 
@@ -121,6 +133,8 @@ class GlassOverImage extends StatelessWidget {
     double? width,
     double? height,
     EdgeInsetsGeometry? padding,
+    int? cacheWidth,
+    int? cacheHeight,
   }) {
     return GlassOverImage(
       key: key,
@@ -135,10 +149,12 @@ class GlassOverImage extends StatelessWidget {
       width: width,
       height: height,
       padding: padding,
+      cacheWidth: cacheWidth,
+      cacheHeight: cacheHeight,
     );
   }
 
-  Widget _buildBackground() {
+  Widget _buildBackground(int effectiveCacheWidth) {
     if (background != null) {
       return background!;
     }
@@ -148,6 +164,9 @@ class GlassOverImage extends StatelessWidget {
         fit: fit,
         width: double.infinity,
         height: double.infinity,
+        cacheWidth: effectiveCacheWidth,
+        cacheHeight: cacheHeight,
+        gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) => Container(
           color: AppColors.cardDark,
         ),
@@ -159,6 +178,9 @@ class GlassOverImage extends StatelessWidget {
         fit: fit,
         width: double.infinity,
         height: double.infinity,
+        cacheWidth: effectiveCacheWidth,
+        cacheHeight: cacheHeight,
+        gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) => Container(
           color: AppColors.cardDark,
         ),
@@ -171,6 +193,13 @@ class GlassOverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+    final logicalWidth = (width != null && width!.isFinite)
+        ? width!
+        : MediaQuery.sizeOf(context).width;
+    final effectiveCacheWidth =
+        cacheWidth ?? (logicalWidth * dpr).round().clamp(120, 1200);
+
     Widget stack = Stack(
       fit: StackFit.passthrough,
       children: [
@@ -178,7 +207,7 @@ class GlassOverImage extends StatelessWidget {
         // LAYER 1: ẢNH NỀN / SCENE GỐC (Dưới cùng)
         // ──────────────────────────────────────────────────────────
         Positioned.fill(
-          child: _buildBackground(),
+          child: _buildBackground(effectiveCacheWidth),
         ),
 
         // ──────────────────────────────────────────────────────────
@@ -205,15 +234,16 @@ class GlassOverImage extends StatelessWidget {
         ),
 
         // ──────────────────────────────────────────────────────────
-        // LAYER 3: NỘI DUNG (Trên cùng - SẮC NÉT 100%, không bị blur)
+        // LAYER 3: NỘI DUNG (Trên cùng - RepaintBoundary cô lập ripple/animation)
         // ──────────────────────────────────────────────────────────
-        if (padding != null)
-          Padding(
-            padding: padding!,
-            child: content,
-          )
-        else
-          content,
+        RepaintBoundary(
+          child: padding != null
+              ? Padding(
+                  padding: padding!,
+                  child: content,
+                )
+              : content,
+        ),
       ],
     );
 
@@ -223,6 +253,8 @@ class GlassOverImage extends StatelessWidget {
         child: stack,
       );
     }
+
+    stack = RepaintBoundary(child: stack);
 
     if (width != null || height != null) {
       return SizedBox(

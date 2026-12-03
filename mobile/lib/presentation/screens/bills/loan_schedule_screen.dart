@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/loan_remote_datasource.dart';
@@ -240,6 +241,9 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
 
   void _payCurrentTerm() {
     HapticFeedback.heavyImpact();
+    final tokens = SenThemeTokens.of(context);
+    final darkSurface = _darkSurface(tokens);
+    final darkAccent = _darkAccent(tokens);
     final dueTerm = _nextDueTerm;
     if (dueTerm == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -249,7 +253,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                 ? 'Hợp đồng đang chờ giải ngân nên chưa có kỳ hạn thanh toán.'
                 : 'Không còn kỳ hạn nào cần thanh toán.',
           ),
-          backgroundColor: AppColors.primaryDark,
+          backgroundColor: tokens.brandPrimaryDark,
         ),
       );
       return;
@@ -258,12 +262,11 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.deepNavy,
+        backgroundColor: darkSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Row(
           children: [
-            const Icon(CupertinoIcons.creditcard_fill,
-                color: AppColors.bottomBarCyan, size: 24),
+            Icon(CupertinoIcons.creditcard_fill, color: darkAccent, size: 24),
             const SizedBox(width: 10),
             Text(
               'Thanh toán Kỳ ${dueTerm['term']}',
@@ -334,8 +337,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                       Text(
                         CurrencyFormatter.formatVND(
                             (dueTerm['total'] as num?)?.toDouble() ?? 0.0),
-                        style: const TextStyle(
-                            color: AppColors.bottomBarCyan,
+                        style: TextStyle(
+                            color: darkAccent,
                             fontWeight: FontWeight.w800,
                             fontSize: 16),
                       ),
@@ -354,8 +357,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.bottomBarCyan,
-              foregroundColor: AppColors.primaryDark,
+              backgroundColor: tokens.resolvedElevatedBg,
+              foregroundColor: tokens.resolvedElevatedFg,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14)),
             ),
@@ -408,7 +411,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         ),
                       ],
                     ),
-                    backgroundColor: AppColors.primaryDark,
+                    backgroundColor: tokens.brandPrimaryDark,
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
@@ -435,6 +438,9 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
 
   void _showSettleEarlyDialog() {
     HapticFeedback.heavyImpact();
+    final tokens = SenThemeTokens.of(context);
+    final darkSurface = _darkSurface(tokens);
+    final darkAccent = _darkAccent(tokens);
     double unpaidPrincipal = _schedule
         .where((item) => item['status'] != 'PAID')
         .fold(
@@ -451,15 +457,15 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.deepNavy,
+          backgroundColor: darkSurface,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          title: const Row(
+          title: Row(
             children: [
               Icon(CupertinoIcons.checkmark_seal_fill,
-                  color: AppColors.bottomBarCyan, size: 24),
-              SizedBox(width: 10),
-              Expanded(
+                  color: darkAccent, size: 24),
+              const SizedBox(width: 10),
+              const Expanded(
                 child: Text(
                   'Tất Toán Trước Hạn',
                   style: TextStyle(
@@ -526,8 +532,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                                 fontSize: 14)),
                         Text(
                           CurrencyFormatter.formatVND(totalSettlement),
-                          style: const TextStyle(
-                              color: AppColors.bottomBarCyan,
+                          style: TextStyle(
+                              color: darkAccent,
                               fontWeight: FontWeight.w800,
                               fontSize: 16),
                         ),
@@ -546,8 +552,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.bottomBarCyan,
-                foregroundColor: AppColors.primaryDark,
+                backgroundColor: tokens.resolvedElevatedBg,
+                foregroundColor: tokens.resolvedElevatedFg,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
               ),
@@ -577,8 +583,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         HapticFeedback.heavyImpact();
                         if (messenger.mounted) {
                           messenger.showSnackBar(
-                            const SnackBar(
-                              content: Row(
+                            SnackBar(
+                              content: const Row(
                                 children: [
                                   Icon(CupertinoIcons.checkmark_seal_fill,
                                       color: AppColors.emeraldGreen, size: 22),
@@ -591,7 +597,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                                   ),
                                 ],
                               ),
-                              backgroundColor: AppColors.primaryDark,
+                              backgroundColor: tokens.brandPrimaryDark,
                               behavior: SnackBarBehavior.floating,
                             ),
                           );
@@ -611,11 +617,11 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                       }
                     },
               child: isSettling
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
-                          color: AppColors.primaryDark, strokeWidth: 2),
+                          color: tokens.resolvedElevatedFg, strokeWidth: 2),
                     )
                   : const Text('Xác nhận Tất Toán',
                       style: TextStyle(fontWeight: FontWeight.bold)),
@@ -628,12 +634,14 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
 
   void _exportSchedulePdf() {
     HapticFeedback.lightImpact();
+    final tokens = SenThemeTokens.of(context);
+    final darkAccent = _darkAccent(tokens);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            const Icon(CupertinoIcons.arrow_down_doc_fill,
-                color: AppColors.bottomBarCyan, size: 18),
+            Icon(CupertinoIcons.arrow_down_doc_fill,
+                color: darkAccent, size: 18),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -643,16 +651,30 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
             ),
           ],
         ),
-        backgroundColor: AppColors.primaryDark,
+        backgroundColor: tokens.brandPrimaryDark,
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
+  Color _darkCanvas(SenThemeTokens tokens) =>
+      Color.lerp(tokens.brandPrimaryDark, const Color(0xFF07090F), 0.72)!;
+
+  Color _darkSurface(SenThemeTokens tokens) =>
+      Color.lerp(tokens.brandPrimaryDark, const Color(0xFF0D111A), 0.58)!;
+
+  Color _darkHighlight(SenThemeTokens tokens) =>
+      Color.lerp(tokens.brandPrimary, const Color(0xFF111827), 0.55)!;
+
+  Color _darkAccent(SenThemeTokens tokens) =>
+      Color.lerp(tokens.accentGlow, Colors.white, 0.28)!;
+
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    final darkAccent = _darkAccent(tokens);
     return Scaffold(
-      backgroundColor: AppColors.inkNavy,
+      backgroundColor: _darkCanvas(tokens),
       body: Stack(
         children: [
           // Ambient backgrounds
@@ -666,7 +688,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppColors.primary.withValues(alpha: 0.26),
+                    tokens.brandPrimary.withValues(alpha: 0.26),
                     Colors.transparent,
                   ],
                 ),
@@ -683,7 +705,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppColors.bottomBarCyan.withValues(alpha: 0.16),
+                    tokens.accentGlow.withValues(alpha: 0.16),
                     Colors.transparent,
                   ],
                 ),
@@ -694,35 +716,35 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
           SafeArea(
             child: Column(
               children: [
-                _buildAppBar(),
+                _buildAppBar(tokens),
                 if (_isLoading)
-                  const LinearProgressIndicator(
+                  LinearProgressIndicator(
                     minHeight: 2,
-                    color: AppColors.bottomBarCyan,
+                    color: darkAccent,
                     backgroundColor: Colors.transparent,
                   ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: _loadSchedule,
-                    color: AppColors.bottomBarCyan,
+                    color: darkAccent,
                     child: ListView(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 20, vertical: 12),
                       children: [
-                        _buildOverviewCard(),
+                        _buildOverviewCard(tokens),
                         const SizedBox(height: 20),
-                        _buildBreakdownRatioCard(),
+                        _buildBreakdownRatioCard(tokens),
                         const SizedBox(height: 22),
                         _buildSectionHeader(
-                            'BẢNG KHẤU HAO TỪNG KỲ (DƯ NỢ GIẢM DẦN)'),
+                            'BẢNG KHẤU HAO TỪNG KỲ (DƯ NỢ GIẢM DẦN)', tokens),
                         const SizedBox(height: 12),
-                        _buildScheduleList(),
+                        _buildScheduleList(tokens),
                         const SizedBox(height: 20),
-                        _buildAutoDebitToggle(),
+                        _buildAutoDebitToggle(tokens),
                         const SizedBox(height: 20),
-                        _buildPrepaymentTermsCard(),
+                        _buildPrepaymentTermsCard(tokens),
                         const SizedBox(height: 28),
-                        _buildBottomActions(),
+                        _buildBottomActions(tokens),
                         const SizedBox(height: 40),
                       ],
                     ),
@@ -736,11 +758,12 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildAppBar() {
+  Widget _buildAppBar(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.inkNavy.withValues(alpha: 0.7),
+        color: _darkCanvas(tokens).withValues(alpha: 0.78),
         border: Border(
           bottom: BorderSide(
             color: Colors.white.withValues(alpha: 0.08),
@@ -772,8 +795,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                 ),
                 Text(
                   _contractNumber,
-                  style: const TextStyle(
-                    color: AppColors.bottomBarCyan,
+                  style: TextStyle(
+                    color: darkAccent,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -802,26 +825,30 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildOverviewCard() {
+  Widget _buildOverviewCard(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [
-            Color(0xFF0F2C4C),
-            Color(0xFF0B1F37),
-            Color(0xFF061324),
+            Color.lerp(
+                tokens.balanceCardColors[0], const Color(0xFF0A0D16), 0.35)!,
+            Color.lerp(
+                tokens.brandPrimaryDark, const Color(0xFF070910), 0.62)!,
+            Color.lerp(
+                tokens.brandPrimaryDark, const Color(0xFF04060B), 0.80)!,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: AppColors.bottomBarCyan.withValues(alpha: 0.35),
+          color: darkAccent.withValues(alpha: 0.35),
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.bottomBarCyan.withValues(alpha: 0.1),
+            color: darkAccent.withValues(alpha: 0.12),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -839,12 +866,12 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                        color: darkAccent.withValues(alpha: 0.15),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         CupertinoIcons.lock_circle_fill,
-                        color: AppColors.bottomBarCyan,
+                        color: darkAccent,
                         size: 20,
                       ),
                     ),
@@ -922,10 +949,10 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'VND',
                   style: TextStyle(
-                      color: AppColors.bottomBarCyan,
+                      color: darkAccent,
                       fontWeight: FontWeight.w700,
                       fontSize: 16),
                 ),
@@ -981,7 +1008,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildBreakdownRatioCard() {
+  Widget _buildBreakdownRatioCard(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     final paidCount =
         _schedule.where((item) => item['status'] == 'PAID').length;
     final totalTermsSafe = _totalTerms > 0 ? _totalTerms : 1;
@@ -1020,8 +1048,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                   const SizedBox(width: 12),
                   Text(
                     'Đã trả: $paidCount / $totalTermsSafe kỳ ($pct%)',
-                    style: const TextStyle(
-                        color: AppColors.bottomBarCyan,
+                    style: TextStyle(
+                        color: darkAccent,
                         fontSize: 12,
                         fontWeight: FontWeight.w600),
                   ),
@@ -1037,7 +1065,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                     flex: principalFlex,
                     child: Container(
                       height: 10,
-                      color: AppColors.primary,
+                      color: tokens.brandPrimary,
                     ),
                   ),
                   const SizedBox(width: 2),
@@ -1045,7 +1073,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                     flex: interestFlex,
                     child: Container(
                       height: 10,
-                      color: AppColors.bottomBarCyan,
+                      color: darkAccent,
                     ),
                   ),
                 ],
@@ -1063,8 +1091,9 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                     Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
-                            color: AppColors.primary, shape: BoxShape.circle)),
+                        decoration: BoxDecoration(
+                            color: tokens.brandPrimary,
+                            shape: BoxShape.circle)),
                     const SizedBox(width: 6),
                     Text(
                       'Tổng gốc: ${CurrencyFormatter.formatVND(totalPrincipalAll)}',
@@ -1079,9 +1108,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                     Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
-                            color: AppColors.bottomBarCyan,
-                            shape: BoxShape.circle)),
+                        decoration: BoxDecoration(
+                            color: darkAccent, shape: BoxShape.circle)),
                     const SizedBox(width: 6),
                     Text(
                       'Tổng lãi: ${CurrencyFormatter.formatVND(totalInterestAll)}',
@@ -1098,13 +1126,13 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(String title, SenThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.bottomBarCyan,
+        style: TextStyle(
+          color: _darkAccent(tokens),
           fontWeight: FontWeight.w700,
           letterSpacing: 1.1,
           fontSize: 12,
@@ -1113,12 +1141,12 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildScheduleList() {
+  Widget _buildScheduleList(SenThemeTokens tokens) {
     if (_schedule.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.deepNavy.withValues(alpha: 0.75),
+          color: _darkSurface(tokens).withValues(alpha: 0.78),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         ),
@@ -1131,11 +1159,12 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
       );
     }
     return Column(
-      children: _schedule.map((item) => _buildScheduleItem(item)).toList(),
+      children: _schedule.map((item) => _buildScheduleItem(item, tokens)).toList(),
     );
   }
 
-  Widget _buildScheduleItem(Map<String, dynamic> item) {
+  Widget _buildScheduleItem(Map<String, dynamic> item, SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     final term = (item['term'] as num?)?.toInt() ?? 1;
     final dueDate = item['dueDate']?.toString() ?? '';
     final principal = (item['principal'] as num?)?.toDouble() ?? 0.0;
@@ -1155,8 +1184,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
       badgeLabel = 'ĐÃ TRẢ';
       badgeIcon = CupertinoIcons.checkmark_alt_circle_fill;
     } else if (status == 'DUE') {
-      badgeBg = AppColors.bottomBarCyan.withValues(alpha: 0.22);
-      badgeText = AppColors.bottomBarCyan;
+      badgeBg = darkAccent.withValues(alpha: 0.22);
+      badgeText = darkAccent;
       badgeLabel = 'ĐẾN HẠN';
       badgeIcon = CupertinoIcons.clock_fill;
     } else {
@@ -1172,12 +1201,12 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: isDue
-            ? const Color(0xFF142944)
-            : AppColors.deepNavy.withValues(alpha: 0.75),
+            ? _darkHighlight(tokens)
+            : _darkSurface(tokens).withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: isDue
-              ? AppColors.bottomBarCyan.withValues(alpha: 0.6)
+              ? darkAccent.withValues(alpha: 0.6)
               : Colors.white.withValues(alpha: 0.08),
           width: isDue ? 1.5 : 1,
         ),
@@ -1197,7 +1226,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                       height: 32,
                       decoration: BoxDecoration(
                         color: isDue
-                            ? AppColors.bottomBarCyan
+                            ? tokens.resolvedElevatedBg
                             : Colors.white.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
@@ -1205,7 +1234,9 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         child: Text(
                           '$term',
                           style: TextStyle(
-                            color: isDue ? AppColors.primaryDark : Colors.white,
+                            color: isDue
+                                ? tokens.resolvedElevatedFg
+                                : Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                           ),
@@ -1284,11 +1315,11 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                   const SizedBox(width: 8),
                   Text(
                     '+ Lãi: ${CurrencyFormatter.formatVND(interest)}',
-                    style: const TextStyle(
-                        color: AppColors.bottomBarCyan,
+                    style: TextStyle(
+                        color: darkAccent,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()]),
+                        fontFeatures: const [FontFeature.tabularFigures()]),
                   ),
                   const SizedBox(width: 8),
                   Text(
@@ -1310,15 +1341,15 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
               height: 42,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.bottomBarCyan,
-                  foregroundColor: AppColors.primaryDark,
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: _isPaying ? null : _payCurrentTerm,
                 child: _isPaying
-                    ? const CupertinoActivityIndicator(
-                        color: AppColors.primaryDark)
+                    ? CupertinoActivityIndicator(
+                        color: tokens.resolvedElevatedFg)
                     : const FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Row(
@@ -1339,7 +1370,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildAutoDebitToggle() {
+  Widget _buildAutoDebitToggle(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -1349,11 +1381,11 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                color: darkAccent.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(CupertinoIcons.arrow_2_squarepath,
-                  color: AppColors.bottomBarCyan, size: 20),
+              child: Icon(CupertinoIcons.arrow_2_squarepath,
+                  color: darkAccent, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1379,7 +1411,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
             ),
             CupertinoSwitch(
               value: _autoDebit,
-              activeTrackColor: AppColors.bottomBarCyan,
+              activeTrackColor: tokens.brandPrimary,
               onChanged: (val) {
                 setState(() => _autoDebit = val);
               },
@@ -1390,7 +1422,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildPrepaymentTermsCard() {
+  Widget _buildPrepaymentTermsCard(SenThemeTokens tokens) {
+    final darkAccent = _darkAccent(tokens);
     final bool canSettle =
         _contractStatus == 'DISBURSED' || _contractStatus == 'ACTIVE';
     final bool allPaid = _schedule.isNotEmpty &&
@@ -1398,10 +1431,9 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.bottomBarCyan.withValues(alpha: 0.08),
+        color: darkAccent.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border:
-            Border.all(color: AppColors.bottomBarCyan.withValues(alpha: 0.25)),
+        border: Border.all(color: darkAccent.withValues(alpha: 0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1409,8 +1441,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(CupertinoIcons.info_circle_fill,
-                  color: AppColors.bottomBarCyan, size: 20),
+              Icon(CupertinoIcons.info_circle_fill,
+                  color: darkAccent, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1430,9 +1462,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
               height: 38,
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.bottomBarCyan,
-                  side: const BorderSide(
-                      color: AppColors.bottomBarCyan, width: 1.2),
+                  foregroundColor: darkAccent,
+                  side: BorderSide(color: darkAccent, width: 1.2),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
@@ -1451,7 +1482,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
     );
   }
 
-  Widget _buildBottomActions() {
+  Widget _buildBottomActions(SenThemeTokens tokens) {
     final dueTerm = _nextDueTerm;
     if (dueTerm == null) {
       return const SizedBox.shrink();
@@ -1463,8 +1494,8 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
       height: 52,
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: tokens.resolvedElevatedBg,
+          foregroundColor: tokens.resolvedElevatedFg,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),

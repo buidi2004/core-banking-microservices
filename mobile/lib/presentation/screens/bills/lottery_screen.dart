@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/lottery_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
@@ -175,8 +176,15 @@ class _LotteryScreenState extends State<LotteryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    final darkCanvas =
+        Color.lerp(const Color(0xFF070C16), tokens.brandPrimaryDark, 0.24)!;
+    final darkSurface =
+        Color.lerp(const Color(0xFF0B1322), tokens.brandPrimaryDark, 0.34)!;
+    final brightAccent = Color.lerp(tokens.accentGlow, Colors.white, 0.35)!;
+
     return Scaffold(
-      backgroundColor: AppColors.inkNavy,
+      backgroundColor: darkCanvas,
       body: Stack(
         children: [
           // Background ambient gradient
@@ -190,7 +198,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppColors.primary.withValues(alpha: 0.28),
+                    tokens.brandPrimary.withValues(alpha: 0.28),
                     Colors.transparent,
                   ],
                 ),
@@ -207,7 +215,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppColors.bottomBarCyan.withValues(alpha: 0.16),
+                    tokens.accentGlow.withValues(alpha: 0.18),
                     Colors.transparent,
                   ],
                 ),
@@ -218,14 +226,16 @@ class _LotteryScreenState extends State<LotteryScreen> {
           SafeArea(
             child: Column(
               children: [
-                _buildAppBar(),
-                _buildNavTabs(),
+                _buildAppBar(tokens, darkCanvas, brightAccent),
+                _buildNavTabs(tokens, darkSurface),
                 Expanded(
                   child: _mainTab == 0
-                      ? _buildBuyTicketTab()
+                      ? _buildBuyTicketTab(tokens, darkSurface, brightAccent)
                       : (_mainTab == 1
-                          ? _buildMyTicketsTab()
-                          : _buildDrawResultsTab()),
+                          ? _buildMyTicketsTab(
+                              tokens, darkSurface, brightAccent)
+                          : _buildDrawResultsTab(
+                              tokens, darkSurface, brightAccent)),
                 ),
               ],
             ),
@@ -235,11 +245,12 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildAppBar() {
+  Widget _buildAppBar(
+      SenThemeTokens tokens, Color darkCanvas, Color brightAccent) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.inkNavy.withValues(alpha: 0.75),
+        color: darkCanvas.withValues(alpha: 0.78),
         border: Border(
           bottom: BorderSide(
             color: Colors.white.withValues(alpha: 0.08),
@@ -257,11 +268,11 @@ class _LotteryScreenState extends State<LotteryScreen> {
             },
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Vé Số Vietlott Online',
                   style: TextStyle(
                     color: Colors.white,
@@ -272,7 +283,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 Text(
                   'Xổ số điện toán • Bộ Tài Chính cấp phép',
                   style: TextStyle(
-                    color: AppColors.bottomBarCyan,
+                    color: brightAccent,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -283,20 +294,20 @@ class _LotteryScreenState extends State<LotteryScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+              color: tokens.accentGlow.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: AppColors.bottomBarCyan.withValues(alpha: 0.4)),
+              border:
+                  Border.all(color: tokens.accentGlow.withValues(alpha: 0.4)),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(CupertinoIcons.lock_circle_fill,
-                    color: AppColors.bottomBarCyan, size: 14),
-                SizedBox(width: 4),
+                    color: brightAccent, size: 14),
+                const SizedBox(width: 4),
                 Text('100% HỢP PHÁP',
                     style: TextStyle(
-                        color: AppColors.bottomBarCyan,
+                        color: brightAccent,
                         fontSize: 10,
                         fontWeight: FontWeight.bold)),
               ],
@@ -307,27 +318,28 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildNavTabs() {
+  Widget _buildNavTabs(SenThemeTokens tokens, Color darkSurface) {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFF0C1A2E).withValues(alpha: 0.8),
+        color: darkSurface.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
         children: [
-          _buildTabItem(0, 'Đặt Vé Mới', CupertinoIcons.ticket_fill),
+          _buildTabItem(0, 'Đặt Vé Mới', CupertinoIcons.ticket_fill, tokens),
           _buildTabItem(1, 'Vé Của Tôi (${_myTickets.length})',
-              CupertinoIcons.square_list_fill),
-          _buildTabItem(2, 'Kết Quả', CupertinoIcons.sparkles),
+              CupertinoIcons.square_list_fill, tokens),
+          _buildTabItem(2, 'Kết Quả', CupertinoIcons.sparkles, tokens),
         ],
       ),
     );
   }
 
-  Widget _buildTabItem(int index, String title, IconData icon) {
+  Widget _buildTabItem(
+      int index, String title, IconData icon, SenThemeTokens tokens) {
     final isSelected = _mainTab == index;
     return Expanded(
       child: GestureDetector(
@@ -338,7 +350,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.bottomBarCyan : Colors.transparent,
+            color: isSelected ? tokens.chipSelectedBg : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
           child: FittedBox(
@@ -349,13 +361,13 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 Icon(
                   icon,
                   size: 15,
-                  color: isSelected ? AppColors.primaryDark : Colors.white60,
+                  color: isSelected ? tokens.chipSelectedFg : Colors.white60,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   title,
                   style: TextStyle(
-                    color: isSelected ? AppColors.primaryDark : Colors.white70,
+                    color: isSelected ? tokens.chipSelectedFg : Colors.white70,
                     fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
                     fontSize: 12,
                   ),
@@ -369,32 +381,33 @@ class _LotteryScreenState extends State<LotteryScreen> {
   }
 
   // ================= TAB 0: ĐẶT VÉ MỚI =================
-  Widget _buildBuyTicketTab() {
+  Widget _buildBuyTicketTab(
+      SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
       children: [
-        _buildJackpotBanner(),
+        _buildJackpotBanner(tokens),
         const SizedBox(height: 18),
-        _buildGameSelector(),
+        _buildGameSelector(tokens, darkSurface),
         const SizedBox(height: 18),
-        _buildPickedNumbersCard(),
+        _buildPickedNumbersCard(tokens, brightAccent),
         const SizedBox(height: 22),
         _buildNumberMatrixHeader(),
         const SizedBox(height: 10),
-        _buildNumberMatrixGrid(),
+        _buildNumberMatrixGrid(tokens),
         const SizedBox(height: 20),
-        _buildAutoRecurringCard(),
+        _buildAutoRecurringCard(tokens, brightAccent),
         const SizedBox(height: 20),
-        _buildPrizeStructureCard(),
+        _buildPrizeStructureCard(brightAccent),
         const SizedBox(height: 20),
         _buildLegalPolicyCard(),
         const SizedBox(height: 24),
-        _buildCheckoutSection(),
+        _buildCheckoutSection(tokens, brightAccent),
       ],
     );
   }
 
-  Widget _buildJackpotBanner() {
+  Widget _buildJackpotBanner(SenThemeTokens tokens) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -402,19 +415,19 @@ class _LotteryScreenState extends State<LotteryScreen> {
         gradient: LinearGradient(
           colors: [
             Colors.white.withValues(alpha: 0.96),
-            AppColors.infoBg,
-            const Color(0xFFE0F2FE),
+            tokens.meshColors[1],
+            tokens.meshColors[2],
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: AppColors.infoBorder,
+          color: tokens.brandPrimary.withValues(alpha: 0.3),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.10),
+            color: tokens.buttonShadow.withValues(alpha: 0.16),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -432,14 +445,14 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
+                        color: tokens.brandPrimary.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(CupertinoIcons.ticket_fill,
-                          color: AppColors.primary, size: 22),
+                      child: Icon(CupertinoIcons.ticket_fill,
+                          color: tokens.brandPrimaryText, size: 22),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -447,13 +460,13 @@ class _LotteryScreenState extends State<LotteryScreen> {
                             'GIẢI JACKPOT 1 ĐANG TÍCH LŨY',
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: AppColors.primary,
+                              color: tokens.brandPrimaryText,
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 1.1,
                             ),
                           ),
-                          Text(
+                          const Text(
                             'Kỳ quay 18:00 Hôm nay • Vietlott',
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -507,10 +520,10 @@ class _LotteryScreenState extends State<LotteryScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'VND',
                   style: TextStyle(
-                    color: AppColors.primary,
+                    color: tokens.brandPrimaryText,
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                   ),
@@ -531,7 +544,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildGameSelector() {
+  Widget _buildGameSelector(SenThemeTokens tokens, Color darkSurface) {
     return Row(
       children: List.generate(_games.length, (idx) {
         final g = _games[idx];
@@ -551,12 +564,12 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? AppColors.primary
-                      : AppColors.deepNavy.withValues(alpha: 0.7),
+                      ? tokens.chipSelectedBg
+                      : darkSurface.withValues(alpha: 0.75),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: isSelected
-                        ? AppColors.bottomBarCyan
+                        ? tokens.chipSelectedBorder
                         : Colors.white.withValues(alpha: 0.08),
                     width: isSelected ? 1.5 : 1,
                   ),
@@ -565,7 +578,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                   child: Text(
                     g,
                     style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.white70,
+                      color: isSelected ? tokens.chipSelectedFg : Colors.white70,
                       fontWeight:
                           isSelected ? FontWeight.w800 : FontWeight.w600,
                       fontSize: 13,
@@ -580,7 +593,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildPickedNumbersCard() {
+  Widget _buildPickedNumbersCard(SenThemeTokens tokens, Color brightAccent) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -610,22 +623,21 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                      color: tokens.accentGlow.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                          color:
-                              AppColors.bottomBarCyan.withValues(alpha: 0.3)),
+                          color: tokens.accentGlow.withValues(alpha: 0.35)),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(CupertinoIcons.shuffle,
-                            color: AppColors.bottomBarCyan, size: 14),
-                        SizedBox(width: 4),
+                            color: brightAccent, size: 14),
+                        const SizedBox(width: 4),
                         Text(
                           'Chọn ngẫu nhiên',
                           style: TextStyle(
-                              color: AppColors.bottomBarCyan,
+                              color: brightAccent,
                               fontWeight: FontWeight.bold,
                               fontSize: 12),
                         ),
@@ -648,8 +660,11 @@ class _LotteryScreenState extends State<LotteryScreen> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: hasNum
-                        ? const LinearGradient(
-                            colors: [AppColors.primary, AppColors.primaryDark],
+                        ? LinearGradient(
+                            colors: [
+                              tokens.balanceCardColors[0],
+                              tokens.balanceCardColors[1],
+                            ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           )
@@ -657,15 +672,15 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     color: hasNum ? null : Colors.white.withValues(alpha: 0.05),
                     border: Border.all(
                       color: hasNum
-                          ? AppColors.bottomBarCyan
+                          ? tokens.chipSelectedBorder
                           : Colors.white.withValues(alpha: 0.15),
                       width: hasNum ? 1.8 : 1,
                     ),
                     boxShadow: hasNum
                         ? [
                             BoxShadow(
-                              color: AppColors.bottomBarCyan
-                                  .withValues(alpha: 0.25),
+                              color:
+                                  tokens.buttonShadow.withValues(alpha: 0.28),
                               blurRadius: 8,
                               offset: const Offset(0, 3),
                             ),
@@ -716,7 +731,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildNumberMatrixGrid() {
+  Widget _buildNumberMatrixGrid(SenThemeTokens tokens) {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -735,12 +750,12 @@ class _LotteryScreenState extends State<LotteryScreen> {
           child: Container(
             decoration: BoxDecoration(
               color: isPicked
-                  ? AppColors.primaryDark
+                  ? tokens.chipSelectedBg
                   : Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: isPicked
-                    ? AppColors.bottomBarCyan
+                    ? tokens.chipSelectedBorder
                     : Colors.white.withValues(alpha: 0.1),
                 width: isPicked ? 1.5 : 1,
               ),
@@ -749,7 +764,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
               child: Text(
                 numVal < 10 ? '0$numVal' : '$numVal',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: isPicked ? tokens.chipSelectedFg : Colors.white,
                   fontWeight: isPicked ? FontWeight.w900 : FontWeight.w600,
                   fontSize: 13,
                 ),
@@ -761,7 +776,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildAutoRecurringCard() {
+  Widget _buildAutoRecurringCard(SenThemeTokens tokens, Color brightAccent) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -771,11 +786,11 @@ class _LotteryScreenState extends State<LotteryScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+                color: tokens.accentGlow.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(CupertinoIcons.repeat,
-                  color: AppColors.bottomBarCyan, size: 20),
+              child: Icon(CupertinoIcons.repeat,
+                  color: brightAccent, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -802,7 +817,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
             ),
             CupertinoSwitch(
               value: _autoRecurring,
-              activeTrackColor: AppColors.bottomBarCyan,
+              activeTrackColor: tokens.brandPrimary,
               onChanged: (val) {
                 setState(() => _autoRecurring = val);
               },
@@ -813,7 +828,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildPrizeStructureCard() {
+  Widget _buildPrizeStructureCard(Color brightAccent) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -821,12 +836,12 @@ class _LotteryScreenState extends State<LotteryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
                 Icon(CupertinoIcons.chart_bar_circle_fill,
-                    color: AppColors.bottomBarCyan, size: 20),
-                SizedBox(width: 8),
-                Expanded(
+                    color: brightAccent, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
                   child: Text(
                     'Cơ cấu giải thưởng Vietlott Power 6/55',
                     style: TextStyle(
@@ -840,20 +855,23 @@ class _LotteryScreenState extends State<LotteryScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            _buildPrizeRow(
-                'Jackpot 1 (Trùng 6 số):', 'Tối thiểu 30 Tỷ VNĐ + Tích lũy'),
+            _buildPrizeRow('Jackpot 1 (Trùng 6 số):',
+                'Tối thiểu 30 Tỷ VNĐ + Tích lũy', brightAccent),
             _buildPrizeRow('Jackpot 2 (Trùng 5 số + Số đặc biệt):',
-                'Tối thiểu 3 Tỷ VNĐ + Tích lũy'),
-            _buildPrizeRow('Giải Nhất (Trùng 5 số):', '40.000.000 đ / vé'),
-            _buildPrizeRow('Giải Nhì (Trùng 4 số):', '500.000 đ / vé'),
-            _buildPrizeRow('Giải Ba (Trùng 3 số):', '50.000 đ / vé'),
+                'Tối thiểu 3 Tỷ VNĐ + Tích lũy', brightAccent),
+            _buildPrizeRow(
+                'Giải Nhất (Trùng 5 số):', '40.000.000 đ / vé', brightAccent),
+            _buildPrizeRow(
+                'Giải Nhì (Trùng 4 số):', '500.000 đ / vé', brightAccent),
+            _buildPrizeRow(
+                'Giải Ba (Trùng 3 số):', '50.000 đ / vé', brightAccent),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildPrizeRow(String title, String val) {
+  Widget _buildPrizeRow(String title, String val, Color brightAccent) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -871,8 +889,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 textAlign: TextAlign.end,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: AppColors.bottomBarCyan,
+                style: TextStyle(
+                    color: brightAccent,
                     fontWeight: FontWeight.bold,
                     fontSize: 12)),
           ),
@@ -908,7 +926,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildCheckoutSection() {
+  Widget _buildCheckoutSection(SenThemeTokens tokens, Color brightAccent) {
     return Column(
       children: [
         Row(
@@ -926,8 +944,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       CurrencyFormatter.formatVND(_totalPrice),
-                      style: const TextStyle(
-                        color: AppColors.bottomBarCyan,
+                      style: TextStyle(
+                        color: brightAccent,
                         fontWeight: FontWeight.w900,
                         fontSize: 22,
                       ),
@@ -955,8 +973,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
                         fontWeight: FontWeight.bold,
                         fontSize: 14)),
                 IconButton(
-                  icon: const Icon(CupertinoIcons.plus_circle_fill,
-                      color: AppColors.bottomBarCyan),
+                  icon: Icon(CupertinoIcons.plus_circle_fill,
+                      color: brightAccent),
                   onPressed: () {
                     HapticFeedback.selectionClick();
                     setState(() => _ticketQuantity++);
@@ -972,8 +990,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
           height: 52,
           child: ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: tokens.resolvedElevatedBg,
+              foregroundColor: tokens.resolvedElevatedFg,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16)),
             ),
@@ -998,7 +1016,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
   }
 
   // ================= TAB 1: VÉ CỦA TÔI =================
-  Widget _buildMyTicketsTab() {
+  Widget _buildMyTicketsTab(
+      SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
     return RefreshIndicator(
       onRefresh: _loadLotteryData,
       child: ListView(
@@ -1015,13 +1034,15 @@ class _LotteryScreenState extends State<LotteryScreen> {
             style: TextStyle(color: Colors.white54, fontSize: 12),
           ),
           const SizedBox(height: 14),
-          ..._myTickets.map((t) => _buildMyTicketCard(t)),
+          ..._myTickets.map(
+              (t) => _buildMyTicketCard(t, tokens, darkSurface, brightAccent)),
         ],
       ),
     );
   }
 
-  Widget _buildMyTicketCard(Map<String, dynamic> t) {
+  Widget _buildMyTicketCard(Map<String, dynamic> t, SenThemeTokens tokens,
+      Color darkSurface, Color brightAccent) {
     final rawNums = t['numbers'];
     final nums = (rawNums is List)
         ? rawNums.map((e) => (e as num).toInt()).toList()
@@ -1031,11 +1052,11 @@ class _LotteryScreenState extends State<LotteryScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.8),
+        color: darkSurface.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isWaiting
-              ? AppColors.bottomBarCyan.withValues(alpha: 0.35)
+              ? tokens.accentGlow.withValues(alpha: 0.38)
               : AppColors.emeraldGreen.withValues(alpha: 0.4),
         ),
       ),
@@ -1048,8 +1069,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
             children: [
               Row(
                 children: [
-                  const Icon(CupertinoIcons.ticket,
-                      color: AppColors.bottomBarCyan, size: 18),
+                  Icon(CupertinoIcons.ticket, color: brightAccent, size: 18),
                   const SizedBox(width: 8),
                   Text(
                     '${t['game']} • ${t['drawPeriod']}',
@@ -1064,7 +1084,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: isWaiting
-                      ? AppColors.bottomBarCyan.withValues(alpha: 0.15)
+                      ? tokens.accentGlow.withValues(alpha: 0.15)
                       : AppColors.emeraldGreen.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -1072,8 +1092,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
                   t['status'] as String,
                   style: TextStyle(
                     color: isWaiting
-                        ? AppColors.bottomBarCyan
-                        : AppColors.emeraldGreen,
+                        ? brightAccent
+                        : AppColors.emeraldGreenLight,
                     fontWeight: FontWeight.bold,
                     fontSize: 10.5,
                   ),
@@ -1090,9 +1110,9 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 height: 36,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.primaryDark.withValues(alpha: 0.8),
+                  color: tokens.brandPrimaryDark.withValues(alpha: 0.85),
                   border: Border.all(
-                      color: AppColors.bottomBarCyan.withValues(alpha: 0.4)),
+                      color: tokens.accentGlow.withValues(alpha: 0.45)),
                 ),
                 child: Center(
                   child: Text(
@@ -1122,7 +1142,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
   }
 
   // ================= TAB 2: KẾT QUẢ KỲ TRƯỚC =================
-  Widget _buildDrawResultsTab() {
+  Widget _buildDrawResultsTab(
+      SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
     return RefreshIndicator(
       onRefresh: _loadLotteryData,
       child: ListView(
@@ -1134,13 +1155,15 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
           ),
           const SizedBox(height: 14),
-          ..._recentDrawResults.map((r) => _buildResultCard(r)),
+          ..._recentDrawResults.map(
+              (r) => _buildResultCard(r, tokens, darkSurface, brightAccent)),
         ],
       ),
     );
   }
 
-  Widget _buildResultCard(Map<String, dynamic> r) {
+  Widget _buildResultCard(Map<String, dynamic> r, SenThemeTokens tokens,
+      Color darkSurface, Color brightAccent) {
     final rawNums = r['numbers'];
     final nums = (rawNums is List)
         ? rawNums.map((e) => (e as num).toInt()).toList()
@@ -1150,7 +1173,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: AppColors.deepNavy.withValues(alpha: 0.8),
+        color: darkSurface.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
@@ -1163,8 +1186,8 @@ class _LotteryScreenState extends State<LotteryScreen> {
             children: [
               Text(
                 r['game'] as String,
-                style: const TextStyle(
-                    color: AppColors.bottomBarCyan,
+                style: TextStyle(
+                    color: brightAccent,
                     fontWeight: FontWeight.bold,
                     fontSize: 15),
               ),
@@ -1182,10 +1205,13 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 return Container(
                   width: 36,
                   height: 36,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
-                      colors: [AppColors.bottomBarCyan, AppColors.primary],
+                      colors: [
+                        tokens.balanceCardColors[0],
+                        tokens.balanceCardColors[1],
+                      ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -1194,7 +1220,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     child: Text(
                       n < 10 ? '0$n' : '$n',
                       style: const TextStyle(
-                          color: Colors.black,
+                          color: Colors.white,
                           fontWeight: FontWeight.w900,
                           fontSize: 13),
                     ),

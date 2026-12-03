@@ -1,10 +1,13 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_theme.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/glass_back_button.dart';
 
@@ -50,6 +53,7 @@ class _NotificationSettingsScreenState
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _pushOttEnabled = prefs.getBool('notif_push_ott') ?? true;
       _smsEnabled = prefs.getBool('notif_sms') ?? false;
@@ -87,72 +91,66 @@ class _NotificationSettingsScreenState
         transactionEnabled: _balanceChangeNotif,
         promoEnabled: _promoRewardNotif,
       );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(
-                  CupertinoIcons.checkmark_alt_circle_fill,
-                  color: AppColors.emeraldGreen,
-                  size: 22,
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Đã lưu và đồng bộ cài đặt thông báo với máy chủ thành công!',
-                    style: TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppColors.primaryDark,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: AppColors.bottomBarCyan.withValues(alpha: 0.3),
+      if (!mounted) return;
+      final tokens = SenThemeTokens.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Row(
+            children: [
+              Icon(
+                CupertinoIcons.checkmark_alt_circle_fill,
+                color: Colors.white,
+                size: 20,
               ),
-            ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Đã lưu và đồng bộ cài đặt thông báo thành công!',
+                  style: TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
+            ],
           ),
-        );
-      }
+          backgroundColor: tokens.brandPrimaryDark,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(
-                  CupertinoIcons.exclamationmark_triangle_fill,
-                  color: AppColors.error,
-                  size: 22,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Lỗi đồng bộ máy chủ: $e',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppColors.primaryDark,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: AppColors.error.withValues(alpha: 0.3),
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(
+                CupertinoIcons.exclamationmark_triangle_fill,
+                color: Colors.white,
+                size: 20,
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Lỗi đồng bộ máy chủ: $e',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
+            ],
           ),
-        );
-      }
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      );
     }
   }
 
   void _testTingTingSound() {
     HapticFeedback.heavyImpact();
+    final tokens = SenThemeTokens.of(context);
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -160,7 +158,7 @@ class _NotificationSettingsScreenState
           children: [
             Icon(
               CupertinoIcons.speaker_2_fill,
-              color: AppColors.bottomBarCyan,
+              color: Colors.white,
               size: 18,
             ),
             SizedBox(width: 10),
@@ -177,13 +175,10 @@ class _NotificationSettingsScreenState
           ],
         ),
         duration: const Duration(milliseconds: 1600),
-        backgroundColor: const Color(0xFF0C2440),
+        backgroundColor: tokens.brandPrimaryDark,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: AppColors.bottomBarCyan.withValues(alpha: 0.3),
-          ),
         ),
       ),
     );
@@ -191,172 +186,38 @@ class _NotificationSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: AppColors.inkNavy,
-      body: Stack(
-        children: [
-          // Background ambient gradient
-          Positioned(
-            top: -120,
-            right: -80,
-            child: Container(
-              width: 320,
-              height: 320,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.primary.withValues(alpha: 0.25),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 100,
-            left: -100,
-            child: Container(
-              width: 340,
-              height: 340,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.bottomBarCyan.withValues(alpha: 0.15),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: Column(
-              children: [
-                _buildAppBar(context),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(
-                          child: CupertinoActivityIndicator(
-                            color: AppColors.bottomBarCyan,
-                            radius: 16,
-                          ),
-                        )
-                      : ListView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
-                          children: [
-                            _buildInfoBanner(),
-                            const SizedBox(height: 20),
-                            _buildSectionHeader(
-                                'KÊNH NHẬN THÔNG BÁO (ÁP DỤNG TRÊN THIẾT BỊ NÀY)'),
-                            const SizedBox(height: 10),
-                            _buildChannelsCard(),
-                            const SizedBox(height: 24),
-                            _buildSectionHeader(
-                                'ÂM THANH & RUNG HIỆU ỨNG (ÁP DỤNG TRÊN THIẾT BỊ NÀY)'),
-                            const SizedBox(height: 10),
-                            _buildSoundCard(),
-                            const SizedBox(height: 24),
-                            _buildSectionHeader(
-                                'LOẠI NỘI DUNG NHẬN TIN (ĐỒNG BỘ MÁY CHỦ)'),
-                            const SizedBox(height: 10),
-                            _buildTypesCard(),
-                            const SizedBox(height: 24),
-                            _buildSectionHeader(
-                                'NGƯỠNG GIAO DỊCH THÔNG BÁO (ÁP DỤNG TRÊN THIẾT BỊ NÀY)'),
-                            const SizedBox(height: 10),
-                            _buildThresholdCard(),
-                            const SizedBox(height: 24),
-                            _buildSectionHeader(
-                                'CHẾ ĐỘ YÊN LẶNG BAN ĐÊM (ÁP DỤNG TRÊN THIẾT BỊ NÀY)'),
-                            const SizedBox(height: 10),
-                            _buildDndCard(),
-                            const SizedBox(height: 36),
-                            _buildSaveButton(),
-                            const SizedBox(height: 40),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAppBar(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.inkNavy.withValues(alpha: 0.7),
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.08),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          GlassBackButton(
-            iconColor: Colors.white,
-            onTap: () {
-              HapticFeedback.lightImpact();
-              context.pop();
-            },
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Cài đặt thông báo',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 20,
-                  ),
-                ),
-                Text(
-                  'Tùy chỉnh nhận tin OTT, SMS & Âm thanh',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        leading: const GlassBackButton(),
+        title: const Text('Cài Đặt Thông Báo'),
+        backgroundColor: Colors.transparent,
+        flexibleSpace: const AppBarSeamFade(),
+        actions: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            margin: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: AppColors.emeraldGreen.withValues(alpha: 0.15),
+              color: AppColors.successBg,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: AppColors.emeraldGreen.withValues(alpha: 0.4),
-              ),
+              border: Border.all(color: AppColors.successBorder),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   CupertinoIcons.lock_circle_fill,
-                  color: AppColors.emeraldGreen,
+                  color: AppColors.successText,
                   size: 13,
                 ),
-                SizedBox(width: 5),
+                SizedBox(width: 4),
                 Text(
                   '24/7',
                   style: TextStyle(
-                    color: AppColors.emeraldGreen,
+                    color: AppColors.successText,
                     fontWeight: FontWeight.w700,
-                    fontSize: 12,
+                    fontSize: 11.5,
                   ),
                 ),
               ],
@@ -364,24 +225,75 @@ class _NotificationSettingsScreenState
           ),
         ],
       ),
+      body: SafeArea(
+        child: _isLoading
+            ? Center(
+                child: CupertinoActivityIndicator(
+                  color: tokens.brandPrimary,
+                  radius: 15,
+                ),
+              )
+            : ListView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  10,
+                  20,
+                  MediaQuery.paddingOf(context).bottom + 32,
+                ),
+                children: [
+                  _buildInfoBanner(tokens),
+                  const SizedBox(height: 20),
+                  _buildSectionHeader('KÊNH NHẬN THÔNG BÁO', tokens),
+                  const SizedBox(height: 10),
+                  _buildChannelsCard(tokens),
+                  const SizedBox(height: 20),
+                  _buildSectionHeader('ÂM THANH & RUNG HIỆU ỨNG', tokens),
+                  const SizedBox(height: 10),
+                  _buildSoundCard(tokens),
+                  const SizedBox(height: 20),
+                  _buildSectionHeader('LOẠI NỘI DUNG NHẬN TIN', tokens),
+                  const SizedBox(height: 10),
+                  _buildTypesCard(tokens),
+                  const SizedBox(height: 20),
+                  _buildSectionHeader('NGƯỠNG GIAO DỊCH & YÊN LẶNG', tokens),
+                  const SizedBox(height: 10),
+                  _buildThresholdAndDndCard(tokens),
+                  const SizedBox(height: 26),
+                  SenPrimaryButton(
+                    height: 52,
+                    borderRadius: 16,
+                    icon: CupertinoIcons.checkmark_seal_fill,
+                    label: 'Lưu cấu hình thông báo',
+                    textStyle: AppTheme.font(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                    onPressed: _saveSettings,
+                  ),
+                ],
+              ),
+      ),
     );
   }
 
-  Widget _buildInfoBanner() {
+  Widget _buildInfoBanner(SenThemeTokens tokens) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(
           colors: [
-            AppColors.primaryDark.withValues(alpha: 0.6),
-            const Color(0xFF0F2B48).withValues(alpha: 0.8),
+            Colors.white.withValues(alpha: 0.96),
+            tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: AppColors.bottomBarCyan.withValues(alpha: 0.25),
+          color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
         ),
       ),
       child: Row(
@@ -390,33 +302,36 @@ class _NotificationSettingsScreenState
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
+              color: Colors.white,
               shape: BoxShape.circle,
+              border: Border.all(
+                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
+              ),
             ),
-            child: const Icon(
+            child: Icon(
               CupertinoIcons.bell_fill,
-              color: AppColors.bottomBarCyan,
-              size: 22,
+              color: tokens.brandPrimaryText,
+              size: 20,
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
+          const SizedBox(width: 12),
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Thông báo OTT Siêu Tốc',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.textPrimaryLight,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
-                  'Nhận thông báo biến động số dư và mã giao dịch ngay tức thì qua internet hoàn toàn MIỄN PHÍ thay vì sử dụng SMS Banking.',
+                  'Nhận biến động số dư và mã giao dịch tức thì qua Internet hoàn toàn miễn phí thay thế SMS Banking.',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.75),
+                    color: AppColors.textSecondaryLight,
                     height: 1.35,
                     fontSize: 12.5,
                   ),
@@ -429,60 +344,53 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(String title, SenThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.bottomBarCyan,
+        style: AppTheme.font(
+          color: tokens.brandPrimaryText,
           fontWeight: FontWeight.w700,
-          letterSpacing: 1.1,
+          letterSpacing: 1.0,
           fontSize: 12,
         ),
       ),
     );
   }
 
-  Widget _buildChannelsCard() {
+  Widget _buildChannelsCard(SenThemeTokens tokens) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           children: [
             _buildSwitchTile(
               icon: CupertinoIcons.chat_bubble_2_fill,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Thông báo trong App (OTT Push)',
               subtitle: 'Miễn phí 100%, bảo mật cao, tốc độ dưới 1 giây',
               value: _pushOttEnabled,
-              onChanged: (val) {
-                setState(() => _pushOttEnabled = val);
-              },
+              onChanged: (val) => setState(() => _pushOttEnabled = val),
             ),
             _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.phone_fill,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'SMS Banking',
               subtitle: 'Phí dịch vụ viễn thông 11.000đ/tháng/số điện thoại',
               value: _smsEnabled,
-              onChanged: (val) {
-                setState(() => _smsEnabled = val);
-              },
+              onChanged: (val) => setState(() => _smsEnabled = val),
             ),
             _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.mail_solid,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Báo cáo sao kê qua Email',
-              subtitle:
-                  'Gửi sao kê điện tử có chữ ký số vào ngày 01 hàng tháng',
+              subtitle: 'Gửi sao kê có chữ ký số vào ngày 01 hàng tháng',
               value: _emailEnabled,
-              onChanged: (val) {
-                setState(() => _emailEnabled = val);
-              },
+              onChanged: (val) => setState(() => _emailEnabled = val),
             ),
           ],
         ),
@@ -490,92 +398,57 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Widget _buildSoundCard() {
+  Widget _buildSoundCard(SenThemeTokens tokens) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.bottomBarCyan.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    CupertinoIcons.music_note,
-                    color: AppColors.bottomBarCyan,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Chuông "Ting Ting" độc quyền',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                      Text(
-                        'Âm báo nhận tiền vui tai đặc trưng SenBank',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                CupertinoSwitch(
-                  value: _tingTingSound,
-                  activeTrackColor: AppColors.bottomBarCyan,
-                  onChanged: (val) {
-                    setState(() => _tingTingSound = val);
-                  },
-                ),
-              ],
+            _buildSwitchTile(
+              icon: CupertinoIcons.music_note,
+              tokens: tokens,
+              title: 'Chuông "Ting Ting" độc quyền',
+              subtitle: 'Âm báo nhận tiền đặc trưng của SenBank',
+              value: _tingTingSound,
+              onChanged: (val) => setState(() => _tingTingSound = val),
             ),
             if (_tingTingSound) ...[
-              const SizedBox(height: 12),
-              GestureDetector(
+              const SizedBox(height: 10),
+              InkWell(
                 onTap: _testTingTingSound,
+                borderRadius: BorderRadius.circular(11),
                 child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.bottomBarCyan.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
+                    color: tokens.buttonSecondaryBg,
+                    borderRadius: BorderRadius.circular(11),
                     border: Border.all(
-                      color: AppColors.bottomBarCyan.withValues(alpha: 0.3),
+                      color: tokens.buttonOutlinedBorder.withValues(alpha: 0.35),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         CupertinoIcons.play_arrow_solid,
-                        color: AppColors.bottomBarCyan,
+                        color: tokens.brandPrimaryText,
                         size: 14,
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           'Nghe thử âm báo Ting Ting',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: AppColors.bottomBarCyan,
+                            color: tokens.brandPrimaryText,
                             fontWeight: FontWeight.w700,
-                            fontSize: 12,
+                            fontSize: 12.5,
                           ),
                         ),
                       ),
@@ -587,13 +460,11 @@ class _NotificationSettingsScreenState
             _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.waveform,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Rung phản hồi xúc giác',
               subtitle: 'Haptic feedback khi có biến động số dư',
               value: _vibrationEnabled,
-              onChanged: (val) {
-                setState(() => _vibrationEnabled = val);
-              },
+              onChanged: (val) => setState(() => _vibrationEnabled = val),
             ),
           ],
         ),
@@ -601,67 +472,56 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Widget _buildTypesCard() {
+  Widget _buildTypesCard(SenThemeTokens tokens) {
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           children: [
             _buildSwitchTile(
               icon: CupertinoIcons.money_dollar_circle_fill,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Biến động số dư tài khoản',
               subtitle: 'Tiền vào, chuyển khoản, nạp/rút (Đồng bộ máy chủ)',
               value: _balanceChangeNotif,
-              onChanged: (val) {
-                setState(() => _balanceChangeNotif = val);
-              },
+              onChanged: (val) => setState(() => _balanceChangeNotif = val),
             ),
             _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.doc_text_fill,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Nhắc hẹn hóa đơn điện & nước',
-              subtitle:
-                  'Thông báo trước 3 ngày khi có hóa đơn mới (Chỉ áp dụng trên thiết bị này)',
+              subtitle: 'Thông báo trước 3 ngày khi có hóa đơn mới',
               value: _billReminderNotif,
-              onChanged: (val) {
-                setState(() => _billReminderNotif = val);
-              },
+              onChanged: (val) => setState(() => _billReminderNotif = val),
             ),
             _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.lock_circle_fill,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Cảnh báo bảo mật hệ thống',
               subtitle: 'Đăng nhập thiết bị lạ, đổi mật khẩu (Bắt buộc bật)',
               value: _securityAlertNotif,
-              onChanged: null, // Không cho phép tắt
+              onChanged: null,
             ),
             _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.tag_fill,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Ưu đãi & Điểm thưởng SenClub',
-              subtitle:
-                  'Voucher hoàn tiền, ưu đãi thành viên (Đồng bộ máy chủ)',
+              subtitle: 'Voucher hoàn tiền, ưu đãi thành viên',
               value: _promoRewardNotif,
-              onChanged: (val) {
-                setState(() => _promoRewardNotif = val);
-              },
+              onChanged: (val) => setState(() => _promoRewardNotif = val),
             ),
             _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.archivebox_fill,
-              iconColor: AppColors.bottomBarCyan,
+              tokens: tokens,
               title: 'Đáo hạn sổ tiết kiệm & Khoản vay',
-              subtitle:
-                  'Nhắc tái tục hoặc thanh toán kỳ hạn (Chỉ áp dụng trên thiết bị này)',
+              subtitle: 'Nhắc tái tục hoặc thanh toán kỳ hạn đúng hẹn',
               value: _savingsMaturityNotif,
-              onChanged: (val) {
-                setState(() => _savingsMaturityNotif = val);
-              },
+              onChanged: (val) => setState(() => _savingsMaturityNotif = val),
             ),
           ],
         ),
@@ -669,19 +529,20 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Widget _buildThresholdCard() {
-    String thresholdText;
+  Widget _buildThresholdAndDndCard(SenThemeTokens tokens) {
+    final String thresholdText;
     if (_minAmountThreshold == 0) {
       thresholdText = 'Tất cả giao dịch (từ 1 VNĐ)';
     } else {
-      thresholdText =
-          'Từ ${_minAmountThreshold.toInt().toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')} VNĐ';
+      final formatted = _minAmountThreshold.toInt().toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
+      thresholdText = 'Từ $formatted VNĐ';
     }
 
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -690,13 +551,13 @@ class _NotificationSettingsScreenState
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.15),
+                    color: tokens.buttonSecondaryBg,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     CupertinoIcons.slider_horizontal_3,
-                    color: AppColors.bottomBarCyan,
-                    size: 20,
+                    color: tokens.brandPrimaryText,
+                    size: 19,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -707,17 +568,17 @@ class _NotificationSettingsScreenState
                       const Text(
                         'Ngưỡng số tiền thông báo',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: AppColors.textPrimaryLight,
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
                         ),
                       ),
                       Text(
                         thresholdText,
-                        style: const TextStyle(
-                          color: AppColors.bottomBarCyan,
+                        style: TextStyle(
+                          color: tokens.brandPrimaryText,
                           fontWeight: FontWeight.w700,
-                          fontSize: 12,
+                          fontSize: 12.5,
                         ),
                       ),
                     ],
@@ -725,13 +586,12 @@ class _NotificationSettingsScreenState
                 ),
               ],
             ),
-            const SizedBox(height: 12),
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                activeTrackColor: AppColors.bottomBarCyan,
-                inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
-                thumbColor: Colors.white,
-                overlayColor: AppColors.bottomBarCyan.withValues(alpha: 0.2),
+                activeTrackColor: tokens.brandPrimary,
+                inactiveTrackColor: AppColors.borderLight,
+                thumbColor: tokens.brandPrimary,
+                overlayColor: tokens.brandPrimary.withValues(alpha: 0.16),
                 trackHeight: 4,
               ),
               child: Slider(
@@ -739,41 +599,25 @@ class _NotificationSettingsScreenState
                 min: 0,
                 max: 50000,
                 divisions: 5,
-                onChanged: (val) {
-                  setState(() => _minAmountThreshold = val);
-                },
+                onChanged: (val) => setState(() => _minAmountThreshold = val),
               ),
             ),
-            Text(
-              'Các giao dịch nhỏ lẻ dưới ngưỡng đã chọn sẽ chỉ lưu vào lịch sử ví mà không gửi chuông làm phiền.',
+            const Text(
+              'Các giao dịch nhỏ dưới ngưỡng chỉ lưu lịch sử ví, không phát chuông làm phiền.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
-                fontSize: 11,
+                color: AppColors.textSecondaryLight,
+                fontSize: 11.5,
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDndCard() {
-    return GlassCard(
-      quality: GlassQuality.standard,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
+            _buildDivider(),
             _buildSwitchTile(
               icon: CupertinoIcons.moon_fill,
-              iconColor: const Color(0xFF818CF8),
+              tokens: tokens,
               title: 'Chế độ Ban Đêm (22:00 - 07:00)',
               subtitle:
-                  'Tắt chuông các tin khuyến mại, chỉ phát âm thanh khi có cảnh báo bảo mật.',
+                  'Tắt chuông khuyến mại, giữ nguyên cảnh báo bảo mật khẩn.',
               value: _dndNightEnabled,
-              onChanged: (val) {
-                setState(() => _dndNightEnabled = val);
-              },
+              onChanged: (val) => setState(() => _dndNightEnabled = val),
             ),
           ],
         ),
@@ -783,7 +627,7 @@ class _NotificationSettingsScreenState
 
   Widget _buildSwitchTile({
     required IconData icon,
-    required Color iconColor,
+    required SenThemeTokens tokens,
     required String title,
     required String subtitle,
     required bool value,
@@ -795,10 +639,10 @@ class _NotificationSettingsScreenState
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.15),
+            color: tokens.buttonSecondaryBg,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, color: iconColor, size: 20),
+          child: Icon(icon, color: tokens.brandPrimaryText, size: 19),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -808,7 +652,7 @@ class _NotificationSettingsScreenState
               Text(
                 title,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: AppColors.textPrimaryLight,
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
                 ),
@@ -816,10 +660,10 @@ class _NotificationSettingsScreenState
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55),
+                style: const TextStyle(
+                  color: AppColors.textSecondaryLight,
                   height: 1.25,
-                  fontSize: 11.5,
+                  fontSize: 12,
                 ),
               ),
             ],
@@ -828,59 +672,24 @@ class _NotificationSettingsScreenState
         const SizedBox(width: 8),
         CupertinoSwitch(
           value: value,
-          activeTrackColor: AppColors.bottomBarCyan,
-          onChanged: onChanged,
+          activeTrackColor: tokens.brandPrimary,
+          onChanged: onChanged == null
+              ? null
+              : (next) {
+                  HapticFeedback.selectionClick();
+                  onChanged(next);
+                },
         ),
       ],
     );
   }
 
   Widget _buildDivider() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 11),
       child: Divider(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: AppColors.borderLight,
         height: 1,
-      ),
-    );
-  }
-
-  Widget _buildSaveButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          elevation: 6,
-        ),
-        onPressed: _saveSettings,
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              CupertinoIcons.checkmark_seal_fill,
-              color: Colors.white,
-              size: 20,
-            ),
-            SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                'Lưu cấu hình thông báo',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

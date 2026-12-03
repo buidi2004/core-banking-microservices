@@ -4,8 +4,8 @@ import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import '../../widgets/glass_back_button.dart';
 
 /// Màn hình Vua Xổ Số - Kết quả xổ số kiến thiết 3 miền, dò vé số thần tốc & quay thử
@@ -21,6 +21,8 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
   final TextEditingController _ticketCodeCtrl = TextEditingController();
   bool _isSimulating = false;
   String _simulatedNumber = '------';
+  Timer? _simTimer;
+  static final Random _random = Random();
 
   final List<String> _regions = [
     'Miền Bắc (Hà Nội)',
@@ -116,7 +118,9 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                     ? CupertinoIcons.sparkles
                     : CupertinoIcons.check_mark_circled_solid,
                 size: 56,
-                color: isJackpot ? const Color(0xFFD97706) : AppColors.primary,
+                color: isJackpot
+                    ? const Color(0xFFD97706)
+                    : SenThemeTokens.of(ctx).brandPrimary,
               ),
               const SizedBox(height: 12),
               Text(
@@ -177,7 +181,8 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                 child: FilledButton(
                   onPressed: () => Navigator.pop(ctx),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                    foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16)),
@@ -195,18 +200,23 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
 
   void _runSimulation() {
     if (_isSimulating) return;
+    _simTimer?.cancel();
     HapticFeedback.mediumImpact();
     setState(() => _isSimulating = true);
 
     int count = 0;
-    Timer.periodic(const Duration(milliseconds: 70), (timer) {
+    _simTimer = Timer.periodic(const Duration(milliseconds: 70), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       count++;
-      final random = Random();
-      final num = List.generate(6, (_) => random.nextInt(10)).join();
+      final num = List.generate(6, (_) => _random.nextInt(10)).join();
       setState(() => _simulatedNumber = num);
 
       if (count > 25) {
         timer.cancel();
+        _simTimer = null;
         setState(() => _isSimulating = false);
         HapticFeedback.heavyImpact();
       }
@@ -215,6 +225,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
 
   @override
   void dispose() {
+    _simTimer?.cancel();
     _ticketCodeCtrl.dispose();
     super.dispose();
   }
@@ -438,8 +449,9 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(CupertinoIcons.search,
-                            size: 20, color: AppColors.primary),
+                        Icon(CupertinoIcons.search,
+                            size: 20,
+                            color: SenThemeTokens.of(context).brandPrimary),
                         const SizedBox(width: 8),
                         Text(
                           'Dò vé số thần tốc',
@@ -476,8 +488,10 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                    color: AppColors.primary, width: 1.2),
+                                borderSide: BorderSide(
+                                    color:
+                                        SenThemeTokens.of(context).brandPrimary,
+                                    width: 1.2),
                               ),
                             ),
                           ),
@@ -486,7 +500,10 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                         FilledButton(
                           onPressed: _checkTicket,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor:
+                                SenThemeTokens.of(context).resolvedElevatedBg,
+                            foregroundColor:
+                                SenThemeTokens.of(context).resolvedElevatedFg,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 18, vertical: 14),
                             shape: RoundedRectangleBorder(
@@ -532,6 +549,10 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                         FilledButton.tonal(
                           onPressed: _runSimulation,
                           style: FilledButton.styleFrom(
+                            backgroundColor: SenThemeTokens.of(context)
+                                .buttonSecondaryBg,
+                            foregroundColor: SenThemeTokens.of(context)
+                                .buttonSecondaryFg,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 8),
                             shape: RoundedRectangleBorder(

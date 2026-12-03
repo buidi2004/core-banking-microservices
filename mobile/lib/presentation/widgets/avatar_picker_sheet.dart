@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/theme/sen_theme_tokens.dart';
 
 class SenBankPresetAvatar {
   final String id;
@@ -146,7 +147,7 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.primaryDark,
+          backgroundColor: SenThemeTokens.of(context).brandPrimaryDark,
           content: Text(
               'Vui lòng khởi động lại ứng dụng nếu nạp plugin camera mới: ${e.message}'),
         ),
@@ -182,6 +183,7 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surfaceLight,
@@ -219,9 +221,9 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                 children: [
                   Text(
                     'Thay Đổi Ảnh Đại Diện',
-                    style:
-                        AppTypography.titleMedium(color: AppColors.primaryText)
-                            .copyWith(
+                    style: AppTypography.titleMedium(
+                      color: tokens.brandPrimaryText,
+                    ).copyWith(
                       fontWeight: FontWeight.bold,
                       fontSize: 18,
                     ),
@@ -244,41 +246,40 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
           const SizedBox(height: 18),
 
           // Primary Actions: Camera & Gallery
-          Row(
-            children: [
-              Expanded(
-                child: _buildActionButton(
-                  icon: CupertinoIcons.camera_fill,
-                  label: 'Chụp ảnh mới',
-                  subtitle: 'Máy ảnh',
-                  gradient: const LinearGradient(
-                    colors: [AppColors.primaryDark, AppColors.bottomBarCyan],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+          Builder(builder: (btnCtx) {
+            final tokens = SenThemeTokens.of(btnCtx);
+            return Row(
+              children: [
+                Expanded(
+                  child: _buildActionButton(
+                    icon: CupertinoIcons.camera_fill,
+                    label: 'Chụp ảnh mới',
+                    subtitle: 'Máy ảnh',
+                    gradient: tokens.primaryGradient,
+                    onTap: _isProcessing
+                        ? null
+                        : () => _pickImage(ImageSource.camera),
                   ),
-                  onTap: _isProcessing
-                      ? null
-                      : () => _pickImage(ImageSource.camera),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildActionButton(
-                  icon: CupertinoIcons.photo_fill,
-                  label: 'Chọn từ thư viện',
-                  subtitle: 'Album ảnh',
-                  gradient: const LinearGradient(
-                    colors: [AppColors.primaryDark, AppColors.primary],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildActionButton(
+                    icon: CupertinoIcons.photo_fill,
+                    label: 'Chọn từ thư viện',
+                    subtitle: 'Album ảnh',
+                    gradient: LinearGradient(
+                      colors: [tokens.brandPrimaryDark, tokens.brandPrimary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: _isProcessing
+                        ? null
+                        : () => _pickImage(ImageSource.gallery),
                   ),
-                  onTap: _isProcessing
-                      ? null
-                      : () => _pickImage(ImageSource.gallery),
                 ),
-              ),
-            ],
-          ),
+              ],
+            );
+          }),
 
           const SizedBox(height: 20),
 
@@ -294,7 +295,7 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
-                    color: AppColors.primaryText.withOpacity(0.8),
+                    color: tokens.brandPrimaryText.withValues(alpha: 0.85),
                   ),
                 ),
               ),
@@ -331,12 +332,13 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                               border: Border.all(
                                 color: isSelected
                                     ? AppColors.emeraldGreen
-                                    : AppColors.primaryLight,
+                                    : tokens.brandPrimaryLight,
                                 width: isSelected ? 2.5 : 1.5,
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.primary.withOpacity(0.15),
+                                  color: tokens.brandPrimary
+                                      .withValues(alpha: 0.16),
                                   blurRadius: 6,
                                   offset: const Offset(0, 2),
                                 ),
@@ -346,6 +348,8 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                               child: Image.network(
                                 item.url,
                                 fit: BoxFit.cover,
+                                cacheWidth: 180,
+                                gaplessPlayback: true,
                                 loadingBuilder: (context, child, progress) {
                                   if (progress == null) return child;
                                   return Container(
@@ -355,9 +359,9 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                                             radius: 8)),
                                   );
                                 },
-                                errorBuilder: (_, __, ___) => const Icon(
+                                errorBuilder: (_, __, ___) => Icon(
                                   CupertinoIcons.person_crop_circle_fill,
-                                  color: AppColors.primaryText,
+                                  color: tokens.brandPrimaryText,
                                 ),
                               ),
                             ),
@@ -388,7 +392,7 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                               isSelected ? FontWeight.bold : FontWeight.w500,
                           color: isSelected
                               ? AppColors.successTextLight
-                              : AppColors.primaryText,
+                              : tokens.brandPrimaryText,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -415,17 +419,17 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                         ? CupertinoIcons.arrow_up
                         : CupertinoIcons.link,
                     size: 16,
-                    color: AppColors.primaryText,
+                    color: tokens.brandPrimaryText,
                   ),
                   const SizedBox(width: 8),
                   Text(
                     _showUrlInput
                         ? 'Ẩn nhập liên kết URL'
                         : 'Dán đường dẫn ảnh trực tiếp (URL)',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.primaryText,
+                      color: tokens.brandPrimaryText,
                     ),
                   ),
                 ],
@@ -461,27 +465,31 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                            color: AppColors.primary, width: 1.5),
+                        borderSide:
+                            BorderSide(color: tokens.brandPrimary, width: 1.5),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _submitCustomUrl,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryDark,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Áp dụng',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                ),
+                Builder(builder: (btnCtx) {
+                  final tokens = SenThemeTokens.of(btnCtx);
+                  return ElevatedButton(
+                    onPressed: _submitCustomUrl,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: tokens.resolvedElevatedBg,
+                      foregroundColor: tokens.resolvedElevatedFg,
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('Áp dụng',
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold)),
+                  );
+                }),
               ],
             ),
           ],
@@ -503,7 +511,8 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.25),
+            color:
+                SenThemeTokens.of(context).buttonShadow.withValues(alpha: 0.25),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),

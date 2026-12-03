@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
 /// A small editorial carousel featuring real Vietnamese destinations already
 /// included in the app's local image assets.
@@ -72,9 +74,15 @@ class _VietnamDestinationCarouselState
   bool _tickerEnabled = true;
 
   void _startTimer() {
-    if (!_tickerEnabled) return;
+    if (!mounted || !_tickerEnabled || AppMotion.isReduceMotion(context)) {
+      return;
+    }
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (!_pageController.hasClients) return;
       final next = (_pageNotifier.value + 1) % _destinations.length;
       _pageController.animateToPage(
@@ -88,7 +96,8 @@ class _VietnamDestinationCarouselState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final enabled = TickerMode.of(context);
+    final enabled =
+        TickerMode.of(context) && !AppMotion.isReduceMotion(context);
     if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
     _tickerEnabled = enabled;
     if (enabled) {
@@ -109,6 +118,7 @@ class _VietnamDestinationCarouselState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Column(
@@ -163,17 +173,22 @@ class _VietnamDestinationCarouselState
                           filterQuality: FilterQuality.medium,
                           semanticLabel: destination.name,
                         ),
-                        const DecoratedBox(
+                        DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
                                 Colors.transparent,
-                                Color(0xDCF0F9FF),
-                                Color(0xF5FFFFFF),
+                                tokens.meshColors[1].withValues(alpha: 0.88),
+                                Color.lerp(
+                                  Colors.white,
+                                  tokens.meshColors[0],
+                                  0.85,
+                                )!
+                                    .withValues(alpha: 0.96),
                               ],
-                              stops: [.28, .66, 1],
+                              stops: const [.28, .66, 1],
                             ),
                           ),
                         ),
@@ -193,19 +208,19 @@ class _VietnamDestinationCarouselState
                                 width: 0.8,
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   Icons.flight_takeoff_rounded,
                                   size: 14,
-                                  color: Color(0xFF087E8B),
+                                  color: tokens.brandPrimary,
                                 ),
-                                SizedBox(width: 5),
+                                const SizedBox(width: 5),
                                 Text(
                                   'SEN HỒNG TRAVEL',
                                   style: TextStyle(
-                                    color: Color(0xFF17324D),
+                                    color: tokens.brandPrimaryText,
                                     fontSize: 9,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: 0.45,
@@ -265,10 +280,10 @@ class _VietnamDestinationCarouselState
                                     color: Colors.white.withOpacity(0.9),
                                     borderRadius: BorderRadius.circular(10),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'ƯU ĐÃI',
                                     style: TextStyle(
-                                      color: Color(0xFF9A3F46),
+                                      color: tokens.brandPrimaryText,
                                       fontSize: 8,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 0.4,
@@ -309,8 +324,8 @@ class _VietnamDestinationCarouselState
                                   destination.credit!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.primaryText,
+                                  style: TextStyle(
+                                    color: tokens.brandPrimaryText,
                                     fontSize: 9,
                                   ),
                                 ),
@@ -339,8 +354,8 @@ class _VietnamDestinationCarouselState
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   decoration: BoxDecoration(
                     color: index == currentPage
-                        ? AppColors.primary
-                        : const Color(0xFFBAE6FD),
+                        ? tokens.brandPrimary
+                        : tokens.brandPrimary.withValues(alpha: 0.24),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),

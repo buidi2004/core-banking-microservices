@@ -4,11 +4,15 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/card_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
+import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
 
 class CardsScreen extends StatefulWidget {
   const CardsScreen({super.key});
@@ -129,9 +133,13 @@ class _CardsScreenState extends State<CardsScreen> {
               _cards[i]['number'] = c['number'] ?? _cards[i]['number'];
               if (c['maskedNumber'] != null) {
                 _cards[i]['maskedNumber'] = c['maskedNumber'];
-                final scheme = c['scheme']?.toString() ?? _cards[i]['tier']?.toString() ?? 'CARD';
+                final scheme = c['scheme']?.toString() ??
+                    _cards[i]['tier']?.toString() ??
+                    'CARD';
                 final rawNum = c['number']?.toString() ?? '';
-                final last4 = rawNum.length >= 4 ? rawNum.substring(rawNum.length - 4) : '';
+                final last4 = rawNum.length >= 4
+                    ? rawNum.substring(rawNum.length - 4)
+                    : '';
                 if (last4.isNotEmpty) {
                   _cards[i]['maskedNumberSubtitle'] = '$scheme | **** $last4';
                 }
@@ -291,55 +299,61 @@ class _CardsScreenState extends State<CardsScreen> {
     HapticFeedback.mediumImpact();
     final bool? confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(
-              willLock
-                  ? CupertinoIcons.lock_fill
-                  : CupertinoIcons.lock_open_fill,
-              color: willLock ? AppColors.error : AppColors.primary,
-              size: 24,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                willLock ? 'Khóa Thẻ Tạm Thời' : 'Mở Khóa Thẻ',
-                style: const TextStyle(
-                  color: Color(0xFF1E293B),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              Icon(
+                willLock
+                    ? CupertinoIcons.lock_fill
+                    : CupertinoIcons.lock_open_fill,
+                color: willLock ? AppColors.error : tokens.brandPrimaryText,
+                size: 24,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  willLock ? 'Khóa Thẻ Tạm Thời' : 'Mở Khóa Thẻ',
+                  style: const TextStyle(
+                    color: Color(0xFF1E293B),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
                 ),
               ),
+            ],
+          ),
+          content: Text(
+            willLock
+                ? 'Sau khi tạm khóa, toàn bộ các giao dịch thanh toán trực tuyến, quẹt thẻ POS và rút tiền ATM sẽ bị từ chối ngay lập tức để bảo vệ tài khoản của bạn.'
+                : 'Bạn có chắc chắn muốn mở khóa lại thẻ này? Thẻ sẽ sẵn sàng cho tất cả các giao dịch thanh toán và rút tiền.',
+            style: const TextStyle(color: Color(0xFF64748B), fontSize: 14),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child:
+                  const Text('Hủy', style: TextStyle(color: Color(0xFF64748B))),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    willLock ? AppColors.error : tokens.resolvedElevatedBg,
+                foregroundColor:
+                    willLock ? Colors.white : tokens.resolvedElevatedFg,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(willLock ? 'Xác nhận khóa' : 'Xác nhận mở'),
             ),
           ],
-        ),
-        content: Text(
-          willLock
-              ? 'Sau khi tạm khóa, toàn bộ các giao dịch thanh toán trực tuyến, quẹt thẻ POS và rút tiền ATM sẽ bị từ chối ngay lập tức để bảo vệ tài khoản của bạn.'
-              : 'Bạn có chắc chắn muốn mở khóa lại thẻ này? Thẻ sẽ sẵn sàng cho tất cả các giao dịch thanh toán và rút tiền.',
-          style: const TextStyle(color: Color(0xFF64748B), fontSize: 14),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child:
-                const Text('Hủy', style: TextStyle(color: Color(0xFF64748B))),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: willLock ? AppColors.error : AppColors.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(willLock ? 'Xác nhận khóa' : 'Xác nhận mở'),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed == true && mounted) {
@@ -382,121 +396,125 @@ class _CardsScreenState extends State<CardsScreen> {
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-            24, 20, 24, MediaQuery.of(ctx).viewInsets.bottom + 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Đăng Ký Phát Hành Thẻ Vật Lý',
-                    maxLines: 2,
-                    style: TextStyle(
-                      color: Color(0xFF1E293B),
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+              24, 20, 24, MediaQuery.of(ctx).viewInsets.bottom + 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Đăng Ký Phát Hành Thẻ Vật Lý',
+                      maxLines: 2,
+                      style: TextStyle(
+                        color: Color(0xFF1E293B),
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(CupertinoIcons.xmark,
-                        color: Color(0xFF64748B))),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Thẻ vật lý công nghệ dập nổi cao cấp tích hợp chip vi mạch EMV contactless sẽ được chuyển phát nhanh miễn phí tới địa chỉ của bạn.',
-              style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFAF8F5),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: const Column(
-                children: [
-                  Row(
-                    children: [
-                      Icon(CupertinoIcons.location_fill,
-                          color: AppColors.primary, size: 20),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Địa chỉ nhận thẻ: P. Hàng Bạc, Q. Hoàn Kiếm, Hà Nội (Địa chỉ thường trú CCCD)',
-                          style: TextStyle(
-                              color: Color(0xFF1E293B),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Icon(CupertinoIcons.clock_fill,
-                          color: AppColors.primary, size: 20),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                            'Thời gian giao dự kiến: 3 - 5 ngày làm việc',
-                            style: TextStyle(
-                                color: Color(0xFF64748B), fontSize: 13)),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Icon(CupertinoIcons.gift_fill,
-                          color: AppColors.primary, size: 20),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text('Phí phát hành & Giao hàng: MIỄN PHÍ 100%',
-                            style: TextStyle(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13)),
-                      ),
-                    ],
-                  ),
+                  IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(CupertinoIcons.xmark,
+                          color: Color(0xFF64748B))),
                 ],
               ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 48),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+              const SizedBox(height: 12),
+              const Text(
+                'Thẻ vật lý công nghệ dập nổi cao cấp tích hợp chip vi mạch EMV contactless sẽ được chuyển phát nhanh miễn phí tới địa chỉ của bạn.',
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAF8F5),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Icon(CupertinoIcons.location_fill,
+                            color: tokens.brandPrimaryText, size: 20),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Địa chỉ nhận thẻ: P. Hàng Bạc, Q. Hoàn Kiếm, Hà Nội (Địa chỉ thường trú CCCD)',
+                            style: TextStyle(
+                                color: Color(0xFF1E293B),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(CupertinoIcons.clock_fill,
+                            color: tokens.brandPrimaryText, size: 20),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                              'Thời gian giao dự kiến: 3 - 5 ngày làm việc',
+                              style: TextStyle(
+                                  color: Color(0xFF64748B), fontSize: 13)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(CupertinoIcons.gift_fill,
+                            color: tokens.brandPrimaryText, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                              'Phí phát hành & Giao hàng: MIỄN PHÍ 100%',
+                              style: TextStyle(
+                                  color: tokens.brandPrimaryText,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13)),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              onPressed: () {
-                Navigator.pop(ctx);
-                showFeatureUnavailable(
-                  context,
-                  feature: 'Phát hành thẻ vật lý',
-                  reason:
-                      'Dịch vụ phát hành thẻ vật lý dập nổi đang trong giai đoạn triển khai cùng đối tác phát hành thẻ.',
-                );
-              },
-              child: const Text('Xác nhận đăng ký phát hành',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
+                  minimumSize: const Size(double.infinity, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  showFeatureUnavailable(
+                    context,
+                    feature: 'Phát hành thẻ vật lý',
+                    reason:
+                        'Dịch vụ phát hành thẻ vật lý dập nổi đang trong giai đoạn triển khai cùng đối tác phát hành thẻ.',
+                  );
+                },
+                child: const Text('Xác nhận đăng ký phát hành',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -512,6 +530,7 @@ class _CardsScreenState extends State<CardsScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) {
+          final tokens = SenThemeTokens.of(context);
           final displayNum = _showDetails
               ? _activeCard['number'] as String
               : _activeCard['maskedNumber'] as String;
@@ -612,8 +631,8 @@ class _CardsScreenState extends State<CardsScreen> {
                                     ),
                                   );
                                 },
-                                child: const Icon(CupertinoIcons.doc_on_doc,
-                                    size: 16, color: AppColors.primary),
+                                child: Icon(CupertinoIcons.doc_on_doc,
+                                    size: 16, color: tokens.brandPrimaryText),
                               ),
                             ],
                           ),
@@ -671,7 +690,7 @@ class _CardsScreenState extends State<CardsScreen> {
                     ),
                     CupertinoSwitch(
                       value: _showDetails,
-                      activeColor: AppColors.primary,
+                      activeTrackColor: SenThemeTokens.of(context).brandPrimary,
                       onChanged: (val) {
                         HapticFeedback.selectionClick();
                         setState(() => _showDetails = val);
@@ -814,83 +833,88 @@ class _CardsScreenState extends State<CardsScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(2),
+      builder: (ctx) {
+        final tokens = SenThemeTokens.of(ctx);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Thanh Toán Thẻ & Nạp Tiền',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Thanh toán dư nợ sao kê hoặc nạp tiền vào tài khoản thẻ ${_activeCard['title']}',
-              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE0F2FE),
-                  borderRadius: BorderRadius.circular(12),
+              const SizedBox(height: 16),
+              const Text(
+                'Thanh Toán Thẻ & Nạp Tiền',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1E293B),
                 ),
-                child: const Icon(CupertinoIcons.money_dollar_circle_fill,
-                    color: AppColors.primary),
               ),
-              title: const Text('Thanh toán dư nợ thẻ tín dụng',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              subtitle: const Text('Dư nợ hiện tại: 0 VND',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-              trailing: const Icon(CupertinoIcons.chevron_forward, size: 16),
-              onTap: () {
-                Navigator.pop(ctx);
-                context.push('/transfer');
-              },
-            ),
-            const Divider(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
-                  borderRadius: BorderRadius.circular(12),
+              const SizedBox(height: 8),
+              Text(
+                'Thanh toán dư nợ sao kê hoặc nạp tiền vào tài khoản thẻ ${_activeCard['title']}',
+                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: tokens.buttonSecondaryBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(CupertinoIcons.money_dollar_circle_fill,
+                      color: tokens.brandPrimaryText),
                 ),
-                child: const Icon(CupertinoIcons.arrow_down_circle_fill,
-                    color: Color(0xFF16A34A)),
+                title: const Text('Thanh toán dư nợ thẻ tín dụng',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: const Text('Dư nợ hiện tại: 0 VND',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                trailing: const Icon(CupertinoIcons.chevron_forward, size: 16),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  context.push('/transfer');
+                },
               ),
-              title: const Text('Nạp tiền vào tài khoản thẻ',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              subtitle: const Text('Chuyển tiền từ ví chính sang thẻ',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-              trailing: const Icon(CupertinoIcons.chevron_forward, size: 16),
-              onTap: () {
-                Navigator.pop(ctx);
-                context.push('/deposit');
-              },
-            ),
-          ],
-        ),
-      ),
+              const Divider(height: 16),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(CupertinoIcons.arrow_down_circle_fill,
+                      color: Color(0xFF16A34A)),
+                ),
+                title: const Text('Nạp tiền vào tài khoản thẻ',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: const Text('Chuyển tiền từ ví chính sang thẻ',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                trailing: const Icon(CupertinoIcons.chevron_forward, size: 16),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  context.push('/deposit');
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1031,8 +1055,8 @@ class _CardsScreenState extends State<CardsScreen> {
             const SizedBox(height: 20),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
                 minimumSize: const Size(double.infinity, 44),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -1225,9 +1249,11 @@ class _CardsScreenState extends State<CardsScreen> {
               4 => _buildFourActionIcons(),
               5 => const SizedBox(height: 6),
               6 => _buildCenteredChevronButton(),
-              7 => _isExpanded
-                  ? _buildExpandedManagementSection()
-                  : const SizedBox.shrink(),
+              7 => SoftRevealPanel(
+                  visible: _isExpanded,
+                  contentKey: const ValueKey('cards_expanded_mgmt'),
+                  child: _buildExpandedManagementSection(),
+                ),
               8 => const SizedBox(height: 12),
               9 => _buildBottomRewardBanner(),
               10 => const SizedBox(height: 18),
@@ -1245,6 +1271,7 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Widget _buildTopHeader() {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       child: Row(
@@ -1254,18 +1281,22 @@ class _CardsScreenState extends State<CardsScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                'assets/icons/senbank_lotus_isolated.png',
-                width: 32,
-                height: 32,
-                cacheWidth: 96,
-                cacheHeight: 96,
+              AnimatedServiceIcon(
+                motion: ServiceIconMotion.pulsePop,
+                entranceGleam: true,
+                child: Image.asset(
+                  'assets/icons/senbank_lotus_isolated.png',
+                  width: 32,
+                  height: 32,
+                  cacheWidth: 96,
+                  cacheHeight: 96,
+                ),
               ),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'SENBANK',
                 style: TextStyle(
-                  color: AppColors.primary,
+                  color: tokens.brandPrimaryText,
                   fontWeight: FontWeight.w900,
                   fontSize: 22,
                   letterSpacing: 0.3,
@@ -1281,35 +1312,43 @@ class _CardsScreenState extends State<CardsScreen> {
               Semantics(
                 button: true,
                 label: 'Trợ lý SenBank',
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('SenBank Assistant: Xin chào Quý khách!'),
-                        duration: Duration(seconds: 1),
+                child: SoftPressScale(
+                  pressedScale: 0.90,
+                  spring: AppMotion.bouncySpring,
+                  child: GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content:
+                              Text('SenBank Assistant: Xin chào Quý khách!'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFFE2E8F0),
+                          width: 1,
+                        ),
                       ),
-                    );
-                  },
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFE2E8F0),
-                        width: 1,
-                      ),
-                    ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/icons/card_mascot_bee.png',
-                        width: 34,
-                        height: 34,
-                        fit: BoxFit.cover,
-                        cacheWidth: 102,
-                        cacheHeight: 102,
-                        semanticLabel: 'Linh vật SenBank',
+                      child: ClipOval(
+                        child: AnimatedServiceIcon(
+                          motion: ServiceIconMotion.bounceLift,
+                          child: Image.asset(
+                            'assets/icons/card_mascot_bee.png',
+                            width: 34,
+                            height: 34,
+                            fit: BoxFit.cover,
+                            cacheWidth: 102,
+                            cacheHeight: 102,
+                            semanticLabel: 'Linh vật SenBank',
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1381,6 +1420,7 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Widget _buildTitleRow() {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
@@ -1407,10 +1447,10 @@ class _CardsScreenState extends State<CardsScreen> {
                 const SizedBox(width: 8),
                 GestureDetector(
                   onTap: _showCardTermsModal,
-                  child: const Icon(
+                  child: Icon(
                     CupertinoIcons.info_circle,
                     size: 18,
-                    color: Color(0xFF8D7B68),
+                    color: tokens.brandPrimaryText,
                   ),
                 ),
               ],
@@ -1422,18 +1462,18 @@ class _CardsScreenState extends State<CardsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              side: const BorderSide(color: Color(0xFF78716C), width: 1.1),
+              side: BorderSide(color: tokens.buttonOutlinedBorder, width: 1.1),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
               backgroundColor: Colors.transparent,
             ),
-            child: const Text(
+            child: Text(
               'Danh sách thẻ',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF292524),
+                color: tokens.buttonOutlinedFg,
               ),
             ),
           ),
@@ -1454,97 +1494,99 @@ class _CardsScreenState extends State<CardsScreen> {
         },
         itemBuilder: (context, idx) {
           final card = _cards[idx];
-          return Container(
-            margin: const EdgeInsets.only(right: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFEDE8E0), width: 1),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: Row(
-                children: [
-                  // Left Recessed Container with Mini Card Artwork
-                  Container(
-                    width: 140,
-                    color: const Color(0xFFEDE8E0),
-                    alignment: Alignment.center,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
-                            blurRadius: 5,
-                            offset: const Offset(0, 2),
+          return RepaintBoundary(
+            child: Container(
+              margin: const EdgeInsets.only(right: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFEDE8E0), width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Row(
+                  children: [
+                    // Left Recessed Container with Mini Card Artwork
+                    Container(
+                      width: 140,
+                      color: const Color(0xFFEDE8E0),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.1),
+                              blurRadius: 5,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.asset(
+                            card['miniAsset'] as String,
+                            width: 102,
+                            height: 66,
+                            fit: BoxFit.cover,
+                            cacheWidth: 320,
                           ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.asset(
-                          card['miniAsset'] as String,
-                          width: 102,
-                          height: 66,
-                          fit: BoxFit.cover,
-                          cacheWidth: 320,
                         ),
                       ),
                     ),
-                  ),
-                  // Right Container: Title, Mask, Balance
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            card['title'] as String,
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF1E1E1E),
+                    // Right Container: Title, Mask, Balance
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              card['title'] as String,
+                              style: const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF1E1E1E),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            card['maskedNumberSubtitle'] as String,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF78716C),
+                            const SizedBox(height: 4),
+                            Text(
+                              card['maskedNumberSubtitle'] as String,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF78716C),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            CurrencyFormatter.formatVND(
-                                card['available'] as double),
-                            style: const TextStyle(
-                              fontSize: 18.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF1E1E1E),
-                              fontFeatures: [FontFeature.tabularFigures()],
+                            const SizedBox(height: 12),
+                            Text(
+                              CurrencyFormatter.formatVND(
+                                  card['available'] as double),
+                              style: const TextStyle(
+                                fontSize: 18.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF1E1E1E),
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -1566,6 +1608,8 @@ class _CardsScreenState extends State<CardsScreen> {
             topLabel: 'Trả góp',
             bottomLabel: '0%',
             badge: '2,5 TRIỆU',
+            motion: ServiceIconMotion.coinSpin,
+            gleamDelayMs: 0,
             onTap: _showInstallmentModal,
           ),
           // 2. Thông tin thẻ
@@ -1573,6 +1617,8 @@ class _CardsScreenState extends State<CardsScreen> {
             imagePath: 'assets/icons/action_card_info.png',
             topLabel: 'Thông tin',
             bottomLabel: 'thẻ',
+            motion: ServiceIconMotion.bounceLift,
+            gleamDelayMs: 70,
             onTap: _showCardInfoModal,
           ),
           // 3. Thanh toán thẻ
@@ -1580,6 +1626,8 @@ class _CardsScreenState extends State<CardsScreen> {
             imagePath: 'assets/icons/action_card_pay.png',
             topLabel: 'Thanh toán',
             bottomLabel: 'thẻ',
+            motion: ServiceIconMotion.tiltRight,
+            gleamDelayMs: 140,
             onTap: _showCardPaymentModal,
           ),
           // 4. Google Pay
@@ -1587,6 +1635,8 @@ class _CardsScreenState extends State<CardsScreen> {
             imagePath: 'assets/icons/action_card_gpay.png',
             topLabel: 'Google',
             bottomLabel: 'Pay',
+            motion: ServiceIconMotion.pulsePop,
+            gleamDelayMs: 210,
             onTap: _showGooglePayModal,
           ),
         ],
@@ -1599,141 +1649,169 @@ class _CardsScreenState extends State<CardsScreen> {
     required String topLabel,
     required String bottomLabel,
     String? badge,
+    ServiceIconMotion motion = ServiceIconMotion.bounceLift,
+    int gleamDelayMs = 0,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: SizedBox(
-        width: 76,
-        child: Column(
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.topCenter,
-              children: [
-                Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.04),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Image.asset(
-                      imagePath,
-                      width: 34,
-                      height: 34,
-                      fit: BoxFit.contain,
-                      cacheWidth: 108,
-                      cacheHeight: 108,
-                    ),
-                  ),
-                ),
-                if (badge != null)
-                  Positioned(
-                    top: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 2),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFE11D48), Color(0xFFEF4444)],
+    return SoftPressScale(
+      pressedScale: 0.93,
+      spring: AppMotion.bouncySpring,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: SizedBox(
+          width: 76,
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.topCenter,
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.04),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
                         ),
-                        borderRadius: BorderRadius.circular(5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFE11D48).withOpacity(0.3),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(CupertinoIcons.gift_fill,
-                              size: 9, color: Colors.white),
-                          const SizedBox(width: 2.5),
-                          Text(
-                            badge,
-                            style: const TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: 0.1,
-                            ),
-                          ),
-                        ],
+                      ],
+                    ),
+                    child: Center(
+                      child: AnimatedServiceIcon(
+                        motion: motion,
+                        entranceGleam: true,
+                        entranceGleamDelayMs: gleamDelayMs,
+                        child: Image.asset(
+                          imagePath,
+                          width: 34,
+                          height: 34,
+                          fit: BoxFit.contain,
+                          cacheWidth: 108,
+                          cacheHeight: 108,
+                        ),
                       ),
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              topLabel,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF292524),
-                height: 1.2,
+                  if (badge != null)
+                    Positioned(
+                      top: -8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFE11D48), Color(0xFFEF4444)],
+                          ),
+                          borderRadius: BorderRadius.circular(5),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFE11D48).withOpacity(0.3),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(CupertinoIcons.gift_fill,
+                                size: 9, color: Colors.white),
+                            const SizedBox(width: 2.5),
+                            Text(
+                              badge,
+                              style: const TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                                letterSpacing: 0.1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              textAlign: TextAlign.center,
-            ),
-            Text(
-              bottomLabel,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF292524),
-                height: 1.2,
+              const SizedBox(height: 8),
+              Text(
+                topLabel,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF292524),
+                  height: 1.2,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-          ],
+              Text(
+                bottomLabel,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF292524),
+                  height: 1.2,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildCenteredChevronButton() {
+    final tokens = SenThemeTokens.of(context);
     return Center(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          setState(() => _isExpanded = !_isExpanded);
-        },
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFEDE8E0), width: 1),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.04),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
+      child: SoftPressScale(
+        pressedScale: 0.90,
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _isExpanded = !_isExpanded);
+          },
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: _isExpanded
+                    ? tokens.buttonOutlinedBorder.withValues(alpha: 0.5)
+                    : const Color(0xFFEDE8E0),
+                width: 1,
               ),
-            ],
-          ),
-          child: Icon(
-            _isExpanded
-                ? CupertinoIcons.chevron_up
-                : CupertinoIcons.chevron_down,
-            size: 16,
-            color: const Color(0xFF57534E),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: AnimatedRotation(
+              turns: _isExpanded ? 0.5 : 0.0,
+              duration: AppMotion.durationFor(
+                context,
+                AppMotion.standardDuration,
+              ),
+              curve: AppMotion.standardCurve,
+              child: Icon(
+                CupertinoIcons.chevron_down,
+                size: 16,
+                color: _isExpanded
+                    ? tokens.brandPrimaryText
+                    : const Color(0xFF57534E),
+              ),
+            ),
           ),
         ),
       ),
@@ -1820,7 +1898,10 @@ class _CardsScreenState extends State<CardsScreen> {
           ),
           _buildCardOption(
             icon: LucideIcons.slidersHorizontal,
-            gradient: const [Color(0xFF06B6D4), Color(0xFF0891B2)],
+            gradient: [
+              SenThemeTokens.of(context).brandPrimary,
+              SenThemeTokens.of(context).accentGlow,
+            ],
             title: 'Cài đặt hạn mức thanh toán',
             subtitle: 'Hạn mức chi tiêu trực tuyến mỗi ngày',
             trailing: const Icon(CupertinoIcons.chevron_forward,
@@ -1847,20 +1928,17 @@ class _CardsScreenState extends State<CardsScreen> {
     required bool isActive,
     required VoidCallback onTap,
   }) {
+    final tokens = SenThemeTokens.of(context);
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isActive
-                ? AppColors.primary.withOpacity(0.08)
-                : const Color(0xFFF1F5F9),
+            color: isActive ? tokens.chipSelectedBg : const Color(0xFFF1F5F9),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isActive
-                  ? AppColors.primary.withOpacity(0.4)
-                  : Colors.transparent,
+              color: isActive ? tokens.chipSelectedBorder : Colors.transparent,
               width: 1,
             ),
           ),
@@ -1870,7 +1948,8 @@ class _CardsScreenState extends State<CardsScreen> {
               Icon(
                 icon,
                 size: 14,
-                color: isActive ? AppColors.primary : const Color(0xFF64748B),
+                color:
+                    isActive ? tokens.chipSelectedFg : const Color(0xFF64748B),
               ),
               const SizedBox(width: 6),
               Text(
@@ -1878,7 +1957,9 @@ class _CardsScreenState extends State<CardsScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: isActive ? AppColors.primary : const Color(0xFF475569),
+                  color: isActive
+                      ? tokens.chipSelectedFg
+                      : const Color(0xFF475569),
                 ),
               ),
             ],
@@ -1948,6 +2029,7 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Widget _buildBottomRewardBanner() {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: GestureDetector(
@@ -1955,12 +2037,22 @@ class _CardsScreenState extends State<CardsScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            gradient: LinearGradient(
+              colors: [
+                Colors.white,
+                tokens.meshColors[0].withValues(alpha: 0.45),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFEDE8E0), width: 1),
+            border: Border.all(
+              color: tokens.buttonOutlinedBorder.withValues(alpha: 0.25),
+              width: 1,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.03),
+                color: tokens.buttonShadow.withValues(alpha: 0.08),
                 blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
@@ -1994,17 +2086,19 @@ class _CardsScreenState extends State<CardsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFFBEB),
+                        color: tokens.buttonSecondaryBg,
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                            color: const Color(0xFFF59E0B), width: 0.8),
+                            color: tokens.buttonOutlinedBorder
+                                .withValues(alpha: 0.45),
+                            width: 0.8),
                       ),
-                      child: const Text(
+                      child: Text(
                         '+ MIỄN PHÍ THƯỜNG NIÊN',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFFB45309),
+                          color: tokens.brandPrimaryText,
                           letterSpacing: 0.2,
                         ),
                       ),
@@ -2012,10 +2106,10 @@ class _CardsScreenState extends State<CardsScreen> {
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 CupertinoIcons.chevron_forward,
                 size: 16,
-                color: Color(0xFF78716C),
+                color: tokens.brandPrimaryText,
               ),
             ],
           ),
@@ -2026,19 +2120,16 @@ class _CardsScreenState extends State<CardsScreen> {
 
   // 8. BỘ SƯU TẬP THẺ & STELLAR (THIẾT KẾ VECTOR NATIVE SẮC NÉT 100%)
   Widget _buildStellarCollectionBanner() {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF5146E8), Color(0xFF7047E8), Color(0xFF8A3FFC)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          gradient: tokens.balanceCardGradient,
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF6246D9).withOpacity(0.22),
+              color: tokens.buttonShadow.withValues(alpha: 0.22),
               blurRadius: 22,
               offset: const Offset(0, 8),
             ),
@@ -2108,7 +2199,7 @@ class _CardsScreenState extends State<CardsScreen> {
                                       ),
                                     ],
                                   ),
-                                  child: const Row(
+                                  child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
@@ -2116,14 +2207,14 @@ class _CardsScreenState extends State<CardsScreen> {
                                         style: TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFF1E1E1E),
+                                          color: tokens.brandPrimaryText,
                                         ),
                                       ),
-                                      SizedBox(width: 4),
+                                      const SizedBox(width: 4),
                                       Icon(
                                         CupertinoIcons.chevron_forward,
                                         size: 13,
-                                        color: Color(0xFF1E1E1E),
+                                        color: tokens.brandPrimaryText,
                                       ),
                                     ],
                                   ),
@@ -2293,6 +2384,7 @@ class _CardsScreenState extends State<CardsScreen> {
 
   // 9. ƯU ĐÃI THẺ (DU LỊCH THÁI LAN HOÀN 1.000 THB - TỪ ẢNH 2)
   Widget _buildCardPromotionsSection() {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2312,12 +2404,12 @@ class _CardsScreenState extends State<CardsScreen> {
               ),
               GestureDetector(
                 onTap: () => context.push('/promotions'),
-                child: const Text(
+                child: Text(
                   'Tất cả',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF57534E),
+                    color: tokens.brandPrimaryText,
                   ),
                 ),
               ),
@@ -2333,52 +2425,66 @@ class _CardsScreenState extends State<CardsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               // Banner 1: Thái Lan
-              GestureDetector(
-                onTap: () => context.push('/promotions'),
-                child: Container(
-                  width: 320,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.04),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+              RepaintBoundary(
+                child: GestureDetector(
+                  onTap: () => context.push('/promotions'),
+                  child: Container(
+                    width: 320,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color:
+                            tokens.buttonOutlinedBorder.withValues(alpha: 0.18),
+                        width: 0.8,
                       ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.asset(
-                      'assets/images/banners/clean_thailand_banner.png',
-                      fit: BoxFit.cover,
-                      cacheWidth: 960,
+                      boxShadow: [
+                        BoxShadow(
+                          color: tokens.buttonShadow.withValues(alpha: 0.08),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Image.asset(
+                        'assets/images/banners/clean_thailand_banner.png',
+                        fit: BoxFit.cover,
+                        cacheWidth: 960,
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               // Banner 2: Visa du lịch
-              GestureDetector(
-                onTap: () => context.push('/promotions'),
-                child: Container(
-                  width: 240,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.04),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+              RepaintBoundary(
+                child: GestureDetector(
+                  onTap: () => context.push('/promotions'),
+                  child: Container(
+                    width: 240,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color:
+                            tokens.buttonOutlinedBorder.withValues(alpha: 0.18),
+                        width: 0.8,
                       ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.asset(
-                      'assets/images/banners/vietnam_halong_bay.jpg',
-                      fit: BoxFit.cover,
-                      cacheWidth: 720,
+                      boxShadow: [
+                        BoxShadow(
+                          color: tokens.buttonShadow.withValues(alpha: 0.08),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Image.asset(
+                        'assets/images/banners/vietnam_halong_bay.jpg',
+                        fit: BoxFit.cover,
+                        cacheWidth: 720,
+                      ),
                     ),
                   ),
                 ),
@@ -2392,6 +2498,7 @@ class _CardsScreenState extends State<CardsScreen> {
 
   // 10. THẺ NỔI BẬT (JCB ULTIMATE & VISA SIGNATURE - TỪ ẢNH 2)
   Widget _buildFeaturedCardsSection() {
+    final tokens = SenThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2411,12 +2518,12 @@ class _CardsScreenState extends State<CardsScreen> {
               ),
               GestureDetector(
                 onTap: () => context.push('/bank-cards'),
-                child: const Text(
+                child: Text(
                   'Tất cả',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF57534E),
+                    color: tokens.brandPrimaryText,
                   ),
                 ),
               ),

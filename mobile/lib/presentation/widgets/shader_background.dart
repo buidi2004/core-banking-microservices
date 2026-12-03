@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:sen_hong_bank/core/theme/app_motion.dart';
 
 /// Nền shader "Mesh drift" Obsidian chuyển động mượt mà. Đặt phía sau nội dung bằng Stack.
 class ShaderBackground extends StatefulWidget {
@@ -15,11 +16,13 @@ class ShaderBackground extends StatefulWidget {
 class _ShaderBackgroundState extends State<ShaderBackground>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   ui.FragmentProgram? _program;
+  ui.FragmentShader? _shader;
   late final Ticker _ticker;
   final ValueNotifier<double> _timeNotifier = ValueNotifier<double>(0);
   bool _lifecycleResumed = true;
   bool _tickerModeEnabled = true;
   bool _isKeyboardOpen = false;
+  bool _reduceMotion = false;
   double _dpr = 1.0;
 
   @override
@@ -28,18 +31,26 @@ class _ShaderBackgroundState extends State<ShaderBackground>
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
       _timeNotifier.value = (elapsed.inMicroseconds / 1e6) * 0.73;
-    })..start();
+    });
 
     ui.FragmentProgram.fromAsset('shaders/mesh_drift.frag').then((p) {
-      if (mounted) setState(() => _program = p);
+      if (mounted) {
+        setState(() {
+          _program = p;
+          _shader?.dispose();
+          _shader = p.fragmentShader();
+        });
+      }
     }).catchError((_) {
       // Graceful fallback cho môi trường test hoặc thiết bị chưa nạp shader
     });
   }
 
   void _syncTicker() {
-    final shouldRun =
-        _lifecycleResumed && _tickerModeEnabled && !_isKeyboardOpen;
+    final shouldRun = _lifecycleResumed &&
+        _tickerModeEnabled &&
+        !_isKeyboardOpen &&
+        !_reduceMotion;
     if (shouldRun && !_ticker.isActive) {
       _ticker.start();
     } else if (!shouldRun && _ticker.isActive) {
@@ -51,6 +62,7 @@ class _ShaderBackgroundState extends State<ShaderBackground>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tickerModeEnabled = TickerMode.of(context);
+    _reduceMotion = AppMotion.isReduceMotion(context);
     _dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
     _isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     _syncTicker();
@@ -68,6 +80,7 @@ class _ShaderBackgroundState extends State<ShaderBackground>
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _timeNotifier.dispose();
+    _shader?.dispose();
     super.dispose();
   }
 
@@ -75,7 +88,7 @@ class _ShaderBackgroundState extends State<ShaderBackground>
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _ShaderPainter(_program, _timeNotifier, _dpr),
+        painter: _ShaderPainter(_program, _shader, _timeNotifier, _dpr),
         child: widget.child ?? const SizedBox.expand(),
       ),
     );
@@ -83,10 +96,11 @@ class _ShaderBackgroundState extends State<ShaderBackground>
 }
 
 class _ShaderPainter extends CustomPainter {
-  _ShaderPainter(this.program, this.timeNotifier, this.dpr)
+  _ShaderPainter(this.program, this.shader, this.timeNotifier, this.dpr)
       : super(repaint: timeNotifier);
 
   final ui.FragmentProgram? program;
+  final ui.FragmentShader? shader;
   final ValueNotifier<double> timeNotifier;
   final double dpr;
 
@@ -96,8 +110,8 @@ class _ShaderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = program;
-    if (p == null) {
+    final activeShader = shader;
+    if (activeShader == null) {
       // Fallback nền Obsidian Full Black khi chưa load shader
       if (_lastFallbackSize != size || _fallbackPaint == null) {
         _lastFallbackSize = size;
@@ -117,15 +131,15 @@ class _ShaderPainter extends CustomPainter {
     }
     final views = ui.PlatformDispatcher.instance.views;
     final fullDpr = views.isNotEmpty ? views.first.devicePixelRatio : dpr;
-    final shader = p.fragmentShader()
+    activeShader
       ..setFloat(0, size.width * fullDpr)
       ..setFloat(1, size.height * fullDpr)
       ..setFloat(2, timeNotifier.value);
-    _shaderPaint.shader = shader;
+    _shaderPaint.shader = activeShader;
     canvas.drawRect(Offset.zero & size, _shaderPaint);
   }
 
   @override
   bool shouldRepaint(covariant _ShaderPainter old) =>
-      old.program != program || old.dpr != dpr;
+      old.program != program || old.shader != shader || old.dpr != dpr;
 }

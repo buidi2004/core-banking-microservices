@@ -4,5 +4,17 @@
 class AppSession {
   AppSession._();
 
-  static bool unlocked = false;
+  static bool _unlocked = false;
+
+  static bool get unlocked => _unlocked;
+
+  static set unlocked(bool value) {
+    _unlocked = value;
+    if (!value) {
+      homePromoPopupShown = false;
+    }
+  }
+
+  /// Đảm bảo popup quảng bá tại Trang chủ chỉ tự bật một lần mỗi phiên đăng nhập.
+  static bool homePromoPopupShown = false;
 }
