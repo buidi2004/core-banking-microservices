@@ -28,6 +28,8 @@ public class EkycProperties {
     private Webhook webhook = new Webhook();
     private RabbitMq rabbitmq = new RabbitMq();
     private Outbox outbox = new Outbox();
+    private Nfc nfc = new Nfc();
+    private Camera camera = new Camera();
 
     @Getter
     @Setter
@@ -63,5 +65,38 @@ public class EkycProperties {
         private long pollIntervalMs = 500;
         private int batchSize = 50;
         private int maxRetry = 5;
+    }
+
+    @Getter
+    @Setter
+    public static class Nfc {
+        private Csca csca = new Csca();
+
+        @Getter
+        @Setter
+        public static class Csca {
+            private boolean enabled = true;
+            private boolean strictMode = false;
+            private String trustStorePath = "classpath:certs/csca";
+            private boolean checkRevocation = false;
+            private boolean verifyChipPhotoMatch = true;
+        }
+    }
+
+    @Getter
+    @Setter
+    public static class Camera {
+        private Attestation attestation = new Attestation();
+
+        @Getter
+        @Setter
+        public static class Attestation {
+            private boolean enabled = true;
+            private boolean strictMode = false;
+            private boolean requireFrontLens = true;
+            private boolean rejectExternalOrVirtual = true;
+            private boolean rejectEmulator = false;
+            private int minTimestampSamples = 2;
+        }
     }
 }

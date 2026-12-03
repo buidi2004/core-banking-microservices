@@ -164,5 +164,50 @@ void main() {
       expect(result.decision, equals(EkycDecision.approved));
       expect(result.biometricProof, equals('payloadB64.sigB64'));
     });
+
+    test('verifyBiometrics and verifyFaceTransaction accept optional paEvidence and cameraAttestation', () async {
+      const onboardingSession = EkycSession(
+        sessionId: 'session-gate0-onb',
+        nonce: 'nonce-gate0-onb',
+        ttlSeconds: 240,
+        cryptoScheme: 'RSA-OAEP-SHA256 + AES-256-GCM',
+      );
+      const qdSession = EkycSession(
+        sessionId: 'session-gate0-qd',
+        nonce: 'nonce-gate0-qd',
+        ttlSeconds: 240,
+        cryptoScheme: 'RSA-OAEP-SHA256 + AES-256-GCM',
+      );
+
+      adapter.handler = (options) {
+        return jsonResponse({
+          'sessionId': (options.data as Map)['sessionId'],
+          'decision': 'APPROVED',
+          'liveness': {'is_live': true, 'score': 0.98},
+          'faceMatch': {'matched': true, 'similarity': 0.90},
+          'latencyMs': 31,
+          if (options.path == '/ekyc/ai/face-verify') 'biometricProof': 'p.s',
+        });
+      };
+
+      final onboardingRes = await dataSource.verifyBiometrics(
+        session: onboardingSession,
+        selfieBytes: Uint8List.fromList([1, 2, 3, 4]),
+        chipPhotoBytes: Uint8List.fromList([5, 6, 7, 8]),
+        nfcData: const {'documentNumber': '079099000123'},
+        paEvidence: const {'sodBytes': 'AAEC', 'dg1Bytes': 'AwQF'},
+        cameraAttestation: const {'lensFacing': 'FRONT', 'externalCamera': false},
+      );
+      expect(onboardingRes.decision, equals(EkycDecision.approved));
+
+      final qdRes = await dataSource.verifyFaceTransaction(
+        session: qdSession,
+        selfieBytes: Uint8List.fromList([1, 2, 3, 4]),
+        cameraAttestation: const {'lensFacing': 'FRONT', 'externalCamera': false},
+      );
+      expect(qdRes.decision, equals(EkycDecision.approved));
+      expect(qdRes.biometricProof, equals('p.s'));
+      expect(adapter.calls, hasLength(2));
+    });
   });
 }

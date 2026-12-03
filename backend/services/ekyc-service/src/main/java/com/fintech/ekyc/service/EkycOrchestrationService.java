@@ -26,6 +26,8 @@ import com.fintech.ekyc.dto.VerifyResultResponse;
 import com.fintech.ekyc.grpc.AiInferencePort;
 import com.fintech.ekyc.grpc.AiInferencePort.ImageSource;
 import com.fintech.ekyc.grpc.AiInferencePort.ModelVersionMeta;
+import com.fintech.ekyc.port.CameraAttestationPort;
+import com.fintech.ekyc.port.PassiveAuthenticationPort;
 import com.fintech.ekyc.session.EkycSessionService;
 import com.fintech.ekyc.storage.MediaStoragePort;
 import com.fintech.wallet.kafka.KafkaTopicConstants;
@@ -69,6 +71,8 @@ public class EkycOrchestrationService {
     private final BiometricProofSigner proofSigner;
     private final AiInferencePort aiInference;
     private final MediaStoragePort storagePort;
+    private final PassiveAuthenticationPort passiveAuthenticationPort;
+    private final CameraAttestationPort cameraAttestationPort;
     private final EkycDecisionEngine decisionEngine;
     private final IdentitySyncClient identitySyncClient;
     private final EkycMetricsRecorder metricsRecorder;
@@ -136,6 +140,62 @@ public class EkycOrchestrationService {
         byte[] backBytes = decodeOptionalImage(inner.get("backImage"));
         List<byte[]> auxBytes = decodeAuxFrames(inner.get("auxFrames"));
 
+        @SuppressWarnings("unchecked")
+        Map<String, Object> nfcData = inner.get("nfcData") instanceof Map<?, ?> m
+                ? (Map<String, Object>) m
+                : null;
+        @SuppressWarnings("unchecked")
+        Map<String, Object> paEvidence = inner.get("paEvidence") instanceof Map<?, ?> m
+                ? (Map<String, Object>) m
+                : null;
+        @SuppressWarnings("unchecked")
+        Map<String, Object> cameraAttestation = inner.get("cameraAttestation") instanceof Map<?, ?> m
+                ? (Map<String, Object>) m
+                : null;
+
+        CameraAttestationPort.CameraAttestationResult camRes =
+                cameraAttestationPort.validate(cameraAttestation, auxBytes.size(), "EKYC_ONBOARDING");
+        if (camRes.status() != CameraAttestationPort.Status.SKIPPED) {
+            saveStepResult(body.getSessionId(), null, "CAMERA_ATTESTATION",
+                    camRes.passed() ? "PASSED" : "FAILED",
+                    0,
+                    camRes.diagnostics(),
+                    List.of(),
+                    camRes.errorCode());
+        }
+
+        PassiveAuthenticationPort.PassiveAuthResult paRes =
+                passiveAuthenticationPort.verify(paEvidence, nfcData, chipBytes);
+        if (paRes.status() != PassiveAuthenticationPort.Status.SKIPPED) {
+            saveStepResult(body.getSessionId(), null, "PASSIVE_AUTH",
+                    paRes.passed() ? "PASSED" : "FAILED",
+                    0,
+                    paRes.diagnostics(),
+                    List.of(),
+                    paRes.errorCode());
+        }
+
+        EkycDecisionEngine.DecisionOutcome preOutcome = decisionEngine.evaluatePreChecks(paRes, camRes);
+        if (preOutcome != null) {
+            sessionService.recordFailure(userId);
+            sessionService.updateSessionOutcome(body.getSessionId(), "FAILED", preOutcome.errorCode());
+            recordAudit(body.getSessionId(), null, userId, userId, "ROLE_USER", "ONBOARDING_REJECTED",
+                    Map.of("errorCode", preOutcome.errorCode()), List.of(), ipAddress);
+            int latencyMs = (int) (System.currentTimeMillis() - tStart);
+            metricsRecorder.recordVerify(preOutcome.decision(), latencyMs, preOutcome.errorCode(), false);
+            return VerifyResultResponse.builder()
+                    .sessionId(body.getSessionId())
+                    .liveness(Map.of())
+                    .faceMatch(Map.of())
+                    .decision(preOutcome.decision())
+                    .latencyMs(latencyMs)
+                    .errorCode(preOutcome.errorCode())
+                    .errorMessage(preOutcome.errorMessage())
+                    .retryStep(preOutcome.retryStep())
+                    .modelVersions(List.of())
+                    .build();
+        }
+
         List<ImageSource> auxSources = auxBytes.stream().map(ImageSource::fromBytes).toList();
         AiInferencePort.LivenessResult livenessRes = aiInference.checkLiveness(
                 body.getSessionId() + ":liv",
@@ -173,7 +233,7 @@ public class EkycOrchestrationService {
         boolean clientChallengesOk = decisionEngine.challengesSatisfied(
                 consumed.challenges(), inner.get("challengesCompleted"));
         EkycDecisionEngine.DecisionOutcome outcome = decisionEngine.evaluateOnboarding(
-                livenessRes, matchRes, expired, clientChallengesOk);
+                livenessRes, matchRes, expired, clientChallengesOk, paRes, camRes);
 
         String decision = outcome.decision();
         String errorCode = outcome.errorCode();
@@ -187,10 +247,6 @@ public class EkycOrchestrationService {
                     Map.of("errorCode", errorCode != null ? errorCode : ""), combinedModels, ipAddress);
         } else {
             sessionService.resetFailure(userId);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> nfcData = inner.get("nfcData") instanceof Map<?, ?> m
-                    ? (Map<String, Object>) m
-                    : null;
             String realDocNum = resolveRealDocumentNumber(asString(inner.get("documentNumber")), nfcData);
 
             if (realDocNum != null && applicationRepository
@@ -286,6 +342,41 @@ public class EkycOrchestrationService {
         byte[] selfieBytes = decodeRequiredImage(inner.get("selfie"), "selfie");
         List<byte[]> auxBytes = decodeAuxFrames(inner.get("auxFrames"));
 
+        @SuppressWarnings("unchecked")
+        Map<String, Object> cameraAttestation = inner.get("cameraAttestation") instanceof Map<?, ?> m
+                ? (Map<String, Object>) m
+                : null;
+        CameraAttestationPort.CameraAttestationResult camRes =
+                cameraAttestationPort.validate(cameraAttestation, auxBytes.size(), "TRANSACTION_QD2345");
+        if (camRes.status() != CameraAttestationPort.Status.SKIPPED) {
+            saveStepResult(body.getSessionId(), null, "CAMERA_ATTESTATION",
+                    camRes.passed() ? "PASSED" : "FAILED",
+                    0,
+                    camRes.diagnostics(),
+                    List.of(),
+                    camRes.errorCode());
+        }
+        EkycDecisionEngine.DecisionOutcome preOutcome = decisionEngine.evaluatePreChecks(null, camRes);
+        if (preOutcome != null) {
+            sessionService.recordFailure(userId);
+            sessionService.updateSessionOutcome(body.getSessionId(), "FAILED", "QD2345_REJECTED");
+            recordAudit(body.getSessionId(), null, userId, userId, "ROLE_USER", "QD2345_REJECTED",
+                    Map.of("decision", preOutcome.decision(), "errorCode", preOutcome.errorCode()), List.of(), ipAddress);
+            int latencyMs = (int) (System.currentTimeMillis() - tStart);
+            metricsRecorder.recordVerify(preOutcome.decision(), latencyMs, preOutcome.errorCode(), false);
+            return VerifyResultResponse.builder()
+                    .sessionId(body.getSessionId())
+                    .liveness(Map.of())
+                    .faceMatch(Map.of("matched", false, "threshold", properties.getFaceMatchThreshold()))
+                    .decision(preOutcome.decision())
+                    .latencyMs(latencyMs)
+                    .errorCode(preOutcome.errorCode())
+                    .errorMessage(preOutcome.errorMessage())
+                    .retryStep(preOutcome.retryStep())
+                    .modelVersions(List.of())
+                    .build();
+        }
+
         List<Double> storedEmbedding = resolveOrBackfillEmbedding(userId, body.getSessionId());
         if (storedEmbedding == null || storedEmbedding.isEmpty()) {
             int latencyMs = (int) (System.currentTimeMillis() - tStart);
@@ -324,7 +415,7 @@ public class EkycOrchestrationService {
         boolean clientChallengesOk = decisionEngine.challengesSatisfied(
                 consumed.challenges(), inner.get("challengesCompleted"));
         EkycDecisionEngine.DecisionOutcome outcome = decisionEngine.evaluateTransactionFaceVerify(
-                livenessRes, matchRes, clientChallengesOk);
+                livenessRes, matchRes, clientChallengesOk, camRes);
 
         String biometricProof = null;
         if ("APPROVED".equals(outcome.decision())) {
