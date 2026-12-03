@@ -1,8 +1,8 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/presentation/screens/profile_ekyc/ekyc_screens.dart';
+import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
 
 void main() {
   group('EKycScreen Step-by-Step Flow Tests', () {
@@ -96,7 +96,7 @@ void main() {
       expect(find.text('Xác Thực eKYC (Bước 2/3)'), findsOneWidget);
 
       // Tap Back button in AppBar
-      await tester.tap(find.byIcon(CupertinoIcons.chevron_back));
+      await tester.tap(find.byType(GlassBackButton));
       await tester.pumpAndSettle();
 
       // Should be back to Step 1

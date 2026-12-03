@@ -45,6 +45,7 @@ class _EKycScreenState extends State<EKycScreen> {
   Uint8List? _selfieBytes;
   List<Uint8List> _auxFrames = const [];
   List<String> _completedChallenges = const [];
+  Map<String, dynamic>? _cameraAttestation;
   EkycSession? _pendingSession;
 
   // Dữ liệu chip NFC thật (DG1/DG2/DG13) & OCR mặt trước/mặt sau
@@ -317,13 +318,15 @@ class _EKycScreenState extends State<EKycScreen> {
                 challenges: activeSession!.challenges.isNotEmpty
                     ? activeSession.challenges
                     : null,
-                onCompletedWithDetails: (bestFrame, auxFrames, completedChallenges) async {
+                onCompletedWithAttestation: (bestFrame, auxFrames,
+                    completedChallenges, cameraAttestation) async {
                   if (closed) return;
                   final b = await bestFrame.readAsBytes();
                   close({
                     'selfie': b,
                     'auxFrames': auxFrames,
                     'challenges': completedChallenges,
+                    'cameraAttestation': cameraAttestation,
                   });
                 },
                 onCancel: close,
@@ -341,6 +344,7 @@ class _EKycScreenState extends State<EKycScreen> {
         _selfieBytes = bytes;
         _auxFrames = (captureResult['auxFrames'] as List<Uint8List>?) ?? const [];
         _completedChallenges = (captureResult['challenges'] as List<String>?) ?? const [];
+        _cameraAttestation = captureResult['cameraAttestation'] as Map<String, dynamic>?;
       });
       await _runVerification(bytes);
     }
@@ -411,6 +415,8 @@ class _EKycScreenState extends State<EKycScreen> {
         auxFrames: _auxFrames,
         challengesCompleted: _completedChallenges,
         nfcData: nfcData,
+        paEvidence: _chipData?.paEvidence,
+        cameraAttestation: _cameraAttestation,
       );
 
       if (!mounted) return;
