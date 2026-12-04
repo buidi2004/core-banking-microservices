@@ -17,6 +17,7 @@ class RealtimeNotificationService {
   StompClient? _stompClient;
   final StreamController<Map<String, dynamic>> _notificationController = StreamController<Map<String, dynamic>>.broadcast();
   final Set<String> _activeSubscribedTopics = {};
+  final Set<String> _activeSupportTickets = {};
 
   /// Chống trùng khi cùng 1 giao dịch được đẩy qua nhiều topic/consumer
   /// (wallet topic + user topic, Rabbit + Kafka). Key = txId|status|walletId.
@@ -151,6 +152,21 @@ class RealtimeNotificationService {
 
     // 3. Subscribe kênh cập nhật Banner CMS công khai để làm mới ngay khi Web Admin chỉnh sửa
     _subscribeTopic('/topic/public/promotions');
+
+    // 4. Subscribe các phiên Live Chat CSKH đang mở
+    for (final ticketId in _activeSupportTickets) {
+      _subscribeTopic(ApiConstants.supportTicketTopic(ticketId));
+    }
+  }
+
+  /// Đăng ký nhận tin nhắn 2 chiều thời gian thực cho một phiên CSKH Live Chat (Elixir Phoenix PubSub)
+  void subscribeSupportTicket(String ticketId) {
+    if (ticketId.isEmpty) return;
+    _activeSupportTickets.add(ticketId);
+    final topic = ApiConstants.supportTicketTopic(ticketId);
+    if (_stompClient != null && _stompClient!.connected) {
+      _subscribeTopic(topic);
+    }
   }
 
   void _subscribeTopic(String destination) {

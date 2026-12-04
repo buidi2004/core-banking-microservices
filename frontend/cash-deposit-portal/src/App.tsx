@@ -24,7 +24,11 @@ import { CardManagement } from './components/CardManagement';
 import { ReconciliationManagement } from './components/ReconciliationManagement';
 import { RiskLimitManagement } from './components/RiskLimitManagement';
 import { BannerManagement } from './components/BannerManagement';
-import { Wallet, FileText, Scale, Users, PiggyBank, Headphones, ShieldAlert, ShieldCheck, UserCheck, ScrollText, Layers, X, AlertCircle, CreditCard, FileSpreadsheet, Megaphone } from 'lucide-react';
+import { RemittanceManagement } from './components/RemittanceManagement';
+import { LifestyleVasManagement } from './components/LifestyleVasManagement';
+import { CryptoSigningManagement } from './components/CryptoSigningManagement';
+import { ChatbotManagement } from './components/ChatbotManagement';
+import { Wallet, FileText, Scale, Users, PiggyBank, Headphones, ShieldAlert, ShieldCheck, UserCheck, ScrollText, Layers, X, AlertCircle, CreditCard, FileSpreadsheet, Megaphone, Globe, Plane, KeyRound, Bot } from 'lucide-react';
 import { realtimeNotificationManager, RealtimeNotification } from './realtime';
 import { formatCurrency } from './utils';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
@@ -85,6 +89,7 @@ export default function App() {
   const [rejectDepositId, setRejectDepositId] = useState<string | null>(null);
   const [isOnlineBackend, setIsOnlineBackend] = useState<boolean>(false);
   const [backendVaultSummary, setBackendVaultSummary] = useState<VaultSummary | null>(null);
+  const [backendCashSummary, setBackendCashSummary] = useState<LedgerBalance | null>(null);
   const [liveToast, setLiveToast] = useState<AppToast | null>(null);
 
   const [currentTime, setCurrentTime] = useState<string>(() => new Date().toLocaleTimeString('vi-VN'));
@@ -128,6 +133,17 @@ export default function App() {
       if (vault) {
         setBackendVaultSummary(vault);
         setIsOnlineBackend(true);
+      }
+
+      if (typeof ApiService.fetchLedgerCashSummary === 'function') {
+        const cashSum = await ApiService.fetchLedgerCashSummary(currentStaff);
+        if (cashSum) {
+          setBackendCashSummary({
+            debit1011: cashSum.debit1011,
+            credit4211: cashSum.credit4211,
+            delta: cashSum.delta,
+          });
+        }
       }
 
       // 2. Tải danh sách nạp quầy từ Backend
@@ -231,9 +247,10 @@ export default function App() {
   }, [backendVaultSummary, deposits]);
 
   const ledgerBalance = useMemo<LedgerBalance>(() => {
+    if (backendCashSummary) return backendCashSummary;
     const total = vaultSummary.totalCashIn;
     return { debit1011: total, credit4211: total, delta: 0 };
-  }, [vaultSummary.totalCashIn]);
+  }, [backendCashSummary, vaultSummary.totalCashIn]);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -247,6 +264,12 @@ export default function App() {
       category: 'OPERATIONS' as const,
       label: 'Nạp Quầy & Chuyển Tiền',
       icon: Wallet,
+    },
+    {
+      id: 'SWIFT_FX' as const,
+      category: 'OPERATIONS' as const,
+      label: 'Quốc Tế SWIFT & FX',
+      icon: Globe,
     },
     {
       id: 'LOANS' as const,
@@ -298,6 +321,18 @@ export default function App() {
       icon: Megaphone,
     },
     {
+      id: 'LIFESTYLE_VAS' as const,
+      category: 'CUSTOMERS' as const,
+      label: 'Dịch Vụ Đối Tác VAS',
+      icon: Plane,
+    },
+    {
+      id: 'CHATBOT' as const,
+      category: 'CUSTOMERS' as const,
+      label: 'Trợ Lý AI Chatbot',
+      icon: Bot,
+    },
+    {
       id: 'AML' as const,
       category: 'LEDGER_GOVERNANCE' as const,
       label: 'Hồ Sơ AML / PCRT',
@@ -322,6 +357,12 @@ export default function App() {
       icon: ScrollText,
     },
     {
+      id: 'CRYPTO' as const,
+      category: 'LEDGER_GOVERNANCE' as const,
+      label: 'Chữ Ký Số & OTP',
+      icon: KeyRound,
+    },
+    {
       id: 'OPERATIONS' as const,
       category: 'LEDGER_GOVERNANCE' as const,
       label: 'Vận Hành Hệ Thống',
@@ -330,7 +371,7 @@ export default function App() {
   ], [loans]);
 
   const categories = useMemo(() => [
-    { id: 'ALL' as const, label: 'Tất cả nghiệp vụ (14)' },
+    { id: 'ALL' as const, label: 'Tất cả nghiệp vụ (18)' },
     { id: 'OPERATIONS' as const, label: 'Giao dịch quầy' },
     { id: 'LENDING' as const, label: 'Tín dụng & Tiết kiệm' },
     { id: 'CUSTOMERS' as const, label: 'Khách hàng' },
@@ -585,7 +626,12 @@ export default function App() {
               {role === 'TELLER' ? (
                 <>
                   <TellerForm onSubmit={handleCreateDeposit} accounts={accounts} currentStaff={currentStaff} />
-                  <TransferForm onTransfer={handleP2PTransfer} accounts={accounts} currentStaff={currentStaff} />
+                  <TransferForm
+                    onTransfer={handleP2PTransfer}
+                    accounts={accounts}
+                    currentStaff={currentStaff}
+                    onBatchSuccess={loadBackendData}
+                  />
                 </>
               ) : (
                 <ManagerQueue
@@ -662,6 +708,18 @@ export default function App() {
 
         {activeTab === 'BANNERS' && (
           <BannerManagement currentStaff={currentStaff} />
+        )}
+        {activeTab === 'SWIFT_FX' && (
+          <RemittanceManagement currentStaff={currentStaff} />
+        )}
+        {activeTab === 'LIFESTYLE_VAS' && (
+          <LifestyleVasManagement currentStaff={currentStaff} />
+        )}
+        {activeTab === 'CRYPTO' && (
+          <CryptoSigningManagement currentStaff={currentStaff} deposits={deposits} />
+        )}
+        {activeTab === 'CHATBOT' && (
+          <ChatbotManagement currentStaff={currentStaff} />
         )}
       {/* Modal In Biên Lai */}
       {receiptDeposit && (

@@ -7,8 +7,8 @@ services:
     image: postgres:16-alpine
     container_name: ewallet-postgres-polyglot
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "work_mem=4MB", "-c", "max_connections=200"]
-    mem_limit: 256m
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=100"]
+    mem_limit: 160m
     ports:
       - "5439:5432"
     environment:
@@ -30,11 +30,13 @@ services:
     build: ./backend/services/risk-limit-service
     container_name: ewallet-risk-limit-service
     restart: unless-stopped
-    mem_limit: 192m
+    mem_limit: 96m
     ports:
       - "8086:8086"
       - "9191:9191"
     environment:
+      GOMEMLIMIT: "48MiB"
+      GOGC: "50"
       HTTP_PORT: "8086"
       GRPC_PORT: "9191"
       DATABASE_URL: "postgres://risk_db_user:RiskDb#Secure2026!@postgres-polyglot:5432/ewallet_risk_db?sslmode=disable"
@@ -79,11 +81,13 @@ services:
     build: ./backend/services/card-service
     container_name: ewallet-card-service
     restart: unless-stopped
-    mem_limit: 192m
+    mem_limit: 96m
     ports:
       - "8087:8087"
       - "9292:9292"
     environment:
+      GOMEMLIMIT: "48MiB"
+      GOGC: "50"
       HTTP_PORT: "8087"
       GRPC_PORT: "9292"
       DATABASE_URL: "postgres://card_db_user:CardDb#Secure2026!@postgres-polyglot:5432/ewallet_card_db?sslmode=disable"
@@ -111,10 +115,13 @@ services:
     build: ./backend/services/reconciliation-service
     container_name: ewallet-reconciliation-service
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 128m
     ports:
       - "8088:8088"
     environment:
+      DOTNET_gcServer: "0"
+      DOTNET_GCHeapHardLimit: "0x4000000"
+      DOTNET_GCConserveMemory: "9"
       HTTP_PORT: "8088"
       DATABASE_URL: "postgres://reconciliation_db_user:ReconDb#Secure2026!@postgres-polyglot:5432/ewallet_reconciliation_db"
       REDIS_ADDR: "redis:6379"
@@ -140,10 +147,13 @@ services:
     build: ./backend/services/lending-service
     container_name: ewallet-lending-service
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 128m
     ports:
       - "8089:8089"
     environment:
+      DOTNET_gcServer: "0"
+      DOTNET_GCHeapHardLimit: "0x4000000"
+      DOTNET_GCConserveMemory: "9"
       HTTP_PORT: "8089"
       DATABASE_URL: "postgres://lending_db_user:LendingDb#Secure2026!@postgres-polyglot:5432/ewallet_lending_db"
       KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"

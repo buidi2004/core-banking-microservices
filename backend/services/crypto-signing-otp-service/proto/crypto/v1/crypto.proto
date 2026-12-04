@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package crypto.v1;
+
+option go_package = "github.com/senhong/core-banking/contracts/gen/go/crypto/v1;cryptov1";
+option java_multiple_files = true;
+option java_package = "com.fintech.contracts.crypto.v1";
+option java_outer_classname = "CryptoSigningProto";
+option csharp_namespace = "Fintech.Contracts.Crypto.V1";
+
+service CryptoSigningService {
+  rpc GenerateSmartOtp(GenerateSmartOtpRequest) returns (GenerateSmartOtpResponse);
+  rpc VerifySmartOtp(VerifySmartOtpRequest) returns (VerifySmartOtpResponse);
+  rpc SignPayload(SignPayloadRequest) returns (SignPayloadResponse);
+  rpc VerifySignature(VerifySignatureRequest) returns (VerifySignatureResponse);
+  rpc SignTransactionReceipt(SignReceiptRequest) returns (SignReceiptResponse);
+}
+
+message GenerateSmartOtpRequest {
+  string user_id = 1;
+  string device_id = 2;
+  string smart_otp_pin = 3;
+  string transaction_challenge = 4;
+  bool biometric_verified = 5;
+}
+
+message GenerateSmartOtpResponse {
+  bool success = 1;
+  string otp_code = 2;
+  int32 remaining_seconds = 3;
+  int64 server_epoch_ms = 4;
+  string challenge_id = 5;
+  string error_code = 6;
+  string message = 7;
+}
+
+message VerifySmartOtpRequest {
+  string user_id = 1;
+  string otp_code = 2;
+  string transaction_challenge = 3;
+  string challenge_id = 4;
+}
+
+message VerifySmartOtpResponse {
+  bool valid = 1;
+  string error_code = 2;
+  string message = 3;
+  string verified_token = 4;
+}
+
+message SignPayloadRequest {
+  string user_id = 1;
+  string entity_type = 2;
+  string entity_id = 3;
+  string payload_text = 4;
+  int64 amount_vnd = 5;
+  string smart_otp_code = 6;
+}
+
+message SignPayloadResponse {
+  bool success = 1;
+  string log_id = 2;
+  string algorithm = 3;
+  string payload_sha256 = 4;
+  string signature_base64 = 5;
+  string certificate_serial = 6;
+  string signed_at = 7;
+  string message = 8;
+}
+
+message VerifySignatureRequest {
+  string payload_text = 1;
+  string signature_base64 = 2;
+  string public_key_base64 = 3;
+  string certificate_serial = 4;
+}
+
+message VerifySignatureResponse {
+  bool valid = 1;
+  string payload_sha256 = 2;
+  string algorithm = 3;
+  string message = 4;
+}
+
+message SignReceiptRequest {
+  string user_id = 1;
+  string transaction_id = 2;
+  string transaction_code = 3;
+  int64 amount_vnd = 4;
+  string currency = 5;
+  string tx_type = 6;
+  string source_wallet_id = 7;
+  string target_wallet_id = 8;
+  string note = 9;
+  string occurred_at = 10;
+}
+
+message SignReceiptResponse {
+  bool success = 1;
+  string log_id = 2;
+  string payload_sha256 = 3;
+  string signature_base64 = 4;
+  string certificate_serial = 5;
+  bytes signed_pdf = 6;
+}

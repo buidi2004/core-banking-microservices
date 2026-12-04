@@ -29,6 +29,9 @@ public class NotificationKafkaConsumer {
             DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
     public static final String TOPIC_CASH_DEPOSIT_COMPLETED = "banking.cash.deposit-completed.v1";
+    public static final String TOPIC_CARD_AUTHORIZED = "banking.card.authorized.v1";
+    public static final String TOPIC_CARD_DECLINED = "banking.card.declined.v1";
+    public static final String TOPIC_CARD_STATUS_CHANGED = "banking.card.status-changed.v1";
 
     private final NotificationConsumer notificationConsumer;
     private final ObjectMapper objectMapper;
@@ -110,7 +113,8 @@ public class NotificationKafkaConsumer {
             topics = {
                     KafkaTopicConstants.TOPIC_PAYMENT_TRANSACTION_LIFECYCLE,
                     KafkaTopicConstants.TOPIC_WALLET_BALANCE_CHANGED,
-                    TOPIC_CASH_DEPOSIT_COMPLETED
+                    TOPIC_CASH_DEPOSIT_COMPLETED,
+                    TOPIC_CARD_AUTHORIZED
             },
             groupId = KafkaConsumerConfig.CONSUMER_GROUP_ID,
             containerFactory = KafkaConsumerConfig.LISTENER_CONTAINER_FACTORY)
@@ -129,6 +133,75 @@ public class NotificationKafkaConsumer {
             log.error("Failed to process Kafka notification event: topic={} key={} payload={}",
                     record.topic(), record.key(), record.value(), e);
             throw e;
+        } finally {
+            acknowledgment.acknowledge();
+        }
+    }
+
+    @KafkaListener(
+            topics = {TOPIC_CARD_DECLINED, TOPIC_CARD_STATUS_CHANGED},
+            groupId = KafkaConsumerConfig.CONSUMER_GROUP_ID,
+            containerFactory = KafkaConsumerConfig.LISTENER_CONTAINER_FACTORY)
+    public void onCardAlertEvent(ConsumerRecord<String, String> record, Acknowledgment acknowledgment) {
+        try {
+            if (webSocketNotifier == null || record.value() == null || record.value().isBlank()) {
+                return;
+            }
+            JsonNode root = objectMapper.readTree(record.value());
+            JsonNode node = root.hasNonNull("payload") ? root.get("payload") : root;
+            if (node != null && node.isTextual()) {
+                node = objectMapper.readTree(node.asText());
+            }
+            if (node == null) return;
+
+            String userId = node.path("userId").asText("");
+            String cardId = node.path("cardId").asText(record.key() != null ? record.key() : "");
+            String nowStr = TIME_FORMATTER.format(Instant.now());
+
+            String type;
+            String status;
+            String title;
+            String body;
+            if (TOPIC_CARD_DECLINED.equals(record.topic())) {
+                type = "CARD_DECLINED";
+                status = "DECLINED";
+                String reason = node.path("declineReason").asText("Giao dịch thẻ bị từ chối");
+                String amountStr = node.path("amountVnd").asText("0");
+                title = "Giao dịch thẻ bị từ chối";
+                body = "Thẻ " + node.path("maskedPan").asText(cardId) + " từ chối " + amountStr + " VND: " + reason;
+            } else {
+                type = "CARD_STATUS_CHANGED";
+                status = node.path("newStatus").asText("UPDATED");
+                title = "Cập nhật trạng thái thẻ";
+                body = "Thẻ " + cardId + " đã chuyển trạng thái từ "
+                        + node.path("previousStatus").asText("-") + " sang " + status;
+            }
+
+            NotificationPayload payload = new NotificationPayload(
+                    node.path("authorizationId").asText("CARD-" + cardId),
+                    root.path("eventId").asText(cardId),
+                    type,
+                    status,
+                    cardId,
+                    BigDecimal.ZERO,
+                    "VND",
+                    BigDecimal.ZERO,
+                    "VND",
+                    nowStr,
+                    body,
+                    title,
+                    body,
+                    cardId,
+                    null,
+                    BigDecimal.ZERO,
+                    nowStr
+            );
+            webSocketNotifier.pushToAdmin(payload);
+            if (!userId.isBlank()) {
+                webSocketNotifier.pushToUser(userId, payload);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to process card alert topic={} key={}: {}", record.topic(), record.key(), e.getMessage());
         } finally {
             acknowledgment.acknowledge();
         }
@@ -159,6 +232,12 @@ public class NotificationKafkaConsumer {
             // 2. Xử lý sự kiện biến động số dư ví từ Wallet Service (WalletBalanceChangedPayload)
             if (eventNode != null && eventNode.has("changeAmount") && eventNode.has("walletId")) {
                 return parseWalletBalanceChanged(eventNode, root);
+            }
+
+            // 2.5. Xử lý sự kiện cấp phép chi tiêu thẻ từ card-service (Go :8087)
+            if (TOPIC_CARD_AUTHORIZED.equals(topic)
+                    || (eventNode != null && eventNode.has("authorizationId") && eventNode.has("cardId"))) {
+                return parseCardAuthorizedEvent(eventNode, root);
             }
 
             // 3. Xử lý chuẩn TransactionEvent từ Payment Lifecycle (Outbox Relay)
@@ -257,6 +336,35 @@ public class NotificationKafkaConsumer {
             tx.setTargetWalletId(walletId);
             tx.setTargetBalanceAfter(newBalance);
         }
+        return tx;
+    }
+
+    private TransactionEvent parseCardAuthorizedEvent(JsonNode node, JsonNode root) {
+        if (node == null || !node.path("approved").asBoolean(true)) {
+            return null;
+        }
+        TransactionEvent tx = new TransactionEvent();
+        String eventId = root.hasNonNull("eventId") ? root.get("eventId").asText() : UUID.randomUUID().toString();
+        String authId = node.path("authorizationId").asText("CARD-" + UUID.randomUUID());
+        String cardId = node.path("cardId").asText("");
+        String reservationId = node.path("walletReservationId").asText("");
+        String sourceAccount = !reservationId.isBlank() ? reservationId : cardId;
+        String userId = node.path("userId").asText("");
+        BigDecimal amt = new BigDecimal(node.path("amountVnd").asText("0")).abs();
+        String merchant = node.path("merchantId").asText("");
+        String maskedPan = node.path("maskedPan").asText(cardId);
+
+        tx.setEventId(eventId);
+        tx.setTransactionId(authId);
+        tx.setType("CARD_PAYMENT");
+        tx.setStatus("SUCCESS");
+        tx.setSourceWalletId(sourceAccount);
+        tx.setSourceUserId(userId);
+        tx.setAmount(amt);
+        tx.setFeeAmount(BigDecimal.ZERO);
+        tx.setCurrency(node.path("currency").asText("VND"));
+        tx.setNote("Thanh toán thẻ " + maskedPan + (!merchant.isBlank() ? " tại " + merchant : ""));
+        tx.setOccurredAt(Instant.now());
         return tx;
     }
 }

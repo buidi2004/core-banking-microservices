@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,10 +6,16 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/constants/api_constants.dart';
+import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/network/dio_client.dart';
+import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
+import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/chat_icon_mapper.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
 import '../../widgets/glass_back_button.dart';
@@ -27,6 +34,12 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   bool _isAgentTyping = false;
   bool _showAssistantNotice = true;
+  bool _isLiveAgentMode = false;
+  bool _isConnectingLiveAgent = false;
+  String? _liveTicketId;
+  StreamSubscription<Map<String, dynamic>>? _liveWsSub;
+  Timer? _livePollTimer;
+  final Set<String> _seenLiveMsgIds = {};
 
   // Thông số quang học đồng bộ 100% với GlassTabBar.bottom ở MainTabsScreen
   // (Apple Glass.clear: giữ nguyên khúc xạ paraxial + viền Fresnel/rim của ios26Light).
@@ -40,6 +53,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
 
   @override
   void dispose() {
+    _liveWsSub?.cancel();
+    _livePollTimer?.cancel();
     _msgCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -68,6 +83,119 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     'Cách mở thẻ Visa miễn phí',
   ];
 
+  Future<void> _connectToLiveAgent() async {
+    if (_isConnectingLiveAgent || _isLiveAgentMode) return;
+    if (!BackendCapabilities.liveChatRealtime) return;
+    setState(() => _isConnectingLiveAgent = true);
+    try {
+      final historyPayload = _messages
+          .map((m) => <String, dynamic>{
+                'role': m['sender'] == 'user' ? 'user' : 'assistant',
+                'content': m['text']?.toString() ?? '',
+              })
+          .toList();
+      final res = await SupportRemoteDataSource().handoverToLiveAgent(
+        subject: 'Tư vấn trực tuyến CSKH Sen Hồng',
+        history: historyPayload,
+      );
+      final ticket = res['ticket'] is Map ? Map<String, dynamic>.from(res['ticket'] as Map) : <String, dynamic>{};
+      final ticketId = ticket['id']?.toString();
+      if (ticketId == null || ticketId.isEmpty) {
+        throw Exception('Không khởi tạo được phòng chat trực tuyến');
+      }
+
+      final token = await AppSecureStorage.safeRead(AppSecureStorage.instance, key: AppConstants.keyAccessToken);
+      if (token != null && token.isNotEmpty) {
+        RealtimeNotificationService().subscribeSupportTicket(ticketId);
+        if (!RealtimeNotificationService().isConnected) {
+          unawaited(RealtimeNotificationService().connect(accessToken: token));
+        }
+      }
+
+      _liveWsSub?.cancel();
+      _liveWsSub = RealtimeNotificationService().notificationStream.listen((payload) {
+        if (!mounted || !_isLiveAgentMode) return;
+        if (payload['ticketId']?.toString() == _liveTicketId) {
+          _appendLiveMessageIfNew(payload);
+        }
+      });
+
+      _livePollTimer?.cancel();
+      _livePollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        _syncLiveTicketMessages();
+      });
+
+      if (!mounted) return;
+      final existingMsgs = res['messages'] is List ? res['messages'] as List : const [];
+      for (final m in existingMsgs) {
+        if (m is Map && m['id'] != null) {
+          _seenLiveMsgIds.add(m['id'].toString());
+        }
+      }
+      setState(() {
+        _isLiveAgentMode = true;
+        _isConnectingLiveAgent = false;
+        _liveTicketId = ticketId;
+        _messages.add({
+          'sender': 'agent',
+          'name': 'Chuyên viên CSKH (Realtime)',
+          'text': 'Đã kết nối phòng hỗ trợ trực tuyến #${ticketId.substring(0, ticketId.length.clamp(0, 8))}. Chuyên viên CSKH của Sen Hồng Bank đã nhận hồ sơ của bạn!',
+          'time': 'Vừa xong',
+        });
+      });
+      _scrollToBottom();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isConnectingLiveAgent = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text(
+              'Không thể kết nối CSKH trực tuyến: ${extractErrorMessage(e)}'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _syncLiveTicketMessages() async {
+    final tid = _liveTicketId;
+    if (tid == null || !_isLiveAgentMode) return;
+    try {
+      final detail = await SupportRemoteDataSource().getTicketDetail(tid);
+      final msgs = detail['messages'];
+      if (msgs is List) {
+        for (final m in msgs) {
+          if (m is Map) {
+            _appendLiveMessageIfNew(Map<String, dynamic>.from(m));
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _appendLiveMessageIfNew(Map<String, dynamic> raw) {
+    final msgId = raw['id']?.toString() ?? '';
+    final senderType = raw['senderType']?.toString().toUpperCase() ?? 'USER';
+    final content = raw['content']?.toString() ?? '';
+    if (content.isEmpty) return;
+    if (msgId.isNotEmpty && _seenLiveMsgIds.contains(msgId)) return;
+    if (msgId.isNotEmpty) _seenLiveMsgIds.add(msgId);
+    if (senderType == 'USER' || senderType == 'AI_BOT') return;
+
+    final now = DateTime.now();
+    final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    if (!mounted) return;
+    setState(() {
+      _messages.add({
+        'sender': 'agent',
+        'name': 'Chuyên viên CSKH Sen Hồng',
+        'text': content,
+        'time': timeStr,
+      });
+    });
+    _scrollToBottom();
+  }
+
   Future<void> _sendMessage(String text) async {
     final cleanText = text.trim();
     if (cleanText.isEmpty || _isAgentTyping) return;
@@ -82,11 +210,33 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         'text': cleanText,
         'time': timeStr,
       });
-      _isAgentTyping = true;
+      _isAgentTyping = !_isLiveAgentMode;
       _msgCtrl.clear();
     });
 
     _scrollToBottom();
+
+    if (_isLiveAgentMode && _liveTicketId != null) {
+      try {
+        final sent = await SupportRemoteDataSource().addMessage(
+          ticketId: _liveTicketId!,
+          content: cleanText,
+        );
+        if (sent['id'] != null) {
+          _seenLiveMsgIds.add(sent['id'].toString());
+        }
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.error,
+            content:
+                Text('Không gửi được tin nhắn CSKH: ${extractErrorMessage(e)}'),
+          ),
+        );
+      }
+      return;
+    }
 
     try {
       final dio = DioClient.instance.dio;
@@ -526,14 +676,36 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                           Icon(LucideIcons.info,
                               size: 15, color: tokens.brandPrimary),
                           const SizedBox(width: 8),
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              'Kênh Trợ Lý Tự Động. Kênh kết nối trực tiếp chuyên viên CSKH đang được phát triển.',
-                              style: TextStyle(
+                              _isLiveAgentMode
+                                  ? 'Đang kết nối 2 chiều với Chuyên viên CSKH (Elixir Phoenix Realtime).'
+                                  : 'Kênh Trợ Lý AI Sen Hồng. Bấm "Gặp CSKH" để chat trực tiếp thời gian thực.',
+                              style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.textSecondaryLight),
                             ),
                           ),
+                          if (!_isLiveAgentMode) ...[
+                            const SizedBox(width: 6),
+                            TextButton(
+                              onPressed: _isConnectingLiveAgent ? null : _connectToLiveAgent,
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                backgroundColor: tokens.buttonSecondaryBg,
+                              ),
+                              child: Text(
+                                _isConnectingLiveAgent ? 'Đang nối...' : 'Gặp CSKH',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: tokens.brandPrimaryText,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(width: 8),
                           GestureDetector(
                             key: const Key('dismiss_assistant_notice_button'),

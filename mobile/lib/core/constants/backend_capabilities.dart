@@ -93,10 +93,17 @@ class BackendCapabilities {
   /// BE đã cung cấp API vay tiêu dùng core banking (LoanController qua payment-service).
   static const bool loans = bool.fromEnvironment('BE_CAP_LOANS', defaultValue: true);
 
-  /// BE đã cung cấp API điện chuyển tiền quốc tế SWIFT đa ngoại tệ.
-  /// Hiện backend chưa có endpoint SWIFT — màn hình chỉ cho xem, chặn gửi lệnh.
+  /// BE đã cung cấp API điện chuyển tiền quốc tế SWIFT đa ngoại tệ (fx-remittance-service).
   static const bool internationalTransfer =
-      bool.fromEnvironment('BE_CAP_INTERNATIONAL_TRANSFER', defaultValue: false);
+      bool.fromEnvironment('BE_CAP_INTERNATIONAL_TRANSFER', defaultValue: true);
+
+  /// BE đã cung cấp Rust crypto-signing-otp-service (/crypto/smart-otp/*, /crypto/pki/*, /crypto/receipts/*/sign).
+  static const bool cryptoSigning =
+      bool.fromEnvironment('BE_CAP_CRYPTO_SIGNING', defaultValue: true);
+
+  /// BE đã cung cấp Elixir Phoenix realtime-chat-presence-service (/live-chat/*, /ws-chat, /ws-native).
+  static const bool liveChatRealtime =
+      bool.fromEnvironment('BE_CAP_LIVE_CHAT', defaultValue: true);
 
   // ---------------------------------------------------------------------------
   // Tra cứu endpoint theo đường dẫn (W3 — một nơi quyết định duy nhất)

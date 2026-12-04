@@ -42,5 +42,11 @@ public class TransferRequest {
 
     @JsonAlias({"biometricToken", "biometric_token", "faceToken", "face_token"})
     private String biometricToken;
+
+    @JsonAlias({"smartOtpCode", "smart_otp_code", "otpCode"})
+    private String smartOtpCode;
+
+    @JsonAlias({"pkiSignature", "pki_signature"})
+    private String pkiSignature;
 }
 

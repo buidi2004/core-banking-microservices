@@ -4,6 +4,11 @@
 # ==============================================================================
 server:
   port: 8083
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 32
+    accept-count: 50
 
 internal:
   api:
@@ -33,6 +38,8 @@ risk:
 spring:
   application:
     name: payment-service
+  jmx:
+    enabled: false
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/ewallet_payment_db
     username: ${DB_USER:payment_db_user}
@@ -40,8 +47,9 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       pool-name: PaymentHikariPool
-      maximum-pool-size: 30
-      minimum-idle: 5
+      maximum-pool-size: 20
+      minimum-idle: 2
+      idle-timeout: 120000
       connection-timeout: 10000
       leak-detection-threshold: 30000
   jpa:

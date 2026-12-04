@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/lifestyle_vas_remote_datasource.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -21,8 +23,8 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
 
   int _serviceType = 0; // 0: BHXH tự nguyện, 1: BHYT hộ gia đình
   int _durationMonths = 3; // 1, 3, 6, 12 tháng
-  int _monthlyIncome = 2500000; // Mức thu nhập lựa chọn đóng BHXH
-  int _subsidyRate = 10; // 10% đối tượng khác, 25% cận nghèo, 30% hộ nghèo
+  final int _monthlyIncome = 2500000; // Mức thu nhập lựa chọn đóng BHXH
+  final int _subsidyRate = 10; // 10% đối tượng khác, 25% cận nghèo, 30% hộ nghèo
   String _selectedProvince = 'TP. Hồ Chí Minh';
 
   final List<String> _provinces = const [
@@ -73,7 +75,11 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
+      builder: (ctx) {
+        bool isPaying = false;
+        String? errorText;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -135,6 +141,13 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                 ],
               ),
             ),
+            if (errorText != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                errorText!,
+                style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ],
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
@@ -145,24 +158,53 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  context.pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Thanh toán thành công phí $title cho mã ${_bhxhCodeCtrl.text}! Biên lai đã được lưu trữ.'),
-                      backgroundColor: const Color(0xFF14B885),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                child: const Text('Thanh toán ngay qua Ví Sen Hồng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                onPressed: isPaying
+                    ? null
+                    : () async {
+                        setModalState(() {
+                          isPaying = true;
+                          errorText = null;
+                        });
+                        try {
+                          final res = await LifestyleVasRemoteDataSource().payInsurance(
+                            serviceType: _serviceType,
+                            monthlyIncome: _monthlyIncome,
+                            durationMonths: _durationMonths,
+                            subsidyRate: _subsidyRate,
+                            bhxhCode: _bhxhCodeCtrl.text,
+                            fullName: _fullNameCtrl.text,
+                            cccd: _cccdCtrl.text,
+                            province: _selectedProvince,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (!mounted) return;
+                          context.pop();
+                          final orderCode = (res['orderCode'] ?? '').toString();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Thanh toán $title thành công (Mã đơn $orderCode) cho mã ${_bhxhCodeCtrl.text}!'),
+                              backgroundColor: const Color(0xFF14B885),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setModalState(() {
+                              isPaying = false;
+                              errorText = extractErrorMessage(e);
+                            });
+                          }
+                        }
+                      },
+                child: Text(isPaying ? 'Đang gạch nợ BHXH...' : 'Thanh toán ngay qua Ví Sen Hồng', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               ),
             ),
             const SizedBox(height: 16),
           ],
         ),
       ),
+        );
+      },
     );
   }
 

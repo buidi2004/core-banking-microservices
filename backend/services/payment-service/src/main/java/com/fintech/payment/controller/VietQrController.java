@@ -28,10 +28,10 @@ public class VietQrController {
     public ResponseEntity<ApiResponse<VietQrDecodeResponse>> decodeVietQr(
             @RequestBody(required = false) VietQrDecodeRequest request,
             @RequestParam(required = false) String qrString,
-            @RequestParam(required = false) String qrText) {
-        String raw = (request != null && request.getQrString() != null)
-                ? request.getQrString()
-                : (qrString != null && !qrString.isBlank() ? qrString : qrText);
+            @RequestParam(required = false) String qrText,
+            @RequestParam(required = false) String qrCode,
+            @RequestParam(required = false) String code) {
+        String raw = VietQrDecodeRequest.resolveRaw(request, qrString, qrText, qrCode, code);
         if (raw == null || raw.isBlank()) {
             return ResponseEntity.badRequest().body(ApiResponse.<VietQrDecodeResponse>builder()
                     .success(false)

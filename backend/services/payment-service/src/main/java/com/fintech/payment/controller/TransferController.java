@@ -3,10 +3,13 @@ package com.fintech.payment.controller;
 import com.fintech.payment.dto.*;
 import com.fintech.payment.saga.PaymentSagaOrchestrator;
 import com.fintech.payment.saga.SagaContext;
+import com.fintech.payment.security.CryptoVerificationClient;
 import com.fintech.payment.security.PinTokenValidator;
 import com.fintech.payment.repository.TransactionRepository;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +23,9 @@ public class TransferController {
     private final PinTokenValidator pinTokenValidator;
     private final TransactionRepository transactionRepository;
     private final com.fintech.payment.service.BatchTransferService batchTransferService;
+    private CryptoVerificationClient cryptoVerificationClient;
+    @Value("${crypto.high-value.enforce:false}")
+    private boolean enforceSmartOtpForHighValue;
 
     public TransferController(PaymentSagaOrchestrator sagaOrchestrator,
                               PinTokenValidator pinTokenValidator,
@@ -31,6 +37,11 @@ public class TransferController {
         this.batchTransferService = batchTransferService;
     }
 
+    @Autowired(required = false)
+    public void setCryptoVerificationClient(CryptoVerificationClient cryptoVerificationClient) {
+        this.cryptoVerificationClient = cryptoVerificationClient;
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<TransferResponse>> p2pTransfer(
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
@@ -38,6 +49,7 @@ public class TransferController {
             @RequestHeader(value = "X-User-Roles", required = false) String headerRoles,
             @RequestHeader(value = "X-Pin-Token", required = false) String headerPinToken,
             @RequestHeader(value = "X-Biometric-Token", required = false) String headerBiometricToken,
+            @RequestHeader(value = "X-Smart-Otp", required = false) String headerSmartOtp,
             @Valid @RequestBody TransferRequest request) {
 
         if (headerUserId == null || headerUserId.isBlank()) {
@@ -106,16 +118,48 @@ public class TransferController {
             }
         }
 
-        // Xác thực pinToken: bắt buộc đối với khách hàng cá nhân (!isStaff)
+        // Xác thực Smart OTP qua crypto-signing-otp-service (khi truyền mã hoặc bật QĐ 2345 >500M)
+        String smartOtp = (request.getSmartOtpCode() != null && !request.getSmartOtpCode().isBlank())
+                ? request.getSmartOtpCode().trim()
+                : (headerSmartOtp != null && !headerSmartOtp.isBlank() ? headerSmartOtp.trim() : null);
+
+        boolean smartOtpVerified = false;
+        if (!isStaff && smartOtp != null) {
+            if (cryptoVerificationClient == null) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error("CRYPTO_SERVICE_UNAVAILABLE",
+                                "Dịch vụ xác thực Smart OTP chưa được cấu hình"));
+            }
+            String challenge = targetUserId + ":" + (request.getAmount() != null ? request.getAmount() : 0L);
+            CryptoVerificationClient.SmartOtpVerifyResult otpRes =
+                    cryptoVerificationClient.verifySmartOtp(sourceUserId, smartOtp, challenge);
+            if (!otpRes.valid()) {
+                log.warn("Smart OTP bị từ chối cho sourceUserId={} code={} msg={}",
+                        sourceUserId, otpRes.errorCode(), otpRes.message());
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error(
+                                otpRes.errorCode() != null ? otpRes.errorCode() : "INVALID_OTP",
+                                otpRes.message() != null ? otpRes.message() : "Mã Smart OTP không hợp lệ"));
+            }
+            smartOtpVerified = true;
+        } else if (!isStaff && enforceSmartOtpForHighValue
+                && request.getAmount() != null && request.getAmount() >= 500_000_000L) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error("SMART_OTP_REQUIRED",
+                            "Giao dịch từ 500.000.000 VND trở lên yêu cầu xác thực Smart OTP (crypto-signing-otp-service)"));
+        }
+
+        // Xác thực pinToken: bắt buộc đối với khách hàng cá nhân (!isStaff) trừ khi đã xác thực Smart OTP
         if (!isStaff) {
-            if (pinToken == null || pinToken.isBlank()) {
+            if (pinToken != null && !pinToken.isBlank()) {
+                if (!pinTokenValidator.validatePinToken(pinToken, sourceUserId)) {
+                    log.warn("Chuyển tiền P2P bị từ chối: pinToken không hợp lệ cho sourceUserId={}", sourceUserId);
+                    ApiResponse<TransferResponse> err = ApiResponse.error("INVALID_PIN_TOKEN", "Mã xác thực giao dịch (PIN) không hợp lệ hoặc đã hết hạn");
+                    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
+                }
+            } else if (!smartOtpVerified) {
                 log.warn("Chuyển tiền P2P bị từ chối: thiếu pinToken cho sourceUserId={}", sourceUserId);
                 ApiResponse<TransferResponse> err = ApiResponse.error("MISSING_PIN_TOKEN", "Mã xác thực giao dịch (PIN) là bắt buộc");
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
-            }
-            if (!pinTokenValidator.validatePinToken(pinToken, sourceUserId)) {
-                log.warn("Chuyển tiền P2P bị từ chối: pinToken không hợp lệ cho sourceUserId={}", sourceUserId);
-                ApiResponse<TransferResponse> err = ApiResponse.error("INVALID_PIN_TOKEN", "Mã xác thực giao dịch (PIN) không hợp lệ hoặc đã hết hạn");
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
             }
         } else if (pinToken != null && !pinToken.isBlank()) {

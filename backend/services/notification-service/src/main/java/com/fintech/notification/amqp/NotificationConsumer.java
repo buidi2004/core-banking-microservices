@@ -318,6 +318,35 @@ public class NotificationConsumer {
                 return "Nạp tiền điện thoại";
             case "OVERDRAFT_LIMIT":
                 return "Cấp hạn mức thấu chi";
+            case "LOAN_DISBURSEMENT":
+                return "Giải ngân khoản vay";
+            case "LOAN_REPAYMENT":
+            case "LOAN_EARLY_SETTLEMENT":
+                return "Thanh toán khoản vay";
+            case "SWIFT_TRANSFER":
+                return "Chuyển tiền quốc tế SWIFT";
+            case "SWIFT_REFUND":
+            case "SWIFT_COMPENSATION_REFUND":
+                return "Hoàn tiền chuyển quốc tế";
+            case "VAS_FLIGHT":
+                return "Đặt vé máy bay";
+            case "VAS_INSURANCE":
+                return "Đóng BHXH / BHYT";
+            case "VAS_TELCO":
+                return "Nạp data / điện thoại";
+            case "VAS_GAMECARD":
+                return "Mua thẻ giải trí";
+            case "VAS_REFUND":
+                return "Hoàn tiền dịch vụ tiện ích";
+            case "SAVINGS_DEPOSIT":
+                return "Gửi tiết kiệm";
+            case "SAVINGS_SETTLE":
+                return "Tất toán tiết kiệm";
+            case "SAVINGS_PARTIAL_WITHDRAW":
+                return "Rút gốc tiết kiệm";
+            case "CARD_PAYMENT":
+            case "CARD_AUTHORIZED":
+                return "Thanh toán thẻ";
             default:
                 return "Giao dịch";
         }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CashDeposit, LoggedInStaff, AmlTransaction } from '../types';
 import { ApiService } from '../api';
-import { formatCurrency } from '../utils';
+import { downloadBlobFile, downloadPdfFromBase64, formatCurrency } from '../utils';
 import {
   History,
   Printer,
@@ -9,6 +9,7 @@ import {
   Clock,
   XCircle,
   Download,
+  FileSignature,
   ShieldAlert,
   RefreshCw,
 } from 'lucide-react';
@@ -46,6 +47,7 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
   const [activeView, setActiveView] = useState<'STANDARD' | 'AML'>('STANDARD');
   const [searchTerm, setSearchTerm] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [signingId, setSigningId] = useState<string | null>(null);
   const [csvError, setCsvError] = useState('');
 
   // AML specific state
@@ -80,6 +82,35 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
       loadAmlTransactions(amlThreshold);
     }
   }, [activeView, amlThreshold]);
+
+  const handleDownloadSignedPdf = async (deposit: CashDeposit) => {
+    if (!staff) return;
+    setSigningId(deposit.id);
+    setCsvError('');
+    try {
+      const signed = await ApiService.signCryptoReceipt(staff, deposit.id, {
+        transactionCode: deposit.code,
+        amountVnd: Math.round(deposit.amount),
+        currency: 'VND',
+        txType: 'CASH_DEPOSIT',
+        note: deposit.note,
+        occurredAt: deposit.timestamp,
+        signerName: staff.fullName,
+      });
+      if (signed.success && signed.data?.pdfBase64) {
+        downloadPdfFromBase64(`bien-lai-ky-so-${deposit.code || deposit.id}.pdf`, signed.data.pdfBase64);
+        return;
+      }
+      const pdfRes = await ApiService.downloadSignedReceiptPdf(staff, deposit.id);
+      if (pdfRes.success && pdfRes.blob) {
+        downloadBlobFile(`bien-lai-ky-so-${deposit.code || deposit.id}.pdf`, pdfRes.blob);
+      } else {
+        setCsvError(signed.message || pdfRes.message || 'Không thể xuất biên lai PDF ký số');
+      }
+    } finally {
+      setSigningId(null);
+    }
+  };
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -307,10 +338,43 @@ export function TransactionHistory({ deposits, onReceipt, staff }: TransactionHi
                         }
                       />
                       {d.status === 'COMPLETED' ? (
-                        <Button type="button" variant="outline" size="xs" onClick={() => onReceipt(d)}>
-                          <Printer />
-                          In Phiếu
-                        </Button>
+                        <>
+                          <Button type="button" variant="outline" size="xs" onClick={() => onReceipt(d)}>
+                            <Printer />
+                            In Phiếu
+                          </Button>
+                          {staff && typeof ApiService.downloadReceiptPdf === 'function' ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={async () => {
+                                const blob = await ApiService.downloadReceiptPdf(staff, d.id);
+                                if (blob && blob.size > 0) {
+                                  downloadBlobFile(`bien-lai-${d.code || d.id}.pdf`, blob);
+                                } else {
+                                  setCsvError('Không tải được PDF biên lai chuẩn từ transaction-service.');
+                                }
+                              }}
+                            >
+                              <Download />
+                              PDF Chuẩn
+                            </Button>
+                          ) : null}
+                          {staff && typeof ApiService.signCryptoReceipt === 'function' ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => handleDownloadSignedPdf(d)}
+                              disabled={signingId === d.id}
+                              title="Ký số PKI Ed25519 và tải biên lai PDF"
+                            >
+                              <FileSignature />
+                              {signingId === d.id ? 'Đang ký...' : 'PDF Ký Số'}
+                            </Button>
+                          ) : null}
+                        </>
                       ) : null}
                     </div>
                   </TableCell>

@@ -9,6 +9,9 @@
 
 export interface RealtimeNotification {
   transactionId?: string;
+  ticketId?: string;
+  userId?: string;
+  senderType?: string;
   type?: string;
   status?: string;
   walletId?: string;

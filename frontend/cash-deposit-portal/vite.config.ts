@@ -23,6 +23,16 @@ export default defineConfig({
         ws: true,
         changeOrigin: true
       },
+      '/ws-chat': {
+        target: 'ws://127.0.0.1:8080',
+        ws: true,
+        changeOrigin: true
+      },
+      '/socket': {
+        target: 'ws://127.0.0.1:8080',
+        ws: true,
+        changeOrigin: true
+      },
       '/ws': {
         target: 'ws://127.0.0.1:8080',
         ws: true,

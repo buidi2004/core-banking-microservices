@@ -75,13 +75,14 @@ class FacePipeline:
 
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        sess_opts.intra_op_num_threads = 4
-        sess_opts.inter_op_num_threads = 2
+        sess_opts.intra_op_num_threads = 2
+        sess_opts.inter_op_num_threads = 1
         sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         sess_opts.enable_mem_pattern = True
-        sess_opts.enable_cpu_mem_arena = True
+        # Tránh giữ thêm CPU mem arena khi đang chạy trên CUDAExecutionProvider
+        sess_opts.enable_cpu_mem_arena = "CUDAExecutionProvider" not in self.providers
 
-        # Cấu hình CUDA Provider Options tối ưu cho GTX 1650 (4GB VRAM -> cấp tối đa 3GB)
+        # Cấu hình CUDA Provider Options tối ưu RAM cho GTX 1650 (4GB VRAM)
         from ..config import GPU_MEM_LIMIT_MB
         gpu_limit_bytes = str(max(1024, GPU_MEM_LIMIT_MB) * 1024 * 1024)
         provider_options = []
@@ -89,10 +90,10 @@ class FacePipeline:
             if p == "CUDAExecutionProvider":
                 provider_options.append({
                     "device_id": "0",
-                    "arena_extend_strategy": "kNextPowerOfTwo",
+                    "arena_extend_strategy": "kSameAsRequested",
                     "gpu_mem_limit": gpu_limit_bytes,
-                    "cudnn_conv_algo_search": "EXHAUSTIVE",
-                    "cudnn_conv_use_max_workspace": "1",
+                    "cudnn_conv_algo_search": "HEURISTIC",
+                    "cudnn_conv_use_max_workspace": "0",
                     "do_copy_in_default_stream": "1",
                 })
             else:

@@ -1,4 +1,4 @@
-import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, CreateCustomerPayload, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod, CustomerDetail, CicDebtReport, AdminCardRecord, ReconciliationRunRecord, ReconciliationBreakRecord, RiskRuleRecord, RiskLimitPolicyRecord, RiskDecisionRecord, PromoBannerCampaign, PromoBannerPayload, BannerPresetsResponse, BannerMediaUploadResult, BannerStatusFilter } from './types';
+import { CashDeposit, LoggedInStaff, LoanApplication, VaultSummary, AdminAccount, LedgerReconciliation, LedgerJournalEntry, KycApplication, CreateCustomerPayload, AdminSavingsAccount, SupportTicket, TicketMessage, AmlTransaction, AmlReportResponse, DisputeCase, DisputeEvent, NotificationDlqStats, NotificationProviderHealth, TestPushRequest, StaffMember, CreateStaffPayload, ResilienceDashboardData, AmlCase, AmlCaseEvent, CreateAmlCasePayload, LedgerAuditLog, AuditLogFilter, SearchMethod, CustomerDetail, CicDebtReport, AdminCardRecord, ReconciliationRunRecord, ReconciliationBreakRecord, RiskRuleRecord, RiskLimitPolicyRecord, RiskDecisionRecord, PromoBannerCampaign, PromoBannerPayload, BannerPresetsResponse, BannerMediaUploadResult, BannerStatusFilter, CryptoSigningLog, SmartOtpStatus, SmartOtpTimeSync, SmartOtpGenerateResult, SmartOtpVerifyResult, SignedReceiptResult, ChatbotHealth, ChatbotIngestResult, ChatHistoryMessage, ChatbotQueryResponse, EkycAiHealth, EkycAiMetrics, BatchTransferPayload, BatchTransferResponseData, CreateVaultTransferPayload, VaultTransferRecord, LedgerCashSummary, LedgerAccountRecord, EodBatchRecord, LedgerStatementPosting, LoanScheduleDetail, ReconciliationRunReport, CardIssuePayload, CardSettingsPayload, CardAuthorizePayload, CardAuthorizeResult, FxQuoteResult } from './types';
 
 const API_BASE = ''; // Proxied by Vite to http://localhost:8080
 
@@ -1369,6 +1369,8 @@ export const ApiService = {
             reason: item.reason,
             assignedTo: item.assignedTo,
             createdBy: item.createdBy,
+            riskScore: item.riskScore,
+            sourceChannel: item.sourceChannel,
             slaDueAt: item.slaDueAt,
             createdAt: item.createdAt,
             updatedAt: item.updatedAt,
@@ -2035,6 +2037,918 @@ export const ApiService = {
       };
     } catch (e: any) {
       return { success: false, message: e.message || 'Lỗi tải ảnh banner lên máy chủ' };
+    }
+  },
+
+  async fetchOverdueAmlCases(staff: LoggedInStaff | null): Promise<AmlCase[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/aml/cases/overdue`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.data)) {
+          return json.data;
+        }
+      }
+      return [];
+    } catch (e) {
+      console.error('fetchOverdueAmlCases error:', e);
+      return [];
+    }
+  },
+
+  // --- FX & SWIFT Remittance (fx-remittance-service TS :8094) ---
+  async fetchFxRates(): Promise<import('./types').FxRate[]> {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/fx/rates`);
+      if (res.ok) {
+        const json = await parseJsonSafe(res);
+        if (Array.isArray(json.data)) return json.data;
+      }
+      return [];
+    } catch (e) {
+      console.error('fetchFxRates error:', e);
+      return [];
+    }
+  },
+
+  async fetchAdminSwiftTransfers(
+    staff: LoggedInStaff | null,
+    status?: string
+  ): Promise<{ success: boolean; data: import('./types').SwiftTransfer[]; message?: string }> {
+    try {
+      const params = new URLSearchParams({ all: 'true' });
+      if (status && status !== 'ALL') params.set('status', status);
+      const res = await authFetch(`${API_BASE}/api/v1/remittance/swift?${params.toString()}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: Array.isArray(json.data) ? json.data : [],
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi kết nối fx-remittance-service' };
+    }
+  },
+
+  async settleSwiftTransfer(
+    staff: LoggedInStaff,
+    transferId: string,
+    reason: string
+  ): Promise<{ success: boolean; data?: import('./types').SwiftTransfer; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/remittance/admin/swift/${encodeURIComponent(transferId)}/settle`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ reason }),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tất toán điện SWIFT' };
+    }
+  },
+
+  async rejectSwiftTransfer(
+    staff: LoggedInStaff,
+    transferId: string,
+    reason: string
+  ): Promise<{ success: boolean; data?: import('./types').SwiftTransfer; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/remittance/admin/swift/${encodeURIComponent(transferId)}/reject`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ reason }),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: res.ok && json.success, data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi từ chối/hoàn tiền SWIFT' };
+    }
+  },
+
+  // --- Lifestyle & Partner VAS (lifestyle-vas-service PHP :8096) ---
+  async fetchVasProviders(): Promise<import('./types').VasProvider[]> {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/lifestyle/providers`);
+      if (res.ok) {
+        const json = await parseJsonSafe(res);
+        if (Array.isArray(json.data)) return json.data;
+      }
+      return [];
+    } catch (e) {
+      console.error('fetchVasProviders error:', e);
+      return [];
+    }
+  },
+
+  async fetchVasProducts(): Promise<import('./types').VasProduct[]> {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/lifestyle/products`);
+      if (res.ok) {
+        const json = await parseJsonSafe(res);
+        if (Array.isArray(json.data)) return json.data;
+      }
+      return [];
+    } catch (e) {
+      console.error('fetchVasProducts error:', e);
+      return [];
+    }
+  },
+
+  async fetchAdminVasOrders(
+    staff: LoggedInStaff | null,
+    status?: string,
+    category?: string
+  ): Promise<{ success: boolean; data: import('./types').VasOrder[]; message?: string }> {
+    try {
+      const params = new URLSearchParams({ all: 'true' });
+      if (status && status !== 'ALL') params.set('status', status);
+      if (category && category !== 'ALL') params.set('category', category);
+      const res = await authFetch(`${API_BASE}/api/v1/lifestyle/orders?${params.toString()}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: Array.isArray(json.data) ? json.data : [],
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, data: [], message: e.message || 'Lỗi kết nối lifestyle-vas-service' };
+    }
+  },
+
+  // --- Elixir Realtime Chat & Presence (:8097) ---
+  async fetchLiveChatPresence(staff?: LoggedInStaff | null): Promise<{ onlineCount: number; users: any[] }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/live-chat/presence`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (res.ok) {
+        const json = await parseJsonSafe(res);
+        if (Array.isArray(json.data)) {
+          return {
+            onlineCount: json.data.length,
+            users: json.data,
+          };
+        }
+        if (json.data) {
+          return {
+            onlineCount: Number(json.data.onlineCount || 0),
+            users: Array.isArray(json.data.users) ? json.data.users : [],
+          };
+        }
+      }
+      return { onlineCount: 0, users: [] };
+    } catch {
+      return { onlineCount: 0, users: [] };
+    }
+  },
+
+  async assignSupportAgent(
+    staff: LoggedInStaff | null,
+    ticketId: string,
+    agentId?: string
+  ): Promise<{ success: boolean; data?: SupportTicket; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/support/tickets/${encodeURIComponent(ticketId)}/assign`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ agentId: agentId || staff?.id }),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (res.ok ? 'Đã tiếp nhận phiên CSKH' : `HTTP ${res.status}`),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tiếp nhận phiên CSKH' };
+    }
+  },
+
+  // --- Kotlin Savings & Wealth (:8099) ---
+  async accrueDailySavings(
+    staff: LoggedInStaff | null
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/savings/admin/accrue-daily`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        data: json.data,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : 'Đã chạy dự thu lãi tiết kiệm'),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi dự thu lãi savings-wealth-service' };
+    }
+  },
+
+  // --- Rust Crypto Signing & PKI Verification (:8098) ---
+  async fetchCryptoStatus(staff: LoggedInStaff | null): Promise<SmartOtpStatus | null> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/smart-otp/status`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.success && json.data) {
+        return json.data as SmartOtpStatus;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  async activateSmartOtp(
+    staff: LoggedInStaff | null,
+    payload: { smartOtpPin: string; deviceId?: string; deviceName?: string; biometricBinding?: boolean; signerName?: string }
+  ): Promise<{ success: boolean; data?: SmartOtpStatus; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/smart-otp/activate`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        data: json.data as SmartOtpStatus | undefined,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kích hoạt Smart OTP & PKI' };
+    }
+  },
+
+  async changeSmartOtpPin(
+    staff: LoggedInStaff | null,
+    payload: { oldPin: string; newPin: string }
+  ): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/smart-otp/change-pin`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi đổi mã PIN Smart OTP' };
+    }
+  },
+
+  async toggleSmartOtpSettings(
+    staff: LoggedInStaff | null,
+    payload: { smartOtpEnabled?: boolean; biometricBinding?: boolean }
+  ): Promise<{ success: boolean; data?: SmartOtpStatus; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/smart-otp/toggle-settings`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        data: json.data as SmartOtpStatus | undefined,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi cập nhật cấu hình Smart OTP' };
+    }
+  },
+
+  async syncSmartOtpTime(
+    staff: LoggedInStaff | null
+  ): Promise<{ success: boolean; data?: SmartOtpTimeSync; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/smart-otp/sync`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        data: json.data as SmartOtpTimeSync | undefined,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi đồng bộ thời gian Smart OTP' };
+    }
+  },
+
+  async generateSmartOtp(
+    staff: LoggedInStaff | null,
+    payload: { smartOtpPin?: string; transactionChallenge?: string; biometricVerified?: boolean }
+  ): Promise<{ success: boolean; data?: SmartOtpGenerateResult; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/smart-otp/generate`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        data: json.data as SmartOtpGenerateResult | undefined,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi sinh mã Smart OTP OCRA' };
+    }
+  },
+
+  async verifySmartOtp(
+    staff: LoggedInStaff | null,
+    payload: { otpCode: string; transactionChallenge?: string }
+  ): Promise<{ success: boolean; data?: SmartOtpVerifyResult; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/smart-otp/verify`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        data: json.data as SmartOtpVerifyResult | undefined,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi xác thực mã Smart OTP' };
+    }
+  },
+
+  async signCryptoPayload(
+    staff: LoggedInStaff | null,
+    payload: { payloadText: string; entityType?: string; entityId?: string; title?: string; amountVnd?: number }
+  ): Promise<{ success: boolean; data?: CryptoSigningLog; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/pki/sign`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        data: json.data as CryptoSigningLog | undefined,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi ký số dữ liệu PKI' };
+    }
+  },
+
+  async verifyCryptoSignature(
+    staff: LoggedInStaff | null,
+    payload: { payloadText: string; signatureBase64: string; publicKeyBase64: string }
+  ): Promise<{ success: boolean; valid?: boolean; payloadSha256?: string; algorithm?: string; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/pki/verify`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return {
+        success: res.ok && json.success,
+        valid: Boolean(json.data?.valid),
+        payloadSha256: json.data?.payloadSha256,
+        algorithm: json.data?.algorithm,
+        message: json.message,
+      };
+    } catch (e: any) {
+      return { success: false, valid: false, message: e.message || 'Lỗi xác thực chữ ký PKI' };
+    }
+  },
+
+  async listCryptoSigningLogs(staff: LoggedInStaff | null): Promise<CryptoSigningLog[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/crypto/pki/logs`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        return json.data as CryptoSigningLog[];
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  },
+
+  async signCryptoReceipt(
+    staff: LoggedInStaff | null,
+    transactionId: string,
+    payload?: {
+      transactionCode?: string;
+      amountVnd?: number;
+      currency?: string;
+      txType?: string;
+      sourceWalletId?: string;
+      targetWalletId?: string;
+      note?: string;
+      occurredAt?: string;
+      signerName?: string;
+    }
+  ): Promise<{ success: boolean; data?: SignedReceiptResult; message?: string }> {
+    try {
+      const res = await authFetch(
+        `${API_BASE}/api/v1/crypto/receipts/${encodeURIComponent(transactionId.trim())}/sign`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(staff),
+          body: JSON.stringify(payload ?? {}),
+        }
+      );
+      const json = await parseJsonSafe(res);
+      return {
+        success: Boolean(res.ok && json.success),
+        data: json.data as SignedReceiptResult | undefined,
+        message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi ký số biên lai PDF' };
+    }
+  },
+
+  async downloadSignedReceiptPdf(
+    staff: LoggedInStaff | null,
+    transactionId: string
+  ): Promise<{ success: boolean; blob?: Blob; message?: string }> {
+    try {
+      const res = await authFetch(
+        `${API_BASE}/api/v1/crypto/receipts/${encodeURIComponent(transactionId.trim())}/signed.pdf`,
+        {
+          headers: getAuthHeaders(staff),
+        }
+      );
+      if (!res.ok) {
+        const json = await parseJsonSafe(res);
+        return { success: false, message: json.message || `Không thể tải PDF (HTTP ${res.status})` };
+      }
+      const blob = await res.blob();
+      return { success: true, blob };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tải biên lai PDF đã ký số' };
+    }
+  },
+
+  // --- AI Chatbot & RAG Knowledge Base (:8000) ---
+  async fetchChatbotHealth(staff?: LoggedInStaff | null): Promise<ChatbotHealth | null> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/health`, {
+        headers: staff ? getAuthHeaders(staff) : undefined,
+      });
+      if (!res.ok) return null;
+      const json = await parseJsonSafe(res);
+      if (json && typeof json.status === 'string') {
+        return json as ChatbotHealth;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  async sendChatbotQuery(
+    staff: LoggedInStaff | null,
+    payload: { question: string; history?: ChatHistoryMessage[]; user_id?: string; client_context?: Record<string, unknown> }
+  ): Promise<{ success: boolean; data?: ChatbotQueryResponse; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && typeof json.answer === 'string') {
+        return { success: true, data: json as ChatbotQueryResponse };
+      }
+      return {
+        success: false,
+        message: json.detail || json.message || `Chatbot không phản hồi (HTTP ${res.status})`,
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối chatbot-service' };
+    }
+  },
+
+  async triggerChatbotIngest(
+    staff: LoggedInStaff | null,
+    force = false
+  ): Promise<{ success: boolean; data?: ChatbotIngestResult; message?: string }> {
+    try {
+      const res = await authFetch(
+        `${API_BASE}/api/v1/chat/admin/ingest?force=${force ? 'true' : 'false'}`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(staff),
+        }
+      );
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status) {
+        return { success: true, data: json as ChatbotIngestResult, message: `Nạp ${json.chunks_created ?? 0} chunks` };
+      }
+      return {
+        success: false,
+        message: json.detail || json.message || `Không thể nạp tri thức KB (HTTP ${res.status})`,
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi nạp tri thức RAG' };
+    }
+  },
+
+  // --- eKYC AI Engine Health & Metrics (:8091) ---
+  async fetchEkycAiHealth(staff?: LoggedInStaff | null): Promise<EkycAiHealth | null> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/ekyc/ai/health`, {
+        headers: staff ? getAuthHeaders(staff) : undefined,
+      });
+      if (!res.ok) return null;
+      const json = await parseJsonSafe(res);
+      const payload = json?.data ?? json;
+      if (payload && payload.service === 'ekyc-service') {
+        return payload as EkycAiHealth;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchEkycAiMetrics(staff?: LoggedInStaff | null): Promise<EkycAiMetrics | null> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/ekyc/ai/metrics`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return null;
+      const json = await parseJsonSafe(res);
+      const payload = json?.data ?? json;
+      if (payload && typeof payload.windowSize === 'number') {
+        return payload as EkycAiMetrics;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  // --- Batch Payroll Transfer (:8083) ---
+  async executeBatchTransfer(
+    staff: LoggedInStaff | null,
+    payload: BatchTransferPayload
+  ): Promise<{ success: boolean; data?: BatchTransferResponseData; message?: string }> {
+    try {
+      let resolvedSourceWalletId = payload.sourceWalletId?.trim();
+      if (!resolvedSourceWalletId && payload.sourcePhone?.trim()) {
+        const info = await this.lookupRecipientInfo(staff as LoggedInStaff, payload.sourcePhone.trim(), 'PHONE');
+        if (info?.ownerId) {
+          resolvedSourceWalletId = info.ownerId;
+        }
+      }
+      if (!resolvedSourceWalletId) {
+        return { success: false, message: 'Không xác định được tài khoản ví nguồn hợp lệ để chi theo lô.' };
+      }
+
+      const idemKey = `batch_fe_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const res = await authFetch(`${API_BASE}/api/v1/payments/transfer/batch`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(staff),
+          'Idempotency-Key': idemKey,
+        },
+        body: JSON.stringify({
+          sourceWalletId: resolvedSourceWalletId,
+          batchName: payload.batchName,
+          pinToken: payload.pinToken,
+          items: payload.items,
+        }),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.success && json.data) {
+        return {
+          success: true,
+          data: json.data as BatchTransferResponseData,
+          message: json.message || 'Thực thi chuyển tiền theo lô thành công',
+        };
+      }
+      return {
+        success: false,
+        message: json.message || (!res.ok ? `Lỗi chuyển tiền theo lô (HTTP ${res.status})` : 'Chuyển tiền theo lô thất bại'),
+      };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi mạng khi thực hiện chi hộ lương theo lô' };
+    }
+  },
+
+  // --- Section 2 Operational Extensions ---
+  async createVaultTransfer(
+    staff: LoggedInStaff,
+    payload: CreateVaultTransferPayload
+  ): Promise<{ success: boolean; data?: VaultTransferRecord; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/cash/vault/transfer`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined) };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tạo lệnh điều chuyển két quỹ' };
+    }
+  },
+
+  async executeDueBillSubscriptions(
+    staff: LoggedInStaff
+  ): Promise<{ success: boolean; data?: Record<string, any>; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/bills/subscriptions/execute-due`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined) };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi chạy batch hóa đơn đến hạn' };
+    }
+  },
+
+  async fetchStaffByBranch(staff: LoggedInStaff, branchId: string): Promise<StaffMember[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/staff/branch/${encodeURIComponent(branchId.trim())}`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (res.ok) {
+        const json = await parseJsonSafe(res);
+        return Array.isArray(json.data) ? json.data : [];
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchLedgerCashSummary(staff?: LoggedInStaff | null): Promise<LedgerCashSummary | null> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/ledger/cash-summary`, {
+        headers: staff ? getAuthHeaders(staff) : undefined,
+      });
+      if (!res.ok) return null;
+      const json = await parseJsonSafe(res);
+      if (json.success && json.data) {
+        return {
+          totalDebit1011: Number(json.data.totalDebit1011 ?? json.data.debit1011 ?? 0),
+          totalCredit4211: Number(json.data.totalCredit4211 ?? json.data.credit4211 ?? 0),
+          debit1011: Number(json.data.debit1011 ?? json.data.totalDebit1011 ?? 0),
+          credit4211: Number(json.data.credit4211 ?? json.data.totalCredit4211 ?? 0),
+          delta: Number(json.data.delta ?? 0),
+          balanced: Boolean(json.data.balanced ?? true),
+          currency: json.data.currency || 'VND',
+          totalEntries: Number(json.data.totalEntries ?? 0),
+          totalPostings: Number(json.data.totalPostings ?? 0),
+          timestamp: json.data.timestamp,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchLedgerAccounts(staff: LoggedInStaff): Promise<LedgerAccountRecord[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/ledger/accounts`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.data) ? json.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchEodHistory(staff: LoggedInStaff, limit = 20): Promise<EodBatchRecord[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/ledger/admin/eod/history?limit=${limit}`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.data) ? json.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchWalletLedgerStatement(staff: LoggedInStaff, walletId: string): Promise<LedgerStatementPosting[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/ledger/statement/${encodeURIComponent(walletId.trim())}`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.data) ? json.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchTransactionLedgerEntries(staff: LoggedInStaff, transactionId: string): Promise<LedgerJournalEntry[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/ledger/transactions/${encodeURIComponent(transactionId.trim())}`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.data) ? json.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchCicReport(staff: LoggedInStaff): Promise<{ success: boolean; data?: CicDebtReport; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/loans/admin/cic-report`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tải báo cáo CIC' };
+    }
+  },
+
+  async fetchLoanDetail(staff: LoggedInStaff, loanId: string): Promise<{ success: boolean; data?: LoanApplication; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/loans/${encodeURIComponent(loanId.trim())}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi lấy chi tiết hợp đồng vay' };
+    }
+  },
+
+  async fetchLoanSchedule(staff: LoggedInStaff, loanId: string): Promise<{ success: boolean; data?: LoanScheduleDetail; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/loans/${encodeURIComponent(loanId.trim())}/schedule`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi lấy lịch trả nợ' };
+    }
+  },
+
+  async fetchReconciliationRunReport(
+    staff: LoggedInStaff,
+    runId: string,
+    format: 'json' | 'csv' = 'json'
+  ): Promise<{ success: boolean; data?: ReconciliationRunReport; message?: string }> {
+    try {
+      const res = await authFetch(
+        `${API_BASE}/api/v1/reconciliation/runs/${encodeURIComponent(runId.trim())}/report?format=${format}`,
+        { headers: getAuthHeaders(staff) }
+      );
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message || (!res.ok ? `HTTP ${res.status}` : undefined) };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tải báo cáo batch đối soát' };
+    }
+  },
+
+  async issueCard(
+    staff: LoggedInStaff,
+    payload: CardIssuePayload
+  ): Promise<{ success: boolean; data?: AdminCardRecord; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/cards/issue`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi phát hành thẻ mới' };
+    }
+  },
+
+  async updateCardSettings(
+    staff: LoggedInStaff,
+    cardId: string,
+    payload: CardSettingsPayload
+  ): Promise<{ success: boolean; data?: AdminCardRecord; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/cards/${encodeURIComponent(cardId)}/settings`, {
+        method: 'PUT',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi cập nhật tính năng & hạn mức thẻ' };
+    }
+  },
+
+  async authorizeCardIso8583(
+    staff: LoggedInStaff,
+    cardId: string,
+    payload: CardAuthorizePayload
+  ): Promise<{ success: boolean; data?: CardAuthorizeResult; message?: string }> {
+    try {
+      const idemKey = `iso_fe_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const res = await authFetch(`${API_BASE}/api/v1/cards/${encodeURIComponent(cardId)}/authorize`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(staff),
+          'X-Idempotency-Key': idemKey,
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kiểm thử chuẩn chi ISO 8583' };
+    }
+  },
+
+  async fetchLiveChatAdminRooms(staff?: LoggedInStaff | null): Promise<SupportTicket[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/live-chat/admin/rooms`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.data) ? json.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchSwiftTransferDetail(
+    staff: LoggedInStaff,
+    transferId: string
+  ): Promise<{ success: boolean; data?: import('./types').SwiftTransfer; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/remittance/swift/${encodeURIComponent(transferId.trim())}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi lấy chi tiết điện SWIFT' };
+    }
+  },
+
+  async createFxQuote(
+    staff: LoggedInStaff,
+    currency: string,
+    foreignAmount: number
+  ): Promise<{ success: boolean; data?: FxQuoteResult; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/fx/quotes`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify({ currency, foreignAmount }),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi tạo báo giá ngoại tệ' };
+    }
+  },
+
+  async fetchVasOrderDetail(
+    staff: LoggedInStaff,
+    orderId: string
+  ): Promise<{ success: boolean; data?: import('./types').VasOrder; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/lifestyle/orders/${encodeURIComponent(orderId.trim())}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: Boolean(res.ok && json.success), data: json.data, message: json.message };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi lấy chi tiết đơn VAS' };
     }
   },
 };

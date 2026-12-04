@@ -33,6 +33,9 @@ public class KafkaTopicConfig {
             com.fintech.ledger.application.kafka.KafkaTopicConstants.TOPIC_PAYMENT_TRANSACTION_LIFECYCLE;
     public static final String TOPIC_CASH_DEPOSIT_COMPLETED =
             com.fintech.ledger.application.kafka.KafkaTopicConstants.TOPIC_CASH_DEPOSIT_COMPLETED;
+    public static final String TOPIC_CARD_AUTHORIZED = "banking.card.authorized.v1";
+    public static final String TOPIC_CARD_DECLINED = "banking.card.declined.v1";
+    public static final String TOPIC_CARD_STATUS_CHANGED = "banking.card.status-changed.v1";
 
     private static final Logger log = LoggerFactory.getLogger(KafkaTopicConfig.class);
 
@@ -94,6 +97,33 @@ public class KafkaTopicConfig {
                 .partitions(6)
                 .replicas(1)
                 .config("cleanup.policy", "delete")
+                .build();
+    }
+
+    @Bean
+    public org.apache.kafka.clients.admin.NewTopic cardAuthorizedTopic() {
+        return org.springframework.kafka.config.TopicBuilder
+                .name(TOPIC_CARD_AUTHORIZED)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public org.apache.kafka.clients.admin.NewTopic cardDeclinedTopic() {
+        return org.springframework.kafka.config.TopicBuilder
+                .name(TOPIC_CARD_DECLINED)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public org.apache.kafka.clients.admin.NewTopic cardStatusChangedTopic() {
+        return org.springframework.kafka.config.TopicBuilder
+                .name(TOPIC_CARD_STATUS_CHANGED)
+                .partitions(3)
+                .replicas(1)
                 .build();
     }
 }

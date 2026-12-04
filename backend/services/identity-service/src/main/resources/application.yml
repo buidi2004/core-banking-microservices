@@ -5,10 +5,17 @@
 # ==============================================================================
 server:
   port: 8081
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 32
+    accept-count: 50
 
 spring:
   application:
     name: identity-service
+  jmx:
+    enabled: false
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/ewallet_identity_db
     username: ${DB_USER:identity_db_user}
@@ -16,11 +23,11 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       pool-name: IdentityHikariPool
-      maximum-pool-size: 20
-      minimum-idle: 5
+      maximum-pool-size: 12
+      minimum-idle: 2
       connection-timeout: 30000
       leak-detection-threshold: 30000
-      idle-timeout: 600000
+      idle-timeout: 120000
       max-lifetime: 1800000
   jpa:
     hibernate:

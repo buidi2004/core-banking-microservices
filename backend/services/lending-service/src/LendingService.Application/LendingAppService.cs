@@ -292,13 +292,13 @@ public sealed class LendingAppService(
         return list.Select(ToResponse).ToList();
     }
 
-    public async Task<LoanApplicationResponse> GetLoanDetailAsync(string loanId, string userId, CancellationToken ct = default)
+    public async Task<LoanApplicationResponse> GetLoanDetailAsync(string loanId, string? userId, CancellationToken ct = default)
     {
         var contract = await FindContractRequiredAsync(loanId, userId, ct);
         return ToResponse(contract);
     }
 
-    public async Task<LoanScheduleResponse> GetLoanScheduleAsync(string loanId, string userId, CancellationToken ct = default)
+    public async Task<LoanScheduleResponse> GetLoanScheduleAsync(string loanId, string? userId, CancellationToken ct = default)
     {
         var contract = await FindContractRequiredAsync(loanId, userId, ct);
         var items = await repository.GetScheduleItemsAsync(contract.Id, ct);

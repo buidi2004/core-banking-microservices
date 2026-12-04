@@ -299,14 +299,16 @@ loansGroup.MapGet("", async (HttpRequest req, LendingAppService svc, Cancellatio
 loansGroup.MapGet("/{id}", async (string id, HttpRequest req, LendingAppService svc, CancellationToken ct) =>
 {
     var auth = (LendingAuthContext)req.HttpContext.Items["LendingAuth"]!;
-    var detail = await svc.GetLoanDetailAsync(id, auth.UserId, ct);
+    var ownerFilter = LendingAuthHelper.IsStaff(auth.Roles) ? null : auth.UserId;
+    var detail = await svc.GetLoanDetailAsync(id, ownerFilter, ct);
     return Results.Ok(new ApiResponse(true, "Lấy chi tiết khoản vay thành công", detail));
 });
 
 loansGroup.MapGet("/{id}/schedule", async (string id, HttpRequest req, LendingAppService svc, CancellationToken ct) =>
 {
     var auth = (LendingAuthContext)req.HttpContext.Items["LendingAuth"]!;
-    var schedule = await svc.GetLoanScheduleAsync(id, auth.UserId, ct);
+    var ownerFilter = LendingAuthHelper.IsStaff(auth.Roles) ? null : auth.UserId;
+    var schedule = await svc.GetLoanScheduleAsync(id, ownerFilter, ct);
     return Results.Ok(new ApiResponse(true, "Lấy lịch trả nợ thành công", schedule));
 });
 

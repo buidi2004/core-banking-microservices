@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { LoggedInStaff, KycApplication } from '../types';
+import { LoggedInStaff, KycApplication, EkycAiHealth, EkycAiMetrics } from '../types';
 import { ApiService } from '../api';
 import { realtimeNotificationManager, RealtimeNotification } from '../realtime';
 import {
+  Activity,
   CheckCircle2,
+  Cpu,
   XCircle,
   RefreshCw,
   ShieldCheck,
@@ -54,6 +56,8 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [selectedKyc, setSelectedKyc] = useState<KycApplication | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{ kycId: string; status: 'APPROVED' | 'REJECTED' } | null>(null);
+  const [aiHealth, setAiHealth] = useState<EkycAiHealth | null>(null);
+  const [aiMetrics, setAiMetrics] = useState<EkycAiMetrics | null>(null);
 
   // Ảnh giấy tờ tải từ endpoint GET /api/v1/kyc/images/{type} của ekyc-service
   const [kycImages, setKycImages] = useState<{
@@ -73,11 +77,26 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const data =
+      const [kycResult, healthResult, metricsResult] = await Promise.allSettled([
         typeof ApiService.fetchKycApplications === 'function'
-          ? await ApiService.fetchKycApplications(currentStaff, statusFilter)
-          : await ApiService.fetchPendingKyc(currentStaff);
-      setKycs(data);
+          ? ApiService.fetchKycApplications(currentStaff, statusFilter)
+          : ApiService.fetchPendingKyc(currentStaff),
+        typeof ApiService.fetchEkycAiHealth === 'function'
+          ? ApiService.fetchEkycAiHealth(currentStaff)
+          : Promise.resolve(null),
+        typeof ApiService.fetchEkycAiMetrics === 'function'
+          ? ApiService.fetchEkycAiMetrics(currentStaff)
+          : Promise.resolve(null),
+      ]);
+      if (kycResult.status === 'fulfilled') {
+        setKycs(kycResult.value);
+      }
+      if (healthResult.status === 'fulfilled') {
+        setAiHealth(healthResult.value);
+      }
+      if (metricsResult.status === 'fulfilled') {
+        setAiMetrics(metricsResult.value);
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -257,6 +276,76 @@ export function KycManagement({ currentStaff, onRefresh }: KycManagementProps) {
           icon={<ShieldCheck />}
         />
       </div>
+
+      {aiHealth || aiMetrics ? (
+        <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-xs uppercase text-muted-foreground">
+              <Cpu className="size-4 text-primary" />
+              Giám sát Engine AI eKYC &amp; SLA ({aiHealth?.service || aiMetrics?.service || 'ekyc-service'})
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {aiHealth ? (
+                <>
+                  <StatusBadge
+                    tone={aiHealth.aiStatus === 'SERVING' ? 'success' : 'warning'}
+                    label={`AI: ${aiHealth.aiStatus}`}
+                  />
+                  <StatusBadge
+                    tone="neutral"
+                    label={aiHealth.provider}
+                  />
+                  <StatusBadge
+                    tone={aiHealth.redisBacked ? 'success' : 'warning'}
+                    label={aiHealth.redisBacked ? 'Redis Session: OK' : 'Local Fallback'}
+                  />
+                </>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-md border bg-background p-2.5">
+              <div className="text-muted-foreground">Models đang nạp</div>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {aiHealth?.loadedModels && aiHealth.loadedModels.length > 0 ? (
+                  aiHealth.loadedModels.map((model) => (
+                    <Badge key={model} variant="secondary" className="font-mono text-[10px]">
+                      {model}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="font-mono text-muted-foreground">—</span>
+                )}
+              </div>
+            </div>
+            <div className="rounded-md border bg-background p-2.5">
+              <div className="text-muted-foreground">Ngưỡng Face / TTL</div>
+              <div className="mt-1 font-mono font-semibold tabular-nums">
+                {aiHealth ? `${aiHealth.faceMatchThreshold} • ${aiHealth.sessionTtlSeconds}s` : '—'}
+              </div>
+            </div>
+            <div className="rounded-md border bg-background p-2.5">
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <Activity className="size-3.5" /> Quyết định (Window {aiMetrics?.windowSize ?? 0})
+              </div>
+              <div className="mt-1 font-mono text-[11px] tabular-nums">
+                {aiMetrics
+                  ? `Duyệt: ${aiMetrics.decisions.approved} (Auto ${aiMetrics.decisions.autoApproved}) • Chờ: ${aiMetrics.decisions.manualReview} • Từ chối: ${aiMetrics.decisions.rejected}`
+                  : '—'}
+              </div>
+            </div>
+            <div className="rounded-md border bg-background p-2.5">
+              <div className="text-muted-foreground">Độ trễ SLA (P50 / P95 / Max)</div>
+              <div className="mt-1 font-mono font-semibold tabular-nums">
+                {aiMetrics
+                  ? `${aiMetrics.latencyMs.p50} / ${aiMetrics.latencyMs.p95} / ${aiMetrics.latencyMs.max} ms (Breaches: ${aiMetrics.latencyMs.slaBreaches})`
+                  : '—'}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {actionMessage ? (
         actionMessage.type === 'error' ? (

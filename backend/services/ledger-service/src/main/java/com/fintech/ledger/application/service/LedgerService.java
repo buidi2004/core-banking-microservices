@@ -268,7 +268,9 @@ public class LedgerService {
         String type = event.getType() == null ? "" : event.getType().toUpperCase();
 
         switch (type) {
-            case "DEPOSIT", "PAYIN", "FUND", "LOAN_DISBURSEMENT" -> {
+            case "DEPOSIT", "PAYIN", "FUND", "LOAN_DISBURSEMENT",
+                    "SWIFT_REFUND", "SWIFT_COMPENSATION_REFUND", "VAS_REFUND", "EXTERNAL_REFUND",
+                    "SAVINGS_SETTLE", "SAVINGS_PARTIAL_WITHDRAW" -> {
                 requireWallet(event.getTargetWalletId(), type + " event must carry targetWalletId");
                 LedgerAccount bank = resolveBankSettlementAccount(event.getCurrency());
                 LedgerAccount target = resolveWalletAccount(event.getTargetWalletId(), event.getCurrency());
@@ -310,7 +312,9 @@ public class LedgerService {
                         posting(source.getId(), PostingSide.DEBIT, event),
                         posting(target.getId(), PostingSide.CREDIT, event));
             }
-            case "BILL_PAYMENT", "TOPUP", "PAYMENT", "LOAN_REPAYMENT", "LOAN_EARLY_SETTLEMENT" -> {
+            case "BILL_PAYMENT", "TOPUP", "PAYMENT", "LOAN_REPAYMENT", "LOAN_EARLY_SETTLEMENT",
+                    "SWIFT_TRANSFER", "VAS_FLIGHT", "VAS_INSURANCE", "VAS_TELCO", "VAS_GAMECARD",
+                    "EXTERNAL_DEBIT", "SAVINGS_DEPOSIT", "CARD_PAYMENT", "CARD_AUTHORIZED" -> {
                 requireWallet(event.getSourceWalletId(), type + " event must carry sourceWalletId");
                 LedgerAccount bank = resolveBankSettlementAccount(event.getCurrency());
                 LedgerAccount source = resolveWalletAccount(event.getSourceWalletId(), event.getCurrency());

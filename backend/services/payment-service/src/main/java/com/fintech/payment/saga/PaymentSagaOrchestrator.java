@@ -406,21 +406,109 @@ public class PaymentSagaOrchestrator {
      */
     public SagaContext disburseLoan(String contractNumber, String userId, String walletId,
                                     Long amount, String currency, String idempotencyKey, String note) {
-        if (amount == null || amount <= 0) {
-            throw new IllegalArgumentException("Số tiền giải ngân phải lớn hơn 0");
-        }
-        String resolvedWalletId = resolveWalletIdOrThrow(userId, walletId);
         String actualIdemKey = (idempotencyKey != null && !idempotencyKey.isBlank())
                 ? idempotencyKey
                 : "idem:loan:disb:" + contractNumber;
+        return executeWalletCreditCore(
+                "LND_",
+                "LOAN_DISBURSEMENT",
+                "saga:loan:disb:",
+                "Giải ngân khoản vay " + contractNumber,
+                userId,
+                walletId,
+                amount,
+                currency,
+                actualIdemKey,
+                note);
+    }
 
-        String lockKey = "saga:loan:disb:" + actualIdemKey;
+    /**
+     * Cộng tiền / hoàn tiền cho các dịch vụ polyglot (SWIFT refund, VAS auto-refund).
+     */
+    public SagaContext executeExternalCredit(String referenceCode, String userId, String walletId,
+                                             Long amount, String txType, String currency,
+                                             String idempotencyKey, String note) {
+        String resolvedType = (txType != null && !txType.isBlank()) ? txType.trim().toUpperCase() : "EXTERNAL_REFUND";
+        String actualIdemKey = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey
+                : "idem:ext:credit:" + referenceCode + ":" + UUID.randomUUID();
+        return executeWalletCreditCore(
+                "EXTC_",
+                resolvedType,
+                "saga:ext:credit:",
+                "Hoàn tiền / ghi có giao dịch " + referenceCode,
+                userId,
+                walletId,
+                amount,
+                currency,
+                actualIdemKey,
+                note);
+    }
+
+    /**
+     * Thu nợ / tất toán khoản vay từ lending-service qua Wallet gRPC + Transactional Outbox.
+     */
+    public SagaContext repayLoan(String contractNumber, String userId, String walletId,
+                                 Long amount, Long fee, String repaymentType,
+                                 String currency, String idempotencyKey, String note) {
+        String txType = (repaymentType != null && !repaymentType.isBlank()) ? repaymentType : "LOAN_REPAYMENT";
+        String actualIdemKey = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey
+                : "idem:loan:repay:" + contractNumber + ":" + UUID.randomUUID();
+        return executeWalletDebitCore(
+                "LNR_",
+                txType,
+                "saga:loan:repay:",
+                "Thu nợ khoản vay " + contractNumber,
+                userId,
+                walletId,
+                amount,
+                fee,
+                currency,
+                actualIdemKey,
+                note);
+    }
+
+    /**
+     * Trừ tiền ví VND cho các dịch vụ polyglot (Chuyển tiền quốc tế SWIFT/FX, Vé máy bay/BHXH/VAS).
+     */
+    public SagaContext executeExternalDebit(String referenceCode, String userId, String walletId,
+                                            Long amount, Long fee, String txType, String currency,
+                                            String idempotencyKey, String note) {
+        String resolvedType = (txType != null && !txType.isBlank()) ? txType.trim().toUpperCase() : "EXTERNAL_DEBIT";
+        String actualIdemKey = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey
+                : "idem:ext:debit:" + referenceCode + ":" + UUID.randomUUID();
+        return executeWalletDebitCore(
+                "EXTD_",
+                resolvedType,
+                "saga:ext:debit:",
+                "Thanh toán dịch vụ " + referenceCode,
+                userId,
+                walletId,
+                amount,
+                fee,
+                currency,
+                actualIdemKey,
+                note);
+    }
+
+    private SagaContext executeWalletCreditCore(
+            String txPrefix, String txType, String redisLockPrefix, String defaultNote,
+            String userId, String walletId, Long amount, String currency,
+            String actualIdemKey, String note) {
+        if (amount == null || amount <= 0) {
+            throw new IllegalArgumentException("Số tiền ghi có/giải ngân phải lớn hơn 0");
+        }
+        String resolvedWalletId = resolveWalletIdOrThrow(userId, walletId);
+
+        String lockKey = redisLockPrefix + actualIdemKey;
         Boolean acquired = redisTemplate.opsForValue()
                 .setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
         if (Boolean.FALSE.equals(acquired)) {
             return transactionRepository.findByIdempotencyKey(actualIdemKey)
                     .map(this::toContext)
-                    .orElseThrow(() -> new IllegalStateException("Yêu cầu giải ngân đang được xử lý"));
+                    .orElseThrow(() -> new IllegalStateException("Yêu cầu ghi có đang được xử lý"));
         }
 
         java.util.Optional<Transaction> existingTx = transactionRepository.findByIdempotencyKey(actualIdemKey);
@@ -435,9 +523,9 @@ public class PaymentSagaOrchestrator {
         ctx.setAmount(amount);
         ctx.setFee(0L);
         ctx.setCurrency(currency != null && !currency.isBlank() ? currency : "VND");
-        ctx.setNote(note != null ? note : "Giải ngân khoản vay " + contractNumber);
+        ctx.setNote(note != null ? note : defaultNote);
 
-        String txCode = "LND_" + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
+        String txCode = txPrefix + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
         Transaction tx;
         try {
             tx = executeInTx(() -> transactionRepository.save(Transaction.builder()
@@ -447,7 +535,7 @@ public class PaymentSagaOrchestrator {
                     .amount(amount)
                     .fee(0L)
                     .currency(ctx.getCurrency())
-                    .type("LOAN_DISBURSEMENT")
+                    .type(txType)
                     .status("INITIATED")
                     .idempotencyKey(actualIdemKey)
                     .note(ctx.getNote())
@@ -455,7 +543,7 @@ public class PaymentSagaOrchestrator {
         } catch (Exception e) {
             redisTemplate.delete(lockKey);
             if (e instanceof RuntimeException re) throw re;
-            throw new IllegalStateException("Khởi tạo giao dịch giải ngân thất bại: " + e.getMessage(), e);
+            throw new IllegalStateException("Khởi tạo giao dịch ghi có thất bại: " + e.getMessage(), e);
         }
         ctx.setTransactionId(tx.getId());
         ctx.setTransactionCode(txCode);
@@ -469,9 +557,10 @@ public class PaymentSagaOrchestrator {
                 transactionRepository.save(tx);
             });
             redisTemplate.delete(lockKey);
-            throw new IllegalStateException("Giải ngân vào ví thất bại: " + credit.getErrorMessage());
+            throw new IllegalStateException("Ghi có vào ví thất bại: " + credit.getErrorMessage());
         }
 
+        ctx.setTargetBalanceAfter(String.valueOf(credit.getBalanceAfter()));
         executeInTx(() -> {
             tx.setStatus("SUCCESS");
             tx.setTargetBalanceAfter(credit.getBalanceAfter());
@@ -479,38 +568,31 @@ public class PaymentSagaOrchestrator {
 
             com.fintech.wallet.domain.event.TransactionEvent completedEvent = event(ctx, "SUCCESS");
             completedEvent.setTransactionId(tx.getId());
-            completedEvent.setType("LOAN_DISBURSEMENT");
+            completedEvent.setType(txType);
             outboxEventRepository.save(OutboxEvent.pending(
                     "Transaction", tx.getId(), "TransactionCompletedEvent", serialize(completedEvent)));
         });
 
-        ctx.setTargetBalanceAfter(String.valueOf(credit.getBalanceAfter()));
         ctx.succeeded();
         return ctx;
     }
 
-    /**
-     * Thu nợ / tất toán khoản vay từ lending-service qua Wallet gRPC + Transactional Outbox.
-     */
-    public SagaContext repayLoan(String contractNumber, String userId, String walletId,
-                                 Long amount, Long fee, String repaymentType,
-                                 String currency, String idempotencyKey, String note) {
+    private SagaContext executeWalletDebitCore(
+            String txPrefix, String txType, String redisLockPrefix, String defaultNote,
+            String userId, String walletId, Long amount, Long fee, String currency,
+            String actualIdemKey, String note) {
         if (amount == null || amount <= 0) {
-            throw new IllegalArgumentException("Số tiền thu nợ phải lớn hơn 0");
+            throw new IllegalArgumentException("Số tiền thanh toán/thu nợ phải lớn hơn 0");
         }
         String resolvedWalletId = resolveWalletIdOrThrow(userId, walletId);
-        String txType = (repaymentType != null && !repaymentType.isBlank()) ? repaymentType : "LOAN_REPAYMENT";
-        String actualIdemKey = (idempotencyKey != null && !idempotencyKey.isBlank())
-                ? idempotencyKey
-                : "idem:loan:repay:" + contractNumber + ":" + UUID.randomUUID();
 
-        String lockKey = "saga:loan:repay:" + actualIdemKey;
+        String lockKey = redisLockPrefix + actualIdemKey;
         Boolean acquired = redisTemplate.opsForValue()
                 .setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
         if (Boolean.FALSE.equals(acquired)) {
             return transactionRepository.findByIdempotencyKey(actualIdemKey)
                     .map(this::toContext)
-                    .orElseThrow(() -> new IllegalStateException("Yêu cầu thu nợ đang được xử lý"));
+                    .orElseThrow(() -> new IllegalStateException("Yêu cầu trừ tiền đang được xử lý"));
         }
 
         java.util.Optional<Transaction> existingTx = transactionRepository.findByIdempotencyKey(actualIdemKey);
@@ -525,9 +607,9 @@ public class PaymentSagaOrchestrator {
         ctx.setAmount(amount);
         ctx.setFee(fee != null ? fee : 0L);
         ctx.setCurrency(currency != null && !currency.isBlank() ? currency : "VND");
-        ctx.setNote(note != null ? note : "Thu nợ khoản vay " + contractNumber);
+        ctx.setNote(note != null ? note : defaultNote);
 
-        String txCode = "LNR_" + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
+        String txCode = txPrefix + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
         Transaction tx;
         try {
             tx = executeInTx(() -> transactionRepository.save(Transaction.builder()
@@ -545,7 +627,7 @@ public class PaymentSagaOrchestrator {
         } catch (Exception e) {
             redisTemplate.delete(lockKey);
             if (e instanceof RuntimeException re) throw re;
-            throw new IllegalStateException("Khởi tạo giao dịch thu nợ thất bại: " + e.getMessage(), e);
+            throw new IllegalStateException("Khởi tạo giao dịch trừ tiền thất bại: " + e.getMessage(), e);
         }
         ctx.setTransactionId(tx.getId());
         ctx.setTransactionCode(txCode);
@@ -559,9 +641,10 @@ public class PaymentSagaOrchestrator {
                 transactionRepository.save(tx);
             });
             redisTemplate.delete(lockKey);
-            throw new IllegalArgumentException(debit.getErrorMessage() != null ? debit.getErrorMessage() : "Số dư ví không đủ để trả nợ");
+            throw new IllegalArgumentException(debit.getErrorMessage() != null ? debit.getErrorMessage() : "Số dư ví không đủ");
         }
 
+        ctx.setSourceBalanceAfter(String.valueOf(debit.getBalanceAfter()));
         executeInTx(() -> {
             tx.setStatus("SUCCESS");
             tx.setSourceBalanceAfter(debit.getBalanceAfter());
@@ -577,7 +660,6 @@ public class PaymentSagaOrchestrator {
                     "Transaction", tx.getId(), "TransactionCompletedEvent", serialize(completedEvent)));
         });
 
-        ctx.setSourceBalanceAfter(String.valueOf(debit.getBalanceAfter()));
         ctx.succeeded();
         return ctx;
     }

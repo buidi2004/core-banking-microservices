@@ -362,4 +362,43 @@ class JwtAuthenticationFilterTest {
                 .verifyComplete();
         assertEquals(HttpStatus.UNAUTHORIZED, mediaPostEx.getResponse().getStatusCode());
     }
+
+    @Test
+    @DisplayName("13. Chatbot: /health và /api/v1/chat cho phép khách, nhưng /api/v1/chat/admin/ingest bắt buộc JWT MANAGER/ADMIN")
+    void shouldProtectChatbotAdminIngestWithManagerOrAdminRole() {
+        when(filterChain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
+
+        MockServerHttpRequest healthReq = MockServerHttpRequest.get("/api/v1/chat/health").build();
+        MockServerWebExchange healthEx = MockServerWebExchange.from(healthReq);
+        StepVerifier.create(filter.filter(healthEx, filterChain)).verifyComplete();
+
+        MockServerHttpRequest guestChatReq = MockServerHttpRequest.post("/api/v1/chat").build();
+        MockServerWebExchange guestChatEx = MockServerWebExchange.from(guestChatReq);
+        StepVerifier.create(filter.filter(guestChatEx, filterChain)).verifyComplete();
+        verify(filterChain, times(2)).filter(any());
+
+        MockServerHttpRequest anonIngestReq = MockServerHttpRequest.post("/api/v1/chat/admin/ingest").build();
+        MockServerWebExchange anonIngestEx = MockServerWebExchange.from(anonIngestReq);
+        StepVerifier.create(filter.filter(anonIngestEx, filterChain)).verifyComplete();
+        assertEquals(HttpStatus.UNAUTHORIZED, anonIngestEx.getResponse().getStatusCode());
+
+        String tellerToken = createToken("teller-001", "0901000111", "ROLE_TELLER", "VERIFIED", "ACCESS", 3600);
+        when(redisTemplate.hasKey(anyString())).thenReturn(Mono.just(false));
+        MockServerHttpRequest tellerIngestReq = MockServerHttpRequest
+                .post("/api/v1/chat/admin/ingest")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tellerToken)
+                .build();
+        MockServerWebExchange tellerIngestEx = MockServerWebExchange.from(tellerIngestReq);
+        StepVerifier.create(filter.filter(tellerIngestEx, filterChain)).verifyComplete();
+        assertEquals(HttpStatus.FORBIDDEN, tellerIngestEx.getResponse().getStatusCode());
+
+        String managerToken = createToken("manager-001", "0902000222", "ROLE_MANAGER", "VERIFIED", "ACCESS", 3600);
+        MockServerHttpRequest managerIngestReq = MockServerHttpRequest
+                .post("/api/v1/chat/admin/ingest?force=true")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + managerToken)
+                .build();
+        MockServerWebExchange managerIngestEx = MockServerWebExchange.from(managerIngestReq);
+        StepVerifier.create(filter.filter(managerIngestEx, filterChain)).verifyComplete();
+        verify(filterChain, times(3)).filter(any());
+    }
 }

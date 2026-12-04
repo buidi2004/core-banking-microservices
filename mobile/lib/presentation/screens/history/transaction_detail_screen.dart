@@ -9,6 +9,7 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/crypto_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
@@ -45,6 +46,7 @@ class TransactionDetailScreen extends StatefulWidget {
 class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   bool _isBalanceVisible = false;
   bool _isBeneficiarySaved = false;
+  bool _isDownloadingReceipt = false;
   Map<String, dynamic>? _fetchedDetail;
   String? _sourceAccount;
   String? _sourceName;
@@ -110,33 +112,82 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   Future<void> _downloadReceipt(String txId) async {
-    // MOB-007: BE chưa có endpoint biên lai PDF (BE-REQ-06).
-    if (!BackendCapabilities.receiptAndExport) {
-      await showFeatureUnavailable(
-        context,
-        feature: 'Biên lai điện tử',
-        reason:
-            'Tính năng biên lai điện tử đang được hoàn thiện. Vui lòng thử lại sau.',
-      );
-      return;
-    }
+    if (_isDownloadingReceipt) return;
+    setState(() => _isDownloadingReceipt = true);
     try {
-      final bytes = await TransactionRemoteDataSource().getReceipt(txId);
-      if (mounted) {
-        AppAlerts.showSuccess(
-          context,
-          'Đã tải thành công biên lai điện tử PDF (${bytes.length} bytes)',
-          title: 'Biên lai giao dịch',
-        );
+      if (BackendCapabilities.cryptoSigning) {
+        try {
+          final d = _fetchedDetail ?? {};
+          final amtRaw = (d['amount'] as num?)?.toDouble() ?? widget.amount ?? 0.0;
+          final signed = await CryptoRemoteDataSource().signReceipt(
+            transactionId: txId,
+            transactionCode: d['transactionCode']?.toString() ?? txId,
+            amountVnd: amtRaw.abs().round(),
+            txType: d['type']?.toString() ?? 'TRANSFER',
+            sourceWalletId: d['sourceWalletId']?.toString(),
+            targetWalletId: d['targetWalletId']?.toString(),
+            note: d['note']?.toString() ?? widget.note ?? 'Giao dịch Sen Hồng Bank',
+            occurredAt: d['createdAt']?.toString(),
+            signerName: _sourceName,
+          );
+          if (!mounted) return;
+          final log = signed['log'] is Map
+              ? Map<String, dynamic>.from(signed['log'] as Map)
+              : <String, dynamic>{};
+          final pdfSize = signed['pdfSizeBytes'] ?? 0;
+          final cert = log['certificateSerial']?.toString() ?? 'SHB-PKI';
+          final sha = log['payloadSha256']?.toString() ?? '';
+          final shortSha = sha.length > 16 ? '${sha.substring(0, 16)}...' : sha;
+          AppAlerts.showSuccess(
+            context,
+            'Đã ký số chứng từ Ed25519 & xuất PDF ($pdfSize bytes)\nChứng thư: $cert\nSHA-256: $shortSha',
+            title: 'Biên lai điện tử đã ký số',
+          );
+          return;
+        } catch (error) {
+          if (!BackendCapabilities.receiptAndExport) {
+            if (mounted) {
+              AppAlerts.showError(
+                context,
+                extractErrorMessage(error),
+                title: 'Không thể ký số biên lai',
+              );
+            }
+            return;
+          }
+        }
       }
-    } catch (error) {
-      if (mounted) {
-        AppAlerts.showError(
+
+      // Fallback khi tắt cả cryptoSigning lẫn receiptAndExport
+      if (!BackendCapabilities.receiptAndExport) {
+        await showFeatureUnavailable(
           context,
-          extractErrorMessage(error),
-          title: 'Không thể tải biên lai',
+          feature: 'Biên lai điện tử',
+          reason:
+              'Tính năng biên lai điện tử đang được hoàn thiện. Vui lòng thử lại sau.',
         );
+        return;
       }
+      try {
+        final bytes = await TransactionRemoteDataSource().getReceipt(txId);
+        if (mounted) {
+          AppAlerts.showSuccess(
+            context,
+            'Đã tải thành công biên lai điện tử PDF (${bytes.length} bytes)',
+            title: 'Biên lai giao dịch',
+          );
+        }
+      } catch (error) {
+        if (mounted) {
+          AppAlerts.showError(
+            context,
+            extractErrorMessage(error),
+            title: 'Không thể tải biên lai',
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isDownloadingReceipt = false);
     }
   }
 
@@ -688,11 +739,27 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         side: const BorderSide(color: AppColors.borderSubtle),
                       ),
-                      onPressed: () => _downloadReceipt(txId),
-                      icon: Icon(CupertinoIcons.arrow_down_doc_fill,
-                          size: 18,
-                          color: SenThemeTokens.of(context).brandPrimaryText),
-                      label: Text('Tải file PDF',
+                      onPressed: _isDownloadingReceipt
+                          ? null
+                          : () => _downloadReceipt(txId),
+                      icon: _isDownloadingReceipt
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color:
+                                    SenThemeTokens.of(context).brandPrimaryText,
+                              ),
+                            )
+                          : Icon(CupertinoIcons.arrow_down_doc_fill,
+                              size: 18,
+                              color:
+                                  SenThemeTokens.of(context).brandPrimaryText),
+                      label: Text(
+                          _isDownloadingReceipt
+                              ? 'Đang ký số PDF...'
+                              : 'Tải file PDF',
                           style: TextStyle(
                               color: SenThemeTokens.of(context)
                                   .brandPrimaryText,

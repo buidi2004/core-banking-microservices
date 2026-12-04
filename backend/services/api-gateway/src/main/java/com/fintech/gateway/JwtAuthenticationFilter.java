@@ -71,14 +71,28 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             "/api/v1/payments/banks",
             "/api/v1/savings/products",
             "/api/v1/loans/products",
+            "/api/v1/fx/rates",
+            "/api/v1/lifestyle/products",
+            "/api/v1/lifestyle/providers",
+            "/api/v1/lifestyle/flights/deals",
+            "/api/v1/lifestyle/telco/packages",
+            "/api/v1/lifestyle/webhooks/",
+            "/api/v1/vas/products",
+            "/api/v1/vas/providers",
+            "/api/v1/vas/flights/deals",
+            "/api/v1/vas/telco/packages",
+            "/api/v1/vas/webhooks/",
             "/api/v1/config/limits",
             "/api/v1/lottery/results",
             "/api/v1/notifications/public",
             "/api/v1/ekyc/ai/health",
+            "/api/v1/chat/health",
             "/actuator/health",
             "/fallback/",
-            "/ws",
-            "/ws-native"
+            "/ws/",
+            "/ws-native/",
+            "/ws-chat/",
+            "/socket/"
     );
 
     /** Các endpoint nội bộ service-to-service: tuyệt đối chặn gọi từ ngoài qua API Gateway. */
@@ -133,8 +147,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
         String bearerToken = extractBearerToken(sanitizedRequest);
         if (bearerToken == null) {
-            // Hỗ trợ Trợ lý AI CSKH 24/7 cho khách vãng lai / chưa đăng nhập (Anonymous Support)
-            if (path.startsWith("/api/v1/chat")) {
+            // Hỗ trợ Trợ lý AI CSKH 24/7 cho khách vãng lai / chưa đăng nhập (chặn /api/v1/chat/admin/**)
+            if (isAnonymousChatPath(path)) {
                 return chain.filter(exchange.mutate().request(sanitizedRequest).build());
             }
             return unauthorized(exchange, "Missing Authorization: Bearer <JWT>");
@@ -149,7 +163,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     .parseSignedClaims(bearerToken)
                     .getPayload();
         } catch (JwtException | IllegalArgumentException e) {
-            if (path.startsWith("/api/v1/chat")) {
+            if (isAnonymousChatPath(path)) {
                 log.info("Gateway JWT invalid on chat path -> allowing as guest: {}", e.getMessage());
                 return chain.filter(exchange.mutate().request(sanitizedRequest).build());
             }
@@ -232,6 +246,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                                                    ServerHttpRequest sanitizedRequest, String userId,
                                                    String phone, String kycTier, String finalRole,
                                                    String userRoles, String finalBranchIdClaim, String path) {
+        if (isChatbotAdminPath(path) && !hasManagerOrAdminRole(finalRole, userRoles)) {
+            log.warn("Gateway blocked non-manager/admin user={} roles={} path={}", userId, userRoles, path);
+            return forbidden(exchange, "Manager or Admin role required for chatbot admin operations");
+        }
+
         var requestMutator = sanitizedRequest.mutate()
                 .header(HEADER_USER_ID, userId)
                 .header(HEADER_USER_PHONE, phone != null ? phone : "")
@@ -279,6 +298,31 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         String path = org.springframework.util.StringUtils.cleanPath(rawPath);
         for (String prefix : INTERNAL_ONLY_PATH_PREFIXES) {
             if (path.startsWith(prefix) || path.equals(prefix.substring(0, prefix.length() - 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isChatbotAdminPath(String path) {
+        return path != null && (path.equals("/api/v1/chat/admin") || path.startsWith("/api/v1/chat/admin/"));
+    }
+
+    private static boolean isAnonymousChatPath(String path) {
+        if (path == null || isChatbotAdminPath(path)) {
+            return false;
+        }
+        return path.equals("/api/v1/chat") || path.startsWith("/api/v1/chat/");
+    }
+
+    private static boolean hasManagerOrAdminRole(String role, String userRoles) {
+        String combined = ((role != null ? role : "") + "," + (userRoles != null ? userRoles : "")).toUpperCase();
+        for (String token : combined.split(",")) {
+            String trimmed = token.trim();
+            if ("ROLE_MANAGER".equals(trimmed)
+                    || "MANAGER".equals(trimmed)
+                    || "ROLE_ADMIN".equals(trimmed)
+                    || "ADMIN".equals(trimmed)) {
                 return true;
             }
         }

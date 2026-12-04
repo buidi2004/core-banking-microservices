@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/lifestyle_vas_remote_datasource.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -20,7 +22,7 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
   bool _addInsurance = true;
   bool _addExtraBaggage = false;
 
-  final List<Map<String, dynamic>> _deals = [
+  late List<Map<String, dynamic>> _deals = [
     {
       'airline': 'Vietnam Airlines',
       'route': 'TP.HCM ➔ Phú Quốc (PQC)',
@@ -55,6 +57,34 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
     },
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveDeals();
+  }
+
+  Future<void> _loadLiveDeals() async {
+    try {
+      final rows = await LifestyleVasRemoteDataSource().getFlightDeals();
+      if (!mounted || rows.isEmpty) return;
+      setState(() {
+        _deals = rows.map((p) {
+          final meta = Map<String, dynamic>.from((p['metadata'] as Map?) ?? {});
+          return {
+            'airline': (meta['airline'] ?? p['name'] ?? 'iMedia Partner').toString(),
+            'route': (meta['route'] ?? p['name'] ?? '').toString(),
+            'code': (p['sku'] ?? '').toString(),
+            'depart': (meta['depart'] ?? '08:00').toString(),
+            'price': (p['priceVnd'] as num?)?.toInt() ?? 0,
+            'discount': (meta['discount'] ?? '-10%').toString(),
+          };
+        }).toList();
+      });
+    } catch (_) {
+      // Giữ danh mục mặc định khi offline hoặc chạy widget test.
+    }
+  }
+
   void _bookDeal(Map<String, dynamic> deal) {
     HapticFeedback.mediumImpact();
     int total = deal['price'] as int;
@@ -66,7 +96,10 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        return Container(
+        bool isBooking = false;
+        String? errorText;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
           decoration: const BoxDecoration(
             color: Color(0xFFFFFDF9),
@@ -127,12 +160,19 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                   ],
                 ),
               ),
+              if (errorText != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  errorText!,
+                  style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ],
               const SizedBox(height: 24),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx),
+                      onPressed: isBooking ? null : () => Navigator.pop(ctx),
                       style: OutlinedButton.styleFrom(
                         foregroundColor:
                             SenThemeTokens.of(ctx).buttonOutlinedFg,
@@ -149,17 +189,41 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                   Expanded(
                     flex: 2,
                     child: FilledButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        HapticFeedback.heavyImpact();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                                '🎉 Giữ chỗ vé máy bay iMedia thành công! Hóa đơn & vé điện tử đã gửi tới bạn.'),
-                            backgroundColor: Color(0xFF059669),
-                          ),
-                        );
-                      },
+                      onPressed: isBooking
+                          ? null
+                          : () async {
+                              setModalState(() {
+                                isBooking = true;
+                                errorText = null;
+                              });
+                              try {
+                                final res = await LifestyleVasRemoteDataSource().bookFlight(
+                                  sku: (deal['code'] ?? '').toString(),
+                                  addInsurance: _addInsurance,
+                                  addExtraBaggage: _addExtraBaggage,
+                                );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (!mounted) return;
+                                HapticFeedback.heavyImpact();
+                                final orderCode = (res['orderCode'] ?? '').toString();
+                                final fulfillment = (res['fulfillment'] as Map?) ?? {};
+                                final pnr = (fulfillment['pnr'] ?? '').toString();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Đặt vé iMedia thành công! Mã đơn $orderCode${pnr.isNotEmpty ? ' • PNR $pnr' : ''}'),
+                                    backgroundColor: const Color(0xFF059669),
+                                  ),
+                                );
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  setModalState(() {
+                                    isBooking = false;
+                                    errorText = extractErrorMessage(e);
+                                  });
+                                }
+                              }
+                            },
                       style: FilledButton.styleFrom(
                         backgroundColor:
                             SenThemeTokens.of(ctx).resolvedElevatedBg,
@@ -169,14 +233,15 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
                       ),
-                      child: const Text('Thanh toán an toàn',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: Text(isBooking ? 'Đang xuất vé...' : 'Thanh toán an toàn',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ],
               ),
             ],
           ),
+        ),
         );
       },
     );

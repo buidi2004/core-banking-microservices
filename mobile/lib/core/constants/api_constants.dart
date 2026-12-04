@@ -194,8 +194,46 @@ LQIDAQAB
   // AI Chatbot RAG Assistant 24/7
   static const String chat = '/chat';
 
+  // Live Chat CSKH & Realtime Presence (Elixir Phoenix :8097)
+  static const String liveChatHandover = '/live-chat/handover';
+  static const String liveChatPresence = '/live-chat/presence';
+  static String supportTicketTopic(String ticketId) => '/topic/support/tickets/$ticketId';
+
+  // Crypto Signing & Smart OTP (Rust :8098 / gRPC :9494)
+  static const String cryptoSmartOtpStatus = '/crypto/smart-otp/status';
+  static const String cryptoSmartOtpActivate = '/crypto/smart-otp/activate';
+  static const String cryptoSmartOtpChangePin = '/crypto/smart-otp/change-pin';
+  static const String cryptoSmartOtpToggle = '/crypto/smart-otp/toggle-settings';
+  static const String cryptoSmartOtpSync = '/crypto/smart-otp/sync';
+  static const String cryptoSmartOtpGenerate = '/crypto/smart-otp/generate';
+  static const String cryptoSmartOtpVerify = '/crypto/smart-otp/verify';
+  static const String cryptoPkiSign = '/crypto/pki/sign';
+  static const String cryptoPkiVerify = '/crypto/pki/verify';
+  static const String cryptoPkiLogs = '/crypto/pki/logs';
+  static String cryptoSignReceipt(String id) => '/crypto/receipts/$id/sign';
+  static String cryptoSignedReceiptPdf(String id) => '/crypto/receipts/$id/signed.pdf';
+
   // Lottery Vietlott Core Banking
   static const String lotteryBuy = '/lottery/buy';
   static const String lotteryMyTickets = '/lottery/my-tickets';
   static const String lotteryResults = '/lottery/results';
+
+  // FX & SWIFT International Remittance (fx-remittance-service :8094)
+  static const String fxRates = '/fx/rates';
+  static const String fxQuotes = '/fx/quotes';
+  static const String remittanceSwift = '/remittance/swift';
+  static String remittanceSwiftDetail(String id) => '/remittance/swift/$id';
+
+  // Lifestyle & Partner VAS (lifestyle-vas-service :8096)
+  static const String lifestyleProviders = '/lifestyle/providers';
+  static const String lifestyleProducts = '/lifestyle/products';
+  static const String lifestyleFlightsDeals = '/lifestyle/flights/deals';
+  static const String lifestyleFlightsBook = '/lifestyle/flights/book';
+  static const String lifestyleInsuranceQuote = '/lifestyle/insurance/quote';
+  static const String lifestyleInsurancePay = '/lifestyle/insurance/pay';
+  static const String lifestyleTelcoPackages = '/lifestyle/telco/packages';
+  static const String lifestyleTelcoOrders = '/lifestyle/telco/orders';
+  static const String lifestyleGamecardOrders = '/lifestyle/gamecards/orders';
+  static const String lifestyleOrders = '/lifestyle/orders';
+  static String lifestyleOrderDetail(String id) => '/lifestyle/orders/$id';
 }

@@ -4,6 +4,11 @@
 # ==============================================================================
 server:
   port: 8082
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 32
+    accept-count: 50
 
 grpc:
   server:
@@ -12,6 +17,8 @@ grpc:
 spring:
   application:
     name: wallet-service
+  jmx:
+    enabled: false
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/ewallet_wallet_db
     username: ${DB_USER:wallet_db_user}
@@ -19,8 +26,9 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       pool-name: WalletCoreHikariPool
-      maximum-pool-size: 50
-      minimum-idle: 10
+      maximum-pool-size: 20
+      minimum-idle: 2
+      idle-timeout: 120000
       connection-timeout: 10000
       leak-detection-threshold: 30000
   jpa:

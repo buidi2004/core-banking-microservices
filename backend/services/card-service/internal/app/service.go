@@ -236,12 +236,18 @@ func (s *CardService) UpdateCardStatus(ctx context.Context, userID, cardID, rawS
 	return updated, nil
 }
 
-func (s *CardService) UpdateCardSettings(ctx context.Context, userID, cardID string, in UpdateSettingsInput) (domain.Card, error) {
+func (s *CardService) UpdateCardSettings(ctx context.Context, userID, cardID string, in UpdateSettingsInput, adminOverride ...bool) (domain.Card, error) {
 	if in.Limit != nil && *in.Limit < 0 {
 		return domain.Card{}, domain.ErrInvalidLimit
 	}
 
-	card, err := s.repo.FindByIDAndUser(ctx, cardID, userID)
+	var card domain.Card
+	var err error
+	if len(adminOverride) > 0 && adminOverride[0] {
+		card, err = s.repo.FindByID(ctx, cardID)
+	} else {
+		card, err = s.repo.FindByIDAndUser(ctx, cardID, userID)
+	}
 	if err != nil {
 		return domain.Card{}, err
 	}

@@ -79,3 +79,23 @@ export function numberToWordsShort(n: number): string {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
   return n.toString();
 }
+
+export function downloadBlobFile(filename: string, blob: Blob): void {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  window.URL.revokeObjectURL(url);
+  document.body.removeChild(link);
+}
+
+export function downloadPdfFromBase64(filename: string, pdfBase64: string): void {
+  const raw = window.atob(pdfBase64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) {
+    bytes[i] = raw.charCodeAt(i);
+  }
+  downloadBlobFile(filename, new Blob([bytes], { type: 'application/pdf' }));
+}

@@ -244,7 +244,11 @@ class BankingToolExecutor:
             full_name = profile_info.get("fullName") or profile_info.get("name") or "Quý khách"
             kyc_level = profile_info.get("kycStatus") or "LEVEL_2_EKYC"
 
-        has_visa = any(c.get("cardType") == "VISA" for c in (cards_info or []))
+        has_visa = any(
+            str(c.get("cardType") or c.get("scheme") or "").upper() == "VISA"
+            or "visa" in str(c.get("type") or "").lower()
+            for c in (cards_info or [])
+        )
 
         return {
             "status": "AUTHENTICATED",

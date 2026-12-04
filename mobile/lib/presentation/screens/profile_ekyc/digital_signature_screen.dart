@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
@@ -9,6 +12,8 @@ import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/crypto_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
@@ -23,17 +28,67 @@ class DigitalSignatureScreen extends StatefulWidget {
 }
 
 class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
+  final CryptoRemoteDataSource _crypto = CryptoRemoteDataSource();
+  bool _loadingCrypto = true;
+  bool _activated = false;
   bool _smartOtpEnabled = true;
   bool _biometricBindingEnabled = true;
-  final String _currentOtpCode = '882 190';
-  final int _secondsRemaining = 24;
+  String _currentOtpCode = '--- ---';
+  int _secondsRemaining = 30;
+  int _serverOffsetMs = 0;
   String _signerName = '';
   String _signerId = '';
+  String _deviceName = 'Hardware Keystore / Secure Enclave';
+  String _caProvider = 'VNPT-CA Cloud Identity CA (Ed25519 HSM)';
+  String _algorithm = 'Ed25519 / SHA-256 HSM';
+  String _validFrom = '--/--/----';
+  String _validUntil = '--/--/----';
+  String _certificateSerial = '';
+  Timer? _countdownTimer;
+  bool _signingSample = false;
 
   @override
   void initState() {
     super.initState();
     _loadSignerInfo();
+    _startOtpCountdown();
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startOtpCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final nowEpochSec =
+          (DateTime.now().millisecondsSinceEpoch + _serverOffsetMs) ~/ 1000;
+      final rem = 30 - (nowEpochSec % 30);
+      setState(() {
+        _secondsRemaining = rem;
+        if (rem == 30 &&
+            _activated &&
+            _smartOtpEnabled &&
+            !_biometricBindingEnabled &&
+            _currentOtpCode != '--- ---') {
+          _currentOtpCode = '--- ---';
+        }
+      });
+      if (rem == 30 && _activated && _smartOtpEnabled && _biometricBindingEnabled) {
+        _refreshOtpCode(silent: true);
+      }
+    });
+  }
+
+  String _formatOtpDisplay(String raw) {
+    final clean = raw.replaceAll(RegExp(r'\s+'), '');
+    if (clean.length == 6) {
+      return '${clean.substring(0, 3)} ${clean.substring(3)}';
+    }
+    return raw;
   }
 
   Future<void> _loadSignerInfo() async {
@@ -60,13 +115,117 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
           if (cccd.isNotEmpty) _signerId = cccd;
         });
       }
-      await _loadSigningLogs();
     } catch (_) {}
+    await _loadCryptoStatus();
   }
 
   List<Map<String, dynamic>> _signingLogs = [];
 
+  void _applySigningLogs(List<dynamic> rawLogs) {
+    _signingLogs = rawLogs.map((raw) {
+      final item = Map<String, dynamic>.from(raw as Map);
+      final title = item['title'] as String? ?? 'Chứng từ đã ký số';
+      final entityType = item['entityType'] as String? ?? 'PKI';
+      final entityId = item['entityId'] as String? ?? '';
+      final signedAt = item['signedAt'] as String? ?? '';
+      final formattedDate = signedAt.length >= 16
+          ? signedAt.substring(0, 16).replaceAll('T', ' - ')
+          : signedAt;
+      final sha = item['payloadSha256'] as String? ?? '';
+      final shortHash = sha.isNotEmpty
+          ? 'SHA256: ${sha.substring(0, sha.length > 12 ? 12 : sha.length)}'
+          : 'Ed25519-SHA256';
+      return {
+        'title': title,
+        'target': entityId.isNotEmpty
+            ? '$entityType • $entityId'
+            : 'Chứng thư PKI Sen Hồng',
+        'time': formattedDate,
+        'hash': shortHash,
+        'status': item['status'] as String? ?? 'SIGNED',
+        'isSuccess': true,
+      };
+    }).toList();
+  }
+
+  Future<void> _loadCryptoStatus() async {
+    try {
+      final status = await _crypto.getStatus();
+      if (!mounted) return;
+      final serverEpochMs = (status['serverEpochMs'] as num?)?.toInt();
+      if (serverEpochMs != null) {
+        _serverOffsetMs =
+            serverEpochMs - DateTime.now().millisecondsSinceEpoch;
+      }
+      final activated = status['activated'] == true;
+      setState(() {
+        _loadingCrypto = false;
+        _activated = activated;
+        _smartOtpEnabled = status['smartOtpEnabled'] == true;
+        _biometricBindingEnabled = status['biometricBinding'] == true;
+        _secondsRemaining = (status['remainingSeconds'] as num?)?.toInt() ?? 30;
+        if (activated) {
+          _deviceName =
+              status['deviceName'] as String? ?? 'Thiết bị đang kích hoạt';
+          _caProvider = status['caProvider'] as String? ?? _caProvider;
+          _algorithm = status['algorithm'] as String? ?? _algorithm;
+          _validFrom = status['validFrom'] as String? ?? _validFrom;
+          _validUntil = status['validUntil'] as String? ?? _validUntil;
+          _certificateSerial = status['certificateSerial'] as String? ?? '';
+          final logs = status['signingLogs'] as List<dynamic>? ?? [];
+          _applySigningLogs(logs);
+        }
+      });
+      if (activated && _smartOtpEnabled && _biometricBindingEnabled) {
+        await _refreshOtpCode(silent: true);
+      } else if (!activated || _signingLogs.isEmpty) {
+        await _loadSigningLogs();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loadingCrypto = false);
+      }
+      await _loadSigningLogs();
+    }
+  }
+
+  Future<void> _refreshOtpCode({String? smartOtpPin, bool silent = false}) async {
+    try {
+      final res = await _crypto.generateOtp(
+        smartOtpPin: smartOtpPin,
+        biometricVerified: smartOtpPin == null && _biometricBindingEnabled,
+      );
+      if (!mounted) return;
+      final serverEpochMs = (res['serverEpochMs'] as num?)?.toInt();
+      if (serverEpochMs != null) {
+        _serverOffsetMs =
+            serverEpochMs - DateTime.now().millisecondsSinceEpoch;
+      }
+      setState(() {
+        _currentOtpCode = _formatOtpDisplay(res['otpCode']?.toString() ?? '');
+        _secondsRemaining = (res['remainingSeconds'] as num?)?.toInt() ?? 30;
+      });
+    } catch (e) {
+      if (!silent && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.error,
+            content:
+                Text('Không thể tạo mã Smart OTP: ${extractErrorMessage(e)}'),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _loadSigningLogs() async {
+    try {
+      final rustLogs = await _crypto.getSigningLogs();
+      if (mounted && rustLogs.isNotEmpty) {
+        setState(() => _applySigningLogs(rustLogs));
+        return;
+      }
+    } catch (_) {}
     try {
       final wallet = await WalletRemoteDataSource().getMyWallet();
       final txs = await TransactionRemoteDataSource().getTransactions(
@@ -103,14 +262,295 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
     } catch (_) {}
   }
 
-  void _syncOtp() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        backgroundColor: AppColors.emeraldGreen,
-        content: Text(
-            'Đã đồng bộ hóa thời gian máy chủ Smart OTP thành công! Độ lệch: 0.02s'),
+  Future<void> _syncOtp() async {
+    HapticFeedback.selectionClick();
+    if (!_activated) {
+      _showActivateModal();
+      return;
+    }
+    try {
+      final syncRes = await _crypto.syncTime();
+      final serverEpochMs = (syncRes['serverEpochMs'] as num?)?.toInt();
+      if (serverEpochMs != null) {
+        _serverOffsetMs =
+            serverEpochMs - DateTime.now().millisecondsSinceEpoch;
+      }
+      final drift = syncRes['driftSeconds'] ?? 0.01;
+      if (_biometricBindingEnabled) {
+        await _refreshOtpCode(silent: false);
+      } else {
+        await _promptPinAndGenerateOtp();
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.emeraldGreen,
+          content: Text(
+              'Đã đồng bộ hóa thời gian máy chủ Smart OTP (Rust HSM)! Độ lệch: ${drift}s'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('Đồng bộ Smart OTP thất bại: ${extractErrorMessage(e)}'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _promptPinAndGenerateOtp() async {
+    final pinCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nhập PIN Smart OTP'),
+        content: TextField(
+          controller: pinCtrl,
+          keyboardType: TextInputType.number,
+          obscureText: true,
+          maxLength: 6,
+          decoration: const InputDecoration(
+            labelText: 'Mã PIN Smart OTP (6 số)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final pin = pinCtrl.text.trim();
+              if (pin.length != 6) return;
+              Navigator.pop(ctx);
+              await _refreshOtpCode(smartOtpPin: pin, silent: false);
+            },
+            child: const Text('Lấy mã OTP'),
+          ),
+        ],
       ),
     );
+  }
+
+  void _showActivateModal() {
+    final pinCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    bool activating = false;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceLight,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            24, 20, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Kích Hoạt Smart OTP & Chứng Thư PKI',
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimaryLight),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(CupertinoIcons.xmark)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Thiết lập mã PIN 6 số cho Smart OTP và khởi tạo cặp khóa ký số Ed25519 trong HSM.',
+                style: TextStyle(
+                    fontSize: 12, color: AppColors.textSecondaryLight),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: pinCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: InputDecoration(
+                  labelText: 'Mã PIN Smart OTP (6 số)',
+                  filled: true,
+                  fillColor: AppColors.surfaceLight,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide:
+                          const BorderSide(color: AppColors.borderLight)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: confirmCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: InputDecoration(
+                  labelText: 'Xác nhận mã PIN Smart OTP',
+                  filled: true,
+                  fillColor: AppColors.surfaceLight,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide:
+                          const BorderSide(color: AppColors.borderLight)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              StatefulBuilder(
+                builder: (btnCtx, setBtnState) => ElevatedButton(
+                  onPressed: activating
+                      ? null
+                      : () async {
+                          final p1 = pinCtrl.text.trim();
+                          final p2 = confirmCtrl.text.trim();
+                          if (p1.length != 6 || p1 != p2) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text(
+                                      'Mã PIN phải gồm đúng 6 số và trùng khớp')),
+                            );
+                            return;
+                          }
+                          setBtnState(() => activating = true);
+                          try {
+                            await _crypto.activate(
+                              smartOtpPin: p1,
+                              signerName:
+                                  _signerName.isNotEmpty ? _signerName : null,
+                              biometricBinding: _biometricBindingEnabled,
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await _loadCryptoStatus();
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                backgroundColor: AppColors.emeraldGreen,
+                                content: Text(
+                                    'Kích hoạt Smart OTP & Chứng thư PKI Ed25519 thành công!'),
+                              ),
+                            );
+                          } catch (e) {
+                            if (btnCtx.mounted) {
+                              setBtnState(() => activating = false);
+                            }
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: AppColors.error,
+                                content: Text(
+                                    'Không thể kích hoạt: ${extractErrorMessage(e)}'),
+                              ),
+                            );
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 50),
+                    backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                    foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: Text(
+                      activating ? 'Đang kích hoạt...' : 'Kích hoạt ngay',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _signSampleCertificatePayload() async {
+    if (_signingSample) return;
+    HapticFeedback.selectionClick();
+    if (!_activated) {
+      _showActivateModal();
+      return;
+    }
+    setState(() => _signingSample = true);
+    try {
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      await _crypto.signPayload(
+        entityType: 'PKI_ATTESTATION',
+        entityId: 'ATT-${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Xác thực chữ ký số PKI Sen Hồng ($nowIso)',
+        payloadText:
+            'SHB_ATTEST|${_signerId.isNotEmpty ? _signerId : "ACCOUNT_HOLDER"}|$nowIso',
+      );
+      await _loadSigningLogs();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppColors.emeraldGreen,
+          content: Text('Đã ký số Ed25519 và ghi nhật ký HSM thành công!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('Ký số thất bại: ${extractErrorMessage(e)}'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _signingSample = false);
+    }
+  }
+
+  Future<void> _updateCryptoSetting({
+    bool? smartOtpEnabled,
+    bool? biometricBinding,
+  }) async {
+    HapticFeedback.selectionClick();
+    if (!_activated) {
+      _showActivateModal();
+      return;
+    }
+    final prevSmart = _smartOtpEnabled;
+    final prevBio = _biometricBindingEnabled;
+    setState(() {
+      if (smartOtpEnabled != null) _smartOtpEnabled = smartOtpEnabled;
+      if (biometricBinding != null) _biometricBindingEnabled = biometricBinding;
+    });
+    try {
+      await _crypto.toggleSettings(
+        smartOtpEnabled: smartOtpEnabled,
+        biometricBinding: biometricBinding,
+      );
+      if (_smartOtpEnabled && _biometricBindingEnabled) {
+        await _refreshOtpCode(silent: true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _smartOtpEnabled = prevSmart;
+        _biometricBindingEnabled = prevBio;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text(
+              'Không thể cập nhật cấu hình Smart OTP: ${extractErrorMessage(e)}'),
+        ),
+      );
+    }
   }
 
   void _handleChangeDevice() {
@@ -195,6 +635,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
     final oldPinCtrl = TextEditingController();
     final newPinCtrl = TextEditingController();
     final confirmPinCtrl = TextEditingController();
+    bool updatingPin = false;
 
     showModalBottomSheet(
       context: context,
@@ -282,33 +723,63 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () {
-                  if (newPinCtrl.text.length != 6 ||
-                      newPinCtrl.text != confirmPinCtrl.text) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text(
-                              'Mã PIN mới không hợp lệ hoặc không trùng khớp')),
-                    );
-                    return;
-                  }
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        backgroundColor: AppColors.emeraldGreen,
-                        content: Text('Đổi mã PIN Smart OTP thành công!')),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
-                  backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
-                  foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+              StatefulBuilder(
+                builder: (btnCtx, setBtnState) => ElevatedButton(
+                  onPressed: updatingPin
+                      ? null
+                      : () async {
+                          final oldPin = oldPinCtrl.text.trim();
+                          final newPin = newPinCtrl.text.trim();
+                          final confirmPin = confirmPinCtrl.text.trim();
+                          if (oldPin.length != 6 ||
+                              newPin.length != 6 ||
+                              newPin != confirmPin) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text(
+                                      'Mã PIN cũ/mới không hợp lệ hoặc không trùng khớp')),
+                            );
+                            return;
+                          }
+                          setBtnState(() => updatingPin = true);
+                          try {
+                            await _crypto.changePin(
+                                oldPin: oldPin, newPin: newPin);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  backgroundColor: AppColors.emeraldGreen,
+                                  content:
+                                      Text('Đổi mã PIN Smart OTP thành công!')),
+                            );
+                          } catch (e) {
+                            if (btnCtx.mounted) {
+                              setBtnState(() => updatingPin = false);
+                            }
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: AppColors.error,
+                                content: Text(
+                                    'Đổi mã PIN thất bại: ${extractErrorMessage(e)}'),
+                              ),
+                            );
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 50),
+                    backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
+                    foregroundColor: SenThemeTokens.of(ctx).resolvedElevatedFg,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: Text(
+                      updatingPin
+                          ? 'Đang cập nhật PIN...'
+                          : 'Cập nhật mã PIN Smart OTP',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
-                child: const Text('Cập nhật mã PIN Smart OTP',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -378,9 +849,18 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                             border: Border.all(
                                 color: AppColors.emeraldGreen.withOpacity(0.3)),
                           ),
-                          child: const Text('HOẠT ĐỘNG',
+                          child: Text(
+                              _loadingCrypto
+                                  ? 'ĐANG TẢI...'
+                                  : (_activated
+                                      ? (_smartOtpEnabled
+                                          ? 'HOẠT ĐỘNG'
+                                          : 'TẠM TẮT')
+                                      : 'CHƯA KÍCH HOẠT'),
                               style: TextStyle(
-                                  color: AppColors.successTextLight,
+                                  color: _activated && _smartOtpEnabled
+                                      ? AppColors.successTextLight
+                                      : AppColors.textSecondaryLight,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600)),
                         ),
@@ -398,6 +878,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                         fontSize: 38,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 6,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -413,10 +894,31 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                               style: TextStyle(
                                   color: tokens.brandPrimaryText,
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w600)),
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
                         ],
                       ),
                     ),
+                    if (_activated &&
+                        _smartOtpEnabled &&
+                        !_biometricBindingEnabled) ...[
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          foregroundColor: tokens.brandPrimaryText,
+                        ),
+                        onPressed: _promptPinAndGenerateOtp,
+                        icon: const Icon(CupertinoIcons.lock_open, size: 16),
+                        label: const Text(
+                          'Mở khóa mã OTP bằng PIN',
+                          style: TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Row(
                       children: [
@@ -440,7 +942,10 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                                   color: tokens.buttonOutlinedFg),
                               label: FittedBox(
                                 fit: BoxFit.scaleDown,
-                                child: Text('Đồng bộ OTP',
+                                child: Text(
+                                    _activated
+                                        ? 'Đồng bộ OTP'
+                                        : 'Kích hoạt OTP',
                                     style: TextStyle(
                                         color: tokens.buttonOutlinedFg,
                                         fontWeight: FontWeight.w600,
@@ -464,13 +969,18 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12)),
                                 ),
-                                onPressed: _showChangePinModal,
+                                onPressed: _activated
+                                    ? _showChangePinModal
+                                    : _showActivateModal,
                                 icon: const Icon(CupertinoIcons.lock_rotation,
                                     size: 16),
-                                label: const FittedBox(
+                                label: FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: Text('Đổi PIN OTP',
-                                      style: TextStyle(
+                                  child: Text(
+                                      _activated
+                                          ? 'Đổi PIN OTP'
+                                          : 'Thiết lập PIN',
+                                      style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12)),
                                 ),
@@ -516,7 +1026,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Thiết bị này (Đang kích hoạt)',
+                              Text(_deviceName,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTypography.titleSmall(
@@ -554,7 +1064,8 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                           style: AppTypography.bodySmall(
                                   color: AppColors.textSecondaryLight)
                               .copyWith(fontSize: 11)),
-                      onChanged: (v) => setState(() => _smartOtpEnabled = v),
+                      onChanged: (v) =>
+                          _updateCryptoSetting(smartOtpEnabled: v),
                     ),
                     const Divider(height: 16, color: AppColors.cardBorderLight),
                     SwitchListTile.adaptive(
@@ -570,7 +1081,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                                   color: AppColors.textSecondaryLight)
                               .copyWith(fontSize: 11)),
                       onChanged: (v) =>
-                          setState(() => _biometricBindingEnabled = v),
+                          _updateCryptoSetting(biometricBinding: v),
                     ),
                   ],
                 ),
@@ -639,17 +1150,51 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                     _buildPkiRow('Chủ chứng thư',
                         '${_signerName.isNotEmpty ? _signerName.toUpperCase() : "CHỦ TÀI KHOẢN"} (${_signerId.isNotEmpty ? _signerId : "eKYC Cấp 2"})'),
                     const SizedBox(height: 10),
-                    _buildPkiRow(
-                        'Nhà cung cấp CA', 'VNPT-CA Cloud Identity CA'),
+                    _buildPkiRow('Nhà cung cấp CA', _caProvider),
+                    const SizedBox(height: 10),
+                    _buildPkiRow('Tiêu chuẩn mã hóa', _algorithm),
+                    if (_certificateSerial.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _buildPkiRow('Số seri chứng thư', _certificateSerial),
+                    ],
                     const SizedBox(height: 10),
                     _buildPkiRow(
-                        'Tiêu chuẩn mã hóa', 'RSA 2048-bit / SHA-256 HSM'),
+                        'Thời hạn hiệu lực', '$_validFrom - $_validUntil'),
                     const SizedBox(height: 10),
                     _buildPkiRow(
-                        'Thời hạn hiệu lực', '20/09/2024 - 20/09/2027'),
-                    const SizedBox(height: 10),
-                    _buildPkiRow('Trạng thái', 'Hợp lệ & Sẵn sàng ký duyệt',
-                        isGreen: true),
+                      'Trạng thái',
+                      _activated
+                          ? 'Hợp lệ & Sẵn sàng ký duyệt'
+                          : 'Chưa cấp phát chứng thư PKI',
+                      isGreen: _activated,
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.buttonOutlinedFg,
+                          side: BorderSide(color: tokens.buttonOutlinedBorder),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _signingSample
+                            ? null
+                            : _signSampleCertificatePayload,
+                        icon: Icon(CupertinoIcons.signature,
+                            size: 18, color: tokens.buttonOutlinedFg),
+                        label: Text(
+                          _signingSample
+                              ? 'Đang ký số PKI...'
+                              : 'Ký số xác thực chứng từ (Ed25519)',
+                          style: TextStyle(
+                              color: tokens.buttonOutlinedFg,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

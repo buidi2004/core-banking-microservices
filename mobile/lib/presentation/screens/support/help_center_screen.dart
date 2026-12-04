@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
@@ -112,6 +113,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
   void _createTicketModal(BuildContext context) {
     final titleCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
+    bool submitting = false;
 
     showModalBottomSheet(
       context: context,
@@ -199,50 +201,60 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
               SizedBox(
                 width: double.infinity,
                 height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: tokens.resolvedElevatedBg,
-                    foregroundColor: tokens.resolvedElevatedFg,
+                child: StatefulBuilder(
+                  builder: (btnCtx, setBtnState) => ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: tokens.resolvedElevatedBg,
+                      foregroundColor: tokens.resolvedElevatedFg,
+                    ),
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            final subject = titleCtrl.text.trim();
+                            final msg = contentCtrl.text.trim();
+                            if (subject.isEmpty || msg.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content: Text(
+                                        'Vui lòng điền đủ tiêu đề và nội dung')),
+                              );
+                              return;
+                            }
+                            setBtnState(() => submitting = true);
+                            try {
+                              final res = await SupportRemoteDataSource()
+                                  .createTicket(
+                                subject: subject,
+                                initialMessage: msg,
+                              );
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              await _loadLatestTicket();
+                              if (context.mounted) {
+                                final ticketId = res['id'] ?? 'TK2026';
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: AppColors.emeraldGreen,
+                                    content: Text(
+                                        'Yêu cầu hỗ trợ đã tạo thành công! Mã Ticket: #$ticketId'),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      backgroundColor: AppColors.error,
+                                      content: Text(
+                                          'Không thể gửi yêu cầu hỗ trợ: ${extractErrorMessage(e)}')),
+                                );
+                              }
+                            }
+                          },
+                    child: Text(submitting
+                        ? 'Đang gửi yêu cầu...'
+                        : 'Gửi yêu cầu tiếp nhận'),
                   ),
-                  onPressed: () async {
-                    final subject = titleCtrl.text.trim();
-                    final msg = contentCtrl.text.trim();
-                    if (subject.isEmpty || msg.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content:
-                                Text('Vui lòng điền đủ tiêu đề và nội dung')),
-                      );
-                      return;
-                    }
-                    try {
-                      final res = await SupportRemoteDataSource().createTicket(
-                        subject: subject,
-                        initialMessage: msg,
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (context.mounted) {
-                        final ticketId = res['id'] ?? 'TK2026';
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: AppColors.emeraldGreen,
-                            content: Text(
-                                'Yêu cầu hỗ trợ đã tạo thành công! Mã Ticket: #$ticketId'),
-                          ),
-                        );
-                      }
-                    } catch (e) {
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                              content:
-                                  Text('Không thể gửi yêu cầu hỗ trợ: $e')),
-                        );
-                      }
-                    }
-                  },
-                  child: const Text('Gửi yêu cầu tiếp nhận'),
                 ),
               ),
             ],

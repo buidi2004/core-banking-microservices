@@ -4,10 +4,17 @@
 # ==============================================================================
 server:
   port: 8085
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 32
+    accept-count: 50
 
 spring:
   application:
     name: notification-service
+  jmx:
+    enabled: false
   servlet:
     multipart:
       max-file-size: 5MB
@@ -19,8 +26,9 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       pool-name: NotificationHikariPool
-      maximum-pool-size: 20
-      minimum-idle: 5
+      maximum-pool-size: 12
+      minimum-idle: 2
+      idle-timeout: 120000
       connection-timeout: 10000
       leak-detection-threshold: 30000
   jpa:
@@ -48,7 +56,7 @@ spring:
 
 notification:
   kafka:
-    concurrency: ${KAFKA_CONSUMER_CONCURRENCY:3}
+    concurrency: ${KAFKA_CONSUMER_CONCURRENCY:1}
     retry-max-attempts: 3
     retry-backoff-ms: 1000
 

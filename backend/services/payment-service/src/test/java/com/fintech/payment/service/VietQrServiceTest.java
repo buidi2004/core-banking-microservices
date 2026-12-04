@@ -91,5 +91,79 @@ class VietQrServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Mã VietQR không hợp lệ hoặc sai checksum");
     }
+
+    @Test
+    @DisplayName("getUserQrCode: Bỏ qrDataUrl để Mobile lấy đúng qrRaw EMVCo, chuẩn hóa SĐT +84 và BIN SENBANK 970499")
+    void getUserQrCode_ReturnsRawEmvWithoutDataUrl() {
+        when(bankRepository.findByCode("SENBANK")).thenReturn(Optional.of(
+                Bank.builder().code("SENBANK").bin("970499").shortName("Sen Hồng Bank").name("Sen Hồng Bank").build()
+        ));
+        when(bankRepository.findByBin("970499")).thenReturn(Optional.of(
+                Bank.builder().code("SENBANK").bin("970499").shortName("Sen Hồng Bank").name("Sen Hồng Bank").build()
+        ));
+
+        VietQrResponse response = vietQrService.getUserQrCode("+84987654321");
+
+        assertThat(response.getQrDataUrl()).isNull();
+        assertThat(response.getQrRaw()).startsWith("000201010211");
+        assertThat(response.getQrCodeString()).isEqualTo(response.getQrRaw());
+        assertThat(response.getQrString()).isEqualTo(response.getQrRaw());
+        assertThat(response.getQrCode()).isEqualTo(response.getQrRaw());
+        assertThat(response.getBankBin()).isEqualTo("970499");
+        assertThat(response.getAccountNumber()).isEqualTo("0987654321");
+
+        VietQrDecodeResponse decoded = vietQrService.decodeVietQr(response.getQrRaw());
+        assertThat(decoded.getBankBin()).isEqualTo("970499");
+        assertThat(decoded.getBankName()).isEqualTo("Sen Hồng Bank");
+        assertThat(decoded.getAccountNumber()).isEqualTo("0987654321");
+    }
+
+    @Test
+    @DisplayName("generateVietQr: Chuẩn hóa bankBin SENBANK -> 970499, nội dung có dấu tiếng Việt và trả qrCodeString/qrString")
+    void generateVietQr_WithSenbankCodeAndVietnamesePurpose_RoundTripsCleanly() {
+        when(bankRepository.findByCode("SENBANK")).thenReturn(Optional.of(
+                Bank.builder().code("SENBANK").bin("970499").shortName("Sen Hồng Bank").name("Sen Hồng Bank").build()
+        ));
+        when(bankRepository.findByBin("970499")).thenReturn(Optional.of(
+                Bank.builder().code("SENBANK").bin("970499").shortName("Sen Hồng Bank").name("Sen Hồng Bank").build()
+        ));
+
+        VietQrGenerateRequest request = VietQrGenerateRequest.builder()
+                .bankBin("SENBANK")
+                .accountNumber("0987654322")
+                .amount(new BigDecimal("150000"))
+                .purpose("Trả tiền ăn trưa đồng đội")
+                .build();
+
+        VietQrResponse generated = vietQrService.generateVietQr(request);
+
+        assertThat(generated.getBankBin()).isEqualTo("970499");
+        assertThat(generated.getQrCodeString()).isEqualTo(generated.getQrRaw());
+        assertThat(generated.getQrString()).isEqualTo(generated.getQrRaw());
+        assertThat(generated.getQrDataUrl()).startsWith("data:image/png;base64,");
+
+        VietQrDecodeResponse decoded = vietQrService.scanQrPayload(generated.getQrCodeString());
+        assertThat(decoded.getBankBin()).isEqualTo("970499");
+        assertThat(decoded.getAccountNumber()).isEqualTo("0987654322");
+        assertThat(decoded.getAmount()).isEqualByComparingTo("150000");
+        assertThat(decoded.getPurpose()).isEqualTo("Tra tien an trua dong doi");
+    }
+
+    @Test
+    @DisplayName("decodeVietQr: Tài khoản chứa chuỗi '6304' vẫn kiểm tra đúng Tag 63 ở cuối chuỗi")
+    void decodeVietQr_AccountContaining6304_DecodesSuccessfully() {
+        VietQrGenerateRequest request = VietQrGenerateRequest.builder()
+                .bankBin("970499")
+                .accountNumber("0963041234")
+                .amount(new BigDecimal("63040"))
+                .purpose("Test 6304")
+                .build();
+
+        VietQrResponse generated = vietQrService.generateVietQr(request);
+        VietQrDecodeResponse decoded = vietQrService.decodeVietQr(generated.getQrRaw());
+
+        assertThat(decoded.getAccountNumber()).isEqualTo("0963041234");
+        assertThat(decoded.getAmount()).isEqualByComparingTo("63040");
+    }
 }
 

@@ -1,0 +1,165 @@
+# Polyglot 3 New Databases & 3 Microservices (TypeScript + CockroachDB, Ruby + MongoDB 7, PHP + MariaDB 11.4)
+# Usage:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.polyglot-db.yml -f deploy/docker-compose.polyglot-3-services.yml up -d --build
+
+services:
+  cockroachdb:
+    image: cockroachdb/cockroach:v24.1.6
+    container_name: ewallet-cockroach-remittance
+    restart: unless-stopped
+    command: start-single-node --insecure --max-sql-memory=48MiB --cache=48MiB --http-addr=:8080
+    mem_limit: 256m
+    ports:
+      - "26257:26257"
+      - "8109:8080"
+    volumes:
+      - cockroach-remittance-data:/cockroach/cockroach-data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health?ready=1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    networks:
+      - microservices-network
+
+  mongodb-aml:
+    image: mongo:7
+    container_name: ewallet-mongo-aml
+    init: true
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25", "--oplogSize", "32"]
+    mem_limit: 256m
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-aml-data:/data/db
+    healthcheck:
+      test: >
+        mongosh --quiet --eval "
+        try {
+          const st = rs.status();
+          if (st.ok === 1) quit(0);
+        } catch (e) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb-aml:27017' }] });
+        }
+        quit(rs.status().ok === 1 ? 0 : 1);
+        "
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - microservices-network
+
+  mariadb-lifestyle:
+    image: mariadb:11.4
+    container_name: ewallet-mariadb-lifestyle
+    restart: unless-stopped
+    command: ["--innodb-buffer-pool-size=16M", "--performance-schema=OFF", "--max-connections=30", "--table-open-cache=64", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    mem_limit: 96m
+    ports:
+      - "3306:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-LifestyleRoot#2026!}
+      MARIADB_DATABASE: ewallet_lifestyle_db
+      MARIADB_USER: lifestyle_db_user
+      MARIADB_PASSWORD: ${MARIADB_LIFESTYLE_PASS:-LifestyleDb#Secure2026!}
+    volumes:
+      - mariadb-lifestyle-data:/var/lib/mysql
+      - ./scripts/init-mariadb-lifestyle.sql:/docker-entrypoint-initdb.d/01-init-lifestyle.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    networks:
+      - microservices-network
+
+  fx-remittance-service:
+    build: ./backend/services/fx-remittance-service
+    container_name: ewallet-fx-remittance-service
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "8094:8094"
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=96"
+      HTTP_PORT: "8094"
+      COCKROACH_URL: "postgres://root@cockroachdb:26257/ewallet_remittance_db?sslmode=disable"
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      PAYMENT_SERVICE_URL: "http://payment-service:8083"
+      AML_SERVICE_URL: "http://aml-compliance-service:8095"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+    depends_on:
+      cockroachdb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8094/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+  aml-compliance-service:
+    build: ./backend/services/aml-compliance-service
+    container_name: ewallet-aml-compliance-service
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "8095:8095"
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      RUBY_GC_HEAP_GROWTH_FACTOR: "1.1"
+      HTTP_PORT: "8095"
+      MONGODB_URI: "mongodb://mongodb-aml:27017/ewallet_aml_db?replicaSet=rs0"
+      REDIS_URL: "redis://redis:6379/0"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_ENABLED: "true"
+      PAYMENT_SERVICE_URL: "http://payment-service:8083"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+    depends_on:
+      mongodb-aml:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8095/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+  lifestyle-vas-service:
+    build: ./backend/services/lifestyle-vas-service
+    container_name: ewallet-lifestyle-vas-service
+    restart: unless-stopped
+    mem_limit: 96m
+    ports:
+      - "8096:8096"
+    environment:
+      MARIADB_HOST: "mariadb-lifestyle"
+      MARIADB_PORT: "3306"
+      MARIADB_DATABASE: "ewallet_lifestyle_db"
+      MARIADB_USER: "lifestyle_db_user"
+      MARIADB_PASSWORD: "${MARIADB_LIFESTYLE_PASS:-LifestyleDb#Secure2026!}"
+      PAYMENT_SERVICE_URL: "http://payment-service:8083"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+    depends_on:
+      mariadb-lifestyle:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8096/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+volumes:
+  cockroach-remittance-data:
+  mongo-aml-data:
+  mariadb-lifestyle-data:

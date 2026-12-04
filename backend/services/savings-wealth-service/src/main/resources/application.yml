@@ -1,0 +1,44 @@
+server:
+  port: ${HTTP_PORT:8099}
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 24
+    accept-count: 50
+
+spring:
+  application:
+    name: savings-wealth-service
+  jmx:
+    enabled: false
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres-polyglot:5432/ewallet_savings_db}
+    username: ${SPRING_DATASOURCE_USERNAME:savings_db_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:SavingsDb#Secure2026!}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: SavingsHikariPool
+      maximum-pool-size: 10
+      minimum-idle: 2
+      idle-timeout: 120000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+payment:
+  service:
+    url: ${PAYMENT_SERVICE_URL:http://payment-service:8083}
+
+wallet:
+  service:
+    url: ${WALLET_SERVICE_URL:http://wallet-service:8082}
+  jwt:
+    secret: ${JWT_SECRET:SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!}
+
+internal:
+  api:
+    key: ${INTERNAL_API_KEY:senhong-internal-chatbot-key-2026}

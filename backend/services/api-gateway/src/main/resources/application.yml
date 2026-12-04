@@ -10,6 +10,8 @@
 spring:
   application:
     name: ewallet-api-gateway
+  jmx:
+    enabled: false
   codec:
     max-in-memory-size: 16MB
   data:
@@ -140,16 +142,28 @@ spring:
                 name: notificationServiceCb
                 fallbackUri: forward:/fallback/notification
 
-        - id: notification-service-support
+        - id: notification-service-support-legacy
           uri: http://notification-service:8085
           predicates:
             - Path=/api/v1/support/**, /api/v1/support
+            - Header=X-Legacy-Support, true
           filters:
             - name: JwtAuthenticationFilter
             - name: CircuitBreaker
               args:
                 name: notificationServiceCb
                 fallbackUri: forward:/fallback/notification
+
+        # ----------------------------------------------------------------------------
+        # REALTIME CHAT & PRESENCE SERVICE (Elixir Phoenix :8097)
+        # Live Chat CSKH 2 chiều, Phoenix Channels/Presence & Distributed STOMP
+        # ----------------------------------------------------------------------------
+        - id: realtime-chat-support-api
+          uri: ${REALTIME_SERVICE_URI:http://realtime-chat-presence-service:8097}
+          predicates:
+            - Path=/api/v1/support/**, /api/v1/support, /api/v1/live-chat/**, /api/v1/live-chat
+          filters:
+            - name: JwtAuthenticationFilter
 
         - id: notification-service-promotions
           uri: http://notification-service:8085
@@ -162,10 +176,16 @@ spring:
                 name: notificationServiceCb
                 fallbackUri: forward:/fallback/notification
 
-        - id: notification-service-websocket
+        - id: realtime-service-websocket-legacy
           uri: ${NOTIFICATION_SERVICE_WS_URI:ws://notification-service:8085}
           predicates:
             - Path=/ws/**, /ws-native/**, /ws, /ws-native
+            - Header=X-Legacy-Ws, true
+
+        - id: realtime-service-websocket
+          uri: ${REALTIME_SERVICE_WS_URI:ws://realtime-chat-presence-service:8097}
+          predicates:
+            - Path=/ws/**, /ws-native/**, /ws, /ws-native, /ws-chat/**, /ws-chat, /socket/**, /socket
 
         # ----------------------------------------------------------------------------
         # GIAI ĐOẠN 2: TÁCH GENERAL LEDGER & AUDIT SERVICE -> ledger-service:8084
@@ -358,12 +378,33 @@ spring:
             - name: JwtAuthenticationFilter
 
         # ----------------------------------------------------------------------------
-        # SAVINGS SERVICE: SỔ TIẾT KIỆM ONLINE CORE BANKING -> payment-service:8083
+        # SAVINGS SERVICE: LEGACY FALLBACK (X-Legacy-Savings: true) -> payment-service:8083
         # ----------------------------------------------------------------------------
-        - id: payment-service-savings
+        - id: payment-service-savings-legacy
           uri: ${PAYMENT_SERVICE_URI:http://payment-service:8083}
           predicates:
-            - Path=/api/v1/savings/**
+            - Path=/api/v1/savings/**, /api/v1/savings
+            - Header=X-Legacy-Savings, true
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # SAVINGS & WEALTH SERVICE (Kotlin :8099) — Tách module tiết kiệm sang DB riêng
+        # ----------------------------------------------------------------------------
+        - id: savings-wealth-service-api
+          uri: ${SAVINGS_SERVICE_URI:http://savings-wealth-service:8099}
+          predicates:
+            - Path=/api/v1/savings/**, /api/v1/savings
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # CRYPTO SIGNING & SMART OTP SERVICE (Rust :8098 / gRPC :9494)
+        # ----------------------------------------------------------------------------
+        - id: crypto-signing-otp-service-api
+          uri: ${CRYPTO_SERVICE_URI:http://crypto-signing-otp-service:8098}
+          predicates:
+            - Path=/api/v1/crypto/**, /api/v1/crypto
           filters:
             - name: JwtAuthenticationFilter
 
@@ -471,12 +512,43 @@ spring:
             - name: JwtAuthenticationFilter
 
         # ----------------------------------------------------------------------------
-        # AML SERVICE: QUẢN LÝ CASE PHÒNG CHỐNG RỬA TIỀN -> payment-service:8083
+        # AML SERVICE: LEGACY FALLBACK (X-Legacy-Aml: true) -> payment-service:8083
         # ----------------------------------------------------------------------------
-        - id: payment-service-aml
+        - id: payment-service-aml-legacy
           uri: ${PAYMENT_SERVICE_URI:http://payment-service:8083}
           predicates:
             - Path=/api/v1/aml/**, /api/v1/aml
+            - Header=X-Legacy-Aml, true
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # AML COMPLIANCE SERVICE (Ruby + MongoDB 7 :8095) — PCRT 400M, Watchlist, Case
+        # ----------------------------------------------------------------------------
+        - id: aml-compliance-service-api
+          uri: ${AML_SERVICE_URI:http://aml-compliance-service:8095}
+          predicates:
+            - Path=/api/v1/aml/**, /api/v1/aml
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # FX & SWIFT REMITTANCE SERVICE (TypeScript + CockroachDB :8094)
+        # ----------------------------------------------------------------------------
+        - id: fx-remittance-service-api
+          uri: ${FX_REMITTANCE_SERVICE_URI:http://fx-remittance-service:8094}
+          predicates:
+            - Path=/api/v1/fx/**, /api/v1/fx, /api/v1/remittance/**, /api/v1/remittance
+          filters:
+            - name: JwtAuthenticationFilter
+
+        # ----------------------------------------------------------------------------
+        # LIFESTYLE & PARTNER VAS SERVICE (PHP + MariaDB 11.4 :8096)
+        # ----------------------------------------------------------------------------
+        - id: lifestyle-vas-service-api
+          uri: ${LIFESTYLE_VAS_SERVICE_URI:http://lifestyle-vas-service:8096}
+          predicates:
+            - Path=/api/v1/lifestyle/**, /api/v1/lifestyle, /api/v1/vas/**, /api/v1/vas
           filters:
             - name: JwtAuthenticationFilter
 
@@ -503,6 +575,28 @@ spring:
         # ----------------------------------------------------------------------------
         # AI CHATBOT SERVICE: TRỢ LÝ TÀI CHÍNH RAG 24/7 -> chatbot-service:8000
         # ----------------------------------------------------------------------------
+        - id: chatbot-service-health
+          uri: ${CHATBOT_SERVICE_URI:http://chatbot-service:8000}
+          predicates:
+            - Path=/api/v1/chat/health
+          filters:
+            - RewritePath=/api/v1/chat/health, /health
+          metadata:
+            response-timeout: 15000
+            connect-timeout: 5000
+
+        - id: chatbot-service-admin-ingest
+          uri: ${CHATBOT_SERVICE_URI:http://chatbot-service:8000}
+          predicates:
+            - Path=/api/v1/chat/admin/ingest
+          filters:
+            - name: JwtAuthenticationFilter
+            - RewritePath=/api/v1/chat/admin/ingest, /admin/ingest
+            - AddRequestHeader=X-Internal-Key, ${INTERNAL_API_KEY:senhong-internal-chatbot-key-2026}
+          metadata:
+            response-timeout: 120000
+            connect-timeout: 5000
+
         - id: chatbot-service-chat
           uri: ${CHATBOT_SERVICE_URI:http://chatbot-service:8000}
           predicates:

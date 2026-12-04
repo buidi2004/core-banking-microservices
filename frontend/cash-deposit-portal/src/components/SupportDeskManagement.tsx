@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { LoggedInStaff, SupportTicket, TicketMessage } from '../types';
 import { ApiService } from '../api';
+import { realtimeNotificationManager } from '../realtime';
 import { Headphones, RefreshCw, CheckCircle2, Send, Clock, Inbox, MessageSquare } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -36,28 +37,48 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
   const [resolutionNote, setResolutionNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'>('ALL');
+  const [channelSource, setChannelSource] = useState<'ALL' | 'LIVE_CHAT'>('ALL');
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [resolveOpen, setResolveOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [wsChatConnected, setWsChatConnected] = useState(false);
+  const [onlineCount, setOnlineCount] = useState<number>(0);
+  const selectedTicketIdRef = useRef<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  selectedTicketIdRef.current = selectedTicketId;
 
-  const loadTickets = async () => {
-    setLoading(true);
+  const loadPresence = async () => {
     try {
-      const data = await ApiService.fetchSupportTickets(currentStaff);
+      const p = await ApiService.fetchLiveChatPresence?.(currentStaff);
+      if (p) setOnlineCount(p.onlineCount || 0);
+    } catch {}
+  };
+
+  const loadTickets = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const data =
+        channelSource === 'LIVE_CHAT' && typeof ApiService.fetchLiveChatAdminRooms === 'function'
+          ? await ApiService.fetchLiveChatAdminRooms(currentStaff)
+          : await ApiService.fetchSupportTickets(currentStaff);
       setTickets(data);
-      if (data.length > 0 && !selectedTicketId) {
+      if (data.length > 0 && !selectedTicketIdRef.current) {
         selectTicket(data[0].id);
       }
+      await loadPresence();
     } catch (e) {
       console.error(e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   const selectTicket = async (ticketId: string) => {
     setSelectedTicketId(ticketId);
+    selectedTicketIdRef.current = ticketId;
     try {
       const detail = await ApiService.fetchTicketDetail(currentStaff, ticketId);
       if (detail) {
@@ -66,12 +87,66 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
       }
     } catch (e) {
       console.error('Error fetching ticket detail:', e);
+      setNotice({ type: 'error', text: 'Không thể tải nội dung cuộc hội thoại hỗ trợ.' });
     }
   };
 
   useEffect(() => {
+    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages.length, selectedTicketId]);
+
+  useEffect(() => {
     loadTickets();
-  }, []);
+    const unsub = realtimeNotificationManager.subscribe((payload) => {
+      if (
+        payload.type === 'LIVE_CHAT_MESSAGE' ||
+        payload.type === 'LIVE_CHAT_HANDOVER' ||
+        payload.type === 'SUPPORT_TICKET_CREATED'
+      ) {
+        loadTickets(true);
+        if (payload.ticketId && payload.ticketId === selectedTicketIdRef.current) {
+          selectTicket(payload.ticketId);
+        }
+      }
+    });
+
+    let wsChat: WebSocket | null = null;
+    try {
+      if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined' && !window.location.host.includes('localhost:3000')) {
+        const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsChat = new WebSocket(`${wsProto}//${window.location.host}/ws-chat`);
+        wsChat.onopen = () => {
+          setWsChatConnected(true);
+          wsChat?.send(JSON.stringify({
+            type: 'auth',
+            userId: currentStaff.id,
+            role: currentStaff.role === 'MANAGER' ? 'ROLE_MANAGER' : 'ROLE_TELLER',
+          }));
+        };
+        wsChat.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(String(ev.data || '{}'));
+            if (Array.isArray(msg.online)) {
+              setOnlineCount(msg.online.length);
+            }
+            if (msg.ticketId && msg.ticketId === selectedTicketIdRef.current) {
+              void selectTicket(String(msg.ticketId));
+            }
+          } catch {}
+        };
+        wsChat.onclose = () => setWsChatConnected(false);
+      }
+    } catch {}
+
+    return () => {
+      unsub();
+      try {
+        wsChat?.close();
+      } catch {}
+    };
+  }, [channelSource]);
 
   const handleSendReply = async () => {
     if (!selectedTicketId || !replyText.trim() || sending) return;
@@ -107,12 +182,25 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
         setNotice({ type: 'success', text: res.message || 'Đã hoàn tất giải quyết ticket.' });
         setResolutionNote('');
         selectTicket(selectedTicketId);
-        loadTickets();
+        loadTickets(true);
       } else {
         setNotice({ type: 'error', text: 'Lỗi: ' + res.message });
       }
     } catch (e: any) {
       setNotice({ type: 'error', text: 'Lỗi: ' + e.message });
+    }
+  };
+
+  const confirmCloseTicket = async () => {
+    if (!selectedTicketId || typeof ApiService.closeSupportTicket !== 'function') return;
+    setNotice(null);
+    const res = await ApiService.closeSupportTicket(currentStaff, selectedTicketId);
+    if (res.success) {
+      setNotice({ type: 'success', text: res.message || 'Đã đóng ticket hỗ trợ.' });
+      selectTicket(selectedTicketId);
+      loadTickets();
+    } else {
+      setNotice({ type: 'error', text: res.message || 'Không thể đóng ticket' });
     }
   };
 
@@ -161,6 +249,18 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
       icon={<Headphones />}
       actions={
         <>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            {onlineCount} trực tuyến {wsChatConnected ? '(/ws-chat)' : ''}
+          </span>
+          <Button
+            type="button"
+            variant={channelSource === 'LIVE_CHAT' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setChannelSource((prev) => (prev === 'ALL' ? 'LIVE_CHAT' : 'ALL'))}
+          >
+            {channelSource === 'LIVE_CHAT' ? 'Đang lọc: Live Chat Rooms' : 'Live Chat Rooms'}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -296,10 +396,51 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
                   </div>
                 </div>
                 {selectedTicket.status !== 'RESOLVED' && selectedTicket.status !== 'CLOSED' ? (
-                  <Button type="button" size="sm" onClick={() => setResolveOpen(true)}>
-                    <CheckCircle2 />
-                    Hoàn Tất &amp; Đóng Ticket
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={assigning}
+                      onClick={async () => {
+                        if (assigning) return;
+                        setAssigning(true);
+                        setNotice(null);
+                        try {
+                          const res = await ApiService.assignSupportAgent?.(currentStaff, selectedTicket.id);
+                          if (res?.success) {
+                            setNotice({ type: 'success', text: res.message || 'Đã tiếp nhận hỗ trợ' });
+                            await selectTicket(selectedTicket.id);
+                            await loadTickets(true);
+                          } else {
+                            setNotice({
+                              type: 'error',
+                              text: res?.message || 'Không thể tiếp nhận yêu cầu hỗ trợ.',
+                            });
+                          }
+                        } catch (e: any) {
+                          setNotice({
+                            type: 'error',
+                            text: e?.message || 'Không thể tiếp nhận yêu cầu hỗ trợ.',
+                          });
+                        } finally {
+                          setAssigning(false);
+                        }
+                      }}
+                    >
+                      <Headphones />
+                      {assigning ? 'Đang tiếp nhận...' : 'Tiếp nhận CSKH'}
+                    </Button>
+                    <Button type="button" size="sm" onClick={() => setResolveOpen(true)}>
+                      <CheckCircle2 />
+                      Hoàn Tất &amp; Đóng Ticket
+                    </Button>
+                    {typeof ApiService.closeSupportTicket === 'function' ? (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setCloseOpen(true)}>
+                        Đóng Ticket
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 
@@ -309,6 +450,15 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
                 ) : (
                   messages.map((m) => {
                     const isStaff = m.senderType === 'STAFF';
+                    const isAi = m.senderType === 'AI_BOT';
+                    const isSystem = m.senderType === 'SYSTEM';
+                    const senderLabel = isStaff
+                      ? 'Cán bộ ngân hàng'
+                      : isAi
+                        ? 'Trợ lý AI Sen Hồng'
+                        : isSystem
+                          ? 'Hệ thống'
+                          : 'Khách hàng';
                     return (
                       <div
                         key={m.id}
@@ -318,14 +468,16 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
                         )}
                       >
                         <div className="mb-1 text-muted-foreground text-[11px]">
-                          {isStaff ? 'Cán bộ ngân hàng' : 'Khách hàng'} • {formatMessageTime(m)}
+                          {senderLabel} • {formatMessageTime(m)}
                         </div>
                         <div
                           className={cn(
                             'rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed break-words',
                             isStaff
                               ? 'rounded-br-xs bg-primary text-primary-foreground'
-                              : 'rounded-bl-xs border bg-muted/50 text-foreground'
+                              : isAi
+                                ? 'rounded-bl-xs border border-indigo-200 bg-indigo-50/70 text-foreground'
+                                : 'rounded-bl-xs border bg-muted/50 text-foreground'
                           )}
                         >
                           {m.content}
@@ -334,6 +486,7 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
                     );
                   })
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
               {selectedTicket.status !== 'CLOSED' ? (
@@ -377,6 +530,15 @@ export function SupportDeskManagement({ currentStaff, onRefresh }: SupportDeskMa
         title="Hoàn tất & đóng ticket hỗ trợ"
         description="Xác nhận hoàn tất và giải quyết khiếu nại/hỗ trợ này?"
         confirmLabel="Hoàn tất ticket"
+      />
+
+      <ConfirmDialog
+        open={closeOpen}
+        onOpenChange={setCloseOpen}
+        onConfirm={confirmCloseTicket}
+        title="Đóng yêu cầu hỗ trợ"
+        description="Đóng ticket sau khi đã xác nhận với khách hàng."
+        confirmLabel="Đóng ticket"
       />
     </SectionCard>
   );

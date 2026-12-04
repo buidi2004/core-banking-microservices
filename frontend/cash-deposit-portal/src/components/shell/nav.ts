@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 
 export type TabId =
   | 'DEPOSIT'
+  | 'SWIFT_FX'
   | 'LOANS'
   | 'LEDGER'
   | 'ACCOUNTS'
@@ -9,11 +10,14 @@ export type TabId =
   | 'KYC'
   | 'SAVINGS'
   | 'SUPPORT'
+  | 'LIFESTYLE_VAS'
   | 'OPERATIONS'
   | 'AML'
   | 'RISK_LIMIT'
   | 'RECONCILIATION'
   | 'AUDIT'
+  | 'CRYPTO'
+  | 'CHATBOT'
   | 'BANNERS';
 
 export type NavCategory = 'OPERATIONS' | 'LENDING' | 'CUSTOMERS' | 'LEDGER_GOVERNANCE';

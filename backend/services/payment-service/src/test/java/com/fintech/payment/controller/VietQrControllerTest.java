@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({VietQrController.class, UserQrController.class})
+@WebMvcTest({VietQrController.class, UserQrController.class, QrScanController.class})
 @AutoConfigureMockMvc(addFilters = false)
 class VietQrControllerTest {
 
@@ -47,6 +47,9 @@ class VietQrControllerTest {
 
         VietQrResponse resp = VietQrResponse.builder()
                 .qrRaw("000201010212...")
+                .qrCodeString("000201010212...")
+                .qrString("000201010212...")
+                .qrCode("000201010212...")
                 .qrDataUrl("data:image/png;base64,iVBORw0KGgo...")
                 .bankBin("970422")
                 .accountNumber("0987654321")
@@ -61,6 +64,8 @@ class VietQrControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.qrRaw").value("000201010212..."))
+                .andExpect(jsonPath("$.data.qrCodeString").value("000201010212..."))
+                .andExpect(jsonPath("$.data.qrString").value("000201010212..."))
                 .andExpect(jsonPath("$.data.bankBin").value("970422"));
     }
 
@@ -91,21 +96,47 @@ class VietQrControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/users/me/qrcode: Lấy mã QR cá nhân của người dùng")
+    @DisplayName("GET /api/v1/users/me/qrcode: Lấy mã QR cá nhân không chứa qrDataUrl để Mobile đọc đúng qrRaw")
     void getMyQrCode_Success() throws Exception {
         VietQrResponse resp = VietQrResponse.builder()
                 .qrRaw("0002010102113854...")
-                .qrDataUrl("data:image/png;base64,iVBORw0KGgo...")
-                .bankBin("970488")
-                .accountNumber("user-123-wallet")
+                .qrCodeString("0002010102113854...")
+                .qrString("0002010102113854...")
+                .qrDataUrl(null)
+                .bankBin("970499")
+                .accountNumber("0987654321")
                 .build();
 
-        when(vietQrService.getUserQrCode(eq("user-123"))).thenReturn(resp);
+        when(vietQrService.getUserQrCode(eq("0987654321"))).thenReturn(resp);
 
         mockMvc.perform(get("/api/v1/users/me/qrcode")
-                        .header("X-User-Id", "user-123"))
+                        .header("X-User-Id", "user-123")
+                        .header("X-User-Phone", "0987654321"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.bankBin").value("970488"));
+                .andExpect(jsonPath("$.data.bankBin").value("970499"))
+                .andExpect(jsonPath("$.data.qrRaw").value("0002010102113854..."))
+                .andExpect(jsonPath("$.data.qrDataUrl").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/payments/qr/scan: Quét mã QR qua query parameter qrString")
+    void scanQr_WithQueryParam_Success() throws Exception {
+        String qr = "0002010102113854...";
+        VietQrDecodeResponse resp = VietQrDecodeResponse.builder()
+                .bankBin("970499")
+                .bankName("Sen Hồng Bank")
+                .accountNumber("0987654321")
+                .serviceCode("QRIBFTTA")
+                .build();
+
+        when(vietQrService.scanQrPayload(eq(qr))).thenReturn(resp);
+
+        mockMvc.perform(post("/api/v1/payments/qr/scan")
+                        .param("qrString", qr))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.accountNumber").value("0987654321"))
+                .andExpect(jsonPath("$.data.bankBin").value("970499"));
     }
 }

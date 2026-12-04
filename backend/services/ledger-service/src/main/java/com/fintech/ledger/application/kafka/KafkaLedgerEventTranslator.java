@@ -106,6 +106,47 @@ public class KafkaLedgerEventTranslator {
         return event;
     }
 
+    public TransactionEventMessage fromCardAuthorized(KafkaEventEnvelope envelope, String messageKey) {
+        Map<String, Object> payload = requirePayload(envelope);
+        Object approvedObj = firstValue(payload, "approved");
+        if (approvedObj != null && "false".equalsIgnoreCase(String.valueOf(approvedObj))) {
+            return null;
+        }
+        String authId = firstString(payload, "authorizationId", "transactionId");
+        if ((authId == null || authId.isBlank()) && messageKey != null && !messageKey.isBlank()) {
+            authId = messageKey;
+        }
+        if (authId == null || authId.isBlank()) {
+            throw new IllegalArgumentException("Card authorization event missing authorizationId");
+        }
+        Object rawAmount = firstValue(payload, "amountVnd", "amount");
+        if (rawAmount == null) {
+            throw new IllegalArgumentException("Card authorization event missing amountVnd");
+        }
+        BigDecimal parsed = new BigDecimal(String.valueOf(rawAmount)).abs();
+        if (parsed.signum() <= 0) {
+            throw new IllegalArgumentException("Card authorization amount must be positive, got: " + parsed);
+        }
+
+        String cardId = firstString(payload, "cardId");
+        String reservationId = firstString(payload, "walletReservationId");
+        String sourceAccount = (reservationId != null && !reservationId.isBlank())
+                ? reservationId
+                : "CARD-" + (cardId != null && !cardId.isBlank() ? cardId : authId);
+        String currency = firstString(payload, "currency", "Currency");
+
+        TransactionEventMessage event = new TransactionEventMessage();
+        event.setEventId(envelope.getEventId() != null ? envelope.getEventId() : "evt-card-" + authId);
+        event.setTransactionId(authId);
+        event.setType("CARD_PAYMENT");
+        event.setStatus("COMPLETED");
+        event.setSourceWalletId(sourceAccount);
+        event.setAmount(parsed);
+        event.setCurrency(currency != null ? currency : "VND");
+        event.setOccurredAt(envelope.timestampInstant());
+        return event;
+    }
+
     private Map<String, Object> requirePayload(KafkaEventEnvelope envelope) {
         if (envelope == null) {
             throw new IllegalArgumentException("Kafka envelope is null");

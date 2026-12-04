@@ -94,3 +94,10 @@ obj/
 TestResults/
 StrykerOutput/
 *.received.*
+
+### Elixir / PHP / Python caches ###
+_build/
+deps/
+vendor/
+.pytest_cache/
+.phpunit.result.cache

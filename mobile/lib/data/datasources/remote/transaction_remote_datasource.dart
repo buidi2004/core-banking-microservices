@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/backend_capabilities.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/utils/notification_parser.dart';
 import 'api_response.dart';
 
 class TransactionRemoteDataSource {
@@ -165,14 +166,79 @@ class TransactionRemoteDataSource {
     return Map<String, dynamic>.from(json['data'] as Map);
   }
 
+  String _resolveTransactionTitle(
+    String type,
+    dynamic counterparty,
+    bool isIncoming,
+    bool isRefundOrReversal,
+  ) {
+    if (isRefundOrReversal) return 'Hoàn tiền giao dịch';
+    switch (type) {
+      case 'DEPOSIT':
+        return 'Nạp tiền vào ví';
+      case 'CASH_DEPOSIT':
+        return 'Nạp tiền tại quầy';
+      case 'LOAN_DISBURSEMENT':
+        return 'Giải ngân khoản vay';
+      case 'TRANSFER_IN':
+        return 'Nhận tiền từ ${counterparty ?? 'người gửi'}';
+      case 'WITHDRAWAL':
+        return 'Rút tiền về ngân hàng';
+      case 'SWIFT_TRANSFER':
+        return 'Chuyển tiền quốc tế (${counterparty ?? 'SWIFT'})';
+      case 'VAS_FLIGHT':
+        return 'Đặt vé máy bay';
+      case 'VAS_INSURANCE':
+        return 'Đóng BHXH / BHYT';
+      case 'VAS_TELCO':
+        return 'Nạp tiền / Data điện thoại';
+      case 'VAS_TOPUP':
+      case 'TOPUP':
+        return 'Nạp tiền điện thoại';
+      case 'VAS_DATA':
+        return 'Nạp gói Data 4G/5G';
+      case 'VAS_GAMECARD':
+        return 'Mua thẻ Game';
+      case 'SAVINGS_DEPOSIT':
+        return 'Gửi tiết kiệm';
+      case 'SAVINGS_SETTLE':
+        return 'Tất toán tiết kiệm';
+      case 'SAVINGS_PARTIAL_WITHDRAW':
+        return 'Rút gốc tiết kiệm';
+      case 'CARD_PAYMENT':
+      case 'CARD_AUTHORIZED':
+        return counterparty != null && counterparty.toString().isNotEmpty
+            ? 'Thanh toán thẻ ($counterparty)'
+            : 'Thanh toán thẻ';
+      case 'LOAN_REPAYMENT':
+      case 'LOAN_EARLY_SETTLEMENT':
+        return 'Thanh toán khoản vay';
+      case 'BILL_PAYMENT':
+        return 'Thanh toán hóa đơn';
+      default:
+        return isIncoming
+            ? 'Nhận tiền từ ${counterparty ?? 'người gửi'}'
+            : 'Chuyển tiền tới ${counterparty ?? 'người nhận'}';
+    }
+  }
+
   Map<String, dynamic> _mapTransaction(Map<String, dynamic> item) {
     final type = (item['type'] as String? ?? 'TRANSFER_OUT').toUpperCase();
+    final status = (item['status'] as String? ?? '').toUpperCase();
     final rawAmount = (item['amount'] as num?)?.toDouble() ?? 0;
-    final isIncoming = type == 'TRANSFER_IN' || type == 'DEPOSIT';
-    final counterparty = item['counterpartyName'] ?? item['recipientName'] ?? item['senderName'];
-    final title = isIncoming
-        ? (type == 'DEPOSIT' ? 'Nạp tiền vào ví' : 'Nhận tiền từ ${counterparty ?? 'người gửi'}')
-        : (type == 'WITHDRAWAL' ? 'Rút tiền về ngân hàng' : 'Chuyển tiền tới ${counterparty ?? 'người nhận'}');
+    final isRefundOrReversal =
+        NotificationParser.isReversalOrRefund(type, status: status);
+    final isIncoming = type == 'TRANSFER_IN' ||
+        type == 'DEPOSIT' ||
+        type == 'CASH_DEPOSIT' ||
+        type == 'LOAN_DISBURSEMENT' ||
+        type == 'SAVINGS_SETTLE' ||
+        type == 'SAVINGS_PARTIAL_WITHDRAW' ||
+        isRefundOrReversal;
+    final counterparty =
+        item['counterpartyName'] ?? item['recipientName'] ?? item['senderName'];
+    final title = _resolveTransactionTitle(
+        type, counterparty, isIncoming, isRefundOrReversal);
     final note = (item['note'] ?? item['content'] ?? item['desc'] ?? item['description'] ?? '').toString();
     final displayDesc = note.isNotEmpty
         ? note
@@ -191,7 +257,7 @@ class TransactionRemoteDataSource {
       'title': title,
       'desc': displayDesc,
       'note': note,
-      'amount': isIncoming ? rawAmount : -rawAmount.abs(),
+      'amount': isIncoming ? rawAmount.abs() : -rawAmount.abs(),
       'rawAmount': rawAmount,
       'currency': item['currency']?.toString() ?? 'VND',
       'date': item['timestamp'] ?? item['createdAt'] ?? '',

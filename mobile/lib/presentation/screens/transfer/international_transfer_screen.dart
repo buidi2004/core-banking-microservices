@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/fx_remittance_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 
@@ -34,63 +36,78 @@ class _InternationalTransferScreenState
 
   int _selectedCountryIndex = 0;
   int _selectedPurposeIndex = 0;
+  bool _submitting = false;
 
-  final List<Map<String, dynamic>> _countries = const [
+  late List<Map<String, dynamic>> _countries = [
     {
       'country': 'Hoa Kỳ (Mỹ)',
+      'countryCode': 'US',
       'currency': 'USD',
       'flag': '🇺🇸',
       'rate': 25450.0,
       'swift': 'CHASUS33',
       'bank': 'JPMorgan Chase Bank, N.A.',
+      'account': 'US98234819230182',
     },
     {
       'country': 'Nhật Bản',
+      'countryCode': 'JP',
       'currency': 'JPY',
       'flag': '🇯🇵',
       'rate': 165.2,
       'swift': 'BOTKJPJT',
       'bank': 'MUFG Bank, Ltd.',
+      'account': '0123456789',
     },
     {
       'country': 'Hàn Quốc',
+      'countryCode': 'KR',
       'currency': 'KRW',
       'flag': '🇰🇷',
       'rate': 18.5,
       'swift': 'KOEXKRSE',
       'bank': 'KEB Hana Bank',
+      'account': '110223344556',
     },
     {
       'country': 'Châu Âu (EU)',
+      'countryCode': 'DE',
       'currency': 'EUR',
       'flag': '🇪🇺',
       'rate': 27200.0,
       'swift': 'BNPAFRPP',
       'bank': 'BNP Paribas',
+      'account': 'DE89370400440532013000',
     },
     {
       'country': 'Vương Quốc Anh',
+      'countryCode': 'GB',
       'currency': 'GBP',
       'flag': '🇬🇧',
       'rate': 32150.0,
       'swift': 'BARCGB22',
       'bank': 'Barclays Bank PLC',
+      'account': 'GB29NWBK60161331926819',
     },
     {
       'country': 'Singapore',
+      'countryCode': 'SG',
       'currency': 'SGD',
       'flag': '🇸🇬',
       'rate': 19120.0,
       'swift': 'DBSSSGSG',
       'bank': 'DBS Bank Ltd',
+      'account': '6012345678',
     },
     {
       'country': 'Úc (Australia)',
+      'countryCode': 'AU',
       'currency': 'AUD',
       'flag': '🇦🇺',
       'rate': 16650.0,
       'swift': 'CTBAAU2S',
       'bank': 'Commonwealth Bank of Australia',
+      'account': '06200012345678',
     },
   ];
 
@@ -101,6 +118,45 @@ class _InternationalTransferScreenState
     'Công tác / Du lịch nước ngoài',
     'Thanh toán chuyển nhượng',
   ];
+
+  static const List<String> _purposeCodes = [
+    'STUDY',
+    'FAMILY_SUPPORT',
+    'MEDICAL',
+    'BUSINESS_TRAVEL',
+    'TRANSFER',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  Future<void> _loadLiveFxRates() async {
+    try {
+      final liveRates = await FxRemittanceRemoteDataSource().getRates();
+      if (!mounted || liveRates.isEmpty) return;
+      final byCurr = <String, Map<String, dynamic>>{
+        for (final r in liveRates) (r['currency'] ?? '').toString().toUpperCase(): r,
+      };
+      setState(() {
+        _countries = _countries.map((c) {
+          final code = (c['currency'] ?? '').toString().toUpperCase();
+          final live = byCurr[code];
+          if (live == null) return c;
+          final sell = double.tryParse((live['sellRateVnd'] ?? '').toString());
+          return {
+            ...c,
+            if (sell != null && sell > 0) 'rate': sell,
+            if ((live['defaultSwift'] ?? '').toString().isNotEmpty) 'swift': live['defaultSwift'],
+            if ((live['defaultBankName'] ?? '').toString().isNotEmpty) 'bank': live['defaultBankName'],
+          };
+        }).toList();
+      });
+    } catch (_) {
+      // Giữ bảng tỷ giá tham khảo cục bộ khi chưa kết nối gateway.
+    }
+  }
 
   @override
   void dispose() {
@@ -115,11 +171,18 @@ class _InternationalTransferScreenState
   void _onCountryChanged(int index) {
     HapticFeedback.selectionClick();
     final c = _countries[index];
+    final currentAcc = _accountCtrl.text.trim();
+    final isPresetAcc = currentAcc.isEmpty ||
+        _countries.any((item) => item['account'] == currentAcc);
     setState(() {
       _selectedCountryIndex = index;
       _swiftCtrl.text = c['swift'] as String;
       _bankNameCtrl.text = c['bank'] as String;
+      if (isPresetAcc && c['account'] != null) {
+        _accountCtrl.text = c['account'] as String;
+      }
     });
+    _loadLiveFxRates();
   }
 
   double get _foreignAmount =>
@@ -151,8 +214,9 @@ class _InternationalTransferScreenState
       return;
     }
 
-    final curr = _countries[_selectedCountryIndex]['currency'];
-    final country = _countries[_selectedCountryIndex]['country'];
+    final curr = (_countries[_selectedCountryIndex]['currency'] ?? 'USD').toString();
+    final country = (_countries[_selectedCountryIndex]['country'] ?? '').toString();
+    final countryCode = (_countries[_selectedCountryIndex]['countryCode'] ?? 'US').toString();
 
     showModalBottomSheet(
       context: context,
@@ -160,7 +224,10 @@ class _InternationalTransferScreenState
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final modalTokens = SenThemeTokens.of(ctx);
-        return Container(
+        bool isSending = false;
+        String? errorText;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -220,6 +287,13 @@ class _InternationalTransferScreenState
                   ],
                 ),
               ),
+              if (errorText != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  errorText!,
+                  style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ],
               const SizedBox(height: 22),
               SizedBox(
                 width: double.infinity,
@@ -231,26 +305,69 @@ class _InternationalTransferScreenState
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    context.pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                            'Lệnh chuyển tiền quốc tế $_foreignAmount $curr đã được gửi thành công!'),
-                        backgroundColor: const Color(0xFF14B885),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  child: const Text('Xác nhận & Gửi điện',
+                  onPressed: (isSending || _submitting)
+                      ? null
+                      : () async {
+                          setModalState(() {
+                            isSending = true;
+                            errorText = null;
+                          });
+                          setState(() => _submitting = true);
+                          try {
+                            final ds = FxRemittanceRemoteDataSource();
+                            final quote = await ds.createQuote(
+                              currency: curr,
+                              foreignAmount: _foreignAmount,
+                            );
+                            final transfer = await ds.submitSwiftTransfer(
+                              quoteId: quote['id']?.toString(),
+                              currency: curr,
+                              foreignAmount: _foreignAmount,
+                              beneficiaryName: _recipientNameCtrl.text,
+                              beneficiaryAccount: _accountCtrl.text,
+                              swiftCode: _swiftCtrl.text,
+                              bankName: _bankNameCtrl.text,
+                              countryCode: countryCode,
+                              purpose: _purposeCodes[_selectedPurposeIndex],
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (!mounted) return;
+                            context.pop();
+                            final mt103 = (transfer['mt103Ref'] ?? '').toString();
+                            final txStatus = (transfer['status'] ?? '').toString().toUpperCase();
+                            final isHold = txStatus == 'COMPLIANCE_HOLD';
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(isHold
+                                    ? 'Lệnh SWIFT $mt103 đang chờ bộ phận AML/Compliance rà soát.'
+                                    : 'Đã gửi điện SWIFT $mt103 ($_foreignAmount $curr) thành công!'),
+                                backgroundColor: isHold ? const Color(0xFFD97706) : const Color(0xFF14B885),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              setModalState(() {
+                                isSending = false;
+                                errorText = extractErrorMessage(e);
+                              });
+                            }
+                          } finally {
+                            if (mounted) {
+                              setState(() => _submitting = false);
+                            }
+                          }
+                        },
+                  child: Text(
+                      isSending ? 'Đang gửi điện SWIFT...' : 'Xác nhận & Gửi điện',
                       style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                          const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 ),
               ),
               const SizedBox(height: 16),
             ],
           ),
+        ),
         );
       },
     );

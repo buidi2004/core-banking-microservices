@@ -1,0 +1,70 @@
+openapi: 3.0.3
+info:
+  title: Sen Hong Realtime Chat & Presence Service API (Elixir Phoenix)
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Service healthy
+  /api/v1/support/faq:
+    get:
+      summary: Get banking FAQs
+      responses:
+        "200":
+          description: FAQ list
+  /api/v1/support/tickets:
+    get:
+      summary: List user support tickets
+      responses:
+        "200":
+          description: Ticket list
+    post:
+      summary: Create support ticket / live chat room
+      responses:
+        "201":
+          description: Created
+  /api/v1/support/admin/tickets:
+    get:
+      summary: List all support tickets for staff/teller/manager
+      responses:
+        "200":
+          description: Ticket list
+  /api/v1/support/tickets/{id}:
+    get:
+      summary: Get ticket detail and messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ticket detail
+  /api/v1/support/tickets/{id}/messages:
+    post:
+      summary: Post message to ticket and broadcast via Phoenix PubSub
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Message delivered
+  /api/v1/live-chat/presence:
+    get:
+      summary: List online users and CSKH agents from Phoenix Presence
+      responses:
+        "200":
+          description: Presence snapshot
+  /api/v1/live-chat/handover:
+    post:
+      summary: Handover AI chatbot conversation to live CSKH agent
+      responses:
+        "201":
+          description: Live chat session created

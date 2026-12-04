@@ -9,12 +9,53 @@ class NotificationParser {
   static final RegExp _tkRegex = RegExp(r'\bTK\s+([^\s]+)');
   static final RegExp _ndRegex = RegExp(r'\bND:\s*([^\n]+)');
 
+  static const Set<String> _deductTypes = {
+    'TRANSFER_OUT',
+    'WITHDRAWAL',
+    'PAYMENT',
+    'BILL_PAYMENT',
+    'TOPUP',
+    'SWIFT_TRANSFER',
+    'VAS_FLIGHT',
+    'VAS_INSURANCE',
+    'VAS_TELCO',
+    'VAS_GAMECARD',
+    'EXTERNAL_DEBIT',
+    'LOAN_REPAYMENT',
+    'LOAN_EARLY_SETTLEMENT',
+  };
+
+  static const Set<String> _creditTypes = {
+    'TRANSFER_IN',
+    'DEPOSIT',
+    'CASH_DEPOSIT',
+    'LOAN_DISBURSEMENT',
+    'EXTERNAL_REFUND',
+    'SWIFT_REFUND',
+    'SWIFT_COMPENSATION_REFUND',
+    'VAS_REFUND',
+  };
+
+  static bool isReversalOrRefund(String? rawType, {String? status}) {
+    final normType = (rawType ?? '').trim().toUpperCase();
+    final normStatus = (status ?? '').trim().toUpperCase();
+    return normStatus == 'REVERSED' ||
+        normType == 'REVERSAL' ||
+        normType == 'REFUND' ||
+        normType.endsWith('_REFUND');
+  }
+
+  static bool isDeductTransactionType(String? rawType, {String? status}) {
+    final normType = (rawType ?? '').trim().toUpperCase();
+    return !isReversalOrRefund(normType, status: status) && _deductTypes.contains(normType);
+  }
+
   /// Parse amount với đúng dấu âm/dương dựa trên metadata, payload type và body.
   /// Ưu tiên:
   /// 1. metadata['transactionAmount'] hoặc metadata['amount']
   /// 2. Áp dụng dấu dựa trên loại giao dịch:
-  ///    - Deduct (trừ tiền ví): TRANSFER_OUT, WITHDRAWAL, PAYMENT, BILL_PAYMENT, TOPUP -> âm (-)
-  ///    - Credit (cộng tiền ví): TRANSFER_IN, DEPOSIT, REVERSAL, REFUND -> dương (+)
+  ///    - Deduct (trừ tiền ví): TRANSFER_OUT, WITHDRAWAL, PAYMENT, BILL_PAYMENT, TOPUP, SWIFT_TRANSFER, VAS_* -> âm (-)
+  ///    - Credit (cộng tiền ví): TRANSFER_IN, DEPOSIT, REVERSAL, *_REFUND -> dương (+)
   /// 3. Fallback regex `PS: [+-]...` trong nội dung thông báo nếu không có metadata hoặc amount = 0
   /// 4. Đảm bảo nguồn có fee (displayAmount = amount + fee) hiển thị đúng tổng tiền bị trừ.
   static double parseAmount({
@@ -24,19 +65,11 @@ class NotificationParser {
   }) {
     final normType = (type ?? metadata?['type'] ?? '').toString().trim().toUpperCase();
     final status = (metadata?['status'] ?? '').toString().trim().toUpperCase();
-    final isReversal = status == 'REVERSED' || normType == 'REVERSAL' || normType == 'REFUND';
+    final isReversal = isReversalOrRefund(normType, status: status);
 
-    final isDeduct = !isReversal &&
-        (normType == 'TRANSFER_OUT' ||
-            normType == 'WITHDRAWAL' ||
-            normType == 'PAYMENT' ||
-            normType == 'BILL_PAYMENT' ||
-            normType == 'TOPUP');
+    final isDeduct = isDeductTransactionType(normType, status: status);
 
-    final isCredit = isReversal ||
-        normType == 'TRANSFER_IN' ||
-        normType == 'DEPOSIT' ||
-        normType == 'CASH_DEPOSIT';
+    final isCredit = isReversal || _creditTypes.contains(normType);
 
     // 1. Kiểm tra metadata transactionAmount / amount
     final rawAmount = metadata?['transactionAmount'] ?? metadata?['amount'];

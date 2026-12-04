@@ -16,8 +16,8 @@ services:
     image: postgres:15-alpine
     container_name: ewallet-postgres-identity
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "max_connections=150"]
-    mem_limit: 150m
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=40"]
+    mem_limit: 96m
     ports:
       - "5433:5432"
     environment:
@@ -42,8 +42,8 @@ services:
     image: postgres:15-alpine
     container_name: ewallet-postgres-wallet
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "max_connections=150"]
-    mem_limit: 150m
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=40"]
+    mem_limit: 96m
     ports:
       - "5434:5432"
     environment:
@@ -68,8 +68,8 @@ services:
     image: postgres:15-alpine
     container_name: ewallet-postgres-payment
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "max_connections=150"]
-    mem_limit: 150m
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=40"]
+    mem_limit: 96m
     ports:
       - "5435:5432"
     environment:
@@ -94,8 +94,8 @@ services:
     image: postgres:15-alpine
     container_name: ewallet-postgres-ledger
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "max_connections=150"]
-    mem_limit: 150m
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=40"]
+    mem_limit: 96m
     ports:
       - "5436:5432"
     environment:
@@ -120,8 +120,8 @@ services:
     image: postgres:15-alpine
     container_name: ewallet-postgres-notification
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "max_connections=150"]
-    mem_limit: 150m
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=40"]
+    mem_limit: 96m
     ports:
       - "5437:5432"
     environment:
@@ -146,8 +146,8 @@ services:
     image: pgvector/pgvector:pg16
     container_name: ewallet-postgres-chatbot
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "work_mem=8MB", "-c", "max_connections=100"]
-    mem_limit: 200m
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=30"]
+    mem_limit: 128m
     ports:
       - "5438:5432"
     environment:
@@ -193,13 +193,14 @@ services:
     image: rabbitmq:3-management-alpine
     container_name: ewallet-rabbitmq
     restart: unless-stopped
-    mem_limit: 200m
+    mem_limit: 160m
     ports:
       - "5672:5672"
       - "15672:15672"
     environment:
       RABBITMQ_DEFAULT_USER: wallet
       RABBITMQ_DEFAULT_PASS: wallet123
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2 +SDio 2"
     volumes:
       - rabbitmq-microservices-data:/var/lib/rabbitmq
     healthcheck:
@@ -217,13 +218,21 @@ services:
     image: confluentinc/cp-kafka:7.6.0
     container_name: ewallet-kafka
     restart: unless-stopped
-    mem_limit: 640m
+    mem_limit: 384m
     ports:
       - "9092:9092"
       - "29092:29092"
     environment:
       KAFKA_NODE_ID: 1
-      KAFKA_JVM_PERFORMANCE_OPTS: "-Xms192m -Xmx320m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m"
+      KAFKA_JVM_PERFORMANCE_OPTS: "-Xms96m -Xmx224m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=32m -XX:ActiveProcessorCount=2"
+      KAFKA_JMX_OPTS: ""
+      KAFKA_NUM_IO_THREADS: "2"
+      KAFKA_NUM_NETWORK_THREADS: "2"
+      KAFKA_NUM_REPLICA_FETCHERS: "1"
+      KAFKA_LOG_CLEANER_THREADS: "1"
+      KAFKA_LOG_CLEANER_DEDUPE_BUFFER_SIZE: "16777216"
+      KAFKA_LOG_SEGMENT_BYTES: "67108864"
+      MALLOC_ARENA_MAX: "2"
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
       KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092'
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
@@ -275,11 +284,12 @@ services:
     build: ./backend/services/api-gateway
     container_name: ewallet-api-gateway
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 320m
     ports:
       - "8080:8080"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -XX:MaxDirectMemorySize=128m -Xss256k"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=48m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
       SPRING_PROFILES_ACTIVE: docker
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -304,11 +314,12 @@ services:
     build: ./backend/services/identity-service
     container_name: ewallet-identity-service
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 352m
     ports:
       - "8081:8081"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -Xss256k"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
       DB_HOST: postgres-identity
       DB_PORT: 5432
       REDIS_HOST: redis
@@ -330,12 +341,13 @@ services:
     build: ./backend/services/wallet-service
     container_name: ewallet-wallet-service
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 384m
     ports:
       - "8082:8082"
       - "9090:9090"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -Xss256k"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms48m -Xmx224m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
       DB_HOST: postgres-wallet
       DB_PORT: 5432
       REDIS_HOST: redis
@@ -359,11 +371,12 @@ services:
     build: ./backend/services/payment-service
     container_name: ewallet-payment-service
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 384m
     ports:
       - "8083:8083"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -Xss256k"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms48m -Xmx224m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
       DB_HOST: postgres-payment
       DB_PORT: 5432
       REDIS_HOST: redis
@@ -373,6 +386,9 @@ services:
       WALLET_JWT_SECRET: ${JWT_SECRET:-}
       WALLET_GRPC_HOST: wallet-service
       WALLET_GRPC_PORT: 9090
+      CRYPTO_SERVICE_URL: http://crypto-signing-otp-service:8098
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+      CRYPTO_HIGH_VALUE_ENFORCE: "${CRYPTO_HIGH_VALUE_ENFORCE:-false}"
       RABBITMQ_HOST: rabbitmq
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
@@ -385,11 +401,13 @@ services:
     build: ./backend/services/ledger-service
     container_name: ewallet-ledger-service
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 352m
     ports:
       - "8084:8084"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -Xss256k"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
+      LEDGER_KAFKA_CONSUMER_CONCURRENCY: "${KAFKA_CONSUMER_CONCURRENCY:-1}"
       DB_HOST: postgres-ledger
       DB_PORT: 5432
       RABBITMQ_HOST: rabbitmq
@@ -404,11 +422,13 @@ services:
     build: ./backend/services/notification-service
     container_name: ewallet-notification-service
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 352m
     ports:
       - "8085:8085"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -Xss256k"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
+      KAFKA_CONSUMER_CONCURRENCY: "${KAFKA_CONSUMER_CONCURRENCY:-1}"
       DB_HOST: postgres-notification
       DB_PORT: 5432
       RABBITMQ_HOST: rabbitmq
@@ -434,9 +454,8 @@ services:
     # Production: KHÔNG dùng --reload (dev-only, watch file tốn CPU); 1 worker vì
     # mỗi worker load riêng model embedding ~470MB.
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-    # 3g: e5-small + headroom torch CUDA runtime; weights nặng nằm trên VRAM (GPU)
-    # (GPU: GTX 1650 4GB — e5-small ~470MB + bge-reranker-base ~1.1GB VRAM, còn dư)
-    mem_limit: 3072m
+    # ONNX Runtime CPU cho multilingual-e5-small (~200-250MB RAM thay vì ~1.6GB PyTorch+CUDA)
+    mem_limit: 768m
     env_file:
       - ./backend/services/chatbot-service/.env
     expose:
@@ -452,6 +471,9 @@ services:
       # Các biến LLM lấy từ env_file của service.
       EMBED_MODEL: intfloat/multilingual-e5-small
       DATA_DIR: /app/data
+      CARD_SERVICE_URL: http://card-service:8087
+      SAVINGS_SERVICE_URL: http://savings-wealth-service:8099
+      LENDING_SERVICE_URL: http://lending-service:8089
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-20}
       # Rerank cross-encoder: ĐO LẠI TRÊN GPU 28/11 (eval 153 golden, CRAG on):
@@ -469,12 +491,14 @@ services:
       # Multi-Query (kỹ thuật RAG #4): variant deterministic zero-LLM, gộp RRF.
       MULTI_QUERY_ENABLED: ${MULTI_QUERY_ENABLED:-true}
       MULTI_QUERY_MAX_VARIANTS: ${MULTI_QUERY_MAX_VARIANTS:-2}
-      # GPU cho embedding (e5-small) + reranker (bge-reranker-base): torch tự fallback
-      # CPU nếu host thiếu nvidia-container-toolkit (EMBED_DEVICE/RERANK_DEVICE=auto).
-      NVIDIA_VISIBLE_DEVICES: all
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
-      EMBED_DEVICE: ${EMBED_DEVICE:-auto}
-      RERANK_DEVICE: ${RERANK_DEVICE:-auto}
+      EMBED_BACKEND: ${EMBED_BACKEND:-auto}
+      EMBED_THREADS: ${EMBED_THREADS:-2}
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      EMBED_DEVICE: ${EMBED_DEVICE:-cpu}
+      RERANK_DEVICE: ${RERANK_DEVICE:-cpu}
       # CRAG-lite (kỹ thuật RAG #9): corrective merge (pool không-lọc lấp slot sau top-3
       # pool có-lọc, sửa domain-filter bẫy) + grading theo tần suất corpus, BAD → từ chối trung thực.
       CRAG_ENABLED: ${CRAG_ENABLED:-true}
@@ -490,14 +514,6 @@ services:
     depends_on:
       postgres-chatbot:
         condition: service_healthy
-    # GPU reservation (pattern như ekyc-ai-service): GTX 1650 chạy e5-small + reranker
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
     networks:
       - microservices-network
 
@@ -508,8 +524,8 @@ services:
     image: postgres:15-alpine
     container_name: ewallet-postgres-ekyc
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "max_connections=150"]
-    mem_limit: 150m
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=40"]
+    mem_limit: 96m
     ports:
       - "5440:5432"
     environment:
@@ -531,8 +547,10 @@ services:
     container_name: ewallet-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
-    mem_limit: 256m
+    mem_limit: 160m
     environment:
+      GOMEMLIMIT: "96MiB"
+      GOGC: "50"
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-MinioSecure#2026!}
     ports:
@@ -553,11 +571,12 @@ services:
     build: ./backend/services/ekyc-service
     container_name: ewallet-ekyc-service
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 384m
     ports:
       - "8091:8091"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -Xms128m -Xmx320m -XX:MaxMetaspaceSize=192m -Xss256k"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms48m -Xmx224m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
       EKYC_SERVICE_PORT: "8091"
       DB_HOST: postgres-ekyc
       DB_PORT: 5432
@@ -605,14 +624,17 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    mem_limit: 3g
+    mem_limit: 1536m
     environment:
       HOME: /tmp
       CUDA_CACHE_PATH: /tmp/cuda-cache
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
       AI_GRPC_PORT: "50051"
       AI_HTTP_PORT: "8900"
       AI_ONNX_PROVIDERS: CUDAExecutionProvider,CPUExecutionProvider
-      AI_GPU_MEM_LIMIT_MB: "3072"
+      AI_GPU_MEM_LIMIT_MB: "1536"
       AI_FACE_MATCH_THRESHOLD: "0.42"
       AI_ALLOWED_MEDIA_URL_PREFIXES: http://minio:9000/ekyc-documents/,https://minio:9000/ekyc-documents/
       AI_INTERNAL_SERVICE_TOKEN: ${AI_INTERNAL_SERVICE_TOKEN:-}

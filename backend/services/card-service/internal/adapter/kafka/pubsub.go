@@ -140,6 +140,7 @@ func NewFranzPublisher(brokers []string) (*FranzPublisher, error) {
 	cl, err := kgo.NewClient(
 		kgo.SeedBrokers(brokers...),
 		kgo.AllowAutoTopicCreation(),
+		kgo.ProducerBatchCompression(kgo.NoCompression()),
 	)
 	if err != nil {
 		return nil, err
@@ -163,17 +164,19 @@ func (p *FranzPublisher) PublishAuthorization(ctx context.Context, card domain.C
 	p.publish(ctx, env.Topic, card.ID, env)
 }
 
-func (p *FranzPublisher) publish(ctx context.Context, topic, key string, env Envelope) {
+func (p *FranzPublisher) publish(_ context.Context, topic, key string, env Envelope) {
 	raw, err := json.Marshal(env)
 	if err != nil {
 		log.Printf("card kafka marshal error: %v", err)
 		return
 	}
-	p.client.Produce(ctx, &kgo.Record{
+	pubCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	p.client.Produce(pubCtx, &kgo.Record{
 		Topic: topic,
 		Key:   []byte(key),
 		Value: raw,
 	}, func(_ *kgo.Record, err error) {
+		defer cancel()
 		if err != nil {
 			log.Printf("card kafka produce error topic=%s: %v", topic, err)
 		}

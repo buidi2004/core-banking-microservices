@@ -12,6 +12,7 @@ public sealed class KafkaReconciliationOptions
     public string ConsumerGroupId { get; set; } = "reconciliation-service-group";
     public string TransactionLifecycleTopic { get; set; } = "banking.payment.transaction-lifecycle.v1";
     public string LedgerJournalPostedTopic { get; set; } = "banking.ledger.journal-posted.v1";
+    public string CardAuthorizedTopic { get; set; } = "banking.card.authorized.v1";
     public string RunCompletedTopic { get; set; } = "banking.reconciliation.run-completed.v1";
     public string BreakOpenedTopic { get; set; } = "banking.reconciliation.break-opened.v1";
 }

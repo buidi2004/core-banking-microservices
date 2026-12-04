@@ -9,6 +9,7 @@ import '../../core/storage/app_secure_storage.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/notification_parser.dart';
 import '../../data/datasources/remote/profile_remote_datasource.dart';
 import '../../data/datasources/remote/wallet_remote_datasource.dart';
 import '../routes/app_router.dart';
@@ -145,11 +146,8 @@ class _GlobalFloatingNotificationOverlayState
           ? rawAmount.toDouble()
           : (double.tryParse(rawAmount?.toString() ?? '') ?? 0.0);
       final type = (payload['type'] ?? '').toString().toUpperCase();
-      final isDeductType = type == 'TRANSFER_OUT' ||
-          type == 'WITHDRAWAL' ||
-          type == 'PAYMENT' ||
-          type == 'BILL_PAYMENT' ||
-          type == 'TOPUP';
+      final status = (payload['status'] ?? '').toString().toUpperCase();
+      final isDeductType = NotificationParser.isDeductTransactionType(type, status: status);
       if (amount > 0 && isDeductType) {
         amount = -amount;
       }
@@ -421,20 +419,36 @@ class _GlobalFloatingNotificationOverlayState
   }
 
   Widget _buildNotificationBanner(FloatingNotificationData notif) {
-    final bool isDeduction = (notif.body.contains('PS: -') ||
-        notif.body.contains('PS:-') ||
-        notif.amount < 0 ||
-        (notif.title.toLowerCase().contains('chuyển tiền') &&
-            !notif.title.toLowerCase().contains('nhận')) ||
-        notif.title.toLowerCase().contains('rút tiền') ||
-        notif.title.toLowerCase().contains('thanh toán'));
+    final titleLower = notif.title.toLowerCase();
+    final bool isAdditionOverride = titleLower.contains('hoàn tiền') ||
+        titleLower.contains('giải ngân') ||
+        titleLower.contains('nhận tiền') ||
+        titleLower.contains('tất toán tiết kiệm') ||
+        titleLower.contains('rút gốc tiết kiệm') ||
+        (titleLower.contains('nạp tiền') &&
+            !titleLower.contains('nạp tiền điện thoại') &&
+            !titleLower.contains('nạp data'));
+
+    final bool isDeduction = !isAdditionOverride &&
+        (notif.body.contains('PS: -') ||
+            notif.body.contains('PS:-') ||
+            notif.amount < 0 ||
+            (titleLower.contains('chuyển tiền') &&
+                !titleLower.contains('nhận')) ||
+            titleLower.contains('rút tiền') ||
+            titleLower.contains('thanh toán') ||
+            titleLower.contains('gửi tiết kiệm') ||
+            titleLower.contains('đặt vé') ||
+            titleLower.contains('đóng bhxh') ||
+            titleLower.contains('nạp data') ||
+            titleLower.contains('nạp tiền điện thoại') ||
+            titleLower.contains('mua thẻ'));
 
     final bool isAddition = !isDeduction &&
         (notif.body.contains('PS: +') ||
             notif.body.contains('PS:+') ||
             notif.amount > 0 ||
-            notif.title.toLowerCase().contains('nạp tiền') ||
-            notif.title.toLowerCase().contains('nhận tiền'));
+            isAdditionOverride);
 
     final bool hasAmount = (notif.amount != 0 || notif.body.contains('PS:'));
 

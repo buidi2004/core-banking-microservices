@@ -1,0 +1,77 @@
+openapi: 3.0.3
+info:
+  title: Sen Hong Crypto Signing & Smart OTP Service API (Rust)
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Service healthy
+  /api/v1/crypto/smart-otp/status:
+    get:
+      summary: Get Smart OTP enrollment, device binding, PKI certificate, and signing logs
+      responses:
+        "200":
+          description: Smart OTP and PKI status
+  /api/v1/crypto/smart-otp/activate:
+    post:
+      summary: Activate/bind Smart OTP on device with 6-digit PIN
+      responses:
+        "200":
+          description: Activated
+  /api/v1/crypto/smart-otp/change-pin:
+    post:
+      summary: Change 6-digit Smart OTP PIN
+      responses:
+        "200":
+          description: PIN updated
+  /api/v1/crypto/smart-otp/sync:
+    post:
+      summary: Sync server UTC epoch time for TOTP
+      responses:
+        "200":
+          description: Time synced
+  /api/v1/crypto/smart-otp/generate:
+    post:
+      summary: Generate RFC 6238 / OCRA Smart OTP code
+      responses:
+        "200":
+          description: OTP generated
+  /api/v1/crypto/smart-otp/verify:
+    post:
+      summary: Verify Smart OTP with replay protection
+      responses:
+        "200":
+          description: Verified
+  /api/v1/crypto/pki/sign:
+    post:
+      summary: Sign payload or transaction using user PKI keypair (Ed25519/SHA-256)
+      responses:
+        "200":
+          description: Signed
+  /api/v1/crypto/pki/verify:
+    post:
+      summary: Verify payload signature
+      responses:
+        "200":
+          description: Verification result
+  /api/v1/crypto/pki/logs:
+    get:
+      summary: List signing audit logs for current user
+      responses:
+        "200":
+          description: Signing logs
+  /api/v1/crypto/receipts/{transactionId}/sign:
+    post:
+      summary: Sign and generate electronic PDF receipt for transaction
+      parameters:
+        - name: transactionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Signed receipt PDF and signature metadata

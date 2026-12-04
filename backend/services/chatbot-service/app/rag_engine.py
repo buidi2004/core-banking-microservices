@@ -9,7 +9,6 @@ from typing import List, Dict, Any, Tuple, Optional
 import requests
 import psycopg
 from pgvector.psycopg import register_vector
-from sentence_transformers import SentenceTransformer
 from openai import OpenAI
 
 from app.config import settings
@@ -414,9 +413,21 @@ class AdvancedRAGEngine:
         except Exception:
             return "cpu"
 
-    def _get_embed_model(self) -> SentenceTransformer:
-        """Tải hoặc trả về model embedding đã pre-warmed (device theo EMBED_DEVICE, auto=cuda nếu có GPU)"""
+    def _get_embed_model(self):
+        """Tải hoặc trả về model embedding đã pre-warmed (ưu tiên ONNX CPU siêu nhẹ)."""
         if self.embed_model is None:
+            backend = os.getenv("EMBED_BACKEND", "auto").strip().lower()
+            if backend in ("auto", "onnx"):
+                try:
+                    from app.onnx_embedder import OnnxEmbeddingModel
+                    self.embed_model = OnnxEmbeddingModel(self.embed_model_name)
+                    return self.embed_model
+                except Exception as exc:
+                    if backend == "onnx":
+                        raise
+                    logger.warning("ONNX embedder unavailable (%s), falling back to SentenceTransformer...", exc)
+
+            from sentence_transformers import SentenceTransformer
             device = self._resolve_device(settings.EMBED_DEVICE)
             logger.info("Loading embedding model (%s) on device=%s...", self.embed_model_name, device)
             self.embed_model = SentenceTransformer(self.embed_model_name, device=device)
@@ -426,17 +437,19 @@ class AdvancedRAGEngine:
     def _get_reranker(self):
         """
         Tải lazy CrossEncoder reranker (chỉ khi settings.RERANK_ENABLED=true).
-        Device theo RERANK_DEVICE (auto=cuda nếu có GPU); bge-reranker-base fp32 chiếm
-        ~1.1GB CPU RAM hoặc ~1.1GB VRAM (GTX 1650 4GB đủ cho cả e5-small + reranker).
         """
         if not settings.RERANK_ENABLED:
             return None
         if self._reranker is None:
-            from sentence_transformers import CrossEncoder
-            device = self._resolve_device(settings.RERANK_DEVICE)
-            logger.info("Loading reranker model (%s) on device=%s...", settings.RERANK_MODEL, device)
-            self._reranker = CrossEncoder(settings.RERANK_MODEL, max_length=512, device=device)
-            logger.info("Reranker model loaded successfully.")
+            try:
+                from sentence_transformers import CrossEncoder
+                device = self._resolve_device(settings.RERANK_DEVICE)
+                logger.info("Loading reranker model (%s) on device=%s...", settings.RERANK_MODEL, device)
+                self._reranker = CrossEncoder(settings.RERANK_MODEL, max_length=512, device=device)
+                logger.info("Reranker model loaded successfully.")
+            except ImportError as exc:
+                logger.warning("Reranker enabled but sentence-transformers/torch not installed in slim image: %s", exc)
+                return None
         return self._reranker
 
     def _rerank_parent_rows(self, query: str, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -2853,17 +2866,17 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         return None
 
     def _fetch_user_cards(self, user_id: str) -> List[Dict[str, Any]]:
-        """Lấy danh sách thẻ thanh toán (Visa/E-Card) từ payment-service (Zero-LLM leak)"""
+        """Lấy danh sách thẻ thanh toán (Visa/E-Card/NAPAS) từ card-service (Zero-LLM leak)"""
         if not user_id:
             return []
         try:
-            url = f"{settings.PAYMENT_SERVICE_URL}/api/v1/cards"
+            url = f"{settings.CARD_SERVICE_URL}/api/v1/cards"
             resp = requests.get(url, headers=self._internal_headers(user_id), timeout=3.0)
             if resp.status_code == 200:
                 data = resp.json().get("data")
                 return data if isinstance(data, list) else []
         except Exception as e:
-            logger.warning("Error fetching cards from payment-service: %s", e)
+            logger.warning("Error fetching cards from card-service: %s", e)
         return []
 
     def _fetch_user_bank_accounts(self, user_id: str) -> List[Dict[str, Any]]:
@@ -2881,31 +2894,31 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         return []
 
     def _fetch_user_savings(self, user_id: str) -> List[Dict[str, Any]]:
-        """Lấy danh sách sổ tiết kiệm đang gửi từ payment-service (Zero-LLM leak)"""
+        """Lấy danh sách sổ tiết kiệm đang gửi từ savings-wealth-service (Zero-LLM leak)"""
         if not user_id:
             return []
         try:
-            url = f"{settings.PAYMENT_SERVICE_URL}/api/v1/savings/accounts"
+            url = f"{settings.SAVINGS_SERVICE_URL}/api/v1/savings/accounts"
             resp = requests.get(url, headers=self._internal_headers(user_id), timeout=3.0)
             if resp.status_code == 200:
                 data = resp.json().get("data")
                 return data if isinstance(data, list) else []
         except Exception as e:
-            logger.warning("Error fetching savings accounts from payment-service: %s", e)
+            logger.warning("Error fetching savings accounts from savings-wealth-service: %s", e)
         return []
 
     def _fetch_user_loans(self, user_id: str) -> List[Dict[str, Any]]:
-        """Lấy danh sách hợp đồng vay tiêu dùng từ payment-service (Zero-LLM leak)"""
+        """Lấy danh sách hợp đồng vay tiêu dùng từ lending-service (Zero-LLM leak)"""
         if not user_id:
             return []
         try:
-            url = f"{settings.PAYMENT_SERVICE_URL}/api/v1/loans"
+            url = f"{settings.LENDING_SERVICE_URL}/api/v1/loans"
             resp = requests.get(url, headers=self._internal_headers(user_id), timeout=3.0)
             if resp.status_code == 200:
                 data = resp.json().get("data")
                 return data if isinstance(data, list) else []
         except Exception as e:
-            logger.warning("Error fetching loans from payment-service: %s", e)
+            logger.warning("Error fetching loans from lending-service: %s", e)
         return []
 
     def _resolve_counterparty_info(self, wallet_id: Optional[str]) -> Optional[Dict[str, str]]:
@@ -3121,7 +3134,7 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         for idx, s in enumerate(savings[:3], 1):
             acc_num = s.get("accountNumber", f"TK-{idx}")
             prod = s.get("productType", "TIET_KIEM_PHAT_LOC")
-            prod_name = "Tiết kiệm Phát Lộc" if "PHAT_LOC" in str(prod) else "Tiết kiệm Tích lũy"
+            prod_name = s.get("productName") or ("Tiết kiệm Phát Lộc" if "PHAT_LOC" in str(prod) else "Tiết kiệm Tích lũy")
             principal = float(s.get("principal", 0))
             rate = float(s.get("interestRate", 0))
             term = s.get("termMonths", 0)
@@ -3617,7 +3630,7 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
                 answer_text = self._build_cards_response(cards, bank_accounts)
                 return ChatResponse(
                     answer=answer_text,
-                    sources=["payment_service_cards_api"],
+                    sources=["card_service_cards_api"],
                     quick_replies=["Số dư ví", "Mở thẻ Visa ảo", "Lịch sử giao dịch"],
                     suggested_action=ActionItem(type="NAVIGATE", label="Quản lý thẻ", route="/cards"),
                     latency_ms=round((time.time() - start_time) * 1000, 2)
@@ -3637,7 +3650,7 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
                 answer_text = self._build_savings_response(savings)
                 return ChatResponse(
                     answer=answer_text,
-                    sources=["payment_service_savings_api"],
+                    sources=["savings_wealth_service_api"],
                     quick_replies=["Mở sổ tiết kiệm", "Xem lãi suất", "Số dư ví"],
                     suggested_action=ActionItem(type="NAVIGATE", label="Sổ tiết kiệm của tôi", route="/savings"),
                     latency_ms=round((time.time() - start_time) * 1000, 2)
@@ -3657,7 +3670,7 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
                 answer_text = self._build_loans_response(loans)
                 return ChatResponse(
                     answer=answer_text,
-                    sources=["payment_service_loans_api"],
+                    sources=["lending_service_api"],
                     quick_replies=["Vay nhanh Quick Loan", "Lãi suất vay", "Lịch sử giao dịch"],
                     suggested_action=ActionItem(type="NAVIGATE", label="Khoản vay của tôi", route="/bills/quick-loan"),
                     latency_ms=round((time.time() - start_time) * 1000, 2)

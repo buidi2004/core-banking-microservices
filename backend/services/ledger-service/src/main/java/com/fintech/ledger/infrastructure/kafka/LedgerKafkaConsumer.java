@@ -98,6 +98,34 @@ public class LedgerKafkaConsumer {
         postAndAck(envelope, event, acknowledgment);
     }
 
+    /** Topic chuẩn chi tiêu/cấp phép thẻ từ card-service (Go :8087): hạch toán CARD_PAYMENT khi approved=true. */
+    @KafkaListener(topics = KafkaTopicConfig.TOPIC_CARD_AUTHORIZED,
+            containerFactory = "ledgerKafkaListenerContainerFactory")
+    public void onCardAuthorized(@Payload KafkaEventEnvelope envelope,
+                                 @Header(name = "kafka_receivedMessageKey", required = false) String messageKey,
+                                 Acknowledgment acknowledgment) {
+        log.info("Kafka card.authorized received: key={}, {}", messageKey, envelope);
+        TransactionEventMessage event;
+        try {
+            event = translator.fromCardAuthorized(envelope, messageKey);
+        } catch (IllegalArgumentException e) {
+            log.warn("Malformed card authorization event (skipping): key={}, error={}", messageKey, e.getMessage());
+            acknowledgment.acknowledge();
+            return;
+        }
+        if (event == null) {
+            acknowledgment.acknowledge();
+            return;
+        }
+        if (event.getTransactionId() != null
+                && persistencePort.findPostedEntryByTransactionId(event.getTransactionId()).isPresent()) {
+            log.info("Card authorization already posted, skipping duplicate: txId={}", event.getTransactionId());
+            acknowledgment.acknowledge();
+            return;
+        }
+        postAndAck(envelope, event, acknowledgment);
+    }
+
     private void postAndAck(KafkaEventEnvelope envelope, TransactionEventMessage event, Acknowledgment acknowledgment) {
         try {
             // (1) bộ lọc idempotency theo eventId trước khi hạch toán

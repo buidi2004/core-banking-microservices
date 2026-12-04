@@ -44,7 +44,44 @@ class _SavingsScreenState extends State<SavingsScreen> {
   void initState() {
     super.initState();
     _loadUserInfo();
+    _loadProducts();
     _loadPassbooks();
+  }
+
+  Future<void> _loadProducts() async {
+    if (!BackendCapabilities.savings) return;
+    try {
+      final remote = await SavingsRemoteDataSource().getProducts();
+      if (!mounted || remote.isEmpty) return;
+      final icons = [
+        CupertinoIcons.sparkles,
+        CupertinoIcons.calendar,
+        CupertinoIcons.arrow_up_right_circle_fill,
+      ];
+      setState(() {
+        for (var i = 0; i < remote.length && i < _savingsProducts.length; i++) {
+          final r = remote[i];
+          _savingsProducts[i] = {
+            'productType': r['productType'] ?? '',
+            'title': r['productName'] ?? _savingsProducts[i]['title'],
+            'subtitle': r['description'] ?? _savingsProducts[i]['subtitle'],
+            'baseRate': (r['baseRate'] as num?)?.toDouble() ?? _savingsProducts[i]['baseRate'],
+            'minDeposit': (r['minDeposit'] as num?)?.toDouble() ?? _savingsProducts[i]['minDeposit'],
+            'badge': r['badge'] ?? _savingsProducts[i]['badge'],
+            'icon': icons[i],
+          };
+        }
+        final firstTerms = remote.first['terms'];
+        if (firstTerms is List && firstTerms.isNotEmpty) {
+          _terms
+            ..clear()
+            ..addAll(firstTerms.map((t) => Map<String, dynamic>.from(t as Map)));
+          if (_selectedTermIdx >= _terms.length) {
+            _selectedTermIdx = _terms.length - 1;
+          }
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadUserInfo() async {
@@ -252,8 +289,12 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
   void _showWithdrawPartialModal(Map<String, dynamic> pb) {
     final tokens = SenThemeTokens.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final principal = (pb['principal'] as num?)?.toDouble() ?? 0.0;
-    final partialCtrl = TextEditingController(text: '10000000');
+    final defaultWithdraw = principal > 1500000 ? 1000000 : (principal > 600000 ? 100000 : 0);
+    final partialCtrl = TextEditingController(
+      text: defaultWithdraw > 0 ? defaultWithdraw.toString() : '',
+    );
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -360,23 +401,56 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       backgroundColor: tokens.resolvedElevatedBg,
                       foregroundColor: tokens.resolvedElevatedFg,
                     ),
-                    onPressed: () {
+                    onPressed: () async {
                       final withdrawAmt =
                           double.tryParse(partialCtrl.text) ?? 0;
-                      if (withdrawAmt <= 0 || withdrawAmt >= principal) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                      if (withdrawAmt < 100000 || withdrawAmt >= principal) {
+                        messenger.showSnackBar(
                           const SnackBar(
                               content: Text(
-                                  'Số tiền rút không hợp lệ (phải nhỏ hơn tổng gốc)')),
+                                  'Số tiền rút tối thiểu 100.000 đ và nhỏ hơn tổng gốc')),
                         );
                         return;
                       }
+                      if (principal - withdrawAmt < 500000) {
+                        messenger.showSnackBar(
+                          const SnackBar(
+                              content: Text(
+                                  'Số dư gốc còn lại tối thiểu phải là 500.000 đ theo Thông tư 04/2022/TT-NHNN')),
+                        );
+                        return;
+                      }
+                      if (_isSubmitting) return;
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text(
-                                'Đã rút ${CurrencyFormatter.formatVND(withdrawAmt)} về tài khoản. Phần còn lại tiếp tục sinh lời.')),
-                      );
+                      setState(() => _isSubmitting = true);
+                      try {
+                        final id = pb['id']?.toString() ??
+                            pb['code']?.toString() ??
+                            '';
+                        final res = await SavingsRemoteDataSource().withdrawPartial(
+                          id: id,
+                          amount: withdrawAmt,
+                        );
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            backgroundColor: AppColors.emeraldGreen,
+                            content: Text(res['message']?.toString() ??
+                                'Đã rút ${CurrencyFormatter.formatVND(withdrawAmt)} về tài khoản.'),
+                          ),
+                        );
+                        await _loadPassbooks();
+                      } catch (e) {
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            backgroundColor: AppColors.error,
+                            content: Text(extractErrorMessage(e)),
+                          ),
+                        );
+                      } finally {
+                        if (mounted) setState(() => _isSubmitting = false);
+                      }
                     },
                     child: const Text('Xác nhận rút gốc'),
                   ),
@@ -1558,7 +1632,9 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                 BorderSide(color: tokens.buttonOutlinedBorder),
                             foregroundColor: tokens.buttonOutlinedFg,
                           ),
-                          onPressed: () => _showWithdrawPartialModal(pb),
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => _showWithdrawPartialModal(pb),
                           icon: const Icon(CupertinoIcons.arrow_down_circle,
                               size: 16),
                           label: const Text('Rút gốc 1 phần',
@@ -1589,6 +1665,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                     style: ElevatedButton.styleFrom(
                                         backgroundColor: AppColors.error),
                                     onPressed: () async {
+                                      if (_isSubmitting) return;
                                       Navigator.pop(ctx);
                                       if (!BackendCapabilities.savings) {
                                         await showFeatureUnavailable(
@@ -1599,6 +1676,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                         );
                                         return;
                                       }
+                                      setState(() => _isSubmitting = true);
                                       try {
                                         final res =
                                             await SavingsRemoteDataSource()
@@ -1625,6 +1703,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                                               backgroundColor: AppColors.error,
                                             ),
                                           );
+                                        }
+                                      } finally {
+                                        if (mounted) {
+                                          setState(() => _isSubmitting = false);
                                         }
                                       }
                                     },

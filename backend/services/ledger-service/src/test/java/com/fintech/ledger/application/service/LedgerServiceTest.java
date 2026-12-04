@@ -172,6 +172,27 @@ class LedgerServiceTest {
     }
 
     @Test
+    void polyglotSwiftAndVasPostingsAreBalanced() {
+        JournalEntry swiftDebit = ledgerService.recordTransactionPosting(event(
+                "SWIFT_TRANSFER", "SUCCESS", "source-wallet", null,
+                "2665000.00", "swift-debit-evt-1", "tx-swift-1"));
+        assertThat(swiftDebit).isNotNull();
+        assertThat(total(swiftDebit, PostingSide.DEBIT)).isEqualByComparingTo("2665000.00");
+        assertThat(total(swiftDebit, PostingSide.CREDIT)).isEqualByComparingTo("2665000.00");
+        assertThat(swiftDebit.getPostings()).filteredOn(p -> p.getSide() == PostingSide.DEBIT)
+                .extracting(LedgerPosting::getAccountId).containsExactly(walletSource.getId());
+
+        JournalEntry vasRefund = ledgerService.recordTransactionPosting(event(
+                "VAS_REFUND", "SUCCESS", null, "target-wallet",
+                "945000.00", "vas-refund-evt-1", "tx-vas-refund-1"));
+        assertThat(vasRefund).isNotNull();
+        assertThat(total(vasRefund, PostingSide.DEBIT)).isEqualByComparingTo("945000.00");
+        assertThat(total(vasRefund, PostingSide.CREDIT)).isEqualByComparingTo("945000.00");
+        assertThat(vasRefund.getPostings()).filteredOn(p -> p.getSide() == PostingSide.CREDIT)
+                .extracting(LedgerPosting::getAccountId).containsExactly(walletTarget.getId());
+    }
+
+    @Test
     void nonPositiveAmountIsRejected() {
         // Then: amount = 0 → chống ghi bút toán số 0 (hợp đồng sự kiện sai)
         assertThatThrownBy(() -> ledgerService.recordTransactionPosting(event(

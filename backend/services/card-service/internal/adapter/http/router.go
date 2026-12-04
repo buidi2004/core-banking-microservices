@@ -66,6 +66,9 @@ func NewRouter(svc *app.CardService, auth AuthConfig, readinessCheck func() erro
 				Type            string  `json:"type"`
 				Physical        *bool   `json:"physical"`
 				DeliveryAddress *string `json:"deliveryAddress"`
+				UserID          string  `json:"userId"`
+				TargetUserID    string  `json:"targetUserId"`
+				HolderName      string  `json:"holderName"`
 			}
 			if err := json.NewDecoder(req.Body).Decode(&body); err != nil || strings.TrimSpace(body.Type) == "" {
 				writeError(w, http.StatusBadRequest, "BAD_REQUEST", "Loại thẻ không hợp lệ")
@@ -73,6 +76,16 @@ func NewRouter(svc *app.CardService, auth AuthConfig, readinessCheck func() erro
 			}
 			userID := headerOrDefault(req, "X-User-Id", "test-user")
 			userName := req.Header.Get("X-User-Name")
+			if isStaffRole(resolveRoles(req)) {
+				if target := strings.TrimSpace(body.TargetUserID); target != "" {
+					userID = target
+				} else if target := strings.TrimSpace(body.UserID); target != "" {
+					userID = target
+				}
+				if holder := strings.TrimSpace(body.HolderName); holder != "" {
+					userName = holder
+				}
+			}
 			card, err := svc.IssueCard(req.Context(), userID, userName, app.IssueCardInput{
 				Type:            body.Type,
 				Physical:        body.Physical,
@@ -122,13 +135,14 @@ func NewRouter(svc *app.CardService, auth AuthConfig, readinessCheck func() erro
 				v := int64(*body.Limit)
 				limPtr = &v
 			}
+			adminOverride := isStaffRole(resolveRoles(req))
 			card, err := svc.UpdateCardSettings(req.Context(), userID, cardID, app.UpdateSettingsInput{
 				OnlinePayment: body.OnlinePayment,
 				IntlPayment:   body.IntlPayment,
 				Contactless:   body.Contactless,
 				AtmWithdraw:   body.AtmWithdraw,
 				Limit:         limPtr,
-			})
+			}, adminOverride)
 			if err != nil {
 				mapDomainErr(w, err)
 				return
@@ -158,11 +172,15 @@ func NewRouter(svc *app.CardService, auth AuthConfig, readinessCheck func() erro
 				writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
 				return
 			}
+			authUserID := strings.TrimSpace(req.Header.Get("X-User-Id"))
+			if isStaffRole(resolveRoles(req)) {
+				authUserID = ""
+			}
 			dec, err := svc.AuthorizeTransaction(req.Context(), domain.AuthorizeRequest{
 				IdempotencyKey:   strings.TrimSpace(req.Header.Get("X-Idempotency-Key")),
 				TraceID:          strings.TrimSpace(req.Header.Get("X-Trace-Id")),
 				CardID:           cardID,
-				UserID:           strings.TrimSpace(req.Header.Get("X-User-Id")),
+				UserID:           authUserID,
 				MTI:              "0100",
 				AmountVnd:        body.AmountVnd,
 				Currency:         body.Currency,

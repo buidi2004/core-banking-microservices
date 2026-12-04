@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/lifestyle_vas_remote_datasource.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -26,7 +28,7 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
 
   final List<String> _telcos = ['Viettel', 'Vinaphone', 'Mobifone', 'Wintel'];
 
-  final List<Map<String, dynamic>> _dataPackages = [
+  late List<Map<String, dynamic>> _dataPackages = [
     {
       'code': 'ST70K',
       'data': '15 GB',
@@ -71,6 +73,38 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
 
   final List<int> _topupAmounts = [20000, 50000, 100000, 200000, 500000];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadLivePackages();
+  }
+
+  Future<void> _loadLivePackages() async {
+    try {
+      final rows = await LifestyleVasRemoteDataSource().getTelcoPackages();
+      if (!mounted || rows.isEmpty) return;
+      setState(() {
+        _dataPackages = rows.map((p) {
+          final meta = Map<String, dynamic>.from((p['metadata'] as Map?) ?? {});
+          final sku = (p['sku'] ?? '').toString();
+          return {
+            'code': sku,
+            'data': (meta['data'] ?? p['name'] ?? '').toString(),
+            'sub': (meta['sub'] ?? '').toString(),
+            'duration': (meta['duration'] ?? '30 Ngày').toString(),
+            'price': (p['priceVnd'] as num?)?.toInt() ?? 0,
+            'isHot': sku == 'ST90N' || sku == 'MXH100',
+          };
+        }).toList();
+        if (_selectedDataPkg >= _dataPackages.length) {
+          _selectedDataPkg = 0;
+        }
+      });
+    } catch (_) {
+      // Giữ danh mục mặc định khi offline hoặc chạy widget test.
+    }
+  }
+
   void _payNow() {
     final phone = _phoneCtrl.text.trim();
     if (phone.isEmpty || phone.length < 10) {
@@ -98,7 +132,10 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        return Container(
+        bool isPaying = false;
+        String? errorText;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
           decoration: const BoxDecoration(
             color: Color(0xFFFFFDF9),
@@ -150,12 +187,19 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                   ],
                 ),
               ),
+              if (errorText != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  errorText!,
+                  style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ],
               const SizedBox(height: 24),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx),
+                      onPressed: isPaying ? null : () => Navigator.pop(ctx),
                       style: OutlinedButton.styleFrom(
                         foregroundColor:
                             SenThemeTokens.of(ctx).buttonOutlinedFg,
@@ -172,18 +216,42 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                   Expanded(
                     flex: 2,
                     child: FilledButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        HapticFeedback.heavyImpact();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(isData
-                                ? '🎉 Đăng ký gói ${dataPkg['code']} thành công! Dung lượng đã được cộng vào thuê bao $phone.'
-                                : '🎉 Nạp tiền điện thoại thành công! Số dư tài khoản đã được nạp $amount đ.'),
-                            backgroundColor: const Color(0xFF059669),
-                          ),
-                        );
-                      },
+                      onPressed: isPaying
+                          ? null
+                          : () async {
+                              setModalState(() {
+                                isPaying = true;
+                                errorText = null;
+                              });
+                              try {
+                                final res = await LifestyleVasRemoteDataSource().orderTelco(
+                                  orderType: isData ? 'DATA' : 'TOPUP',
+                                  telco: telco,
+                                  phoneNumber: phone,
+                                  packageCode: isData ? (dataPkg['code'] ?? '').toString() : null,
+                                  amountVnd: isData ? null : amount,
+                                );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (!mounted) return;
+                                HapticFeedback.heavyImpact();
+                                final orderCode = (res['orderCode'] ?? '').toString();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(isData
+                                        ? 'Đăng ký gói ${dataPkg['code']} ($orderCode) thành công cho thuê bao $phone.'
+                                        : 'Nạp tiền điện thoại $amount đ ($orderCode) thành công cho thuê bao $phone.'),
+                                    backgroundColor: const Color(0xFF059669),
+                                  ),
+                                );
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  setModalState(() {
+                                    isPaying = false;
+                                    errorText = extractErrorMessage(e);
+                                  });
+                                }
+                              }
+                            },
                       style: FilledButton.styleFrom(
                         backgroundColor:
                             SenThemeTokens.of(ctx).resolvedElevatedBg,
@@ -193,14 +261,15 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
                       ),
-                      child: const Text('Thanh toán ngay',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: Text(isPaying ? 'Đang xử lý...' : 'Thanh toán ngay',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ],
               ),
             ],
           ),
+        ),
         );
       },
     );

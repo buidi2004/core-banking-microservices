@@ -131,6 +131,9 @@ export interface LoanApplication {
   productCode?: string;
   productName?: string;
   amount: number;
+  principalAmount?: number;
+  annualInterestRate?: number;
+  monthlyPayment?: number;
   termMonths: number;
   interestRateYear?: number;
   purpose?: string;
@@ -258,7 +261,7 @@ export interface TicketMessage {
   id: string;
   ticketId: string;
   senderId: string;
-  senderType: 'USER' | 'STAFF' | 'SYSTEM';
+  senderType: 'USER' | 'STAFF' | 'SYSTEM' | 'AI_BOT';
   content: string;
   sentAt: string;
 }
@@ -434,6 +437,8 @@ export interface AmlCase {
   reason?: string;
   assignedTo?: string;
   createdBy?: string;
+  riskScore?: number;
+  sourceChannel?: string;
   slaDueAt?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -496,6 +501,7 @@ export interface CicDebtReport {
   group4Amount: number;
   group5Count: number;
   group5Amount: number;
+  contracts?: LoanApplication[];
 }
 
 // --- Cards CMS / ISO 8583 (Card Go :8087) ---
@@ -695,6 +701,442 @@ export interface BannerMediaUploadResult {
   byteSize: number;
   sha256: string;
   createdAt: string;
+}
+
+// --- FX & SWIFT Remittance (fx-remittance-service TypeScript :8094) ---
+export type SwiftTransferStatus =
+  | 'DEBITED'
+  | 'COMPLIANCE_HOLD'
+  | 'TRANSMITTED'
+  | 'SETTLED'
+  | 'REVERSED';
+
+export interface FxRate {
+  currency: string;
+  countryName: string;
+  buyRateVnd: string;
+  sellRateVnd: string;
+  defaultSwift: string;
+  defaultBankName: string;
+  source: string;
+  updatedAt: string;
+}
+
+export interface SwiftTransfer {
+  id: string;
+  uetr: string;
+  mt103Ref: string;
+  quoteId?: string | null;
+  userId: string;
+  walletTransactionId?: string | null;
+  currency: string;
+  foreignAmount: string;
+  appliedRateVnd: string;
+  vndAmount: number;
+  feeVnd: number;
+  totalVnd: number;
+  beneficiaryName: string;
+  beneficiaryAccount: string;
+  swiftCode: string;
+  bankName: string;
+  countryCode: string;
+  purpose: string;
+  amlScreeningStatus: 'CLEAR' | 'REVIEW' | 'BLOCK' | string;
+  status: SwiftTransferStatus;
+  failureReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// --- Lifestyle & Partner VAS (lifestyle-vas-service PHP :8096) ---
+export type VasOrderStatus = 'PENDING' | 'PROCESSING' | 'FULFILLED' | 'FAILED' | 'REFUNDED';
+
+export interface VasProvider {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  commissionBps: number;
+  active: boolean;
+}
+
+export interface VasProduct {
+  id: string;
+  providerId: string;
+  providerCode: string;
+  sku: string;
+  name: string;
+  category: string;
+  priceVnd: number;
+  commissionBps: number;
+  metadata?: Record<string, unknown>;
+}
+
+export interface VasOrder {
+  id: string;
+  orderCode: string;
+  userId: string;
+  providerCode: string;
+  productSku: string;
+  category: string;
+  amountVnd: number;
+  commissionVnd: number;
+  status: VasOrderStatus;
+  idempotencyKey: string;
+  walletTransactionId?: string | null;
+  refundTransactionId?: string | null;
+  providerRef?: string | null;
+  failureReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// --- Rust Crypto Signing & Smart OTP (crypto-signing-otp-service :8098) ---
+export interface CryptoSigningLog {
+  id: string;
+  userId: string;
+  entityType: string;
+  entityId: string;
+  title: string;
+  payloadSha256: string;
+  signatureBase64: string;
+  publicKeyBase64: string;
+  certificateSerial: string;
+  amountVnd: number;
+  algorithm: string;
+  status: string;
+  signedAt: string;
+}
+
+export interface SmartOtpStatus {
+  activated: boolean;
+  userId: string;
+  smartOtpEnabled: boolean;
+  biometricBinding: boolean;
+  deviceId?: string;
+  deviceName?: string;
+  signerName?: string;
+  caProvider?: string;
+  algorithm?: string;
+  certificateSerial?: string;
+  publicKeyBase64?: string;
+  validFrom?: string;
+  validUntil?: string;
+  serverEpochMs: number;
+  remainingSeconds: number;
+  signingLogs: CryptoSigningLog[];
+}
+
+export interface SmartOtpTimeSync {
+  serverEpochMs: number;
+  serverIsoTime: string;
+  stepSeconds: number;
+  remainingSeconds: number;
+  driftSeconds: number;
+}
+
+export interface SmartOtpGenerateResult {
+  otpCode: string;
+  remainingSeconds: number;
+  step: number;
+  serverEpochMs: number;
+  challengeId: string;
+  deviceId: string;
+  algorithm: string;
+}
+
+export interface SmartOtpVerifyResult {
+  valid: boolean;
+  step: number;
+  verifiedAt: string;
+  verifiedToken: string;
+}
+
+export interface SignedReceiptResult {
+  log: CryptoSigningLog;
+  pdfSizeBytes: number;
+  pdfBase64: string;
+}
+
+// --- AI Chatbot & RAG Knowledge Base (chatbot-service :8000) ---
+export interface ChatbotHealth {
+  status: string;
+  vector_db_ready: boolean;
+  embedding_model: string;
+  llm_configured: boolean;
+  total_vectors: number;
+  configured_keys_count?: number;
+}
+
+export interface ChatbotIngestResult {
+  status: string;
+  documents_indexed: number;
+  chunks_created: number;
+  details: Array<Record<string, unknown>>;
+}
+
+export interface ChatHistoryMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ChatSuggestedAction {
+  type: string;
+  label: string;
+  route: string;
+}
+
+export interface ChatbotQueryResponse {
+  answer: string;
+  sources: string[];
+  quick_replies: string[];
+  suggested_action?: ChatSuggestedAction | null;
+  latency_ms: number;
+  thought_process?: string | null;
+  reasoning_steps?: string[];
+  thinking_duration_ms?: number | null;
+  confidence_score?: number | null;
+  grounding_warnings?: string[];
+}
+
+// --- eKYC AI Engine Health & SLA Metrics (ekyc-service :8091) ---
+export interface EkycAiHealth {
+  service: string;
+  status: string;
+  redisBacked: boolean;
+  aiStatus: string;
+  provider: string;
+  loadedModels: string[];
+  faceMatchThreshold: number;
+  sessionTtlSeconds: number;
+}
+
+export interface EkycAiMetrics {
+  service: string;
+  windowSize: number;
+  uptimeSeconds: number;
+  decisions: {
+    approved: number;
+    manualReview: number;
+    rejected: number;
+    autoApproved: number;
+  };
+  latencyMs: {
+    p50: number;
+    p95: number;
+    max: number;
+    slaTargetMs: number;
+    slaBreaches: number;
+  };
+  errorCodes: Record<string, number>;
+}
+
+// --- Batch Payroll Transfer (payment-service :8083) ---
+export interface BatchTransferItemPayload {
+  accountNumber: string;
+  recipientName?: string;
+  amount: number;
+  note?: string;
+}
+
+export interface BatchTransferPayload {
+  sourceWalletId?: string;
+  sourcePhone?: string;
+  batchName?: string;
+  pinToken?: string;
+  items: BatchTransferItemPayload[];
+}
+
+export interface BatchTransferItemOutcome {
+  accountNumber: string;
+  recipientName?: string;
+  amount: number;
+  status: string;
+  transactionId?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface BatchTransferResponseData {
+  batchId: string;
+  batchName: string;
+  totalCount: number;
+  successCount: number;
+  failedCount: number;
+  totalAmount: number;
+  successAmount: number;
+  items: BatchTransferItemOutcome[];
+}
+
+// --- Section 2 Operational Extensions ---
+export interface CreateVaultTransferPayload {
+  fromBranchId: string;
+  toBranchId: string;
+  amount: number;
+  currency?: string;
+  transportStaffName: string;
+  sealNumber: string;
+  note?: string;
+}
+
+export interface VaultTransferRecord {
+  id: string;
+  orderCode: string;
+  fromBranchId: string;
+  toBranchId: string;
+  amount: number;
+  currency: string;
+  transportStaffName: string;
+  sealNumber: string;
+  note?: string;
+  status: string;
+  createdBy?: string;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  createdAt?: string;
+}
+
+export interface LedgerCashSummary {
+  totalDebit1011: number;
+  totalCredit4211: number;
+  debit1011: number;
+  credit4211: number;
+  delta: number;
+  balanced: boolean;
+  currency: string;
+  totalEntries: number;
+  totalPostings: number;
+  timestamp?: string;
+}
+
+export interface LedgerAccountRecord {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  balance: number;
+  currency: string;
+}
+
+export interface EodBatchRecord {
+  id: string;
+  batchId: string;
+  valueDate: string;
+  nextValueDate: string;
+  totalDebit: number;
+  totalCredit: number;
+  delta: number;
+  balanced?: boolean;
+  totalEntries: number;
+  totalPostings: number;
+  checksumPassed: boolean;
+  corruptedAccounts: number;
+  makerCheckerPending: number;
+  outboxPending: number;
+  status: string;
+  executedBy: string;
+  notes?: string;
+  createdAt?: string;
+}
+
+export interface LedgerStatementPosting {
+  id?: string;
+  journalEntryId?: string;
+  transactionId?: string;
+  accountId: string;
+  type?: string;
+  side?: string;
+  amount: number;
+  currency: string;
+  description?: string;
+  createdAt?: string;
+}
+
+export interface AccountChecksumReport {
+  totalAccountsChecked: number;
+  validAccountsCount: number;
+  corruptedAccountsCount: number;
+  mismatchedAccountCodes: string[];
+  allChecksumsValid: boolean;
+}
+
+export interface LoanScheduleItem {
+  termNumber: number;
+  dueDate: string;
+  principalAmount: number;
+  interestAmount: number;
+  totalAmount: number;
+  remainingBalance: number;
+  status: string;
+  paidDate?: string | null;
+}
+
+export interface LoanScheduleDetail {
+  contractNumber: string;
+  principalAmount: number;
+  termMonths: number;
+  schedule: LoanScheduleItem[];
+}
+
+export interface ReconciliationRunReport {
+  runId: string;
+  businessDate: string;
+  partnerCode: string;
+  dryRun: boolean;
+  format: string;
+  reportSha256: string;
+  report: any;
+  rawContent?: string;
+}
+
+export interface CardIssuePayload {
+  userId?: string;
+  targetUserId?: string;
+  holderName?: string;
+  type: 'credit' | 'debit' | 'virtual';
+  physical?: boolean;
+  deliveryAddress?: string;
+}
+
+export interface CardSettingsPayload {
+  onlinePayment?: boolean;
+  intlPayment?: boolean;
+  contactless?: boolean;
+  atmWithdraw?: boolean;
+  limit?: number;
+}
+
+export interface CardAuthorizePayload {
+  amountVnd: number;
+  currency?: string;
+  channel: 'POS' | 'ATM' | 'ECOM' | 'CONTACTLESS';
+  merchantId?: string;
+  mcc?: string;
+  stan: string;
+  rrn: string;
+  pinBlockVerified?: boolean;
+  international?: boolean;
+}
+
+export interface CardAuthorizeResult {
+  approved: boolean;
+  isoResponseCode: string;
+  authCode?: string | null;
+  declineReason?: string | null;
+  authorizationId?: string;
+  riskDecision?: string;
+  walletReservationId?: string | null;
+  availableLimitAfterVnd?: number;
+}
+
+export interface FxQuoteResult {
+  id: string;
+  currency: string;
+  foreignAmount: number;
+  appliedRateVnd: number;
+  vndAmount: number;
+  feeVnd: number;
+  totalVnd: number;
+  expiresAt: string;
 }
 
 

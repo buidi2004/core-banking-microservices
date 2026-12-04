@@ -1,0 +1,91 @@
+# Polyglot Wave 3: Elixir (Phoenix :8097), Rust (:8098 / gRPC :9494), Kotlin (:8099)
+# Usage:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.polyglot-db.yml -f deploy/docker-compose.polyglot-3-services.yml -f deploy/docker-compose.polyglot-3-next.yml up -d --build
+
+services:
+  realtime-chat-presence-service:
+    build: ./backend/services/realtime-chat-presence-service
+    container_name: ewallet-realtime-chat-presence-service
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "8097:8097"
+    environment:
+      ELIXIR_ERL_OPTIONS: "+S 2:2 +SDcpu 2:2 +SDio 2 +sbwt none +sbwtdcpu none +sbwtdio none"
+      HTTP_PORT: "8097"
+      DATABASE_URL: "postgres://realtime_db_user:RealtimeDb#Secure2026!@postgres-polyglot:5432/ewallet_realtime_db"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+    depends_on:
+      postgres-polyglot:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8097/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+  crypto-signing-otp-service:
+    build: ./backend/services/crypto-signing-otp-service
+    container_name: ewallet-crypto-signing-otp-service
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "8098:8098"
+      - "9494:9494"
+    environment:
+      HTTP_PORT: "8098"
+      GRPC_PORT: "9494"
+      DATABASE_URL: "postgres://crypto_db_user:CryptoDb#Secure2026!@postgres-polyglot:5432/ewallet_crypto_db"
+      REDIS_URL: "redis://redis:6379/0"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+      CRYPTO_MASTER_KEY: "${CRYPTO_MASTER_KEY:-SenHong-Rust-PKI-Master-Key-2026-32B!}"
+    depends_on:
+      postgres-polyglot:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8098/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - microservices-network
+
+  savings-wealth-service:
+    build: ./backend/services/savings-wealth-service
+    container_name: ewallet-savings-wealth-service
+    restart: unless-stopped
+    mem_limit: 288m
+    ports:
+      - "8099:8099"
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Xms32m -Xmx160m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=24m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      MALLOC_ARENA_MAX: "2"
+      HTTP_PORT: "8099"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres-polyglot:5432/ewallet_savings_db"
+      SPRING_DATASOURCE_USERNAME: "savings_db_user"
+      SPRING_DATASOURCE_PASSWORD: "${SAVINGS_DB_PASS:-SavingsDb#Secure2026!}"
+      PAYMENT_SERVICE_URL: "http://payment-service:8083"
+      WALLET_SERVICE_URL: "http://wallet-service:8082"
+      JWT_SECRET: "${JWT_SECRET:-SuperSecretKeyForFintechWalletAppShouldBeAtLeast32BytesLong!}"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"
+    depends_on:
+      postgres-polyglot:
+        condition: service_healthy
+      payment-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8099/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - microservices-network
+
+  notification-service:
+    environment:
+      REALTIME_SERVICE_URL: "http://realtime-chat-presence-service:8097"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-senhong-internal-chatbot-key-2026}"

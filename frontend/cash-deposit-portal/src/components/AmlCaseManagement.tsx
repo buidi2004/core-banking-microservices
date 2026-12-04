@@ -81,7 +81,7 @@ type ModalAction =
 export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagementProps) {
   const [cases, setCases] = useState<AmlCase[]>([]);
   const [loading, setLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | AmlCaseStatus>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OVERDUE' | AmlCaseStatus>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [modal, setModal] = useState<ModalAction | null>(null);
@@ -102,7 +102,10 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
   const loadData = async () => {
     setLoading(true);
     try {
-      const data = await ApiService.fetchAmlCases(currentStaff, statusFilter === 'ALL' ? undefined : statusFilter);
+      const data =
+        statusFilter === 'OVERDUE'
+          ? await ApiService.fetchOverdueAmlCases(currentStaff)
+          : await ApiService.fetchAmlCases(currentStaff, statusFilter === 'ALL' ? undefined : statusFilter);
       setCases(data);
     } catch (e) {
       console.error(e);
@@ -186,7 +189,8 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
   };
 
   const filteredCases = cases.filter((item) => {
-    const matchStatus = statusFilter === 'ALL' || item.status === statusFilter;
+    const matchStatus =
+      statusFilter === 'ALL' || statusFilter === 'OVERDUE' || item.status === statusFilter;
     const q = searchTerm.toLowerCase();
     const matchSearch =
       q === '' ||
@@ -341,9 +345,9 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
         />
         <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
           <TabsList className="flex-wrap">
-            {(['ALL', 'OPEN', 'INVESTIGATING', 'FROZEN', 'CLOSED'] as const).map((tab) => (
+            {(['ALL', 'OVERDUE', 'OPEN', 'INVESTIGATING', 'FROZEN', 'CLOSED'] as const).map((tab) => (
               <TabsTrigger key={tab} value={tab}>
-                {tab === 'ALL' ? 'Tất cả' : STATUS_META[tab].label}
+                {tab === 'ALL' ? 'Tất cả' : tab === 'OVERDUE' ? 'Quá hạn SLA' : STATUS_META[tab].label}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -385,7 +389,15 @@ export function AmlCaseManagement({ currentStaff, onRefresh }: AmlCaseManagement
                   <TableCell className="font-mono text-muted-foreground text-xs">
                     {item.customerId || '—'}
                   </TableCell>
-                  <TableCell className="max-w-[260px] text-xs">{item.reason || '—'}</TableCell>
+                  <TableCell className="max-w-[260px] text-xs">
+                    <div>{item.reason || '—'}</div>
+                    {(item.sourceChannel || item.riskScore !== undefined) ? (
+                      <div className="mt-1 flex flex-wrap gap-1 font-mono text-[10px] text-muted-foreground">
+                        {item.sourceChannel ? <span className="rounded border px-1">{item.sourceChannel}</span> : null}
+                        {item.riskScore !== undefined ? <span className="rounded border px-1">Risk: {item.riskScore}</span> : null}
+                      </div>
+                    ) : null}
+                  </TableCell>
                   <TableCell className="text-xs">{item.assignedTo || '—'}</TableCell>
                   <TableCell className="text-xs">
                     {item.slaDueAt ? (

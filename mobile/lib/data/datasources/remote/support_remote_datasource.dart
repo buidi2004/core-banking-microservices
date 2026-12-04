@@ -74,4 +74,27 @@ class SupportRemoteDataSource {
     if (json['success'] != true || json['data'] is! Map) throw apiException(json);
     return Map<String, dynamic>.from(json['data'] as Map);
   }
+
+  Future<Map<String, dynamic>> handoverToLiveAgent({
+    String subject = 'Tư vấn trực tiếp với Chuyên viên CSKH',
+    List<Map<String, dynamic>> history = const [],
+  }) async {
+    final response = await _dio.post(
+      ApiConstants.liveChatHandover,
+      data: {
+        'subject': subject,
+        'history': history,
+      },
+    );
+    final json = Map<String, dynamic>.from(response.data as Map);
+    if (json['success'] != true || json['data'] is! Map) throw apiException(json);
+    return Map<String, dynamic>.from(json['data'] as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getPresence() async {
+    final response = await _dio.get(ApiConstants.liveChatPresence);
+    final json = Map<String, dynamic>.from(response.data as Map);
+    if (json['success'] != true || json['data'] is! List) throw apiException(json);
+    return (json['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
 }

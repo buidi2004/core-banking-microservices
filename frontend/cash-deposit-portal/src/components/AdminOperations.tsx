@@ -2,10 +2,16 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   LoggedInStaff,
   DisputeCase,
+  DisputeEvent,
   NotificationDlqStats,
   NotificationProviderHealth,
   StaffMember,
   ResilienceDashboardData,
+  EkycAiHealth,
+  EkycAiMetrics,
+  ChatbotHealth,
+  ChatbotIngestResult,
+  AccountChecksumReport,
 } from '../types';
 import { ApiService } from '../api';
 import {
@@ -21,6 +27,14 @@ import {
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -30,6 +44,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { PkiVerifyPanel } from '@/components/shared/PkiVerifyPanel';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Field } from '@/components/shared/form';
@@ -87,8 +102,23 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
   const [reconciliation, setReconciliation] = useState<PanelState<Record<string, unknown>>>({ status: 'idle' });
   const [eod, setEod] = useState<PanelState<Record<string, unknown>>>({ status: 'idle' });
   const [eodReadiness, setEodReadiness] = useState<PanelState<any>>({ status: 'idle' });
+  const [eodChecksum, setEodChecksum] = useState<AccountChecksumReport | null>(null);
+  const [paymentGate, setPaymentGate] = useState<Record<string, any> | null>(null);
   const [vaultTransfers, setVaultTransfers] = useState<PanelState<unknown[]>>({ status: 'idle' });
+  const [showCreateVault, setShowCreateVault] = useState(false);
+  const [vaultFromBranch, setVaultFromBranch] = useState(staff?.branchId || 'BR_Q1');
+  const [vaultToBranch, setVaultToBranch] = useState('BR_HK');
+  const [vaultAmount, setVaultAmount] = useState('50000000');
+  const [vaultStaffName, setVaultStaffName] = useState(staff?.fullName || '');
+  const [vaultSeal, setVaultSeal] = useState('SEAL-SHB-2026-01');
+  const [vaultNote, setVaultNote] = useState('Điều chuyển tiền mặt tiếp quỹ');
   const [staffDirectory, setStaffDirectory] = useState<PanelState<StaffMember[]>>({ status: 'idle' });
+  const [staffBranchFilter, setStaffBranchFilter] = useState('ALL');
+  const [editStaffTarget, setEditStaffTarget] = useState<StaffMember | null>(null);
+  const [editStaffFullName, setEditStaffFullName] = useState('');
+  const [editStaffEmail, setEditStaffEmail] = useState('');
+  const [editStaffRole, setEditStaffRole] = useState('TELLER');
+  const [editStaffBranch, setEditStaffBranch] = useState('BR_Q1');
   const [showCreateStaff, setShowCreateStaff] = useState(false);
   const [newStaffUsername, setNewStaffUsername] = useState('');
   const [newStaffFullName, setNewStaffFullName] = useState('');
@@ -113,12 +143,18 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
   const [manualRevTxId, setManualRevTxId] = useState('');
   const [manualRevReason, setManualRevReason] = useState('');
   const [resilience, setResilience] = useState<PanelState<ResilienceDashboardData>>({ status: 'idle' });
+  const [ekycAi, setEkycAi] = useState<PanelState<{ health: EkycAiHealth | null; metrics: EkycAiMetrics | null }>>({ status: 'idle' });
+  const [chatbotOps, setChatbotOps] = useState<PanelState<ChatbotHealth>>({ status: 'idle' });
+  const [chatbotIngesting, setChatbotIngesting] = useState(false);
+  const [lastIngest, setLastIngest] = useState<ChatbotIngestResult | null>(null);
   const [exportingReport, setExportingReport] = useState<string | null>(null);
 
   // Confirm / Prompt dialogs thay thế window.confirm / window.prompt
   const [purgeDlqOpen, setPurgeDlqOpen] = useState(false);
   const [lockStaffTarget, setLockStaffTarget] = useState<StaffMember | null>(null);
   const [resetPassTarget, setResetPassTarget] = useState<StaffMember | null>(null);
+  const [disputeDetail, setDisputeDetail] = useState<{ caseItem: DisputeCase; events: DisputeEvent[] } | null>(null);
+  const [disputeAssignTarget, setDisputeAssignTarget] = useState<DisputeCase | null>(null);
 
   const refresh = useCallback(async () => {
     if (!staff?.token) return;
@@ -134,6 +170,8 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     setNotificationHealth({ status: 'loading' });
     setEodReadiness({ status: 'loading' });
     setResilience({ status: 'loading' });
+    setEkycAi({ status: 'loading' });
+    setChatbotOps({ status: 'loading' });
 
     const query = new URLSearchParams({ page: '0', size: '20' });
     if (transactionQuery.trim()) query.set('walletId', transactionQuery.trim());
@@ -150,20 +188,32 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       dlqResult,
       healthResult,
       eodReadinessResult,
+      eodChecksumResult,
+      paymentGateResult,
       resilienceResult,
+      ekycHealthResult,
+      ekycMetricsResult,
+      chatbotHealthResult,
     ] = await Promise.allSettled([
       getJson<TransactionPage>(`/api/v1/transactions?${query}`, staff),
       getJson<ScheduledTransferPage>('/api/v1/payments/scheduled-transfers', staff),
       getJson<{ content?: unknown[]; totalElements?: number }>(`/api/v1/transactions/aml/large?${amlParams}`, staff),
       getJson<Record<string, unknown>>('/api/v1/ledger/accounts/balance-check', staff),
       getJson<unknown[]>('/api/v1/cash/vault/transfers', staff),
-      ApiService.fetchStaffMembers(staff),
+      staffBranchFilter !== 'ALL' && typeof ApiService.fetchStaffByBranch === 'function'
+        ? ApiService.fetchStaffByBranch(staff, staffBranchFilter)
+        : ApiService.fetchStaffMembers(staff),
       getJson<unknown[]>('/api/v1/support/admin/tickets', staff),
       getJson<{ content?: DisputeCase[]; totalElements?: number }>('/api/v1/payments/disputes', staff),
       ApiService.fetchNotificationDlqStats(staff),
       ApiService.fetchNotificationProviderHealth(staff),
       ApiService.fetchEodReadiness(staff),
+      typeof ApiService.fetchEodChecksum === 'function' ? ApiService.fetchEodChecksum(staff) : Promise.resolve(null),
+      typeof ApiService.fetchPaymentEodGate === 'function' ? ApiService.fetchPaymentEodGate(staff) : Promise.resolve(null),
       ApiService.fetchResilienceDashboard(staff),
+      typeof ApiService.fetchEkycAiHealth === 'function' ? ApiService.fetchEkycAiHealth(staff) : Promise.resolve(null),
+      typeof ApiService.fetchEkycAiMetrics === 'function' ? ApiService.fetchEkycAiMetrics(staff) : Promise.resolve(null),
+      typeof ApiService.fetchChatbotHealth === 'function' ? ApiService.fetchChatbotHealth(staff) : Promise.resolve(null),
     ]);
 
     setTransactions(
@@ -262,13 +312,27 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
         ? { status: 'ready', data: eodReadinessResult.value }
         : { status: 'error', message: 'Không tải được trạng thái EOD' }
     );
+    setEodChecksum(eodChecksumResult.status === 'fulfilled' ? eodChecksumResult.value : null);
+    setPaymentGate(paymentGateResult.status === 'fulfilled' ? paymentGateResult.value : null);
     setResilience(
       resilienceResult.status === 'fulfilled' && resilienceResult.value
         ? { status: 'ready', data: resilienceResult.value }
         : { status: 'error', message: 'Không tải được chỉ số Resilience' }
     );
+    const resolvedEkycHealth = ekycHealthResult.status === 'fulfilled' ? ekycHealthResult.value : null;
+    const resolvedEkycMetrics = ekycMetricsResult.status === 'fulfilled' ? ekycMetricsResult.value : null;
+    setEkycAi(
+      resolvedEkycHealth || resolvedEkycMetrics
+        ? { status: 'ready', data: { health: resolvedEkycHealth, metrics: resolvedEkycMetrics } }
+        : { status: 'error', message: 'Không tải được sức khỏe AI eKYC' }
+    );
+    setChatbotOps(
+      chatbotHealthResult.status === 'fulfilled' && chatbotHealthResult.value
+        ? { status: 'ready', data: chatbotHealthResult.value }
+        : { status: 'error', message: 'Không tải được trạng thái RAG Chatbot' }
+    );
     setLastRefresh(new Date());
-  }, [amlThreshold, staff, transactionQuery]);
+  }, [amlThreshold, staff, staffBranchFilter, transactionQuery]);
 
   useEffect(() => {
     void refresh();
@@ -283,6 +347,18 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       await refresh();
     } catch (error) {
       setOperationMessage(`Không thể chạy lệnh đến hạn: ${error instanceof Error ? error.message : 'lỗi không xác định'}`);
+    }
+  };
+
+  const executeDueBills = async () => {
+    if (!staff?.token) return;
+    setOperationMessage(null);
+    const res = await ApiService.executeDueBillSubscriptions(staff);
+    if (res.success) {
+      setOperationMessage(`Đã quét & trích nợ hóa đơn tự động: ${JSON.stringify(res.data || {})}`);
+      await refresh();
+    } else {
+      setOperationMessage(`Không thể chạy hóa đơn đến hạn: ${res.message || 'lỗi không xác định'}`);
     }
   };
 
@@ -387,6 +463,85 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       setOperationMessage(
         `Không thể phê duyệt lệnh điều chuyển: ${error instanceof Error ? error.message : 'lỗi không xác định'}`
       );
+    }
+  };
+
+  const handleCreateVaultTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staff) return;
+    const amt = Number(vaultAmount);
+    if (!Number.isFinite(amt) || amt < 1_000_000) {
+      setOperationMessage('Số tiền điều chuyển két quỹ tối thiểu là 1.000.000 VND.');
+      return;
+    }
+    setOperationMessage(null);
+    const res = await ApiService.createVaultTransfer(staff, {
+      fromBranchId: vaultFromBranch.trim(),
+      toBranchId: vaultToBranch.trim(),
+      amount: amt,
+      currency: 'VND',
+      transportStaffName: vaultStaffName.trim() || staff.fullName,
+      sealNumber: vaultSeal.trim(),
+      note: vaultNote.trim() || undefined,
+    });
+    if (res.success) {
+      setOperationMessage(res.message || 'Đã lập lệnh điều chuyển két quỹ.');
+      setShowCreateVault(false);
+      await refresh();
+    } else {
+      setOperationMessage(res.message || 'Lỗi tạo lệnh điều chuyển két quỹ');
+    }
+  };
+
+  const handleInspectDispute = async (d: DisputeCase) => {
+    if (!staff) return;
+    const [detail, events] = await Promise.all([
+      ApiService.fetchDisputeDetail(staff, d.id),
+      ApiService.fetchDisputeEvents(staff, d.id),
+    ]);
+    setDisputeDetail({ caseItem: detail || d, events });
+  };
+
+  const confirmAssignDispute = async (note?: string) => {
+    if (!staff || !disputeAssignTarget) return;
+    const res = await ApiService.assignDispute(
+      staff,
+      disputeAssignTarget.id,
+      staff.id,
+      note || `Phân công xử lý cho ${staff.username}`
+    );
+    if (res.success) {
+      setOperationMessage(`Đã phân công tra soát #${disputeAssignTarget.id.substring(0, 8)} cho ${staff.username}.`);
+      setDisputeAssignTarget(null);
+      await refresh();
+    } else {
+      setOperationMessage(res.message || 'Không thể phân công tra soát');
+    }
+  };
+
+  const openEditStaff = (member: StaffMember) => {
+    setEditStaffTarget(member);
+    setEditStaffFullName(member.fullName || '');
+    setEditStaffEmail(member.email || '');
+    setEditStaffRole(member.role || 'TELLER');
+    setEditStaffBranch(member.branchId || 'BR_Q1');
+  };
+
+  const handleSaveStaffEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staff || !editStaffTarget) return;
+    const res = await ApiService.updateStaffMember(staff, editStaffTarget.id, {
+      fullName: editStaffFullName.trim(),
+      email: editStaffEmail.trim(),
+      role: editStaffRole,
+      branchId: editStaffBranch.trim(),
+    });
+    if (res.success) {
+      setOperationMessage(`Đã cập nhật thông tin cán bộ @${editStaffTarget.username}.`);
+      setEditStaffTarget(null);
+      await refresh();
+    } else {
+      setOperationMessage(res.message || 'Cập nhật cán bộ thất bại');
     }
   };
 
@@ -687,9 +842,14 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
             <p className="text-muted-foreground text-xs">
               Chỉ kích hoạt job backend, không tạo giao dịch trực tiếp trên trình duyệt.
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={() => void executeDueTransfers()}>
-              Chạy lệnh đến hạn
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => void executeDueTransfers()}>
+                Chạy lệnh đến hạn
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void executeDueBills()}>
+                Chạy hóa đơn đến hạn
+              </Button>
+            </div>
           </div>
         )}
 
@@ -715,6 +875,22 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 label={`Outbox: ${eodReadiness.data?.outboxPending ?? 0} tồn`}
               />
             </div>
+
+            {eodChecksum || paymentGate ? (
+              <div className="rounded-md border bg-muted/30 p-2 font-mono text-[11px] text-muted-foreground">
+                {eodChecksum ? (
+                  <div>
+                    Checksum chi tiết: {eodChecksum.validAccountsCount}/{eodChecksum.totalAccountsChecked} TK hợp lệ
+                    {eodChecksum.corruptedAccountsCount > 0 ? ` (${eodChecksum.corruptedAccountsCount} lệch)` : ''}
+                  </div>
+                ) : null}
+                {paymentGate ? (
+                  <div>
+                    Payment EOD Gate: {String(paymentGate.overallStatus || (paymentGate.readyToClose ? 'READY' : 'PENDING'))} (MC: {String(paymentGate.makerCheckerPending ?? 0)}, Outbox: {String(paymentGate.outboxPending ?? 0)})
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {eodReadiness.data?.blockingReasons && eodReadiness.data.blockingReasons.length > 0 ? (
               <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-amber-700 text-xs dark:text-amber-300">
@@ -776,25 +952,45 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                     <div className="mt-1 text-muted-foreground">
                       Số tiền: {new Intl.NumberFormat('vi-VN').format(d.refundAmount)} đ · {d.reason}
                     </div>
-                    {(d.status === 'OPEN' || d.status === 'UNDER_REVIEW') && staff.role === 'MANAGER' ? (
-                      <div className="mt-2 flex gap-1.5">
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => void handleInspectDispute(d)}
+                      >
+                        Chi tiết &amp; Log
+                      </Button>
+                      {(d.status === 'OPEN' || d.status === 'UNDER_REVIEW') ? (
                         <Button
                           type="button"
+                          variant="outline"
                           size="xs"
-                          onClick={() => void handleResolveDispute(d.id, 'REFUND')}
+                          onClick={() => setDisputeAssignTarget(d)}
                         >
-                          Duyệt hoàn tiền
+                          Phân công tôi
                         </Button>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="xs"
-                          onClick={() => void handleResolveDispute(d.id, 'REJECT')}
-                        >
-                          Từ chối
-                        </Button>
-                      </div>
-                    ) : null}
+                      ) : null}
+                      {(d.status === 'OPEN' || d.status === 'UNDER_REVIEW') && staff.role === 'MANAGER' ? (
+                        <>
+                          <Button
+                            type="button"
+                            size="xs"
+                            onClick={() => void handleResolveDispute(d.id, 'REFUND')}
+                          >
+                            Duyệt hoàn tiền
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="xs"
+                            onClick={() => void handleResolveDispute(d.id, 'REJECT')}
+                          >
+                            Từ chối
+                          </Button>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -827,7 +1023,64 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
           'Điều chuyển két quỹ',
           vaultTransfers,
           <div className="flex flex-col gap-3">
-            <strong className="text-sm">{vaultTransfers.data?.length ?? 0} lệnh trong chi nhánh</strong>
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-sm">{vaultTransfers.data?.length ?? 0} lệnh trong chi nhánh</strong>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => setShowCreateVault(!showCreateVault)}
+              >
+                {showCreateVault ? 'Đóng form' : '+ Lập lệnh CIT'}
+              </Button>
+            </div>
+            {showCreateVault ? (
+              <form onSubmit={handleCreateVaultTransfer} className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Input
+                    className="h-8 text-xs font-mono"
+                    placeholder="Từ chi nhánh (BR_Q1)"
+                    value={vaultFromBranch}
+                    onChange={(e) => setVaultFromBranch(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs font-mono"
+                    placeholder="Đến chi nhánh (BR_HK)"
+                    value={vaultToBranch}
+                    onChange={(e) => setVaultToBranch(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs font-mono"
+                    type="number"
+                    min={1000000}
+                    placeholder="Số tiền (>= 1.000.000)"
+                    value={vaultAmount}
+                    onChange={(e) => setVaultAmount(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="Cán bộ áp tải"
+                    value={vaultStaffName}
+                    onChange={(e) => setVaultStaffName(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs font-mono"
+                    placeholder="Số niêm phong Seal"
+                    value={vaultSeal}
+                    onChange={(e) => setVaultSeal(e.target.value)}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="Ghi chú"
+                    value={vaultNote}
+                    onChange={(e) => setVaultNote(e.target.value)}
+                  />
+                </div>
+                <Button type="submit" size="xs" className="w-fit">
+                  Tạo lệnh điều chuyển CIT
+                </Button>
+              </form>
+            ) : null}
             {pendingVaultTransfers.length > 0 ? (
               <div className="flex flex-col gap-2">
                 <p className="text-muted-foreground text-xs">{pendingVaultTransfers.length} lệnh đang chờ duyệt.</p>
@@ -859,18 +1112,31 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
           'Quản trị Nhân sự chi nhánh (Staff IAM)',
           staffDirectory,
           <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm">{staffDirectory.data?.length ?? 0} cán bộ hệ thống</strong>
-              {staff.role === 'MANAGER' ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => setShowCreateStaff(!showCreateStaff)}
-                >
-                  {showCreateStaff ? 'Đóng form' : '+ Thêm cán bộ'}
-                </Button>
-              ) : null}
+              <div className="flex items-center gap-1.5">
+                <Select value={staffBranchFilter} onValueChange={setStaffBranchFilter}>
+                  <SelectTrigger size="sm" className="w-32 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Mọi chi nhánh</SelectItem>
+                    <SelectItem value="BR_Q1">BR_Q1</SelectItem>
+                    <SelectItem value="BR_HK">BR_HK</SelectItem>
+                    <SelectItem value="BR_TB">BR_TB</SelectItem>
+                  </SelectContent>
+                </Select>
+                {staff.role === 'MANAGER' ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setShowCreateStaff(!showCreateStaff)}
+                  >
+                    {showCreateStaff ? 'Đóng form' : '+ Thêm cán bộ'}
+                  </Button>
+                ) : null}
+              </div>
             </div>
 
             {showCreateStaff && staff.role === 'MANAGER' ? (
@@ -941,6 +1207,16 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                     </div>
                     <div className="flex items-center gap-1.5">
                       <StatusBadge status={item.status} />
+                      {staff.role === 'MANAGER' ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => openEditStaff(item)}
+                        >
+                          Sửa
+                        </Button>
+                      ) : null}
                       {staff.role === 'MANAGER' && item.id !== staff.id ? (
                         <>
                           <Button
@@ -1252,6 +1528,137 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 </div>
               </div>
             ) : null}
+            <PkiVerifyPanel currentStaff={staff} className="mt-2" />
+          </div>
+        )}
+
+        {panelCard(
+          'Giám sát AI eKYC Engine & SLA (ekyc-service)',
+          ekycAi,
+          <div className="flex flex-col gap-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                <StatusBadge
+                  tone={ekycAi.data?.health?.aiStatus === 'SERVING' ? 'success' : 'warning'}
+                  label={`AI: ${ekycAi.data?.health?.aiStatus || 'UNKNOWN'}`}
+                />
+                <StatusBadge
+                  tone={ekycAi.data?.health?.redisBacked ? 'success' : 'warning'}
+                  label={ekycAi.data?.health?.redisBacked ? 'Redis Session OK' : 'Redis Down'}
+                />
+              </div>
+              <span className="font-mono text-muted-foreground">
+                {ekycAi.data?.health?.provider || '—'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-md border bg-muted/30 p-2">
+                <div className="text-muted-foreground">Models &amp; Threshold</div>
+                <div className="mt-1 font-mono">
+                  {(ekycAi.data?.health?.loadedModels || []).join(', ') || '—'} (≥{' '}
+                  {ekycAi.data?.health?.faceMatchThreshold ?? '—'})
+                </div>
+              </div>
+              <div className="rounded-md border bg-muted/30 p-2">
+                <div className="text-muted-foreground">SLA Latency (P50 / P95 / Max)</div>
+                <div className="mt-1 font-mono font-semibold tabular-nums">
+                  {ekycAi.data?.metrics
+                    ? `${ekycAi.data.metrics.latencyMs.p50} / ${ekycAi.data.metrics.latencyMs.p95} / ${ekycAi.data.metrics.latencyMs.max} ms (Breaches: ${ekycAi.data.metrics.latencyMs.slaBreaches})`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+            {ekycAi.data?.metrics ? (
+              <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                Cửa sổ {ekycAi.data.metrics.windowSize} phiên (Uptime {ekycAi.data.metrics.uptimeSeconds}s) — Duyệt: {ekycAi.data.metrics.decisions.approved} (Auto {ekycAi.data.metrics.decisions.autoApproved}) • Hậu kiểm: {ekycAi.data.metrics.decisions.manualReview} • Từ chối: {ekycAi.data.metrics.decisions.rejected}
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {panelCard(
+          'AI Chatbot & Kho Tri Thức RAG (pgvector)',
+          chatbotOps,
+          <div className="flex flex-col gap-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                <StatusBadge
+                  tone={chatbotOps.data?.status === 'UP' ? 'success' : 'negative'}
+                  label={`Chatbot: ${chatbotOps.data?.status || 'UNKNOWN'}`}
+                />
+                <StatusBadge
+                  tone={chatbotOps.data?.vector_db_ready ? 'success' : 'warning'}
+                  label={`pgvector: ${chatbotOps.data?.total_vectors ?? 0} chunks`}
+                />
+                <StatusBadge
+                  tone={chatbotOps.data?.llm_configured ? 'success' : 'warning'}
+                  label={`LLM Keys: ${chatbotOps.data?.configured_keys_count ?? 0}`}
+                />
+              </div>
+            </div>
+            <div className="rounded-md border bg-muted/30 p-2 font-mono text-[11px]">
+              Embedding Model: {chatbotOps.data?.embedding_model || '—'}
+            </div>
+            {lastIngest ? (
+              <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-emerald-700 dark:text-emerald-300">
+                Nạp KB gần nhất ({lastIngest.status}): {lastIngest.documents_indexed} tài liệu, {lastIngest.chunks_created} vector chunks.
+              </div>
+            ) : null}
+            {staff?.role === 'MANAGER' ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={chatbotIngesting}
+                  onClick={async () => {
+                    setChatbotIngesting(true);
+                    setOperationMessage(null);
+                    try {
+                      const res = await ApiService.triggerChatbotIngest(staff, false);
+                      if (res.success && res.data) {
+                        setLastIngest(res.data);
+                        setOperationMessage(`Nạp tăng dần KB thành công: ${res.data.chunks_created} vector chunks.`);
+                        await refresh();
+                      } else {
+                        setOperationMessage(`Lỗi nạp KB RAG: ${res.message || 'Không xác định'}`);
+                      }
+                    } finally {
+                      setChatbotIngesting(false);
+                    }
+                  }}
+                >
+                  {chatbotIngesting ? 'Đang nạp...' : 'Nạp tăng dần KB RAG'}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  disabled={chatbotIngesting}
+                  onClick={async () => {
+                    setChatbotIngesting(true);
+                    setOperationMessage(null);
+                    try {
+                      const res = await ApiService.triggerChatbotIngest(staff, true);
+                      if (res.success && res.data) {
+                        setLastIngest(res.data);
+                        setOperationMessage(`Nạp lại toàn bộ KB thành công: ${res.data.chunks_created} vector chunks.`);
+                        await refresh();
+                      } else {
+                        setOperationMessage(`Lỗi nạp lại KB RAG: ${res.message || 'Không xác định'}`);
+                      }
+                    } finally {
+                      setChatbotIngesting(false);
+                    }
+                  }}
+                >
+                  Nạp lại toàn bộ KB (Force)
+                </Button>
+              </div>
+            ) : (
+              <p className="text-muted-foreground text-[11px]">
+                Quyền TELLER chỉ xem trạng thái. Cần quyền MANAGER để nạp lại kho tri thức KB.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -1294,6 +1701,94 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
           placeholder: 'Nhập mật khẩu mới...',
         }}
       />
+
+      <ConfirmDialog
+        open={Boolean(disputeAssignTarget)}
+        onOpenChange={(open) => { if (!open) setDisputeAssignTarget(null); }}
+        onConfirm={confirmAssignDispute}
+        title={disputeAssignTarget ? `Phân công tra soát #${disputeAssignTarget.id.substring(0, 8)}` : ''}
+        description="Nhận xử lý hồ sơ tra soát này dưới tài khoản cán bộ đang đăng nhập."
+        confirmLabel="Xác nhận phân công"
+        prompt={{
+          label: 'Ghi chú phân công',
+          defaultValue: `Tiếp nhận xử lý bởi ${staff.username}`,
+          placeholder: 'Nhập ghi chú...',
+        }}
+      />
+
+      <Dialog open={Boolean(disputeDetail)} onOpenChange={(open) => { if (!open) setDisputeDetail(null); }}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Chi tiết Tra soát #{disputeDetail?.caseItem.id.substring(0, 8)}</DialogTitle>
+            <DialogDescription>
+              GD: {disputeDetail?.caseItem.transactionId} • Khách hàng: {disputeDetail?.caseItem.customerId}
+            </DialogDescription>
+          </DialogHeader>
+          {disputeDetail ? (
+            <div className="flex flex-col gap-3 text-xs">
+              <div className="rounded-lg border bg-muted/30 p-3 space-y-1">
+                <div>Loại: <b>{disputeDetail.caseItem.disputeType}</b> • Trạng thái: <b>{disputeDetail.caseItem.status}</b></div>
+                <div>Số tiền yêu cầu hoàn: <b className="font-mono">{new Intl.NumberFormat('vi-VN').format(disputeDetail.caseItem.refundAmount)} VND</b></div>
+                <div>Lý do: {disputeDetail.caseItem.reason}</div>
+                {disputeDetail.caseItem.assignedTo ? <div>Phân công: <span className="font-mono">{disputeDetail.caseItem.assignedTo}</span></div> : null}
+              </div>
+              <div className="font-semibold">Nhật ký sự kiện ({disputeDetail.events.length})</div>
+              {disputeDetail.events.length === 0 ? (
+                <p className="text-muted-foreground">Chưa có sự kiện nào được ghi nhận.</p>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {disputeDetail.events.map((ev) => (
+                    <div key={ev.id} className="rounded border p-2">
+                      <div className="flex items-center justify-between font-mono text-[11px]">
+                        <span className="font-semibold">{ev.action}</span>
+                        <span className="text-muted-foreground">{ev.createdAt ? new Date(ev.createdAt).toLocaleString('vi-VN') : ''}</span>
+                      </div>
+                      <div className="text-muted-foreground">Actor: {ev.actorId} {ev.note ? `• ${ev.note}` : ''}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDisputeDetail(null)}>Đóng</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(editStaffTarget)} onOpenChange={(open) => { if (!open) setEditStaffTarget(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cập nhật cán bộ @{editStaffTarget?.username}</DialogTitle>
+            <DialogDescription>Chỉnh sửa thông tin, vai trò và chi nhánh trực thuộc qua identity-service</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveStaffEdit} className="flex flex-col gap-3">
+            <Field label="Họ và tên">
+              <Input value={editStaffFullName} onChange={(e) => setEditStaffFullName(e.target.value)} />
+            </Field>
+            <Field label="Email">
+              <Input type="email" value={editStaffEmail} onChange={(e) => setEditStaffEmail(e.target.value)} />
+            </Field>
+            <Field label="Vai trò">
+              <Select value={editStaffRole} onValueChange={setEditStaffRole}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TELLER">TELLER</SelectItem>
+                  <SelectItem value="MANAGER">MANAGER</SelectItem>
+                  <SelectItem value="ADMIN">ADMIN</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Chi nhánh">
+              <Input value={editStaffBranch} onChange={(e) => setEditStaffBranch(e.target.value)} />
+            </Field>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditStaffTarget(null)}>Hủy</Button>
+              <Button type="submit">Lưu thay đổi</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Sen Hong Savings & Wealth Service API (Kotlin)
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Service healthy
+  /api/v1/savings/products:
+    get:
+      summary: List savings products and term rates
+      responses:
+        "200":
+          description: Products list
+  /api/v1/savings/accounts:
+    get:
+      summary: List user savings accounts
+      responses:
+        "200":
+          description: Savings accounts
+    post:
+      summary: Open a new savings passbook
+      responses:
+        "200":
+          description: Savings passbook opened
+  /api/v1/savings/accounts/{id}:
+    get:
+      summary: Get savings account detail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Savings detail
+  /api/v1/savings/accounts/{id}/settle:
+    post:
+      summary: Settle savings passbook (early or on maturity)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Settled
+  /api/v1/savings/accounts/{id}/withdraw-partial:
+    post:
+      summary: Partial principal withdrawal per Circular 04/2022/TT-NHNN
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Partially withdrawn
+  /api/v1/savings/admin/accounts:
+    get:
+      summary: List all savings accounts for staff/admin
+      responses:
+        "200":
+          description: Admin savings accounts
+  /api/v1/savings/admin/accrue-daily:
+    post:
+      summary: Trigger EOD daily interest accrual
+      responses:
+        "200":
+          description: Accrual summary

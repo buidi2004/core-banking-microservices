@@ -11,14 +11,28 @@ class IdempotencyInterceptor extends Interceptor {
     '/wallets/withdraw',
     '/bills/pay',
     '/bills/topup',
+    '/fx/quotes',
+    '/remittance/swift',
+    '/lifestyle/flights/book',
+    '/lifestyle/insurance/pay',
+    '/lifestyle/telco/orders',
+    '/lifestyle/gamecards/orders',
+    '/vas/flights/book',
+    '/vas/insurance/pay',
+    '/vas/telco/orders',
   ];
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     if (options.method.toUpperCase() == 'POST') {
       final isIdempotentEndpoint = _idempotentPaths.any((path) => options.path.contains(path));
-      if (isIdempotentEndpoint && !options.headers.containsKey('Idempotency-Key')) {
-        options.headers['Idempotency-Key'] = _uuid.v4();
+      if (isIdempotentEndpoint) {
+        final key = (options.headers['X-Idempotency-Key'] ??
+                options.headers['Idempotency-Key'] ??
+                _uuid.v4())
+            .toString();
+        options.headers['Idempotency-Key'] ??= key;
+        options.headers['X-Idempotency-Key'] ??= key;
       }
     }
     handler.next(options);

@@ -180,6 +180,17 @@ internal static class LendingAuthHelper
         var value = req.Headers[name].ToString().Trim();
         return string.IsNullOrEmpty(value) ? fallback : value;
     }
+
+    public static bool IsStaff(string? roles)
+    {
+        if (string.IsNullOrWhiteSpace(roles)) return false;
+        var upper = roles.ToUpperInvariant();
+        return upper.Contains("TELLER", StringComparison.Ordinal)
+            || upper.Contains("MANAGER", StringComparison.Ordinal)
+            || upper.Contains("ADMIN", StringComparison.Ordinal)
+            || upper.Contains("AUDITOR", StringComparison.Ordinal)
+            || upper.Contains("STAFF", StringComparison.Ordinal);
+    }
 }
 
 internal sealed class PrometheusDualRunMetricsRecorder : IDualRunMetricsRecorder

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts';
-import { LedgerReconciliation, LedgerJournalEntry, LoggedInStaff } from '../types';
+import { LedgerReconciliation, LedgerJournalEntry, LoggedInStaff, LedgerAccountRecord, EodBatchRecord, LedgerStatementPosting, AccountChecksumReport } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
 import {
@@ -15,6 +15,7 @@ import {
   Download,
   BarChart3,
   CheckCircle2,
+  Search,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -27,6 +28,8 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
   TableBody,
@@ -58,6 +61,15 @@ const journalChartConfig = {
 export function LedgerManagement({ staff }: LedgerManagementProps) {
   const [reconciliation, setReconciliation] = useState<LedgerReconciliation | null>(null);
   const [entries, setEntries] = useState<LedgerJournalEntry[]>([]);
+  const [ledgerAccounts, setLedgerAccounts] = useState<LedgerAccountRecord[]>([]);
+  const [eodHistory, setEodHistory] = useState<EodBatchRecord[]>([]);
+  const [checksumReport, setChecksumReport] = useState<AccountChecksumReport | null>(null);
+  const [paymentGate, setPaymentGate] = useState<Record<string, any> | null>(null);
+  const [statementMode, setStatementMode] = useState<'WALLET' | 'TX'>('WALLET');
+  const [statementQuery, setStatementQuery] = useState('');
+  const [statementLoading, setStatementLoading] = useState(false);
+  const [walletPostings, setWalletPostings] = useState<LedgerStatementPosting[]>([]);
+  const [txEntries, setTxEntries] = useState<LedgerJournalEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedEntry, setSelectedEntry] = useState<LedgerJournalEntry | null>(null);
@@ -70,18 +82,47 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
   const fetchLedgerData = useCallback(async () => {
     setLoading(true);
     try {
-      const [recon, journalEntries] = await Promise.all([
+      const [recon, journalEntries, accts, history, checksum, pGate] = await Promise.all([
         ApiService.fetchLedgerBalanceCheck(staff),
         ApiService.fetchJournalEntries(staff),
+        typeof ApiService.fetchLedgerAccounts === 'function' ? ApiService.fetchLedgerAccounts(staff) : Promise.resolve([]),
+        typeof ApiService.fetchEodHistory === 'function' ? ApiService.fetchEodHistory(staff, 20) : Promise.resolve([]),
+        typeof ApiService.fetchEodChecksum === 'function' ? ApiService.fetchEodChecksum(staff) : Promise.resolve(null),
+        typeof ApiService.fetchPaymentEodGate === 'function' ? ApiService.fetchPaymentEodGate(staff) : Promise.resolve(null),
       ]);
       if (recon) setReconciliation(recon);
       if (journalEntries) setEntries(journalEntries);
+      setLedgerAccounts(accts || []);
+      setEodHistory(history || []);
+      setChecksumReport(checksum || null);
+      setPaymentGate(pGate || null);
     } catch (e) {
       console.error('Error fetching ledger data:', e);
     } finally {
       setLoading(false);
     }
   }, [staff]);
+
+  const handleLookupStatement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = statementQuery.trim();
+    if (!clean) return;
+    setStatementLoading(true);
+    setActionNotice(null);
+    try {
+      if (statementMode === 'WALLET') {
+        const rows = await ApiService.fetchWalletLedgerStatement(staff, clean);
+        setWalletPostings(rows);
+        setTxEntries([]);
+      } else {
+        const rows = await ApiService.fetchTransactionLedgerEntries(staff, clean);
+        setTxEntries(rows);
+        setWalletPostings([]);
+      }
+    } finally {
+      setStatementLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchLedgerData();
@@ -276,6 +317,28 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
             icon={<Scale />}
           />
         </div>
+
+        {checksumReport || paymentGate ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+            {checksumReport ? (
+              <StatusBadge
+                tone={checksumReport.allChecksumsValid ? 'success' : 'negative'}
+                label={`Checksum TK (${checksumReport.validAccountsCount}/${checksumReport.totalAccountsChecked} hợp lệ)`}
+              />
+            ) : null}
+            {paymentGate ? (
+              <StatusBadge
+                tone={paymentGate.readyToClose ? 'success' : 'warning'}
+                label={`Payment EOD Gate: ${String(paymentGate.overallStatus || (paymentGate.readyToClose ? 'READY' : 'PENDING'))}`}
+              />
+            ) : null}
+            {checksumReport && checksumReport.mismatchedAccountCodes?.length > 0 ? (
+              <span className="font-mono text-destructive">
+                Lệch: {checksumReport.mismatchedAccountCodes.join(', ')}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </SectionCard>
 
       {chartData.length > 0 ? (
@@ -307,8 +370,8 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
       ) : null}
 
       <SectionCard
-        title={`Nhật ký chứng từ ghi sổ gốc (Journal Entries — ${entries.length} chứng từ)`}
-        description="Nhấn vào từng dòng để xem chi tiết định khoản Nợ / Có"
+        title="Sổ cái chi tiết, Hệ thống TK, Lịch sử EOD & Sao kê"
+        description="Quản trị nhật ký chứng từ gốc, cây tài khoản kế toán, lịch sử chốt sổ cuối ngày và truy xuất sao kê theo ví / giao dịch"
         icon={<FileSpreadsheet />}
         actions={
           <Button type="button" variant="outline" size="sm" onClick={handleExportLedgerCsv}>
@@ -317,6 +380,15 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
           </Button>
         }
       >
+        <Tabs defaultValue="entries" className="w-full">
+          <TabsList className="w-full flex-wrap sm:w-auto">
+            <TabsTrigger value="entries">Nhật ký chứng từ ({entries.length})</TabsTrigger>
+            <TabsTrigger value="accounts">Hệ thống tài khoản ({ledgerAccounts.length})</TabsTrigger>
+            <TabsTrigger value="eod">Lịch sử EOD ({eodHistory.length})</TabsTrigger>
+            <TabsTrigger value="statement">Sao kê Ví / Giao dịch</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="entries" className="mt-4 flex flex-col gap-3">
         <SearchInput
           value={searchTerm}
           onChange={setSearchTerm}
@@ -451,6 +523,155 @@ export function LedgerManagement({ staff }: LedgerManagementProps) {
             )}
           </TableBody>
         </Table>
+          </TabsContent>
+
+          <TabsContent value="accounts" className="mt-4">
+            {ledgerAccounts.length === 0 ? (
+              <EmptyState icon={<FileSpreadsheet />} message="Chưa có dữ liệu hệ thống tài khoản kế toán." />
+            ) : (
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Số hiệu TK</TableHead>
+                    <TableHead>Tên tài khoản kế toán</TableHead>
+                    <TableHead>Phân loại</TableHead>
+                    <TableHead className="text-right">Số dư</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ledgerAccounts.map((acc) => (
+                    <TableRow key={acc.id}>
+                      <TableCell className="font-mono font-semibold">{acc.code}</TableCell>
+                      <TableCell>{acc.name}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="font-mono text-[10px]">{acc.type}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums">
+                        {formatCurrency(Number(acc.balance || 0))} {acc.currency}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </TabsContent>
+
+          <TabsContent value="eod" className="mt-4">
+            {eodHistory.length === 0 ? (
+              <EmptyState icon={<Lock />} message="Chưa có phiên khóa sổ cuối ngày (EOD) nào hoặc cần quyền MANAGER." />
+            ) : (
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Batch ID</TableHead>
+                    <TableHead>Ngày giá trị</TableHead>
+                    <TableHead className="text-right">Tổng Nợ / Có</TableHead>
+                    <TableHead>Checksum / Cổng</TableHead>
+                    <TableHead>Trạng thái</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {eodHistory.map((batch) => (
+                    <TableRow key={batch.id || batch.batchId}>
+                      <TableCell className="font-mono font-semibold">{batch.batchId}</TableCell>
+                      <TableCell className="font-mono">
+                        {batch.valueDate} &rarr; {batch.nextValueDate}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {formatCurrency(Number(batch.totalDebit || 0))} / {formatCurrency(Number(batch.totalCredit || 0))}
+                      </TableCell>
+                      <TableCell className="font-mono text-[11px] text-muted-foreground">
+                        {batch.checksumPassed ? 'Checksum OK' : `Lệch ${batch.corruptedAccounts}`} • MC:{batch.makerCheckerPending}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={batch.status} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </TabsContent>
+
+          <TabsContent value="statement" className="mt-4 flex flex-col gap-3">
+            <form onSubmit={handleLookupStatement} className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={statementMode === 'WALLET' ? 'default' : 'outline'}
+                  onClick={() => setStatementMode('WALLET')}
+                >
+                  Theo Wallet ID
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={statementMode === 'TX' ? 'default' : 'outline'}
+                  onClick={() => setStatementMode('TX')}
+                >
+                  Theo Transaction ID
+                </Button>
+              </div>
+              <Input
+                value={statementQuery}
+                onChange={(e) => setStatementQuery(e.target.value)}
+                placeholder={statementMode === 'WALLET' ? 'Nhập UUID ví (hoặc walletId)...' : 'Nhập Transaction ID...'}
+                className="min-w-[260px] flex-1 font-mono text-xs"
+              />
+              <Button type="submit" size="sm" disabled={statementLoading || !statementQuery.trim()}>
+                <Search />
+                {statementLoading ? 'Đang tra...' : 'Truy xuất sổ cái'}
+              </Button>
+            </form>
+
+            {statementMode === 'WALLET' && walletPostings.length > 0 ? (
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Thời điểm</TableHead>
+                    <TableHead>Loại bút toán</TableHead>
+                    <TableHead className="text-right">Số tiền</TableHead>
+                    <TableHead>Diễn giải</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {walletPostings.map((p, idx) => (
+                    <TableRow key={p.id || idx}>
+                      <TableCell className="text-muted-foreground">{p.createdAt ? new Date(p.createdAt).toLocaleString('vi-VN') : '—'}</TableCell>
+                      <TableCell><Badge variant="outline" className="font-mono text-[10px]">{p.type || p.side || 'POSTING'}</Badge></TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums">{formatCurrency(Number(p.amount || 0))}</TableCell>
+                      <TableCell>{p.description || '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : statementMode === 'TX' && txEntries.length > 0 ? (
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Entry ID</TableHead>
+                    <TableHead>Loại nghiệp vụ</TableHead>
+                    <TableHead>Diễn giải</TableHead>
+                    <TableHead>Trạng thái</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {txEntries.map((te) => (
+                    <TableRow key={te.id}>
+                      <TableCell className="font-mono">{te.id}</TableCell>
+                      <TableCell className="font-mono">{te.transactionType}</TableCell>
+                      <TableCell>{te.description}</TableCell>
+                      <TableCell><StatusBadge status={te.status} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState icon={<Search />} message="Nhập Wallet ID hoặc Transaction ID để xem chứng từ hạch toán." />
+            )}
+          </TabsContent>
+        </Tabs>
       </SectionCard>
 
       <ConfirmDialog

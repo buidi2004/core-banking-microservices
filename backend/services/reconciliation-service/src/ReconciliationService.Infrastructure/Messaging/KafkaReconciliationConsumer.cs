@@ -35,11 +35,12 @@ public sealed class KafkaReconciliationConsumer(
         };
 
         using var consumer = new ConsumerBuilder<string, string>(cfg).Build();
-        consumer.Subscribe([options.TransactionLifecycleTopic, options.LedgerJournalPostedTopic]);
+        consumer.Subscribe([options.TransactionLifecycleTopic, options.LedgerJournalPostedTopic, options.CardAuthorizedTopic]);
         logger.LogInformation(
-            "Subscribed to Kafka topics: {Topic1}, {Topic2}",
+            "Subscribed to Kafka topics: {Topic1}, {Topic2}, {Topic3}",
             options.TransactionLifecycleTopic,
-            options.LedgerJournalPostedTopic);
+            options.LedgerJournalPostedTopic,
+            options.CardAuthorizedTopic);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -137,6 +138,37 @@ public sealed class KafkaReconciliationConsumer(
                 currency,
                 status,
                 postedAt,
+                ct);
+        }
+        else if (topic == options.CardAuthorizedTopic)
+        {
+            if (payload.TryGetProperty("approved", out var appEl) && appEl.ValueKind == JsonValueKind.False)
+            {
+                return;
+            }
+
+            var authId = GetString(payload, "authorizationId") ?? GetString(payload, "transactionId");
+            if (string.IsNullOrWhiteSpace(authId))
+            {
+                return;
+            }
+
+            var eventId = envelopeEventId ?? authId;
+            var amountVnd = ParseAmountVnd(payload, "amountVnd");
+            if (amountVnd <= 0)
+            {
+                amountVnd = ParseAmountVnd(payload, "amount");
+            }
+            var currency = GetString(payload, "currency") ?? "VND";
+            var occurredAt = ParseTimestamp(payload, "authorizedAt", root);
+
+            await appService.IngestTransactionLifecycleAsync(
+                eventId,
+                authId,
+                amountVnd,
+                currency,
+                "COMPLETED",
+                occurredAt,
                 ct);
         }
     }

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Phone, IdCard, Wallet, Search, ShieldCheck, AlertCircle, Banknote, Zap, ShieldAlert, ArrowRight, Lock } from 'lucide-react';
+import { Phone, IdCard, Wallet, Search, ShieldCheck, AlertCircle, Banknote, Zap, ShieldAlert, ArrowRight, Lock, Users } from 'lucide-react';
 import { cn } from 'cn';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { ErrorAlert, Field, Spinner } from '@/components/shared/form';
+import { BatchTransferPanel } from './BatchTransferPanel';
 import { formatCurrency, numberToVietnameseWords } from '../utils';
 import { CustomerAccount, SearchMethod, LoggedInStaff } from '../types';
 import { AUTO_APPROVE_LIMIT } from '../data';
@@ -23,11 +24,13 @@ interface TransferFormProps {
   }) => void | Promise<void>;
   accounts: CustomerAccount[];
   currentStaff?: LoggedInStaff | null;
+  onBatchSuccess?: () => void;
 }
 
 const MIN_TRANSFER_AMOUNT = 100_000;
 
-export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFormProps) {
+export function TransferForm({ onTransfer, accounts, currentStaff, onBatchSuccess }: TransferFormProps) {
+  const [transferMode, setTransferMode] = useState<'SINGLE' | 'BATCH'>('SINGLE');
   const [senderPhone, setSenderPhone] = useState(accounts[0]?.phoneNumber || '0909876543');
   const [searchMethod, setSearchMethod] = useState<SearchMethod>('PHONE');
   const [query, setQuery] = useState('0901234567');
@@ -166,11 +169,33 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
 
   return (
     <SectionCard
-      title="Chuyển tiền ví điện tử (P2P)"
-      description="Chuyển khoản giữa hai ví khách hàng tại quầy"
-      icon={<ArrowRight />}
+      title={transferMode === 'SINGLE' ? 'Chuyển tiền ví điện tử (P2P)' : 'Chi hộ lương / Chuyển tiền theo lô'}
+      description={
+        transferMode === 'SINGLE'
+          ? 'Chuyển khoản giữa hai ví khách hàng tại quầy'
+          : 'Thực thi đồng thời nhiều lệnh chi hộ từ một ví nguồn qua payment-service (/transfer/batch)'
+      }
+      icon={transferMode === 'SINGLE' ? <ArrowRight /> : <Users />}
       actions={<StatusBadge tone="success" icon={<ShieldCheck />} label="Quầy giao dịch: BR_Q1" />}
     >
+      <Tabs value={transferMode} onValueChange={(v) => setTransferMode(v as 'SINGLE' | 'BATCH')}>
+        <TabsList className="w-full sm:w-auto">
+          <TabsTrigger value="SINGLE" className="gap-1.5">
+            <ArrowRight /> Chuyển lẻ (P2P)
+          </TabsTrigger>
+          <TabsTrigger value="BATCH" className="gap-1.5">
+            <Users /> Chi theo lô / Chi lương
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {transferMode === 'BATCH' ? (
+        <BatchTransferPanel
+          accounts={accounts}
+          currentStaff={currentStaff}
+          onBatchSuccess={onBatchSuccess}
+        />
+      ) : (
       <form onSubmit={handleSubmit} noValidate className="flex max-w-xl flex-col gap-5">
         {validationError ? <ErrorAlert>{validationError}</ErrorAlert> : null}
 
@@ -377,6 +402,7 @@ export function TransferForm({ onTransfer, accounts, currentStaff }: TransferFor
           )}
         </Button>
       </form>
+      )}
     </SectionCard>
   );
 }

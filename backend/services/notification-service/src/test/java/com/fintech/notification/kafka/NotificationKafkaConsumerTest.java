@@ -2,6 +2,7 @@ package com.fintech.notification.kafka;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fintech.notification.amqp.NotificationConsumer;
+import com.fintech.notification.notification.WebSocketNotifier;
 import com.fintech.wallet.domain.event.TransactionEvent;
 import com.fintech.wallet.kafka.KafkaTopicConstants;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -134,6 +135,71 @@ class NotificationKafkaConsumerTest {
         assertThat(event.getAmount()).isEqualByComparingTo(BigDecimal.valueOf(300000));
         assertThat(event.getSourceBalanceAfter()).isEqualByComparingTo(BigDecimal.valueOf(900000));
         assertThat(event.getStatus()).isEqualTo("SUCCESS");
+    }
+
+    @Test
+    @DisplayName("Parse sự kiện chi tiêu thẻ banking.card.authorized.v1 từ card-service")
+    void parsesCardAuthorizedEvent() {
+        String json = """
+                {
+                  "eventId": "evt-card-101",
+                  "topic": "banking.card.authorized.v1",
+                  "payload": {
+                    "authorizationId": "auth-card-101",
+                    "cardId": "card-55",
+                    "userId": "u-1",
+                    "maskedPan": "4288 99** **** 1234",
+                    "amountVnd": "350000",
+                    "currency": "VND",
+                    "merchantId": "Highlands Coffee",
+                    "approved": true
+                  }
+                }
+                """;
+
+        ConsumerRecord<String, String> record = new ConsumerRecord<>(
+                NotificationKafkaConsumer.TOPIC_CARD_AUTHORIZED, 0, 10L, "card-55", json);
+
+        kafkaConsumer.onTransactionEvent(record, acknowledgment);
+
+        ArgumentCaptor<TransactionEvent> captor = ArgumentCaptor.forClass(TransactionEvent.class);
+        verify(notificationConsumer).onTransactionEvent(captor.capture());
+        verify(acknowledgment).acknowledge();
+
+        TransactionEvent event = captor.getValue();
+        assertThat(event.getTransactionId()).isEqualTo("auth-card-101");
+        assertThat(event.getType()).isEqualTo("CARD_PAYMENT");
+        assertThat(event.getSourceUserId()).isEqualTo("u-1");
+        assertThat(event.getAmount()).isEqualByComparingTo(BigDecimal.valueOf(350000));
+        assertThat(event.getNote()).contains("Highlands Coffee");
+    }
+
+    @Test
+    @DisplayName("Đẩy cảnh báo WebSocket khi nhận banking.card.status-changed.v1")
+    void pushesWebSocketAlertOnCardStatusChanged() {
+        WebSocketNotifier ws = mock(WebSocketNotifier.class);
+        kafkaConsumer.setWebSocketNotifier(ws);
+
+        String json = """
+                {
+                  "eventId": "evt-card-status-1",
+                  "payload": {
+                    "cardId": "card-55",
+                    "userId": "u-1",
+                    "previousStatus": "ACTIVE",
+                    "newStatus": "LOCKED"
+                  }
+                }
+                """;
+
+        ConsumerRecord<String, String> record = new ConsumerRecord<>(
+                NotificationKafkaConsumer.TOPIC_CARD_STATUS_CHANGED, 0, 11L, "card-55", json);
+
+        kafkaConsumer.onCardAlertEvent(record, acknowledgment);
+
+        verify(ws).pushToAdmin(argThat(p -> "CARD_STATUS_CHANGED".equals(p.getType()) && "LOCKED".equals(p.getStatus())));
+        verify(ws).pushToUser(eq("u-1"), argThat(p -> "CARD_STATUS_CHANGED".equals(p.getType())));
+        verify(acknowledgment).acknowledge();
     }
 
     @Test

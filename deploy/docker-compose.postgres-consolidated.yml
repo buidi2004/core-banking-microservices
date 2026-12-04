@@ -1,0 +1,87 @@
+# Opt-in consolidated PostgreSQL for the 6 core Java microservices (~120-140MB RAM saved).
+# Preserves database-per-service logical isolation (6 separate DBs + 6 separate users).
+# Usage:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.polyglot-db.yml -f deploy/docker-compose.polyglot-3-services.yml -f deploy/docker-compose.polyglot-3-next.yml -f deploy/docker-compose.postgres-consolidated.yml up -d
+
+services:
+  postgres-core:
+    image: postgres:15-alpine
+    container_name: ewallet-postgres-core
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=120"]
+    mem_limit: 160m
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${CORE_PG_ADMIN_PASS:-CoreAdmin#2026!}
+    volumes:
+      - postgres-core-consolidated-data:/var/lib/postgresql/data
+      - ./scripts/init-core-databases.sql:/docker-entrypoint-initdb.d/01-init-core-dbs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - microservices-network
+
+  postgres-identity:
+    profiles: ["split-pg"]
+  postgres-wallet:
+    profiles: ["split-pg"]
+  postgres-payment:
+    profiles: ["split-pg"]
+  postgres-ledger:
+    profiles: ["split-pg"]
+  postgres-notification:
+    profiles: ["split-pg"]
+  postgres-ekyc:
+    profiles: ["split-pg"]
+
+  identity-service:
+    environment:
+      DB_HOST: postgres-core
+      DB_PORT: 5432
+    depends_on:
+      postgres-core:
+        condition: service_healthy
+  wallet-service:
+    environment:
+      DB_HOST: postgres-core
+      DB_PORT: 5432
+    depends_on:
+      postgres-core:
+        condition: service_healthy
+  payment-service:
+    environment:
+      DB_HOST: postgres-core
+      DB_PORT: 5432
+    depends_on:
+      postgres-core:
+        condition: service_healthy
+  ledger-service:
+    environment:
+      DB_HOST: postgres-core
+      DB_PORT: 5432
+    depends_on:
+      postgres-core:
+        condition: service_healthy
+  notification-service:
+    environment:
+      DB_HOST: postgres-core
+      DB_PORT: 5432
+    depends_on:
+      postgres-core:
+        condition: service_healthy
+  ekyc-service:
+    environment:
+      DB_HOST: postgres-core
+      DB_PORT: 5432
+    depends_on:
+      postgres-core:
+        condition: service_healthy
+
+volumes:
+  postgres-core-consolidated-data:

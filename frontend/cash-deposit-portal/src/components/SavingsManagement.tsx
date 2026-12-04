@@ -3,6 +3,7 @@ import { LoggedInStaff, AdminSavingsAccount } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
 import { PiggyBank, RefreshCw, Download, Wallet, CheckCircle2, Percent, Archive } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,6 +16,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { StatCard, StatCardTone } from '@/components/shared/StatCard';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -28,8 +30,28 @@ interface SavingsManagementProps {
 export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagementProps) {
   const [savingsList, setSavingsList] = useState<AdminSavingsAccount[]>([]);
   const [loading, setLoading] = useState(false);
+  const [accruing, setAccruing] = useState(false);
+  const [accrualNotice, setAccrualNotice] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SETTLED'>('ALL');
+  const [withdrawTarget, setWithdrawTarget] = useState<AdminSavingsAccount | null>(null);
+
+  const handleAccrueDaily = async () => {
+    setAccruing(true);
+    setAccrualNotice(null);
+    try {
+      const res = await ApiService.accrueDailySavings?.(currentStaff);
+      if (res?.success) {
+        const count = res.data?.processedAccounts ?? res.data?.accruedAccounts ?? 0;
+        setAccrualNotice(`Đã chạy dự thu lãi ngày EOD cho ${count} sổ tiết kiệm đang hoạt động.`);
+        await loadData();
+      } else {
+        setAccrualNotice(res?.message || 'Không thể chạy dự thu lãi');
+      }
+    } finally {
+      setAccruing(false);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -93,6 +115,12 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
       icon={<PiggyBank />}
       actions={
         <>
+          {currentStaff.role === 'MANAGER' ? (
+            <Button type="button" variant="default" size="sm" onClick={handleAccrueDaily} disabled={accruing || loading}>
+              <Percent />
+              {accruing ? 'Đang dự thu...' : 'Dự thu lãi EOD'}
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" size="sm" onClick={handleExportSavingsReport}>
             <Download />
             Xuất Danh Mục Tiết Kiệm (CSV)
@@ -113,6 +141,13 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
         </>
       }
     >
+      {accrualNotice ? (
+        <Alert>
+          <CheckCircle2 className="text-emerald-600 dark:text-emerald-400" />
+          <AlertDescription>{accrualNotice}</AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Tổng huy động vốn"
@@ -178,6 +213,7 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
               <TableHead className="text-right">Lãi dự kiến</TableHead>
               <TableHead>Ngày gửi &amp; đáo hạn</TableHead>
               <TableHead className="text-center">Trạng thái</TableHead>
+              <TableHead className="text-right">Thao tác</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -207,8 +243,8 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
                     {formatCurrency(item.expectedInterest || 0)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground text-[11px]">
-                    <div>Từ: {item.startDate}</div>
-                    <div>Đến: {item.maturityDate}</div>
+                    <div>Từ: {String(item.startDate || '').slice(0, 10) || '--'}</div>
+                    <div>Đến: {String(item.maturityDate || '').slice(0, 10) || '--'}</div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-center">
                     <StatusBadge
@@ -216,12 +252,53 @@ export function SavingsManagement({ currentStaff, onRefresh }: SavingsManagement
                       label={isActive ? 'ĐANG HIỆU LỰC' : 'ĐÃ TẤT TOÁN'}
                     />
                   </TableCell>
+                  <TableCell className="whitespace-nowrap text-right">
+                    {isActive && typeof ApiService.withdrawSavingsPartial === 'function' ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setWithdrawTarget(item)}
+                      >
+                        Rút gốc 1 phần
+                      </Button>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                 </TableRow>
               );
             })}
           </TableBody>
         </Table>
       )}
+
+      <ConfirmDialog
+        open={Boolean(withdrawTarget)}
+        onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }}
+        onConfirm={async (rawAmount) => {
+          if (!withdrawTarget) return;
+          const cleanAmt = Number((rawAmount || '').replace(/[^\d]/g, ''));
+          if (!Number.isFinite(cleanAmt) || cleanAmt < 100000) {
+            setAccrualNotice('Số tiền rút gốc từng phần tối thiểu là 100.000 VND.');
+            return;
+          }
+          const res = await ApiService.withdrawSavingsPartial(currentStaff, withdrawTarget.id, cleanAmt);
+          setAccrualNotice(res.message);
+          if (res.success) {
+            await loadData();
+            onRefresh?.();
+          }
+        }}
+        title={withdrawTarget ? `Rút gốc từng phần sổ ${withdrawTarget.accountNumber}` : ''}
+        description="Hệ thống tính lãi không kỳ hạn cho phần vốn rút sớm và duy trì gốc còn lại sinh lãi."
+        confirmLabel="Xác nhận rút từng phần"
+        prompt={{
+          label: 'Số tiền gốc cần rút (VND, >= 100.000)',
+          defaultValue: '1000000',
+          placeholder: 'Nhập số tiền gốc cần rút...',
+        }}
+      />
     </SectionCard>
   );
 }

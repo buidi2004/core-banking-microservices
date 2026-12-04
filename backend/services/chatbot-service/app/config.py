@@ -25,6 +25,18 @@ try:
             "NOTIFICATION_SERVICE_URL",
             "http://notification-service:8085"
         )
+        CARD_SERVICE_URL: str = os.getenv(
+            "CARD_SERVICE_URL",
+            "http://card-service:8087"
+        )
+        SAVINGS_SERVICE_URL: str = os.getenv(
+            "SAVINGS_SERVICE_URL",
+            "http://savings-wealth-service:8099"
+        )
+        LENDING_SERVICE_URL: str = os.getenv(
+            "LENDING_SERVICE_URL",
+            "http://lending-service:8089"
+        )
         LLM_BASE_URL: str = os.getenv(
             "LLM_BASE_URL", 
             "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -121,6 +133,18 @@ except ImportError:
         NOTIFICATION_SERVICE_URL: str = os.getenv(
             "NOTIFICATION_SERVICE_URL",
             "http://notification-service:8085"
+        )
+        CARD_SERVICE_URL: str = os.getenv(
+            "CARD_SERVICE_URL",
+            "http://card-service:8087"
+        )
+        SAVINGS_SERVICE_URL: str = os.getenv(
+            "SAVINGS_SERVICE_URL",
+            "http://savings-wealth-service:8099"
+        )
+        LENDING_SERVICE_URL: str = os.getenv(
+            "LENDING_SERVICE_URL",
+            "http://lending-service:8089"
         )
         LLM_BASE_URL: str = os.getenv(
             "LLM_BASE_URL", 

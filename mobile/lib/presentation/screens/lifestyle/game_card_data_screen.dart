@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
+import 'package:sen_hong_bank/data/datasources/remote/lifestyle_vas_remote_datasource.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -21,6 +23,7 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
       0; // 0: Mua thẻ game, 1: Data 4G chơi game, 2: Kho thẻ đã mua
   int _selectedPublisher = 0; // Garena, Zing, VTC, Gate, Funcard, Steam
   int _selectedAmount = 2; // 100,000đ
+  int? _registeringPackIdx;
 
   final List<Map<String, dynamic>> _publishers = [
     {'name': 'Garena', 'sub': 'Liên Quân, FC Online', 'discount': 3.5},
@@ -86,122 +89,183 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-          decoration: const BoxDecoration(
-            color: Color(0xFFFFFDF9),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+        bool isSubmitting = false;
+        String? errorText;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFFFDF9),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
-              const SizedBox(height: 20),
-              Icon(CupertinoIcons.gamecontroller_fill,
-                  size: 54, color: SenThemeTokens.of(ctx).brandPrimary),
-              const SizedBox(height: 12),
-              Text(
-                'XÁC NHẬN MUA MÃ THẺ GAME',
-                style: AppTypography.titleMedium(
-                  color: const Color(0xFF1E293B),
-                ).copyWith(fontWeight: FontWeight.w700, fontSize: 17),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
-                ),
-                child: Column(
-                  children: [
-                    _buildSummaryRow('Loại thẻ', pub['name'] as String),
-                    const Divider(height: 16),
-                    _buildSummaryRow(
-                        'Mệnh giá', '${CurrencyFormatter.format(nominal)} đ'),
-                    const Divider(height: 16),
-                    _buildSummaryRow('Chiết khấu',
-                        '-$discount% (${CurrencyFormatter.format(nominal - paid)} đ)'),
-                    const Divider(height: 16),
-                    _buildSummaryRow(
-                      'Thanh toán thực tế',
-                      '${CurrencyFormatter.format(paid)} đ',
-                      isHighlight: true,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor:
-                            SenThemeTokens.of(ctx).buttonOutlinedFg,
-                        side: BorderSide(
-                            color: SenThemeTokens.of(ctx).buttonOutlinedBorder),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: const Text('Hủy'),
+                  Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        HapticFeedback.heavyImpact();
-                        setState(() {
-                          _purchasedCards.insert(0, {
-                            'pub': pub['name'],
-                            'amount': nominal,
-                            'code':
-                                'CODE${DateTime.now().millisecondsSinceEpoch}',
-                            'serial':
-                                'SERI${DateTime.now().millisecondsSinceEpoch}',
-                            'date': 'Vừa xong',
-                          });
-                          _activeTab = 2;
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                                '🎉 Mua thẻ thành công! Mã thẻ đã được lưu vào Kho thẻ của bạn.'),
-                            backgroundColor: Color(0xFF059669),
-                          ),
-                        );
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor:
-                            SenThemeTokens.of(ctx).resolvedElevatedBg,
-                        foregroundColor:
-                            SenThemeTokens.of(ctx).resolvedElevatedFg,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: const Text('Mua ngay',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 20),
+                  Icon(CupertinoIcons.gamecontroller_fill,
+                      size: 54, color: SenThemeTokens.of(ctx).brandPrimary),
+                  const SizedBox(height: 12),
+                  Text(
+                    'XÁC NHẬN MUA MÃ THẺ GAME',
+                    style: AppTypography.titleMedium(
+                      color: const Color(0xFF1E293B),
+                    ).copyWith(fontWeight: FontWeight.w700, fontSize: 17),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                          color: Colors.black.withOpacity(0.06), width: 0.5),
                     ),
+                    child: Column(
+                      children: [
+                        _buildSummaryRow('Loại thẻ', pub['name'] as String),
+                        const Divider(height: 16),
+                        _buildSummaryRow('Mệnh giá',
+                            '${CurrencyFormatter.format(nominal)} đ'),
+                        const Divider(height: 16),
+                        _buildSummaryRow('Chiết khấu',
+                            '-$discount% (${CurrencyFormatter.format(nominal - paid)} đ)'),
+                        const Divider(height: 16),
+                        _buildSummaryRow(
+                          'Thanh toán thực tế',
+                          '${CurrencyFormatter.format(paid)} đ',
+                          isHighlight: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      errorText!,
+                      style: const TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed:
+                              isSubmitting ? null : () => Navigator.pop(ctx),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor:
+                                SenThemeTokens.of(ctx).buttonOutlinedFg,
+                            side: BorderSide(
+                                color:
+                                    SenThemeTokens.of(ctx).buttonOutlinedBorder),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16)),
+                          ),
+                          child: const Text('Hủy'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  HapticFeedback.heavyImpact();
+                                  setModalState(() {
+                                    isSubmitting = true;
+                                    errorText = null;
+                                  });
+                                  try {
+                                    final res = await LifestyleVasRemoteDataSource()
+                                        .orderGameCard(
+                                      publisher: pub['name'] as String,
+                                      amountVnd: nominal,
+                                    );
+                                    final fulfillment = res['fulfillment'] is Map
+                                        ? Map<String, dynamic>.from(
+                                            res['fulfillment'] as Map)
+                                        : <String, dynamic>{};
+                                    final code = (fulfillment['voucherPin'] ??
+                                            fulfillment['pin'] ??
+                                            res['orderCode'] ??
+                                            'CODE${DateTime.now().millisecondsSinceEpoch}')
+                                        .toString();
+                                    final serial = (fulfillment['serial'] ??
+                                            res['orderCode'] ??
+                                            'SERI${DateTime.now().millisecondsSinceEpoch}')
+                                        .toString();
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                    if (!mounted) return;
+                                    setState(() {
+                                      _purchasedCards.insert(0, {
+                                        'pub': pub['name'],
+                                        'amount': nominal,
+                                        'code': code,
+                                        'serial': serial,
+                                        'date': 'Vừa xong',
+                                      });
+                                      _activeTab = 2;
+                                    });
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                            '🎉 Mua thẻ thành công! Mã đơn ${res['orderCode'] ?? code} đã lưu vào Kho thẻ.'),
+                                        backgroundColor:
+                                            const Color(0xFF059669),
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    if (!ctx.mounted) return;
+                                    setModalState(() {
+                                      isSubmitting = false;
+                                      errorText = extractErrorMessage(e);
+                                    });
+                                  }
+                                },
+                          style: FilledButton.styleFrom(
+                            backgroundColor:
+                                SenThemeTokens.of(ctx).resolvedElevatedBg,
+                            foregroundColor:
+                                SenThemeTokens.of(ctx).resolvedElevatedFg,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16)),
+                          ),
+                          child: isSubmitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Mua ngay',
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -530,17 +594,57 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 FilledButton(
-                                  onPressed: () {
-                                    HapticFeedback.heavyImpact();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                            '🎉 Đăng ký thành công ${pack['title']}!'),
-                                        backgroundColor:
-                                            const Color(0xFF059669),
-                                      ),
-                                    );
-                                  },
+                                  onPressed: _registeringPackIdx == index
+                                      ? null
+                                      : () async {
+                                          HapticFeedback.heavyImpact();
+                                          setState(() =>
+                                              _registeringPackIdx = index);
+                                          try {
+                                            final telco = (pack['telco']
+                                                    as String)
+                                                .toLowerCase()
+                                                .contains('viettel')
+                                                ? 'Viettel'
+                                                : 'Mobifone';
+                                            final res =
+                                                await LifestyleVasRemoteDataSource()
+                                                    .orderTelco(
+                                              orderType: 'DATA',
+                                              telco: telco,
+                                              phoneNumber: '0912345678',
+                                              sku: 'ST70K',
+                                              amountVnd: pack['price'] as int,
+                                            );
+                                            if (!mounted) return;
+                                            setState(() =>
+                                                _registeringPackIdx = null);
+                                            if (!context.mounted) return;
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                    '🎉 Đăng ký thành công ${pack['title']} (${res['orderCode'] ?? 'OK'})!'),
+                                                backgroundColor:
+                                                    const Color(0xFF059669),
+                                              ),
+                                            );
+                                          } catch (e) {
+                                            if (!mounted) return;
+                                            setState(() =>
+                                                _registeringPackIdx = null);
+                                            if (!context.mounted) return;
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                    extractErrorMessage(e)),
+                                                backgroundColor:
+                                                    const Color(0xFFDC2626),
+                                              ),
+                                            );
+                                          }
+                                        },
                                   style: FilledButton.styleFrom(
                                     backgroundColor: SenThemeTokens.of(context)
                                         .resolvedElevatedBg,
@@ -552,10 +656,19 @@ class _GameCardDataScreenState extends State<GameCardDataScreen> {
                                         borderRadius:
                                             BorderRadius.circular(10)),
                                   ),
-                                  child: const Text('Đăng ký',
-                                      style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700)),
+                                  child: _registeringPackIdx == index
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Text('Đăng ký',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700)),
                                 ),
                               ],
                             ),

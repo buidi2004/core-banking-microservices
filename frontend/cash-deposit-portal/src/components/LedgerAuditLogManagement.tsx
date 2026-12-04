@@ -16,6 +16,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { SectionCard } from '@/components/shared/SectionCard';
+import { PkiVerifyPanel } from '@/components/shared/PkiVerifyPanel';
 import { EmptyState, Field, SearchInput } from '@/components/shared/form';
 
 interface LedgerAuditLogManagementProps {
@@ -214,6 +215,8 @@ export function LedgerAuditLogManagement({ currentStaff }: LedgerAuditLogManagem
       <p className="text-muted-foreground text-xs">
         Hiển thị {filteredLogs.length} / {logs.length} bản ghi (giới hạn 500 bản ghi gần nhất mỗi truy vấn từ ledger-service).
       </p>
+
+      <PkiVerifyPanel currentStaff={currentStaff} />
     </SectionCard>
   );
 }

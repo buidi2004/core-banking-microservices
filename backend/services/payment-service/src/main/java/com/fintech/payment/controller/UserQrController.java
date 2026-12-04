@@ -21,7 +21,9 @@ public class UserQrController {
     public ResponseEntity<ApiResponse<VietQrResponse>> getMyQrCode(
             @RequestHeader(value = "X-User-Id", required = false) String userId,
             @RequestHeader(value = "X-User-Phone", required = false) String phone) {
-        String identifier = (phone != null && !phone.isBlank()) ? phone : userId;
+        String trimmedPhone = phone != null ? phone.trim() : null;
+        String trimmedUserId = userId != null ? userId.trim() : null;
+        String identifier = (trimmedPhone != null && !trimmedPhone.isBlank()) ? trimmedPhone : trimmedUserId;
         if (identifier == null || identifier.isBlank()) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error("UNAUTHORIZED", "Thiếu thông tin người dùng"));

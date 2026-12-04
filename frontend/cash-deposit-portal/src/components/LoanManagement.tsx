@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
-import { LoanApplication, LoggedInStaff, CustomerAccount, CicDebtReport } from '../types';
+import { LoanApplication, LoggedInStaff, CustomerAccount, CicDebtReport, LoanScheduleDetail } from '../types';
 import { ApiService } from '../api';
 import { formatCurrency } from '../utils';
-import { CheckCircle2, XCircle, RefreshCw, FileText, ShieldCheck, Download, Layers, Banknote, Clock } from 'lucide-react';
+import { CheckCircle2, XCircle, RefreshCw, FileText, ShieldCheck, Download, Layers, Banknote, Clock, Eye, Search } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -35,6 +44,41 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
   const [cicLoading, setCicLoading] = useState(false);
   const [approveTarget, setApproveTarget] = useState<LoanApplication | null>(null);
   const [rejectTarget, setRejectTarget] = useState<LoanApplication | null>(null);
+  const [contractLookup, setContractLookup] = useState('');
+  const [inspectedLoan, setInspectedLoan] = useState<{ detail?: LoanApplication; schedule?: LoanScheduleDetail } | null>(null);
+  const [inspectLoading, setInspectLoading] = useState(false);
+
+  const handleLoadCicReport = async () => {
+    setCicLoading(true);
+    const res = await ApiService.fetchCicReport(currentStaff);
+    setCicLoading(false);
+    if (res.success && res.data) {
+      setCicReport(res.data);
+      setActionMessage({ type: 'success', text: 'Đã tải báo cáo phân loại nợ 5 nhóm CIC (GET /admin/cic-report).' });
+    } else {
+      setActionMessage({ type: 'error', text: res.message || 'Không tải được báo cáo CIC' });
+    }
+  };
+
+  const handleInspectContract = async (loanIdOrContract: string) => {
+    const clean = loanIdOrContract.trim();
+    if (!clean) return;
+    setInspectLoading(true);
+    setActionMessage(null);
+    try {
+      const [detailRes, schedRes] = await Promise.all([
+        ApiService.fetchLoanDetail(currentStaff, clean),
+        ApiService.fetchLoanSchedule(currentStaff, clean),
+      ]);
+      if (detailRes.success || schedRes.success) {
+        setInspectedLoan({ detail: detailRes.data, schedule: schedRes.data });
+      } else {
+        setActionMessage({ type: 'error', text: detailRes.message || schedRes.message || 'Không tìm thấy hợp đồng vay' });
+      }
+    } finally {
+      setInspectLoading(false);
+    }
+  };
 
   const handleClassifyCic = async () => {
     setCicLoading(true);
@@ -164,6 +208,12 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
         icon={<FileText />}
         actions={
           <>
+            {typeof ApiService.fetchCicReport === 'function' ? (
+              <Button type="button" variant="outline" size="sm" onClick={handleLoadCicReport} disabled={cicLoading}>
+                <FileText />
+                Xem báo cáo CIC
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" size="sm" onClick={handleClassifyCic} disabled={cicLoading}>
               {cicLoading ? <Spinner /> : <Layers />}
               {cicLoading ? 'Đang quét CIC...' : 'Phân loại nợ CIC (TT11)'}
@@ -179,6 +229,25 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
           </>
         }
       >
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2.5">
+          <Input
+            value={contractLookup}
+            onChange={(e) => setContractLookup(e.target.value)}
+            placeholder="Tra cứu hợp đồng & lịch trả nợ (nhập UUID hoặc Contract Number)..."
+            className="min-w-[260px] flex-1 bg-background font-mono text-xs"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleInspectContract(contractLookup)}
+            disabled={inspectLoading || !contractLookup.trim()}
+          >
+            {inspectLoading ? <Spinner /> : <Search />}
+            Xem chi tiết &amp; Lịch trả nợ
+          </Button>
+        </div>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <StatCardTone
             label="Hồ sơ chờ phê duyệt"
@@ -270,6 +339,17 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {typeof ApiService.fetchLoanDetail === 'function' ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => void handleInspectContract(loan.contractNumber || loan.id)}
+                          >
+                            <Eye />
+                            Chi tiết &amp; Lịch
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           size="xs"
@@ -340,8 +420,99 @@ export function LoanManagement({ currentStaff, loans, accounts, onRefresh, onLoa
               </div>
             ))}
           </div>
+
+          {cicReport.contracts && cicReport.contracts.length > 0 ? (
+            <Table className="mt-2 text-xs">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Số hợp đồng</TableHead>
+                  <TableHead>Nhóm nợ CIC</TableHead>
+                  <TableHead className="text-right">Quá hạn</TableHead>
+                  <TableHead className="text-right">Trích lập dự phòng</TableHead>
+                  <TableHead>Trạng thái</TableHead>
+                  <TableHead className="text-right">Tra cứu</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cicReport.contracts.map((c, idx) => (
+                  <TableRow key={c.id || c.contractNumber || idx}>
+                    <TableCell className="font-mono font-semibold">{c.contractNumber || c.id}</TableCell>
+                    <TableCell>Nhóm {c.cicGroup ?? 1} — {c.cicGroupName || 'Nợ đủ tiêu chuẩn'}</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{c.overdueDays ?? 0} ngày</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{formatCurrency(c.riskProvisionAmount || 0)}</TableCell>
+                    <TableCell><StatusBadge status={c.status} /></TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => void handleInspectContract(c.contractNumber || c.id)}
+                      >
+                        <Eye />
+                        Lịch trả nợ
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : null}
         </SectionCard>
       ) : null}
+
+      <Dialog open={Boolean(inspectedLoan)} onOpenChange={(open) => { if (!open) setInspectedLoan(null); }}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Hợp đồng vay {inspectedLoan?.detail?.contractNumber || inspectedLoan?.schedule?.contractNumber}
+            </DialogTitle>
+            <DialogDescription>
+              Chi tiết hợp đồng tín dụng và lịch trả nợ kỳ hạn từ lending-service
+            </DialogDescription>
+          </DialogHeader>
+          {inspectedLoan ? (
+            <div className="flex flex-col gap-3 text-xs">
+              {inspectedLoan.detail ? (
+                <div className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2">
+                  <div>Khách hàng: <span className="font-mono">{inspectedLoan.detail.userId}</span></div>
+                  <div>Gói vay: <b>{inspectedLoan.detail.productName || inspectedLoan.detail.productType}</b></div>
+                  <div>Số tiền vay: <b className="font-mono">{formatCurrency(inspectedLoan.detail.principalAmount ?? inspectedLoan.detail.amount ?? 0)}</b></div>
+                  <div>Trạng thái: <StatusBadge status={inspectedLoan.detail.status} /></div>
+                </div>
+              ) : null}
+              {inspectedLoan.schedule?.schedule && inspectedLoan.schedule.schedule.length > 0 ? (
+                <Table className="text-xs">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Kỳ</TableHead>
+                      <TableHead>Ngày đến hạn</TableHead>
+                      <TableHead className="text-right">Gốc</TableHead>
+                      <TableHead className="text-right">Lãi</TableHead>
+                      <TableHead className="text-right">Tổng trả</TableHead>
+                      <TableHead>Trạng thái</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {inspectedLoan.schedule.schedule.map((row) => (
+                      <TableRow key={row.termNumber}>
+                        <TableCell className="font-mono">Kỳ {row.termNumber}</TableCell>
+                        <TableCell className="font-mono">{row.dueDate}</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">{formatCurrency(row.principalAmount)}</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">{formatCurrency(row.interestAmount)}</TableCell>
+                        <TableCell className="text-right font-mono font-semibold tabular-nums">{formatCurrency(row.totalAmount)}</TableCell>
+                        <TableCell><StatusBadge status={row.status} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : null}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setInspectedLoan(null)}>Đóng</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={Boolean(approveTarget)}

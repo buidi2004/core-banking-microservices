@@ -1,11 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, FileSpreadsheet, Play, RefreshCw, ShieldAlert, Upload } from 'lucide-react';
-import { LoggedInStaff, ReconciliationBreakRecord, ReconciliationRunRecord } from '../types';
+import { CheckCircle2, Download, Eye, FileSpreadsheet, Play, RefreshCw, ShieldAlert, Upload } from 'lucide-react';
+import { LoggedInStaff, ReconciliationBreakRecord, ReconciliationRunRecord, ReconciliationRunReport } from '../types';
 import { ApiService } from '../api';
-import { formatCurrency } from '../utils';
+import { downloadBlobFile, formatCurrency } from '../utils';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -45,6 +53,7 @@ export function ReconciliationManagement({ currentStaff }: ReconciliationManagem
     brk: ReconciliationBreakRecord;
     action: BreakAction;
   } | null>(null);
+  const [runReport, setRunReport] = useState<ReconciliationRunReport | null>(null);
   const isManager = currentStaff.role === 'MANAGER';
 
   const loadData = useCallback(async () => {
@@ -104,6 +113,61 @@ export function ReconciliationManagement({ currentStaff }: ReconciliationManagem
     }
   };
 
+  const handleCsvFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setNotice(null);
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const records: Array<{ externalRef: string; transactionId: string; amountVnd: number; currency: string; status: string; settledAt: string }> = [];
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const cols = lines[i].split(/[,\t;]/).map((c) => c.trim().replace(/^"|"$/g, ''));
+      if (i === 0 && /external|ref|transaction/i.test(cols[0] || '')) continue;
+      if (cols.length < 3) continue;
+      records.push({
+        externalRef: cols[0] || `EXT-${Date.now()}-${i}`,
+        transactionId: cols[1] || `TXN-${Date.now()}-${i}`,
+        amountVnd: Math.max(0, Number((cols[2] || '0').replace(/[^\d.-]/g, '')) || 0),
+        currency: cols[3] || 'VND',
+        status: cols[4] || 'COMPLETED',
+        settledAt: cols[5] || new Date().toISOString(),
+      });
+    }
+
+    if (records.length === 0) {
+      setNotice({ type: 'error', text: 'File CSV không có dòng sao kê hợp lệ (externalRef,transactionId,amountVnd,currency,status,settledAt).' });
+      return;
+    }
+    const res = await ApiService.importReconciliationStatement(currentStaff, {
+      partnerCode,
+      businessDate,
+      records,
+    });
+    if (res.success) {
+      setNotice({ type: 'success', text: `Đã import ${records.length} giao dịch từ file CSV "${file.name}".` });
+      loadData();
+    } else {
+      setNotice({ type: 'error', text: res.message || 'Import file CSV sao kê thất bại' });
+    }
+  };
+
+  const handleFetchRunReport = async (runId: string, format: 'json' | 'csv') => {
+    setNotice(null);
+    const res = await ApiService.fetchReconciliationRunReport(currentStaff, runId, format);
+    if (res.success && res.data) {
+      if (format === 'csv') {
+        const csvContent = res.data.rawContent || JSON.stringify(res.data.report, null, 2);
+        downloadBlobFile(`recon-report-${runId}.csv`, new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }));
+      } else {
+        setRunReport(res.data);
+      }
+    } else {
+      setNotice({ type: 'error', text: res.message || 'Không tải được báo cáo đối soát' });
+    }
+  };
+
   const confirmBreakAction = async (note?: string) => {
     if (!breakActionTarget || !note) return;
     const { brk, action } = breakActionTarget;
@@ -153,6 +217,17 @@ export function ReconciliationManagement({ currentStaff }: ReconciliationManagem
                 <Upload />
                 Import Sao Kê
               </Button>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent">
+                <Upload className="size-3.5" />
+                Tải file CSV
+                <input
+                  type="file"
+                  accept=".csv,.txt"
+                  onChange={handleCsvFileUpload}
+                  className="hidden"
+                  aria-label="Chọn file CSV sao kê đối tác"
+                />
+              </label>
               <Button type="button" variant="outline" size="sm" onClick={() => handleTriggerRun(true)}>
                 <Play />
                 Dry Run
@@ -194,20 +269,21 @@ export function ReconciliationManagement({ currentStaff }: ReconciliationManagem
                 <TableHead className="text-right">Khớp / Lệch</TableHead>
                 <TableHead className="text-right">Giá trị khớp</TableHead>
                 <TableHead>Report SHA-256</TableHead>
+                <TableHead className="text-right">Báo cáo</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading && runs.length === 0 ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={6}>
+                    <TableCell colSpan={7}>
                       <Skeleton className="h-8 w-full" />
                     </TableCell>
                   </TableRow>
                 ))
               ) : runs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6}>
+                  <TableCell colSpan={7}>
                     <EmptyState icon={<FileSpreadsheet />} message="Chưa có batch đối soát nào." />
                   </TableCell>
                 </TableRow>
@@ -231,6 +307,30 @@ export function ReconciliationManagement({ currentStaff }: ReconciliationManagem
                     </TableCell>
                     <TableCell className="font-mono text-muted-foreground text-xs">
                       {r.reportSha256.slice(0, 16)}...
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {typeof ApiService.fetchReconciliationRunReport === 'function' ? (
+                        <div className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => void handleFetchRunReport(r.runId, 'json')}
+                          >
+                            <Eye />
+                            JSON
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => void handleFetchRunReport(r.runId, 'csv')}
+                          >
+                            <Download />
+                            CSV
+                          </Button>
+                        </div>
+                      ) : '—'}
                     </TableCell>
                   </TableRow>
                 ))
@@ -318,6 +418,14 @@ export function ReconciliationManagement({ currentStaff }: ReconciliationManagem
                             >
                               Resolve
                             </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setBreakActionTarget({ brk: b, action: 'WAIVE' })}
+                            >
+                              Waive
+                            </Button>
                           </div>
                         ) : null}
                       </TableCell>
@@ -347,6 +455,25 @@ export function ReconciliationManagement({ currentStaff }: ReconciliationManagem
           placeholder: 'Nhập ghi chú xử lý break...',
         }}
       />
+
+      <Dialog open={Boolean(runReport)} onOpenChange={(open) => { if (!open) setRunReport(null); }}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Báo cáo Đối soát {runReport?.runId}</DialogTitle>
+            <DialogDescription>
+              {runReport?.partnerCode} • {runReport?.businessDate} • SHA-256: {runReport?.reportSha256}
+            </DialogDescription>
+          </DialogHeader>
+          {runReport ? (
+            <pre className="max-h-[380px] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs">
+              {JSON.stringify(runReport.report ?? runReport.rawContent, null, 2)}
+            </pre>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setRunReport(null)}>Đóng</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

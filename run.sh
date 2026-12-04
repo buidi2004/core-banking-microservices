@@ -65,16 +65,24 @@ COMPOSE_FILES=(-f "$ROOT_DIR/docker-compose.yml")
 if [ -f "$ROOT_DIR/deploy/docker-compose.polyglot-db.yml" ]; then
     COMPOSE_FILES+=(-f "$ROOT_DIR/deploy/docker-compose.polyglot-db.yml")
 fi
+if [ -f "$ROOT_DIR/deploy/docker-compose.polyglot-3-services.yml" ]; then
+    COMPOSE_FILES+=(-f "$ROOT_DIR/deploy/docker-compose.polyglot-3-services.yml")
+fi
+if [ -f "$ROOT_DIR/deploy/docker-compose.polyglot-3-next.yml" ]; then
+    COMPOSE_FILES+=(-f "$ROOT_DIR/deploy/docker-compose.polyglot-3-next.yml")
+fi
 
 dc() {
     "$DOCKER_BIN" compose "${COMPOSE_FILES[@]}" "$@"
 }
 
-# Danh sách đồng bộ toàn bộ dịch vụ Backend & Hạ tầng (Java + Python + Go + Rust + C#)
-JAVA_BE_SERVICES="api-gateway identity-service wallet-service payment-service ledger-service notification-service ekyc-service"
-NON_JAVA_BE_SERVICES="ai-inference-service chatbot-service risk-limit-service card-auth-switch card-service reconciliation-service lending-service"
+# Danh sách đồng bộ toàn bộ dịch vụ Backend & Hạ tầng (Java + Python + Go + Rust + C# + TS + Ruby + PHP + Elixir + Kotlin)
+CORE_JAVA_SERVICES="api-gateway identity-service wallet-service payment-service ledger-service notification-service"
+JAVA_BE_SERVICES="$CORE_JAVA_SERVICES ekyc-service"
+NON_JAVA_BE_SERVICES="ai-inference-service chatbot-service risk-limit-service card-auth-switch card-service reconciliation-service lending-service fx-remittance-service aml-compliance-service lifestyle-vas-service realtime-chat-presence-service crypto-signing-otp-service savings-wealth-service"
 ALL_BE_SERVICES="$JAVA_BE_SERVICES $NON_JAVA_BE_SERVICES"
-INFRA_SERVICES="postgres-identity postgres-wallet postgres-payment postgres-ledger postgres-notification postgres-chatbot postgres-ekyc postgres-polyglot redis rabbitmq kafka minio kafka-ui"
+CORE_INFRA_SERVICES="postgres-identity postgres-wallet postgres-payment postgres-ledger postgres-notification redis rabbitmq kafka"
+INFRA_SERVICES="$CORE_INFRA_SERVICES postgres-chatbot postgres-ekyc postgres-polyglot cockroachdb mongodb-aml mariadb-lifestyle minio"
 
 run_mvn() {
     if command -v mvn >/dev/null 2>&1; then
@@ -103,9 +111,16 @@ print_banner() {
 
 # 1. Khởi động Hạ tầng Docker
 start_infra() {
-    echo -e "\n${BLUE}🐳 [1/4] KHỞI ĐỘNG CỤM HẠ TẦNG DOCKER (8 DATABASES, MINIO, BROKERS & REDIS)...${NC}"
-    dc up -d $INFRA_SERVICES
-    echo -e "  ${GREEN}✓ Đang chờ 8 cơ sở dữ liệu Postgres, MinIO, Redis, RabbitMQ và Kafka sẵn sàng...${NC}"
+    local mode="${1:-all}"
+    local infra_targets="$INFRA_SERVICES"
+    if [ "$mode" == "--core" ]; then
+        infra_targets="$CORE_INFRA_SERVICES"
+    elif [ "$mode" == "--no-ai" ]; then
+        infra_targets="postgres-identity postgres-wallet postgres-payment postgres-ledger postgres-notification postgres-ekyc postgres-polyglot cockroachdb mongodb-aml mariadb-lifestyle redis rabbitmq kafka minio"
+    fi
+    echo -e "\n${BLUE}🐳 [1/4] KHỞI ĐỘNG CỤM HẠ TẦNG DOCKER (${mode})...${NC}"
+    dc up -d $infra_targets
+    echo -e "  ${GREEN}✓ Đang chờ PostgreSQL, Redis, RabbitMQ và Kafka sẵn sàng...${NC}"
 
     local max_wait=30
     local count=0
@@ -135,18 +150,40 @@ start_infra() {
         fi
     done
 
+    if [ -f "$ROOT_DIR/scripts/init-polyglot-next-databases.sql" ]; then
+        "$DOCKER_BIN" exec -i ewallet-postgres-polyglot psql -U postgres -d postgres < "$ROOT_DIR/scripts/init-polyglot-next-databases.sql" >/dev/null 2>&1 || true
+    fi
+
     echo -e "  ${GREEN}✓ Cụm 8 Postgres DBs, MinIO (9000/9001), Kafka (29092), Redis (6379), RabbitMQ (5672) ĐÃ SẴN SÀNG!${NC}"
 }
 
 # 2. Khởi động Backend Microservices & AI Services
 start_be() {
-    start_infra
-    echo -e "\n${BLUE}⚙️ [2/4] KHỞI ĐỘNG CỤM BACKEND MICROSERVICES & AI SERVICES (14 DỊCH VỤ)...${NC}"
+    local mode="${1:-all}"
+    start_infra "$mode"
 
-    # Kiểm tra file JAR của toàn bộ 7 Java Spring Boot services
+    local target_java="$JAVA_BE_SERVICES"
+    local target_all="$ALL_BE_SERVICES"
+    local extra_flags=()
+
+    if [ "$mode" == "--core" ]; then
+        target_java="$CORE_JAVA_SERVICES"
+        target_all="$CORE_JAVA_SERVICES"
+        extra_flags=(--no-deps)
+        echo -e "\n${BLUE}⚙️ [2/4] KHỞI ĐỘNG CỤM CORE BACKEND (--core: 6 services lõi tiết kiệm RAM)...${NC}"
+    elif [ "$mode" == "--no-ai" ]; then
+        target_all="${ALL_BE_SERVICES//ai-inference-service /}"
+        target_all="${target_all//chatbot-service /}"
+        extra_flags=(--no-deps)
+        echo -e "\n${BLUE}⚙️ [2/4] KHỞI ĐỘNG BACKEND (--no-ai: tắt Chatbot & AI Inference)...${NC}"
+    else
+        echo -e "\n${BLUE}⚙️ [2/4] KHỞI ĐỘNG CỤM BACKEND MICROSERVICES & AI SERVICES (14+ DỊCH VỤ)...${NC}"
+    fi
+
+    # Kiểm tra file JAR của các dịch vụ Java mục tiêu
     local -a missing_java_modules=()
     local svc
-    for svc in $JAVA_BE_SERVICES; do
+    for svc in $target_java; do
         if ! ls "$ROOT_DIR/backend/services/$svc"/target/*.jar >/dev/null 2>&1; then
             missing_java_modules+=("backend/services/$svc")
         fi
@@ -158,8 +195,8 @@ start_be() {
         run_mvn -DskipTests -pl "$module_list" -am package
     fi
 
-    echo -e "  • Khởi chạy toàn bộ 14 Microservices Containers:"
-    dc up -d $ALL_BE_SERVICES
+    echo -e "  • Khởi chạy Microservices Containers:"
+    dc up -d "${extra_flags[@]}" $target_all
 
     if [ -n "${CODESPACE_NAME:-}" ] && command -v gh &>/dev/null; then
         gh codespace ports visibility 8080:public 5173:public 8091:public -c "$CODESPACE_NAME" 2>/dev/null || true
@@ -598,6 +635,12 @@ check_status() {
     check_http "Lending Service (C#)" "http://localhost:8089/healthz" "HTTP :8089"
     check_http "eKYC Service (Java Orch)" "http://localhost:8091/actuator/health" "HTTP :8091"
     check_http "Card Auth Switch (Rust)" "http://localhost:8093/healthz" "HTTP :8093/9393"
+    check_http "FX Remittance (TS/CRDB)" "http://localhost:8094/healthz" "HTTP :8094"
+    check_http "AML Compliance (Ruby/Mongo)" "http://localhost:8095/healthz" "HTTP :8095"
+    check_http "Lifestyle VAS (PHP/MariaDB)" "http://localhost:8096/healthz" "HTTP :8096"
+    check_http "Realtime Chat (Elixir)" "http://localhost:8097/healthz" "HTTP :8097 (WS)"
+    check_http "Crypto OTP/PKI (Rust/gRPC)" "http://localhost:8098/healthz" "HTTP :8098/9494"
+    check_http "Savings Wealth (Kotlin)" "http://localhost:8099/healthz" "HTTP :8099"
     check_http "Chatbot AI Service (RAG)" "http://localhost:8000/health" "HTTP :8000"
     local ai_state
     ai_state=$("$DOCKER_BIN" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' ewallet-ai-inference-service 2>/dev/null) || ai_state="offline"
@@ -709,11 +752,15 @@ run_test() {
             "$ROOT_DIR/scripts/e2e/30-lending-lifecycle.sh"
             ;;
         polyglot)
-            echo -e "\n${PURPLE}🧪 [POLYGLOT E2E] CHẠY 4 BỘ KIỂM THỬ RISK / CARD / RECON / LENDING...${NC}"
+            echo -e "\n${PURPLE}🧪 [POLYGLOT E2E] CHẠY ĐẦY ĐỦ BỘ KIỂM THỬ POLYGLOT (27..35)...${NC}"
             "$ROOT_DIR/scripts/e2e/27-risk-limit.sh"
             "$ROOT_DIR/scripts/e2e/28-card-service.sh"
             "$ROOT_DIR/scripts/e2e/29-reconciliation-eod.sh"
             "$ROOT_DIR/scripts/e2e/30-lending-lifecycle.sh"
+            "$ROOT_DIR/scripts/e2e/32-polyglot-3-services.sh"
+            "$ROOT_DIR/scripts/e2e/33-realtime-elixir-chat.sh"
+            "$ROOT_DIR/scripts/e2e/34-crypto-rust-otp-signing.sh"
+            "$ROOT_DIR/scripts/e2e/35-savings-kotlin-lifecycle.sh"
             ;;
         menu|*)
             echo -e "\n${PURPLE}${BOLD}🧪 CHỌN KỊCH BẢN KIỂM THỬ TỰ ĐỘNG (E2E TEST SUITES):${NC}"
@@ -834,6 +881,8 @@ declare -A REBUILD_PORT=(
     [payment-service]=8083 [ledger-service]=8084 [notification-service]=8085
     [risk-limit-service]=8086 [card-service]=8087 [reconciliation-service]=8088
     [lending-service]=8089 [ekyc-service]=8091 [card-auth-switch]=8093
+    [fx-remittance-service]=8094 [aml-compliance-service]=8095 [lifestyle-vas-service]=8096
+    [realtime-chat-presence-service]=8097 [crypto-signing-otp-service]=8098 [savings-wealth-service]=8099
     [chatbot-service]=8000 [ai-inference-service]=internal
 )
 declare -A REBUILD_HEALTH=(
@@ -843,7 +892,10 @@ declare -A REBUILD_HEALTH=(
     [ekyc-service]=/actuator/health
     [risk-limit-service]=/healthz [card-service]=/healthz
     [reconciliation-service]=/healthz [lending-service]=/healthz
-    [card-auth-switch]=/healthz
+    [card-auth-switch]=/healthz [fx-remittance-service]=/healthz
+    [aml-compliance-service]=/healthz [lifestyle-vas-service]=/healthz
+    [realtime-chat-presence-service]=/healthz [crypto-signing-otp-service]=/healthz
+    [savings-wealth-service]=/healthz
     [chatbot-service]=/health [ai-inference-service]=internal
 )
 
@@ -1135,14 +1187,21 @@ case "$COMMAND" in
         start_fe
         ;;
     be|backend)
-        start_be
+        shift
+        start_be "${1:-all}"
+        ;;
+    monitoring|kafka-ui)
+        echo -e "\n${BLUE}📊 Khởi động Kafka UI (profile monitoring) trên :8090...${NC}"
+        dc --profile monitoring up -d kafka-ui
+        echo -e "  ${GREEN}✓ Kafka UI sẵn sàng tại http://localhost:8090${NC}"
         ;;
     mobile)
         shift
         run_mobile "$@"
         ;;
     infra)
-        start_infra
+        shift
+        start_infra "${1:-all}"
         ;;
     stop|down)
         stop_all
@@ -1195,7 +1254,8 @@ case "$COMMAND" in
         echo "  ./run.sh                  Mở Menu tương tác đồ họa CLI"
         echo "  ./run.sh all              Khởi động toàn bộ (Infra + BE + AI + FE + Ngrok)"
         echo "  ./run.sh fe               Khởi động Frontend React Portal (Port 5173)"
-        echo "  ./run.sh be               Khởi động 14 Backend Microservices & AI"
+        echo "  ./run.sh be [--no-ai|--core] Khởi động Backend (tùy chọn --no-ai hoặc --core siêu nhẹ)"
+        echo "  ./run.sh monitoring       Bật Kafka UI (:8090) khi cần giám sát"
         echo "  ./run.sh mobile [cmd]     Quản trị Mobile Flutter (run, test, build-apk, clean)"
         echo "  ./run.sh ngrok [cmd]      Quản trị Ngrok Tunnel (start, stop, status, restart)"
         echo "  ./run.sh infra            Khởi động cụm Docker (8 DBs, MinIO, Kafka, Redis, RabbitMQ)"

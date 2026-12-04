@@ -124,6 +124,37 @@ void main() {
       expect(NotificationParser.parseAccountNumber(body: body), equals('0982575055'));
       expect(NotificationParser.parseNote(body: body), equals('Mua cafe sáng'));
     });
+
+    test('Polyglot SWIFT & VAS transaction types parse sign accurately', () {
+      expect(
+        NotificationParser.parseAmount(
+          metadata: {'transactionAmount': 2665000},
+          type: 'SWIFT_TRANSFER',
+        ),
+        equals(-2665000.0),
+      );
+      expect(
+        NotificationParser.parseAmount(
+          metadata: {'transactionAmount': 945000},
+          type: 'VAS_FLIGHT',
+        ),
+        equals(-945000.0),
+      );
+      expect(
+        NotificationParser.parseAmount(
+          metadata: {'transactionAmount': 945000},
+          type: 'VAS_REFUND',
+        ),
+        equals(945000.0),
+      );
+      expect(
+        NotificationParser.parseAmount(
+          metadata: {'transactionAmount': 2665000},
+          type: 'SWIFT_REFUND',
+        ),
+        equals(2665000.0),
+      );
+    });
   });
 
   group('M-02 & M-03: NotificationRemoteDataSource Integration', () {
