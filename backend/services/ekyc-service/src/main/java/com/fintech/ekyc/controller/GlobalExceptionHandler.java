@@ -9,6 +9,7 @@ import com.fintech.ekyc.session.EkycSessionException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -67,10 +68,40 @@ public class GlobalExceptionHandler {
                 .body(Map.of("detail", ex.getReason() != null ? ex.getReason() : ex.getMessage()));
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        if (isClientDisconnect(ex)) {
+            log.debug("Client ngắt kết nối khi đang gửi payload tới ekyc-service: {}", ex.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("detail", "Kết nối bị gián đoạn trước khi hoàn tất gửi dữ liệu"));
+        }
+        log.warn("Payload không đọc được tại ekyc-service: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(Map.of("detail", "Dữ liệu request không hợp lệ hoặc bị cắt giữa chừng"));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Exception ex) {
         log.error("Lỗi không mong đợi tại ekyc-service: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of("detail", "Lỗi nội bộ hệ thống eKYC"));
+    }
+
+    private static boolean isClientDisconnect(Throwable ex) {
+        Throwable cur = ex;
+        while (cur != null) {
+            String className = cur.getClass().getSimpleName();
+            String msg = cur.getMessage();
+            if ("ClientAbortException".equals(className)
+                    || "AsyncRequestNotUsableException".equals(className)
+                    || "EOFException".equals(className)
+                    || (msg != null && (msg.contains("Broken pipe")
+                            || msg.contains("Connection reset")
+                            || msg.contains("Unexpected EOF")))) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
     }
 }

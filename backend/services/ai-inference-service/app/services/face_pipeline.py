@@ -79,6 +79,8 @@ class FacePipeline:
         sess_opts.inter_op_num_threads = 1
         sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         sess_opts.enable_mem_pattern = True
+        # Chỉ log ERROR/FATAL từ C++ runtime để tránh spam VerifyOutputSizes khi batch > 1 trên model ArcFace static-batch
+        sess_opts.log_severity_level = 3
         # Tránh giữ thêm CPU mem arena khi đang chạy trên CUDAExecutionProvider
         sess_opts.enable_cpu_mem_arena = "CUDAExecutionProvider" not in self.providers
 

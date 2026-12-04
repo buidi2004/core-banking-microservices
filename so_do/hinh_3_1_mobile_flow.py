@@ -22,9 +22,9 @@ arrow(ax, 7.35, 14.32, 9.35, 14.32, "Đã xác thực", color=GREEN, off=(0.0, 0
 zone(ax, 0.35, 5.75, 17.7, 6.40, "NHÓM A: LUỒNG ĐỊNH DANH eKYC & QUÉT CHIP NFC (PK01 – PK06)", GREEN)
 
 box(ax, 0.65, 9.75, 3.45, 1.75, ("PK01: KycLevelScreen", "/profile/kyc-level", "Chọn mức định danh"), "proc")
-box(ax, 5.05, 9.75, 3.80, 1.75, ("PK03: IdentityDocument", "/profile/identity-document", "OCR 2 mặt -> key BAC/CAN"), "data")
-box(ax, 9.80, 9.75, 3.45, 1.75, ("PK02: EKycScreen", "/profile/ekyc", "Selfie + Liveness frames"), "data")
-box(ax, 14.20, 9.75, 3.55, 1.75, ("PK04: NfcReaderScreen", "/profile/nfc-reader", "Radar · BAC / PACE"), "data")
+box(ax, 5.05, 9.75, 3.80, 1.75, ("PK03: IdentityDocument", "/profile/identity-document", "CameraX/AVF Auto-scan"), "data")
+box(ax, 9.80, 9.75, 3.45, 1.75, ("PK02: EKycScreen", "/profile/ekyc", "Liveness + Anti-injection"), "data")
+box(ax, 14.20, 9.75, 3.55, 1.75, ("PK04: NfcReaderScreen", "/profile/nfc-reader", "JMRTD/CoreNFC · CSCA PA"), "data")
 
 # Nhãn Nâng cấp KYC đặt trong khoảng trống y = 12.75 (trên tiêu đề Zone A)
 ortho_arrow(ax, [(11.80, 13.35), (11.80, 12.75), (2.37, 12.75), (2.37, 11.50)],

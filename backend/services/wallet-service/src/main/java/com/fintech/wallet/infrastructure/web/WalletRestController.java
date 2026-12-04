@@ -53,6 +53,7 @@ public class WalletRestController {
     private final WalletPersistencePort walletPersistencePort;
     private final WalletAccountClosureService walletAccountClosureService;
     private final RestClient identityClient;
+    private final RestClient ekycClient;
     private final WalletBalanceChangedKafkaProducer walletKafkaProducer;
     private final StringRedisTemplate redisTemplate;
     private final SecretKey jwtSecretKey;
@@ -61,6 +62,7 @@ public class WalletRestController {
     public WalletRestController(WalletPersistencePort walletPersistencePort,
                                 WalletAccountClosureService walletAccountClosureService,
                                 @Value("${identity.service.url:http://localhost:8081}") String identityServiceUrl,
+                                @Value("${ekyc.service.url:http://localhost:8091}") String ekycServiceUrl,
                                 @Value("${ekyc.internal.api.key:}") String internalApiKey,
                                 @Value("${wallet.jwt.secret:}") String jwtSecret,
                                 StringRedisTemplate redisTemplate,
@@ -69,6 +71,8 @@ public class WalletRestController {
         this.walletAccountClosureService = walletAccountClosureService;
         this.internalApiKey = internalApiKey;
         this.identityClient = RestClient.builder().baseUrl(identityServiceUrl)
+                .defaultHeader("X-Internal-Key", internalApiKey).build();
+        this.ekycClient = RestClient.builder().baseUrl(ekycServiceUrl)
                 .defaultHeader("X-Internal-Key", internalApiKey).build();
         this.walletKafkaProducer = walletKafkaProducer;
         this.redisTemplate = redisTemplate;
@@ -585,6 +589,19 @@ public class WalletRestController {
                     "Ví đã bị xoá nhưng hồ sơ identity chưa xoá được. Cần xử lý đối soát trước khi thử lại."));
         }
 
+        // 7. Gọi ekyc-service dọn hồ sơ eKYC / sinh trắc học để tránh kẹt trùng CCCD khi đăng ký lại
+        try {
+            ekycClient.delete()
+                    .uri("/api/v1/internal/ekyc/users/{userId}", ownerId)
+                    .header("X-Internal-Key", internalApiKey)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Deleted eKYC records for ownerId={}", ownerId);
+        } catch (Exception e) {
+            log.warn("Wallet & identity deleted for ownerId={}, but eKYC cleanup failed: {}",
+                    ownerId, e.getMessage());
+        }
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("walletId", walletId);
         data.put("ownerId", ownerId);
@@ -640,6 +657,9 @@ public class WalletRestController {
                     ? "/api/v1/internal/users/by-phone?phoneNumber={value}"
                     : "/api/v1/internal/users/{value}";
             return identityClient.get().uri(uri, value).retrieve().body(Map.class);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            log.debug("Identity not found ({}={})", field, value);
+            return null;
         } catch (Exception e) {
             log.warn("Identity lookup failed ({}={}): {}", field, value, e.getMessage());
             return null;
@@ -656,6 +676,9 @@ public class WalletRestController {
                     .uri("/api/v1/internal/users/by-citizen-id?citizenId={citizenId}", citizenId)
                     .retrieve()
                     .body(Map.class);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            log.debug("Identity not found by citizenId ({})", citizenId);
+            return null;
         } catch (Exception e) {
             log.warn("Identity lookup by citizenId failed ({}): {}", citizenId, e.getMessage());
             return null;

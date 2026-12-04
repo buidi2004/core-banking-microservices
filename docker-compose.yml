@@ -359,6 +359,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # wallet-service gọi identity-service nội bộ để map phone -> userId
       IDENTITY_SERVICE_URL: http://identity-service:8081
+      EKYC_SERVICE_URL: http://ekyc-service:8091
       EKYC_INTERNAL_API_KEY: ${EKYC_INTERNAL_API_KEY:-}
       EKYC_PROOF_SIGNING_KEY: ${EKYC_PROOF_SIGNING_KEY:-}
     depends_on:

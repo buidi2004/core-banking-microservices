@@ -17,4 +17,6 @@ public interface EkycApplicationRepository extends JpaRepository<EkycApplication
     List<EkycApplicationEntity> findByVerificationStatusOrderByCreatedAtDesc(String verificationStatus);
 
     Optional<EkycApplicationEntity> findFirstByDocumentNumberAndUserIdNot(String documentNumber, String userId);
+
+    long deleteByUserId(String userId);
 }

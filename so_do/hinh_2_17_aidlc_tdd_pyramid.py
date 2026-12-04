@@ -50,7 +50,7 @@ ax.add_patch(tri)
 
 # 4 tầng từ đỉnh xuống đáy (rộng dần theo hình kim tự tháp)
 box(ax, 10.90, 9.55, 4.95, 1.55,
-    ("T4: E2E & AI Eval", "scripts/e2e/01–31 · 153 golden", "Benchmark eKYC ONNX"), "err", zorder=4)
+    ("T4: E2E & AI Eval", "scripts/e2e/01–35 (34 kịch bản)", "153 golden · Benchmark eKYC"), "err", zorder=4)
 
 box(ax, 10.10, 6.95, 6.55, 1.75,
     ("T3: Integration & Testcontainers",
@@ -63,10 +63,10 @@ box(ax, 9.80, 4.25, 7.15, 1.85,
      "Verify.Xunit snapshot · FsCheck property · Go fuzz"), "data", zorder=4)
 
 box(ax, 9.35, 1.15, 8.05, 2.25,
-    ("T1 (Đáy): Unit Test & Static Gate (Nhanh · Số lượng lớn)",
-     "Java mvn test | Go test -race + govulncheck (>=80% domain)",
-     ".NET 9 xUnit + Coverlet (>=80%) | Rust cargo test",
-     "Python pytest | Flutter analyze/test | React Vitest"), "proc", zorder=4)
+    ("T1 (Đáy): Unit Test & Static Gate (10 Ngôn ngữ)",
+     "Java mvn | Go -race | .NET 9 xUnit | Rust cargo test",
+     "Python pytest | Ruby rspec | Elixir mix | Kotlin gradle",
+     "Node/PHP | Flutter (72+12 tệp) | React Vitest (6 tệp)"), "proc", zorder=4)
 
 # Mũi tên leo tầng kiểm chứng từ đáy lên đỉnh
 arrow(ax, 13.375, 3.40, 13.375, 4.25, "", color=GREEN, zorder=5)

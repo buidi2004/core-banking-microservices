@@ -101,3 +101,9 @@ deps/
 vendor/
 .pytest_cache/
 .phpunit.result.cache
+
+### Diagram images (generated from so_do/*.py) ###
+so_do/**/*.png
+so_do/**/*.svg
+so_do/*.png
+so_do/*.svg
