@@ -25,6 +25,15 @@ vi.mock('../../api', () => ({
     fetchChatbotHealth: vi.fn(),
     sendChatbotQuery: vi.fn(),
     triggerChatbotIngest: vi.fn(),
+    fetchChatbotWeaknesses: vi.fn().mockResolvedValue({}),
+    fetchChatbotAnalytics: vi.fn().mockResolvedValue({}),
+    fetchRuntimeConfig: vi.fn().mockResolvedValue({}),
+    fetchKbDocs: vi.fn().mockResolvedValue([]),
+    fetchKbDocContent: vi.fn().mockResolvedValue({ success: true, content: '# Demo' }),
+    upsertKbDoc: vi.fn().mockResolvedValue({ success: true, data: { filename: 'demo.md' } }),
+    deleteKbDoc: vi.fn().mockResolvedValue({ success: true }),
+    fetchSemanticCache: vi.fn().mockResolvedValue([]),
+    fetchChatbotLogs: vi.fn().mockResolvedValue([]),
     fetchKycApplications: vi.fn(),
     fetchEkycAiHealth: vi.fn(),
     fetchEkycAiMetrics: vi.fn(),
@@ -236,7 +245,7 @@ describe('4 Newly Wired Portal Subsystems', () => {
     );
     expect(screen.getByText('chinh-sach-chuyen-tien.md')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Nạp tăng dần KB/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Nạp tăng dần KB$/i }));
     await waitFor(() => expect(ApiService.triggerChatbotIngest).toHaveBeenCalledWith(staffManager, false));
     unmount();
 

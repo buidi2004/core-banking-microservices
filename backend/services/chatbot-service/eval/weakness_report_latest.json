@@ -1,0 +1,50 @@
+{
+  "report_id": "0377c7f3-2b3d-4af6-b53d-6b9eb5fdb075",
+  "days": 7,
+  "clusters": [
+    {
+      "cluster_id": 0,
+      "topic_sample": "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (04/12)",
+      "primary_category": "MISSING_DOC",
+      "category_breakdown": {
+        "NEGATIVE_FEEDBACK_INACCURATE": 46,
+        "AMBIGUOUS_INTENT": 58,
+        "LOW_RETRIEVAL_SCORE": 60,
+        "MISSING_DOC": 61,
+        "OUT_OF_SCOPE": 45,
+        "NONE": 18
+      },
+      "count": 288,
+      "negative_feedback_count": 173,
+      "refusal_count": 161,
+      "follow_up_count": 145,
+      "sample_questions": [
+        "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (04/12)",
+        "mở thẻ (04/12)",
+        "rut tien ko can the o cay atm lam ntn (04/12)",
+        "Chuyển tiền qua Western Union tại quầy cần mang giấy tờ gì? (04/12)",
+        "Vay 50 triệu Quick Loan trong 12 tháng thì tháng đầu trả bao nhiêu tiền? (04/12)"
+      ],
+      "recommendation": "Phát hiện 288 lượt hỏi yếu về 'Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (04/12)' (173 👎, 161 từ chối, 145 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 1,
+      "topic_sample": "Dự báo thời tiết TP.HCM cuối tuần này thế nào? (04/12)",
+      "primary_category": "OUT_OF_SCOPE",
+      "category_breakdown": {
+        "OUT_OF_SCOPE": 15
+      },
+      "count": 15,
+      "negative_feedback_count": 0,
+      "refusal_count": 14,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Dự báo thời tiết TP.HCM cuối tuần này thế nào? (04/12)",
+        "Dự báo thời tiết TP.HCM cuối tuần này thế nào?",
+        "Dự báo thời tiết TP.HCM cuối tuần này thế nào? ạ",
+        "Dự báo thời tiết TP.HCM cuối tuần này thế nào? gấp"
+      ],
+      "recommendation": "Phát hiện 15 lượt hỏi yếu về 'Dự báo thời tiết TP.HCM cuối tuần này thế nào? (04/12)' (0 👎, 14 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    }
+  ]
+}

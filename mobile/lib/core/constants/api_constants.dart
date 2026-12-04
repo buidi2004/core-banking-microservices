@@ -193,6 +193,7 @@ LQIDAQAB
 
   // AI Chatbot RAG Assistant 24/7
   static const String chat = '/chat';
+  static const String chatFeedback = '/chat/feedback';
 
   // Live Chat CSKH & Realtime Presence (Elixir Phoenix :8097)
   static const String liveChatHandover = '/live-chat/handover';

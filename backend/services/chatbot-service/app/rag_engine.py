@@ -48,6 +48,7 @@ from app.disambiguation_handler import (
     enrich_query_with_context
 )
 from app.output_validator import sanitize_and_validate_output
+from app.learning_store import LearningStore
 from app.banking_agent import BankingReActAgent
 from app.long_query_handler import handle_comprehensive_long_query
 from app.deep_thinking_engine import deep_thinking_engine
@@ -256,10 +257,13 @@ class AdvancedRAGEngine:
         self._reranker = None
         self._last_rag_context = None
         self._last_retrieval_grade = "GOOD"
+        self._last_retrieved_chunk_ids: List[int] = []
+        self._last_retrieval_scores: List[float] = []
         # Lexicon tần suất tín hiệu lexical của corpus (token/bigram → tỉ lệ parent chứa),
         # xây lazy lần đầu query và xây lại sau mỗi lần ingest (CRAG grading).
         self._signal_freq: Optional[Dict[str, float]] = None
-        
+
+        self.learning_store = LearningStore(self._get_db_connection)
         self._init_db_schema()
         self._init_llm_clients()
         self.banking_agent = BankingReActAgent(self)
@@ -378,6 +382,7 @@ class AdvancedRAGEngine:
                     ON semantic_cache USING hnsw (query_embedding vector_cosine_ops);
                 """)
             logger.info("PostgreSQL pgvector schema (parent_documents, knowledge_chunks, semantic_cache) ready.")
+            self.learning_store.init_schema()
         except Exception as e:
             logger.warning("Database schema init notice: %s", e)
 
@@ -1145,6 +1150,15 @@ class AdvancedRAGEngine:
                 return "Không tìm thấy tài liệu chính thống liên quan.", []
 
             rows = rows[:top_k]
+            self._last_retrieved_chunk_ids = [int(r["id"]) for r in rows if r.get("id") is not None]
+            self._last_retrieval_scores = [
+                float(
+                    r.get("rerank_score")
+                    if r.get("rerank_score") is not None
+                    else (r.get("rrf_score") if r.get("rrf_score") is not None else (1.0 - float(r.get("best_vec_distance", 1.0))))
+                )
+                for r in rows
+            ]
             context_texts = []
             sources = []
             seen_lines: set = set()
@@ -3383,7 +3397,8 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         question: str, 
         history: Optional[List[MessageItem]] = None,
         user_id: Optional[str] = None,
-        client_context: Optional[Dict[str, Any]] = None
+        client_context: Optional[Dict[str, Any]] = None,
+        session_id: Optional[str] = None
     ) -> ChatResponse:
         """
         Điểm tiếp nhận câu hỏi tích hợp kiến trúc Multi-Tier:
@@ -3393,13 +3408,23 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         - Layer 4: Deep Thinking & Mathematical Verification Engine (Chuỗi suy luận 5 bước minh bạch)
         """
         start_time = time.time()
-        # Reset CRAG grade của lượt trước (path deterministic/ReAct không chấm lại)
+        # Reset CRAG grade & retrieval trace của lượt trước
         self._last_retrieval_grade = "GOOD"
+        self._last_retrieved_chunk_ids = []
+        self._last_retrieval_scores = []
+
+        # Đính kèm bộ nhớ người dùng an toàn (nếu có) vào client_context cho lớp RAG
+        eff_client_context = dict(client_context or {})
+        if user_id:
+            memories = self.learning_store.get_user_memories(user_id)
+            if memories:
+                eff_client_context["user_memories"] = memories
+
         resp = self._dispatch_answer_query(
             question=question,
             history=history,
             user_id=user_id,
-            client_context=client_context,
+            client_context=eff_client_context or None,
             start_time=start_time
         )
         # Tối ưu hóa gợi ý câu hỏi (Quick Replies) dựa trên câu hỏi hiện tại và ngữ cảnh lịch sử trước đó
@@ -3409,7 +3434,18 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
             max_items=3,
             history=history
         )
-        return self._enrich_with_deep_thinking(resp, question, start_time)
+        enriched = self._enrich_with_deep_thinking(resp, question, start_time)
+        enriched.interaction_id = self.learning_store.log_interaction(
+            question=question,
+            answer=enriched.answer,
+            retrieved_chunk_ids=self._last_retrieved_chunk_ids,
+            retrieval_scores=self._last_retrieval_scores,
+            crag_grade=self._last_retrieval_grade,
+            latency_ms=enriched.latency_ms,
+            user_id=user_id,
+            session_id=session_id,
+        )
+        return enriched
 
     def _dispatch_answer_query(
         self, 

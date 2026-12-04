@@ -588,10 +588,10 @@ spring:
         - id: chatbot-service-admin-ingest
           uri: ${CHATBOT_SERVICE_URI:http://chatbot-service:8000}
           predicates:
-            - Path=/api/v1/chat/admin/ingest
+            - Path=/api/v1/chat/admin/**
           filters:
             - name: JwtAuthenticationFilter
-            - RewritePath=/api/v1/chat/admin/ingest, /admin/ingest
+            - RewritePath=/api/v1/chat/admin/(?<segment>.*), /admin/${segment}
             - AddRequestHeader=X-Internal-Key, ${INTERNAL_API_KEY:senhong-internal-chatbot-key-2026}
           metadata:
             response-timeout: 120000

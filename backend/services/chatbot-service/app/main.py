@@ -1,6 +1,8 @@
 import base64
 import json
 import logging
+import re
+from pathlib import Path
 from typing import Optional
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException, Depends, Request, status
@@ -13,7 +15,14 @@ from app.schemas import (
     ChatRequest,
     ChatResponse,
     IngestResponse,
-    HealthResponse
+    HealthResponse,
+    FeedbackRequest,
+    FeedbackResponse,
+    WeaknessReportResponse,
+    DailyLearnResponse,
+    SeedSyntheticResponse,
+    RuntimeConfigUpdateRequest,
+    KbDocUpsertRequest,
 )
 from app.rag_engine import rag_engine
 
@@ -88,7 +97,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -169,12 +178,35 @@ def chat(
             request.question,
             request.history,
             user_id=effective_user_id,
-            client_context=request.client_context
+            client_context=request.client_context,
+            session_id=request.session_id,
         )
     except Exception as e:
         logger.exception("Error in answer_query: %s", e)
         # Không lộ chi tiết exception nội bộ (DB URL, stack) cho client
         raise HTTPException(status_code=500, detail="Hệ thống tạm thời gặp sự cố. Quý khách vui lòng thử lại sau ạ.")
+
+@app.post("/api/v1/chat/feedback", response_model=FeedbackResponse, tags=["Chat"])
+@app.post("/chat/feedback", response_model=FeedbackResponse, tags=["Chat"])
+def submit_feedback(
+    payload: FeedbackRequest,
+    _auth: bool = Depends(verify_internal_key)
+):
+    """Ghi nhận phản hồi 👍/👎 hoặc click tài liệu nguồn cho một lượt tương tác."""
+    if payload.feedback not in (None, 1, -1):
+        raise HTTPException(status_code=400, detail="feedback phải là 1 (👍) hoặc -1 (👎)")
+    recorded = rag_engine.learning_store.record_feedback(
+        interaction_id=payload.interaction_id,
+        feedback=payload.feedback,
+        clicked_source=payload.clicked_source,
+        comment=payload.comment,
+    )
+    return FeedbackResponse(
+        status="OK" if recorded else "NOT_FOUND",
+        interaction_id=payload.interaction_id,
+        recorded=recorded,
+    )
+
 
 @app.post("/admin/ingest", response_model=IngestResponse, tags=["Admin"])
 def admin_ingest(force: bool = False, _auth: bool = Depends(verify_internal_key)):
@@ -186,4 +218,252 @@ def admin_ingest(force: bool = False, _auth: bool = Depends(verify_internal_key)
     """
     logger.info("Admin triggered %s ingestion...", "full (force)" if force else "incremental")
     return rag_engine.ingest_documents(force=force)
+
+
+@app.get("/admin/weaknesses", response_model=WeaknessReportResponse, tags=["Admin"])
+def admin_get_weaknesses(_auth: bool = Depends(verify_internal_key)):
+    """Lấy báo cáo gom cụm câu hỏi yếu gần nhất (👎, refusal, follow-up, điểm retrieval thấp)."""
+    report = rag_engine.learning_store.get_latest_weakness_report()
+    return WeaknessReportResponse(
+        status="OK" if report else "EMPTY",
+        report=report,
+    )
+
+
+@app.post("/admin/daily-learn", response_model=DailyLearnResponse, tags=["Admin"])
+def admin_daily_learn(_auth: bool = Depends(verify_internal_key)):
+    """Chạy vòng lặp tự cải thiện hằng ngày (FAQ/Cache promotion, User Memory, Weakness Clustering, Tuning)."""
+    from scripts.daily_learn import run_daily_learning
+
+    summary = run_daily_learning(rag_engine)
+    return DailyLearnResponse(
+        status="OK",
+        promoted_faq_count=summary.get("promoted_faq_count", 0),
+        updated_memories_count=summary.get("updated_memories_count", 0),
+        tuned_params=summary.get("tuned_params", {}),
+        weakness_clusters_count=summary.get("weakness_clusters_count", 0),
+        daily_probes_generated=summary.get("daily_probes_generated", 0),
+    )
+
+
+@app.post("/admin/seed-synthetic", response_model=SeedSyntheticResponse, tags=["Admin"])
+def admin_seed_synthetic(
+    count: int = 450,
+    mode: str = "offline",
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Sinh dữ liệu mẫu (mặc định 450 lượt) kèm phân loại câu hỏi không thể trả lời chính xác."""
+    from scripts.seed_synthetic_data import generate_daily_unanswerable_probes, seed_offline_to_db
+
+    safe_count = max(10, min(count, 2000))
+    if mode == "live":
+        breakdown = generate_daily_unanswerable_probes(rag_engine, count=min(safe_count, 100), run_live=True)
+        return SeedSyntheticResponse(
+            status="OK",
+            inserted_count=sum(breakdown.values()),
+            breakdown=breakdown,
+        )
+    res = seed_offline_to_db(rag_engine, total_count=safe_count)
+    return SeedSyntheticResponse(
+        status="OK",
+        inserted_count=res["inserted_count"],
+        breakdown=res["breakdown"],
+        jsonl_path=res.get("jsonl_path"),
+    )
+
+
+@app.get("/admin/analytics", tags=["Admin"])
+def admin_analytics(days: int = 14, _auth: bool = Depends(verify_internal_key)):
+    """Trả về số liệu tổng hợp, chuỗi thời gian theo ngày và phân bố 5 nhóm lỗi cho biểu đồ."""
+    safe_days = max(1, min(days, 90))
+    return {"status": "OK", **rag_engine.learning_store.get_analytics_summary(days=safe_days)}
+
+
+@app.get("/admin/logs", tags=["Admin"])
+def admin_get_logs(
+    limit: int = 50,
+    feedback: Optional[int] = None,
+    failure_category: Optional[str] = None,
+    only_weak: bool = False,
+    only_quarantined: bool = False,
+    search: Optional[str] = None,
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Tra cứu danh sách chat_logs đã ẩn danh PII."""
+    items = rag_engine.learning_store.query_chat_logs(
+        limit=limit,
+        feedback=feedback,
+        failure_category=failure_category,
+        only_weak=only_weak,
+        only_quarantined=only_quarantined,
+        search=search,
+    )
+    return {"status": "OK", "items": items}
+
+
+@app.get("/admin/cache", tags=["Admin"])
+def admin_list_cache(limit: int = 50, _auth: bool = Depends(verify_internal_key)):
+    """Xem danh sách FAQ/Semantic Cache hiện có."""
+    return {"status": "OK", "items": rag_engine.learning_store.list_semantic_cache(limit=limit)}
+
+
+@app.delete("/admin/cache/{cache_id}", tags=["Admin"])
+def admin_delete_cache(cache_id: int, _auth: bool = Depends(verify_internal_key)):
+    """Xóa một mục khỏi Semantic Cache."""
+    deleted = rag_engine.learning_store.delete_semantic_cache_item(cache_id)
+    return {"status": "OK" if deleted else "NOT_FOUND", "deleted": deleted}
+
+
+@app.get("/admin/runtime-config", tags=["Admin"])
+def admin_get_runtime_config(_auth: bool = Depends(verify_internal_key)):
+    """Lấy tham số retrieval hiện tại (kết hợp default settings và rag_runtime_config)."""
+    overrides = rag_engine.learning_store.get_runtime_config()
+    return {
+        "status": "OK",
+        "config": {
+            "TOP_K": int(overrides.get("TOP_K", settings.TOP_K)),
+            "CRAG_DISTINCTIVE_MAX_FREQ": float(overrides.get("CRAG_DISTINCTIVE_MAX_FREQ", settings.CRAG_DISTINCTIVE_MAX_FREQ)),
+            "RERANK_MIN_SCORE": float(overrides.get("RERANK_MIN_SCORE", settings.RERANK_MIN_SCORE)),
+            "RERANK_ENABLED": settings.RERANK_ENABLED,
+            "ACTIVE_EMBED_MODEL": overrides.get("ACTIVE_EMBED_MODEL", settings.EMBED_MODEL),
+        },
+    }
+
+
+@app.post("/admin/runtime-config", tags=["Admin"])
+def admin_update_runtime_config(payload: RuntimeConfigUpdateRequest, _auth: bool = Depends(verify_internal_key)):
+    """Cập nhật tham số retrieval trong biên an toàn."""
+    if payload.top_k is not None:
+        rag_engine.learning_store.set_runtime_config("TOP_K", payload.top_k)
+    if payload.crag_distinctive_max_freq is not None:
+        rag_engine.learning_store.set_runtime_config("CRAG_DISTINCTIVE_MAX_FREQ", round(payload.crag_distinctive_max_freq, 3))
+    if payload.rerank_min_score is not None:
+        rag_engine.learning_store.set_runtime_config("RERANK_MIN_SCORE", round(payload.rerank_min_score, 2))
+    return admin_get_runtime_config(_auth=True)
+
+
+@app.get("/admin/kb-docs", tags=["Admin"])
+def admin_list_kb_docs(_auth: bool = Depends(verify_internal_key)):
+    """Liệt kê các file tài liệu .md trong kho tri thức data/."""
+    data_dir = Path(settings.DATA_DIR)
+    docs = []
+    if data_dir.exists():
+        for p in sorted(data_dir.glob("*.md")):
+            stat = p.stat()
+            docs.append({
+                "filename": p.name,
+                "size_bytes": stat.st_size,
+                "updated_at": stat.st_mtime,
+            })
+    return {"status": "OK", "docs": docs}
+
+
+def _resolve_kb_path(filename: str) -> tuple[str, Path]:
+    clean_name = filename.strip()
+    if not clean_name.endswith(".md"):
+        clean_name += ".md"
+    if not re.match(r"^[a-zA-Z0-9_\-]+\.md$", clean_name):
+        raise HTTPException(status_code=400, detail="Tên file chỉ được chứa chữ cái, số, '_', '-' và đuôi .md")
+    data_dir = Path(settings.DATA_DIR).resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    target = (data_dir / clean_name).resolve()
+    if target.parent != data_dir:
+        raise HTTPException(status_code=400, detail="Đường dẫn file không hợp lệ")
+    return clean_name, target
+
+
+@app.get("/admin/kb-docs/{filename}", tags=["Admin"])
+def admin_get_kb_doc(filename: str, _auth: bool = Depends(verify_internal_key)):
+    """Đọc nội dung 1 file tài liệu .md trong kho tri thức data/ để chỉnh sửa."""
+    clean_name, target = _resolve_kb_path(filename)
+    if not target.exists():
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy tài liệu {clean_name}")
+    stat = target.stat()
+    return {
+        "status": "OK",
+        "filename": clean_name,
+        "content": target.read_text(encoding="utf-8"),
+        "size_bytes": stat.st_size,
+        "updated_at": stat.st_mtime,
+    }
+
+
+@app.post("/admin/kb-docs", tags=["Admin"])
+def admin_upsert_kb_doc(payload: KbDocUpsertRequest, _auth: bool = Depends(verify_internal_key)):
+    """Thêm hoặc cập nhật file tài liệu .md vào data/ và tùy chọn nạp tăng dần vào pgvector."""
+    clean_name, target = _resolve_kb_path(payload.filename)
+    target.write_text(payload.content, encoding="utf-8")
+    ingest_res = rag_engine.ingest_documents(force=False) if payload.auto_ingest else None
+    return {
+        "status": "OK",
+        "filename": clean_name,
+        "bytes_written": len(payload.content.encode("utf-8")),
+        "ingest": ingest_res.model_dump() if ingest_res else None,
+    }
+
+
+@app.delete("/admin/kb-docs/{filename}", tags=["Admin"])
+def admin_delete_kb_doc(filename: str, _auth: bool = Depends(verify_internal_key)):
+    """Xóa file tài liệu .md khỏi data/ và xóa các vector chunks tương ứng trong pgvector."""
+    clean_name, target = _resolve_kb_path(filename)
+    if not target.exists():
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy tài liệu {clean_name}")
+    target.unlink()
+    try:
+        conn = rag_engine._get_db_connection()
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM parent_documents WHERE source_file = %s", (clean_name,))
+            cur.execute("DELETE FROM ingest_state WHERE source_file = %s", (clean_name,))
+        conn.commit()
+    except Exception as e:
+        logger.warning("Could not clean pgvector rows for deleted KB doc %s: %s", clean_name, e)
+    return {"status": "OK", "filename": clean_name, "deleted": True}
+
+
+@app.post("/admin/weekly-train", tags=["Admin"])
+def admin_weekly_train(dry_run: bool = True, _auth: bool = Depends(verify_internal_key)):
+    """Xuất dataset huấn luyện từ log sạch (dry_run=true) hoặc chạy fine-tune + Eval Gate."""
+    from scripts.weekly_train import run_weekly_training
+
+    try:
+        return run_weekly_training(rag_engine, dry_run=dry_run)
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/admin/weaknesses/{report_id}/approve", tags=["Admin"])
+def admin_approve_weakness_report(
+    report_id: str,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Manager duyệt báo cáo điểm yếu RAG."""
+    approver = sanitize_user_id(x_user_id) or "manager"
+    ok = rag_engine.learning_store.approve_weakness_report(report_id, approved_by=approver)
+    return {"status": "OK" if ok else "NOT_FOUND", "approved": ok, "approved_by": approver}
+
+
+@app.post("/admin/auto-train", tags=["Admin"])
+def admin_auto_train(_auth: bool = Depends(verify_internal_key)):
+    """
+    Chạy trọn bộ tự động tối ưu để chatbot thông minh hơn:
+    1. Daily Learn (Auto-FAQ Cache + User Memory + Weakness Clustering + Safe Tuning)
+    2. Weekly Dataset & Training Gate (fine-tune nếu đủ dữ liệu & có torch, hoặc xuất JSONL sẵn sàng)
+    """
+    from scripts.daily_learn import run_daily_learning
+    from scripts.weekly_train import run_weekly_training
+
+    daily_res = run_daily_learning(rag_engine, daily_probe_count=20)
+    try:
+        weekly_res = run_weekly_training(rag_engine, dry_run=False)
+    except RuntimeError as e:
+        # Môi trường inference slim không có PyTorch -> xuất dataset JSONL an toàn
+        weekly_res = run_weekly_training(rag_engine, dry_run=True)
+        weekly_res["note"] = str(e)
+
+    return {
+        "status": "OK",
+        "daily": daily_res,
+        "weekly": weekly_res,
+    }
 

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AdminAccount,
   LoggedInStaff,
   DisputeCase,
   DisputeEvent,
+  KycApplication,
   NotificationDlqStats,
   NotificationProviderHealth,
   StaffMember,
@@ -48,6 +50,9 @@ import { PkiVerifyPanel } from '@/components/shared/PkiVerifyPanel';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Field } from '@/components/shared/form';
+import { AdminChartsSection } from './AdminChartsSection';
+
+type AdminSectionFilter = 'ALL' | 'CHARTS' | 'EOD_TX' | 'STAFF_VAULT' | 'SUPPORT_DISPUTE' | 'INFRA_AI';
 
 type PanelState<T> = { status: 'idle' | 'loading' | 'ready' | 'error'; data?: T; message?: string };
 
@@ -66,13 +71,20 @@ interface ApiEnvelope<T> {
   data?: T;
 }
 
+function resolveRoleHeader(role?: string): string {
+  if (role === 'ADMIN') return 'ROLE_ADMIN';
+  if (role === 'MANAGER') return 'ROLE_MANAGER';
+  return 'ROLE_TELLER';
+}
+
 function headers(staff: LoggedInStaff): HeadersInit {
+  const roleHeader = resolveRoleHeader(staff.role);
   return {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${staff.token}`,
     'X-User-Id': staff.id,
-    'X-User-Role': staff.role === 'MANAGER' ? 'ROLE_MANAGER' : 'ROLE_TELLER',
-    'X-User-Roles': staff.role === 'MANAGER' ? 'ROLE_MANAGER' : 'ROLE_TELLER',
+    'X-User-Role': roleHeader,
+    'X-User-Roles': roleHeader,
     'X-Branch-Id': staff.branchId,
   };
 }
@@ -82,7 +94,10 @@ async function getJson<T>(path: string, staff: LoggedInStaff): Promise<T> {
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }
-  const body = (await response.json()) as ApiEnvelope<T> & T;
+  const body = (await response.json()) as ApiEnvelope<T> & T & { success?: boolean; message?: string };
+  if (body && typeof body === 'object' && 'success' in body && body.success === false) {
+    throw new Error(body.message || 'Yêu cầu API thất bại');
+  }
   return (body.data ?? body) as T;
 }
 
@@ -91,7 +106,10 @@ async function postJson<T>(path: string, staff: LoggedInStaff): Promise<T> {
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }
-  const body = (await response.json()) as ApiEnvelope<T> & T;
+  const body = (await response.json()) as ApiEnvelope<T> & T & { success?: boolean; message?: string };
+  if (body && typeof body === 'object' && 'success' in body && body.success === false) {
+    throw new Error(body.message || 'Yêu cầu API thất bại');
+  }
   return (body.data ?? body) as T;
 }
 
@@ -144,10 +162,13 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
   const [manualRevReason, setManualRevReason] = useState('');
   const [resilience, setResilience] = useState<PanelState<ResilienceDashboardData>>({ status: 'idle' });
   const [ekycAi, setEkycAi] = useState<PanelState<{ health: EkycAiHealth | null; metrics: EkycAiMetrics | null }>>({ status: 'idle' });
+  const [kycApplications, setKycApplications] = useState<KycApplication[]>([]);
+  const [adminAccounts, setAdminAccounts] = useState<AdminAccount[]>([]);
   const [chatbotOps, setChatbotOps] = useState<PanelState<ChatbotHealth>>({ status: 'idle' });
   const [chatbotIngesting, setChatbotIngesting] = useState(false);
   const [lastIngest, setLastIngest] = useState<ChatbotIngestResult | null>(null);
   const [exportingReport, setExportingReport] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<AdminSectionFilter>('ALL');
 
   // Confirm / Prompt dialogs thay thế window.confirm / window.prompt
   const [purgeDlqOpen, setPurgeDlqOpen] = useState(false);
@@ -173,7 +194,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     setEkycAi({ status: 'loading' });
     setChatbotOps({ status: 'loading' });
 
-    const query = new URLSearchParams({ page: '0', size: '20' });
+    const query = new URLSearchParams({ page: '0', size: '100' });
     if (transactionQuery.trim()) query.set('walletId', transactionQuery.trim());
     const amlParams = new URLSearchParams({ minAmount: amlThreshold, page: '0', size: '20' });
     const [
@@ -193,6 +214,8 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       resilienceResult,
       ekycHealthResult,
       ekycMetricsResult,
+      kycAppsResult,
+      adminAccountsResult,
       chatbotHealthResult,
     ] = await Promise.allSettled([
       getJson<TransactionPage>(`/api/v1/transactions?${query}`, staff),
@@ -213,6 +236,8 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       ApiService.fetchResilienceDashboard(staff),
       typeof ApiService.fetchEkycAiHealth === 'function' ? ApiService.fetchEkycAiHealth(staff) : Promise.resolve(null),
       typeof ApiService.fetchEkycAiMetrics === 'function' ? ApiService.fetchEkycAiMetrics(staff) : Promise.resolve(null),
+      typeof ApiService.fetchKycApplications === 'function' ? ApiService.fetchKycApplications(staff, 'ALL') : Promise.resolve([]),
+      typeof ApiService.fetchAdminAccounts === 'function' ? ApiService.fetchAdminAccounts(staff) : Promise.resolve([]),
       typeof ApiService.fetchChatbotHealth === 'function' ? ApiService.fetchChatbotHealth(staff) : Promise.resolve(null),
     ]);
 
@@ -227,7 +252,12 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     );
     setScheduled(
       scheduledResult.status === 'fulfilled'
-        ? { status: 'ready', data: scheduledResult.value }
+        ? {
+            status: 'ready',
+            data: Array.isArray(scheduledResult.value)
+              ? scheduledResult.value
+              : ((scheduledResult.value as { content?: Array<Record<string, unknown>> })?.content ?? []),
+          }
         : {
             status: 'error',
             message:
@@ -253,7 +283,12 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     );
     setVaultTransfers(
       vaultResult.status === 'fulfilled'
-        ? { status: 'ready', data: vaultResult.value }
+        ? {
+            status: 'ready',
+            data: Array.isArray(vaultResult.value)
+              ? vaultResult.value
+              : ((vaultResult.value as { content?: unknown[] })?.content ?? []),
+          }
         : {
             status: 'error',
             message:
@@ -270,7 +305,12 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     );
     setSupportTickets(
       supportResult.status === 'fulfilled'
-        ? { status: 'ready', data: supportResult.value }
+        ? {
+            status: 'ready',
+            data: Array.isArray(supportResult.value)
+              ? supportResult.value
+              : ((supportResult.value as { content?: unknown[] })?.content ?? []),
+          }
         : {
             status: 'error',
             message: supportResult.reason instanceof Error ? supportResult.reason.message : 'Không tải được ticket hỗ trợ',
@@ -278,7 +318,12 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
     );
     setDisputes(
       disputeResult.status === 'fulfilled'
-        ? { status: 'ready', data: disputeResult.value.content ?? [] }
+        ? {
+            status: 'ready',
+            data: Array.isArray(disputeResult.value)
+              ? disputeResult.value
+              : (disputeResult.value?.content ?? []),
+          }
         : {
             status: 'error',
             message:
@@ -325,6 +370,12 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
       resolvedEkycHealth || resolvedEkycMetrics
         ? { status: 'ready', data: { health: resolvedEkycHealth, metrics: resolvedEkycMetrics } }
         : { status: 'error', message: 'Không tải được sức khỏe AI eKYC' }
+    );
+    setKycApplications(kycAppsResult.status === 'fulfilled' && Array.isArray(kycAppsResult.value) ? kycAppsResult.value : []);
+    setAdminAccounts(
+      adminAccountsResult.status === 'fulfilled' && Array.isArray(adminAccountsResult.value)
+        ? adminAccountsResult.value
+        : []
     );
     setChatbotOps(
       chatbotHealthResult.status === 'fulfilled' && chatbotHealthResult.value
@@ -814,8 +865,55 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
             <AlertDescription>{operationMessage}</AlertDescription>
           </Alert>
         ) : null}
+
+        <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
+          {(
+            [
+              ['ALL', 'Tất cả'],
+              ['CHARTS', 'Biểu đồ & KPI'],
+              ['EOD_TX', 'Giao dịch & EOD'],
+              ['STAFF_VAULT', 'Nhân sự & Quỹ'],
+              ['SUPPORT_DISPUTE', 'Tra soát & Hỗ trợ'],
+              ['INFRA_AI', 'Hạ tầng & AI'],
+            ] as const
+          ).map(([key, label]) => (
+            <Button
+              key={key}
+              type="button"
+              size="xs"
+              variant={activeSection === key ? 'default' : 'outline'}
+              onClick={() => setActiveSection(key)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </SectionCard>
 
+      {(activeSection === 'ALL' || activeSection === 'CHARTS') ? (
+        <AdminChartsSection
+          transactions={transactions.data?.content ?? []}
+          transactionTotalCount={transactionCount}
+          amlAlerts={aml.data ?? []}
+          scheduledTransfers={scheduled.data ?? []}
+          disputes={disputes.data ?? []}
+          supportTickets={supportTickets.data ?? []}
+          vaultTransfers={vaultTransfers.data ?? []}
+          staffMembers={staffDirectory.data ?? []}
+          eodBalanced={Boolean(reconciliation.data?.balanced)}
+          eodReadyToClose={Boolean(eodReadiness.data?.readyToClose)}
+          eodMakerCheckerPending={Number(eodReadiness.data?.makerCheckerPending ?? 0)}
+          eodOutboxPending={Number(eodReadiness.data?.outboxPending ?? 0)}
+          resilience={resilience.data}
+          ekycHealth={ekycAi.data?.health ?? null}
+          ekycMetrics={ekycAi.data?.metrics ?? null}
+          kycApplications={kycApplications}
+          adminAccounts={adminAccounts}
+          notificationDlq={notificationDlq.data}
+        />
+      ) : null}
+
+      {(activeSection === 'ALL' || activeSection === 'EOD_TX') ? (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {panelCard(
           'Tra cứu giao dịch',
@@ -833,8 +931,11 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
           <strong className="text-lg font-semibold tabular-nums">{scheduledCount} lệnh đang được theo dõi</strong>
         )}
       </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {(activeSection === 'ALL' || activeSection === 'EOD_TX') ? (
+          <>
         {panelCard(
           'Điều hành lệnh đến hạn',
           scheduled,
@@ -886,7 +987,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 ) : null}
                 {paymentGate ? (
                   <div>
-                    Payment EOD Gate: {String(paymentGate.overallStatus || (paymentGate.readyToClose ? 'READY' : 'PENDING'))} (MC: {String(paymentGate.makerCheckerPending ?? 0)}, Outbox: {String(paymentGate.outboxPending ?? 0)})
+                    Payment EOD Gate: {String(paymentGate.gateStatus || paymentGate.overallStatus || ((paymentGate.canCloseEod ?? paymentGate.readyToClose) ? 'CLEARED' : 'PENDING'))} (MC: {String(paymentGate.pendingMakerCheckerTotal ?? paymentGate.makerCheckerPending ?? 0)}, Outbox: {String(paymentGate.pendingOutboxCount ?? paymentGate.outboxPending ?? 0)})
                   </div>
                 ) : null}
               </div>
@@ -935,8 +1036,10 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
             {eod.status === 'error' ? <p className="text-destructive text-xs">Lỗi: {eod.message}</p> : null}
           </div>
         )}
+          </>
+        ) : null}
 
-        {panelCard(
+        {(activeSection === 'ALL' || activeSection === 'SUPPORT_DISPUTE') ? panelCard(
           'Tra soát & Đảo bút toán / Hoàn tiền',
           disputes,
           <div className="flex flex-col gap-3">
@@ -1017,8 +1120,10 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               </form>
             ) : null}
           </div>
-        )}
+        ) : null}
 
+        {(activeSection === 'ALL' || activeSection === 'STAFF_VAULT') ? (
+          <>
         {panelCard(
           'Điều chuyển két quỹ',
           vaultTransfers,
@@ -1244,8 +1349,10 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
             ) : null}
           </div>
         )}
+          </>
+        ) : null}
 
-        {panelCard(
+        {(activeSection === 'ALL' || activeSection === 'SUPPORT_DISPUTE') ? panelCard(
           'Ticket hỗ trợ',
           supportTickets,
           <div className="flex flex-col gap-2">
@@ -1288,24 +1395,29 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                 );
               })}
           </div>
-        )}
+        ) : null}
 
-        {panelCard(
+        {(activeSection === 'ALL' || activeSection === 'INFRA_AI') ? (() => {
+          const dlqData = notificationDlq.data as (NotificationDlqStats & { dlqQueue?: string; mainQueue?: string; dlqMessageCount?: number }) | undefined;
+          const dlqCount = dlqData?.dlqMessageCount ?? dlqData?.messageCount ?? 0;
+          const dlqName = dlqData?.dlqQueue || dlqData?.dlqQueueName || 'notification.events.dlq';
+          const mainName = dlqData?.mainQueue || dlqData?.mainQueueName || 'notification.events.queue';
+          return panelCard(
           'Hàng đợi thông báo (DLQ & RabbitMQ)',
           notificationDlq,
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between text-xs">
               <span>
-                DLQ: <strong className="font-mono">{notificationDlq.data?.dlqQueueName || 'notification.events.dlq'}</strong>
+                DLQ: <strong className="font-mono">{dlqName}</strong>
               </span>
               <StatusBadge
-                tone={notificationDlq.data?.messageCount && notificationDlq.data.messageCount > 0 ? 'negative' : 'success'}
-                label={`${notificationDlq.data?.messageCount ?? 0} tin lỗi`}
+                tone={dlqCount > 0 ? 'negative' : 'success'}
+                label={`${dlqCount} tin lỗi`}
               />
             </div>
             <div className="text-muted-foreground text-xs">
-              Queue chính: <span className="font-mono">{notificationDlq.data?.mainQueueName || 'notification.events.queue'}</span> (
-              {notificationDlq.data?.mainQueueMessageCount ?? 0} tin)
+              Queue chính: <span className="font-mono">{mainName}</span> (
+              {dlqData?.mainQueueMessageCount ?? 0} tin)
             </div>
             {staff.role === 'MANAGER' ? (
               <div className="flex flex-wrap gap-2 pt-1">
@@ -1314,7 +1426,7 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                   variant="outline"
                   size="xs"
                   onClick={() => void handleRetryDlq()}
-                  disabled={!notificationDlq.data?.messageCount}
+                  disabled={!dlqCount}
                 >
                   Retry DLQ (50 tin)
                 </Button>
@@ -1323,16 +1435,17 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
                   variant="destructive"
                   size="xs"
                   onClick={() => setPurgeDlqOpen(true)}
-                  disabled={!notificationDlq.data?.messageCount}
+                  disabled={!dlqCount}
                 >
                   Xóa sạch DLQ
                 </Button>
               </div>
             ) : null}
           </div>
-        )}
+        );
+        })() : null}
 
-        {panelCard(
+        {(activeSection === 'ALL' || activeSection === 'INFRA_AI') ? panelCard(
           'Hạ tầng thông báo & Test Push',
           notificationHealth,
           <div className="flex flex-col gap-3">
@@ -1355,7 +1468,13 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               />
             </div>
             <div className="text-muted-foreground text-xs">
-              Thiết bị kích hoạt (FCM tokens): <strong>{notificationHealth.data?.activeDeviceTokens ?? 0}</strong>
+              Thiết bị kích hoạt (FCM tokens):{' '}
+              <strong>
+                {notificationHealth.data?.activeDeviceTokens ??
+                  (notificationHealth.data?.fcm as { registeredDeviceTokens?: number } | undefined)
+                    ?.registeredDeviceTokens ??
+                  0}
+              </strong>
             </div>
             {staff.role === 'MANAGER' ? (
               <form onSubmit={handleSendTestPush} className="flex flex-col gap-2 border-t pt-3">
@@ -1384,9 +1503,9 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               </form>
             ) : null}
           </div>
-        )}
+        ) : null}
 
-        {panelCard(
+        {(activeSection === 'ALL' || activeSection === 'EOD_TX') ? panelCard(
           'Trung tâm Báo cáo & Xuất dữ liệu Kế toán',
           { status: exportingReport ? 'loading' : 'ready' },
           <div className="flex flex-col gap-3">
@@ -1480,8 +1599,10 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               </div>
             ) : null}
           </div>
-        )}
+        ) : null}
 
+        {(activeSection === 'ALL' || activeSection === 'INFRA_AI') ? (
+          <>
         {panelCard(
           'Khả năng phục hồi & Sức khỏe vi dịch vụ',
           resilience,
@@ -1555,8 +1676,16 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
               <div className="rounded-md border bg-muted/30 p-2">
                 <div className="text-muted-foreground">Models &amp; Threshold</div>
                 <div className="mt-1 font-mono">
-                  {(ekycAi.data?.health?.loadedModels || []).join(', ') || '—'} (≥{' '}
-                  {ekycAi.data?.health?.faceMatchThreshold ?? '—'})
+                  {(ekycAi.data?.health?.loadedModels || [])
+                    .map((m: unknown) =>
+                      typeof m === 'string'
+                        ? m
+                        : (m as { modelName?: string; capability?: string })?.modelName ||
+                          (m as { capability?: string })?.capability ||
+                          'model'
+                    )
+                    .join(', ') || '—'}{' '}
+                  (≥ {ekycAi.data?.health?.faceMatchThreshold ?? '—'})
                 </div>
               </div>
               <div className="rounded-md border bg-muted/30 p-2">
@@ -1661,6 +1790,8 @@ export function AdminOperations({ staff }: AdminOperationsProps) {
             )}
           </div>
         )}
+          </>
+        ) : null}
       </div>
 
       <ConfirmDialog

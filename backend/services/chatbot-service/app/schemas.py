@@ -15,9 +15,11 @@ class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=1000, description="Câu hỏi của khách hàng")
     history: Optional[List[MessageItem]] = Field(default=[], max_length=20, description="Lịch sử hội thoại trước đó (tối đa 20 lượt)")
     user_id: Optional[str] = Field(default=None, max_length=128, description="Mã định danh khách hàng (nếu truyền trong body)")
+    session_id: Optional[str] = Field(default=None, max_length=128, description="Mã phiên hội thoại để phát hiện hỏi lại (follow-up)")
     client_context: Optional[Dict[str, Any]] = Field(default=None, description="Ngữ cảnh từ Mobile App (screen, kyc, platform...)")
 
 class ChatResponse(BaseModel):
+    interaction_id: Optional[str] = Field(default=None, description="ID lượt tương tác để gửi feedback 👍/👎 hoặc tracking click")
     answer: str = Field(..., description="Câu trả lời từ trợ lý AI")
     sources: List[str] = Field(default=[], description="Danh sách tài liệu trích dẫn nguồn")
     quick_replies: List[str] = Field(default=[], description="Gợi ý câu hỏi tiếp theo")
@@ -69,3 +71,49 @@ class HealthResponse(BaseModel):
     llm_configured: bool
     total_vectors: int
     configured_keys_count: int = 1
+
+
+class FeedbackRequest(BaseModel):
+    interaction_id: str = Field(..., min_length=8, max_length=64, description="ID lượt tương tác từ ChatResponse")
+    feedback: Optional[int] = Field(default=None, description="1 = 👍 hữu ích, -1 = 👎 chưa đạt")
+    clicked_source: Optional[str] = Field(default=None, max_length=255, description="Tài liệu nguồn người dùng đã bấm xem")
+    comment: Optional[str] = Field(default=None, max_length=500, description="Góp ý ngắn (tùy chọn)")
+
+
+class FeedbackResponse(BaseModel):
+    status: str
+    interaction_id: str
+    recorded: bool
+
+
+class WeaknessReportResponse(BaseModel):
+    status: str
+    report: Optional[Dict[str, Any]] = None
+
+
+class DailyLearnResponse(BaseModel):
+    status: str
+    promoted_faq_count: int = 0
+    updated_memories_count: int = 0
+    tuned_params: Dict[str, Any] = {}
+    weakness_clusters_count: int = 0
+    daily_probes_generated: int = 0
+
+
+class SeedSyntheticResponse(BaseModel):
+    status: str
+    inserted_count: int
+    breakdown: Dict[str, int] = {}
+    jsonl_path: Optional[str] = None
+
+
+class RuntimeConfigUpdateRequest(BaseModel):
+    top_k: Optional[int] = Field(default=None, ge=3, le=6)
+    crag_distinctive_max_freq: Optional[float] = Field(default=None, ge=0.25, le=0.45)
+    rerank_min_score: Optional[float] = Field(default=None, ge=-6.0, le=-3.0)
+
+
+class KbDocUpsertRequest(BaseModel):
+    filename: str = Field(..., min_length=3, max_length=120, description="Tên file .md (chỉ chữ cái, số, _, -)")
+    content: str = Field(..., min_length=20, max_length=100000, description="Nội dung tài liệu Markdown")
+    auto_ingest: bool = Field(default=True, description="Tự động nạp tăng dần vào pgvector sau khi lưu")

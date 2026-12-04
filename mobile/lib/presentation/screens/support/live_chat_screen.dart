@@ -254,6 +254,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         data: {
           'question': cleanText,
           'history': historyPayload,
+          'session_id': 'mobile-${widget.originScreen ?? "support"}',
           'client_context': {
             'platform': 'flutter_mobile',
             'current_screen': widget.originScreen ?? '/support/live-chat',
@@ -267,6 +268,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
 
       if (response.statusCode == 200 && response.data != null) {
         final data = response.data;
+        final interactionId = data['interaction_id']?.toString();
         final answer = data['answer']?.toString() ?? 'Dạ em đã nhận được yêu cầu của quý khách.';
         final rawSources = data['sources'];
         final sources = rawSources is List ? rawSources.map((e) => e.toString()).toList() : <String>[];
@@ -282,6 +284,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
             'name': 'Trợ Lý AI Sen Hồng',
             'text': answer,
             'time': timeStr,
+            'interaction_id': interactionId,
+            'feedback': null,
             'sources': sources,
             'action': suggestedAction,
           });
@@ -298,6 +302,26 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     }
 
     _scrollToBottom();
+  }
+
+  Future<void> _sendChatFeedback(Map<String, dynamic> msg, int value) async {
+    HapticFeedback.selectionClick();
+    setState(() {
+      msg['feedback'] = value;
+    });
+    final interactionId = msg['interaction_id']?.toString();
+    if (interactionId == null || interactionId.isEmpty) return;
+    try {
+      await DioClient.instance.dio.post(
+        ApiConstants.chatFeedback,
+        data: {
+          'interaction_id': interactionId,
+          'feedback': value,
+        },
+      );
+    } catch (_) {
+      // Bỏ qua lỗi mạng nhẹ khi gửi feedback ngầm
+    }
   }
 
   void _handleChatFallback(String timeStr) {
@@ -935,15 +959,108 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                     ),
                                   ),
                                 ],
-                                const SizedBox(height: 5),
-                                Text(
-                                  msg['time']!,
-                                  style: TextStyle(
-                                    color: isUser
-                                        ? Colors.white.withValues(alpha: 0.88)
-                                        : AppColors.textSecondaryLight,
-                                    fontSize: 10,
-                                  ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      msg['time']!,
+                                      style: TextStyle(
+                                        color: isUser
+                                            ? Colors.white.withValues(alpha: 0.88)
+                                            : AppColors.textSecondaryLight,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                    if (!isUser && msg['sender'] == 'agent') ...[
+                                      const SizedBox(width: 10),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () => _sendChatFeedback(msg, 1),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: msg['feedback'] == 1
+                                                ? tokens.brandPrimaryText.withValues(alpha: 0.14)
+                                                : Colors.black.withValues(alpha: 0.04),
+                                            borderRadius: BorderRadius.circular(14),
+                                            border: Border.all(
+                                              color: msg['feedback'] == 1
+                                                  ? tokens.brandPrimaryText.withValues(alpha: 0.5)
+                                                  : Colors.black.withValues(alpha: 0.08),
+                                              width: 0.5,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                LucideIcons.thumbsUp,
+                                                size: 13,
+                                                color: msg['feedback'] == 1
+                                                    ? tokens.brandPrimaryText
+                                                    : AppColors.textSecondaryLight,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'Hữu ích',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: msg['feedback'] == 1 ? FontWeight.w600 : FontWeight.w400,
+                                                  color: msg['feedback'] == 1
+                                                      ? tokens.brandPrimaryText
+                                                      : AppColors.textSecondaryLight,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () => _sendChatFeedback(msg, -1),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: msg['feedback'] == -1
+                                                ? AppColors.error.withValues(alpha: 0.12)
+                                                : Colors.black.withValues(alpha: 0.04),
+                                            borderRadius: BorderRadius.circular(14),
+                                            border: Border.all(
+                                              color: msg['feedback'] == -1
+                                                  ? AppColors.error.withValues(alpha: 0.5)
+                                                  : Colors.black.withValues(alpha: 0.08),
+                                              width: 0.5,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                LucideIcons.thumbsDown,
+                                                size: 13,
+                                                color: msg['feedback'] == -1
+                                                    ? AppColors.error
+                                                    : AppColors.textSecondaryLight,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'Chưa đạt',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: msg['feedback'] == -1 ? FontWeight.w600 : FontWeight.w400,
+                                                  color: msg['feedback'] == -1
+                                                      ? AppColors.error
+                                                      : AppColors.textSecondaryLight,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ],
                             ),

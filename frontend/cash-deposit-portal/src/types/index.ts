@@ -887,6 +887,7 @@ export interface ChatSuggestedAction {
 }
 
 export interface ChatbotQueryResponse {
+  interaction_id?: string | null;
   answer: string;
   sources: string[];
   quick_replies: string[];
@@ -897,6 +898,131 @@ export interface ChatbotQueryResponse {
   thinking_duration_ms?: number | null;
   confidence_score?: number | null;
   grounding_warnings?: string[];
+}
+
+export interface WeaknessCluster {
+  cluster_id: number;
+  topic_sample: string;
+  primary_category?: string;
+  category_breakdown?: Record<string, number>;
+  count: number;
+  negative_feedback_count: number;
+  refusal_count: number;
+  follow_up_count: number;
+  sample_questions: string[];
+  recommendation: string;
+}
+
+export interface WeaknessReport {
+  id: string;
+  report_date: string;
+  clusters: WeaknessCluster[];
+  summary_markdown: string;
+  status?: string;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  created_at: string;
+}
+
+export interface DailyLearnResult {
+  status: string;
+  promoted_faq_count: number;
+  updated_memories_count: number;
+  tuned_params: Record<string, unknown>;
+  weakness_clusters_count: number;
+  daily_probes_generated?: number;
+}
+
+export interface ChatbotAnalyticsTotals {
+  total_logs: number;
+  thumbs_up: number;
+  thumbs_down: number;
+  refusal_count: number;
+  follow_up_count: number;
+  quarantined_count: number;
+  spam_count: number;
+  avg_latency_ms: number;
+  satisfaction_rate: number;
+  semantic_cache_count: number;
+  training_pairs_ready: number;
+}
+
+export interface ChatbotDailySeriesPoint {
+  date: string;
+  total: number;
+  thumbs_up: number;
+  thumbs_down: number;
+  refusal_count: number;
+  follow_up_count: number;
+  avg_latency_ms: number;
+}
+
+export interface ChatbotFailureBreakdownItem {
+  category: string;
+  count: number;
+}
+
+export interface ChatbotRequestBreakdownItem {
+  name: string;
+  value: number;
+  color: string;
+}
+
+export interface ChatbotUnansweredSample {
+  id: string;
+  question: string;
+  failure_category: string;
+  is_refusal: boolean;
+  is_follow_up: boolean;
+  feedback?: number | null;
+  created_at: string;
+}
+
+export interface ChatbotAnalyticsResponse {
+  status: string;
+  totals: ChatbotAnalyticsTotals;
+  daily_series: ChatbotDailySeriesPoint[];
+  failure_breakdown: ChatbotFailureBreakdownItem[];
+  request_breakdown?: ChatbotRequestBreakdownItem[];
+  unanswered_samples?: ChatbotUnansweredSample[];
+}
+
+export interface ChatLogItem {
+  id: string;
+  question_clean: string;
+  answer: string;
+  feedback?: number | null;
+  is_refusal: boolean;
+  is_follow_up: boolean;
+  is_quarantined: boolean;
+  is_spam: boolean;
+  failure_category: string;
+  retrieval_scores: number[];
+  clicked_sources: string[];
+  latency_ms: number;
+  created_at: string;
+}
+
+export interface SemanticCacheItem {
+  id: number;
+  query_text: string;
+  answer: string;
+  sources: string[];
+  created_at: string;
+}
+
+export interface ChatbotRuntimeConfig {
+  TOP_K: number;
+  CRAG_DISTINCTIVE_MAX_FREQ: number;
+  RERANK_MIN_SCORE: number;
+  RERANK_ENABLED: boolean;
+  ACTIVE_EMBED_MODEL: string;
+}
+
+export interface KbDocItem {
+  filename: string;
+  size_bytes: number;
+  updated_at: number;
 }
 
 // --- eKYC AI Engine Health & SLA Metrics (ekyc-service :8091) ---

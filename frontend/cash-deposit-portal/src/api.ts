@@ -2525,7 +2525,7 @@ export const ApiService = {
 
   async sendChatbotQuery(
     staff: LoggedInStaff | null,
-    payload: { question: string; history?: ChatHistoryMessage[]; user_id?: string; client_context?: Record<string, unknown> }
+    payload: { question: string; history?: ChatHistoryMessage[]; user_id?: string; session_id?: string; client_context?: Record<string, unknown> }
   ): Promise<{ success: boolean; data?: ChatbotQueryResponse; message?: string }> {
     try {
       const res = await authFetch(`${API_BASE}/api/v1/chat`, {
@@ -2543,6 +2543,284 @@ export const ApiService = {
       };
     } catch (e: any) {
       return { success: false, message: e.message || 'Lỗi kết nối chatbot-service' };
+    }
+  },
+
+  async sendChatbotFeedback(
+    staff: LoggedInStaff | null,
+    payload: { interaction_id: string; feedback?: 1 | -1; clicked_source?: string; comment?: string }
+  ): Promise<boolean> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/feedback`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
+
+  async fetchChatbotWeaknesses(staff: LoggedInStaff | null): Promise<{ status: string; report: any | null }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/weaknesses`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return { status: 'ERROR', report: null };
+      return await parseJsonSafe(res);
+    } catch {
+      return { status: 'ERROR', report: null };
+    }
+  },
+
+  async triggerDailyLearn(staff: LoggedInStaff | null): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/daily-learn`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status === 'OK') {
+        return { success: true, data: json };
+      }
+      return { success: false, message: json.detail || json.message || 'Chạy daily-learn thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối chatbot-service' };
+    }
+  },
+
+  async triggerSeedSynthetic(
+    staff: LoggedInStaff | null,
+    count = 450,
+    mode: 'offline' | 'live' = 'offline'
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(
+        `${API_BASE}/api/v1/chat/admin/seed-synthetic?count=${count}&mode=${mode}`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(staff),
+        }
+      );
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status === 'OK') {
+        return { success: true, data: json };
+      }
+      return { success: false, message: json.detail || json.message || 'Sinh dữ liệu mẫu thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối chatbot-service' };
+    }
+  },
+
+  async fetchChatbotAnalytics(staff: LoggedInStaff | null, days = 14): Promise<{ ok: boolean; data?: any; error?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/analytics?days=${days}`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) {
+        return { ok: false, error: `HTTP ${res.status} — Cần rebuild/restart chatbot-service & api-gateway nếu mới cập nhật API.` };
+      }
+      const data = await parseJsonSafe(res);
+      return { ok: true, data };
+    } catch (e: any) {
+      return { ok: false, error: e.message || 'Không thể kết nối API phân tích chatbot' };
+    }
+  },
+
+  async fetchChatbotLogs(
+    staff: LoggedInStaff | null,
+    params: { limit?: number; feedback?: number; failure_category?: string; only_weak?: boolean; only_quarantined?: boolean; search?: string } = {}
+  ): Promise<any[]> {
+    try {
+      const q = new URLSearchParams();
+      if (params.limit) q.set('limit', String(params.limit));
+      if (params.feedback !== undefined) q.set('feedback', String(params.feedback));
+      if (params.failure_category && params.failure_category !== 'ALL') q.set('failure_category', params.failure_category);
+      if (params.only_weak) q.set('only_weak', 'true');
+      if (params.only_quarantined) q.set('only_quarantined', 'true');
+      if (params.search) q.set('search', params.search);
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/logs?${q.toString()}`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.items) ? json.items : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchSemanticCache(staff: LoggedInStaff | null, limit = 50): Promise<any[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/cache?limit=${limit}`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.items) ? json.items : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async deleteSemanticCacheItem(staff: LoggedInStaff | null, cacheId: number): Promise<boolean> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/cache/${cacheId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(staff),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
+
+  async fetchRuntimeConfig(staff: LoggedInStaff | null): Promise<any | null> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/runtime-config`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return null;
+      const json = await parseJsonSafe(res);
+      return json.config || null;
+    } catch {
+      return null;
+    }
+  },
+
+  async updateRuntimeConfig(
+    staff: LoggedInStaff | null,
+    payload: { top_k?: number; crag_distinctive_max_freq?: number; rerank_min_score?: number }
+  ): Promise<{ success: boolean; config?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/runtime-config`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status === 'OK') {
+        return { success: true, config: json.config };
+      }
+      return { success: false, message: json.detail || 'Cập nhật tham số thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối' };
+    }
+  },
+
+  async fetchKbDocs(staff: LoggedInStaff | null): Promise<any[]> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/kb-docs`, {
+        headers: getAuthHeaders(staff),
+      });
+      if (!res.ok) return [];
+      const json = await parseJsonSafe(res);
+      return Array.isArray(json.docs) ? json.docs : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async fetchKbDocContent(
+    staff: LoggedInStaff | null,
+    filename: string
+  ): Promise<{ success: boolean; content?: string; filename?: string; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/kb-docs/${encodeURIComponent(filename)}`, {
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status === 'OK') {
+        return { success: true, content: json.content ?? '', filename: json.filename || filename };
+      }
+      return { success: false, message: json.detail || 'Không đọc được nội dung tài liệu' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối' };
+    }
+  },
+
+  async upsertKbDoc(
+    staff: LoggedInStaff | null,
+    payload: { filename: string; content: string; auto_ingest?: boolean }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/kb-docs`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+        body: JSON.stringify(payload),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status === 'OK') {
+        return { success: true, data: json };
+      }
+      return { success: false, message: json.detail || 'Lưu tài liệu KB thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối' };
+    }
+  },
+
+  async deleteKbDoc(
+    staff: LoggedInStaff | null,
+    filename: string
+  ): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/kb-docs/${encodeURIComponent(filename)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status === 'OK') {
+        return { success: true };
+      }
+      return { success: false, message: json.detail || 'Xóa tài liệu KB thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối' };
+    }
+  },
+
+  async triggerWeeklyTrain(staff: LoggedInStaff | null, dryRun = true): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/weekly-train?dry_run=${dryRun ? 'true' : 'false'}`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok) {
+        return { success: true, data: json };
+      }
+      return { success: false, message: json.detail || 'Chạy Weekly Train thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối' };
+    }
+  },
+
+  async approveWeaknessReport(staff: LoggedInStaff | null, reportId: string): Promise<{ success: boolean; approved_by?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/weaknesses/${reportId}/approve`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      return { success: res.ok && Boolean(json.approved), approved_by: json.approved_by };
+    } catch {
+      return { success: false };
+    }
+  },
+
+  async triggerAutoTrain(staff: LoggedInStaff | null): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/auto-train`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && json.status === 'OK') {
+        return { success: true, data: json };
+      }
+      return { success: false, message: json.detail || 'Tự động training thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối' };
     }
   },
 

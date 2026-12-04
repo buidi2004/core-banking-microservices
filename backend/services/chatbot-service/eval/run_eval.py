@@ -209,6 +209,7 @@ def main():
                         help="Mô phỏng CRAG-lite corrective merge + grading của production (mặc định on)")
     parser.add_argument("--limit", type=int, default=0, help="Chạy N câu đầu tiên (0 = toàn bộ, để debug nhanh)")
     parser.add_argument("--json", dest="json_path", default="", help="Ghi kết quả ra file JSON")
+    parser.add_argument("--compare", dest="compare_path", default="", help="So sánh với baseline JSON; exit code 2 nếu suy giảm")
     args = parser.parse_args()
 
     from app.rag_engine import rag_engine  # noqa: E402  (import sau sys.path)
@@ -262,6 +263,21 @@ def main():
         out = Path(args.json_path)
         out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"\nĐã ghi kết quả: {out}")
+
+    if args.compare_path and results:
+        base_data = json.loads(Path(args.compare_path).read_text(encoding="utf-8"))
+        base = base_data[0] if isinstance(base_data, list) else base_data
+        cand = results[0]
+        checks = [
+            ("recall_at_k", cand["recall_at_k"] >= base["recall_at_k"] - 1e-4),
+            ("mrr", cand["mrr"] >= base["mrr"] - 1e-4),
+            ("graded_noinfo_refusal_rate", cand["graded_noinfo_refusal_rate"] >= base["graded_noinfo_refusal_rate"] - 1e-4),
+        ]
+        failed = [name for name, ok in checks if not ok]
+        if failed:
+            print(f"\n[EVAL GATE FAILED] Suy giảm chỉ số: {', '.join(failed)} -> AUTO ROLLBACK!")
+            sys.exit(2)
+        print("\n[EVAL GATE PASSED] Tất cả chỉ số >= baseline -> Đủ điều kiện deploy!")
 
 
 if __name__ == "__main__":
