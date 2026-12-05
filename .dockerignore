@@ -1,0 +1,12 @@
+# Root build context is used only by ai-inference-service (docker-compose.yml).
+# Allowlist only required inputs so Docker skips 6.5 GB of mobile/docs/target/.git/node_modules.
+*
+!backend/services/ai-inference-service/Dockerfile
+!backend/services/ai-inference-service/requirements.txt
+!backend/services/ai-inference-service/app/
+!backend/services/ekyc-ai-service/models/
+!contracts/proto/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.pytest_cache/

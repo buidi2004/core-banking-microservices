@@ -6,10 +6,12 @@ COPY src/LendingService.Domain/LendingService.Domain.csproj src/LendingService.D
 COPY src/LendingService.Application/LendingService.Application.csproj src/LendingService.Application/
 COPY src/LendingService.Infrastructure/LendingService.Infrastructure.csproj src/LendingService.Infrastructure/
 COPY src/LendingService.Api/LendingService.Api.csproj src/LendingService.Api/
-RUN dotnet restore src/LendingService.Api/LendingService.Api.csproj
+RUN --mount=type=cache,target=/root/.nuget/packages \
+    dotnet restore src/LendingService.Api/LendingService.Api.csproj
 
 COPY src/ src/
-RUN dotnet publish src/LendingService.Api/LendingService.Api.csproj -c Release -o /app/publish --no-restore
+RUN --mount=type=cache,target=/root/.nuget/packages \
+    dotnet publish src/LendingService.Api/LendingService.Api.csproj -c Release -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*

@@ -6,10 +6,12 @@ COPY src/ReconciliationService.Domain/ReconciliationService.Domain.csproj src/Re
 COPY src/ReconciliationService.Application/ReconciliationService.Application.csproj src/ReconciliationService.Application/
 COPY src/ReconciliationService.Infrastructure/ReconciliationService.Infrastructure.csproj src/ReconciliationService.Infrastructure/
 COPY src/ReconciliationService.Api/ReconciliationService.Api.csproj src/ReconciliationService.Api/
-RUN dotnet restore src/ReconciliationService.Api/ReconciliationService.Api.csproj
+RUN --mount=type=cache,target=/root/.nuget/packages \
+    dotnet restore src/ReconciliationService.Api/ReconciliationService.Api.csproj
 
 COPY src/ src/
-RUN dotnet publish src/ReconciliationService.Api/ReconciliationService.Api.csproj -c Release -o /app/publish --no-restore
+RUN --mount=type=cache,target=/root/.nuget/packages \
+    dotnet publish src/ReconciliationService.Api/ReconciliationService.Api.csproj -c Release -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
