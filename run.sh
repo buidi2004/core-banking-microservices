@@ -299,22 +299,26 @@ image_created_epoch() {
     printf '%s' "$epoch"
 }
 
-# Kiểm tra image Docker của 1 service có thiếu hoặc cũ hơn JAR / Dockerfile / source không
+# Kiểm tra image Docker của 1 service có thiếu hoặc cũ không.
+# check_full=0 (mặc định khi start_be): chỉ build nếu thiếu image hoặc JAR Java mới hơn image (~1s).
+# check_full=1 (dùng cho 'rebuild changed'): kiểm tra thêm Dockerfile và source code mới hơn image.
 service_image_needs_build() {
     local svc="$1"
-    local check_source="${2:-0}"
+    local check_full="${2:-0}"
     local img_epoch
     img_epoch=$(image_created_epoch "$svc")
     if [ "$img_epoch" -eq 0 ]; then
         return 0
     fi
 
-    local dockerfile="$ROOT_DIR/backend/services/$svc/Dockerfile"
-    if [ -f "$dockerfile" ]; then
-        local df_mtime
-        df_mtime=$(stat -c %Y "$dockerfile" 2>/dev/null || printf '0')
-        if [ "$df_mtime" -gt "$img_epoch" ]; then
-            return 0
+    if [ "$check_full" = "1" ]; then
+        local dockerfile="$ROOT_DIR/backend/services/$svc/Dockerfile"
+        if [ -f "$dockerfile" ]; then
+            local df_mtime
+            df_mtime=$(stat -c %Y "$dockerfile" 2>/dev/null || printf '0')
+            if [ "$df_mtime" -gt "$img_epoch" ]; then
+                return 0
+            fi
         fi
     fi
 
@@ -327,7 +331,7 @@ service_image_needs_build() {
                 return 0
             fi
         fi
-    elif [ "$check_source" = "1" ]; then
+    elif [ "$check_full" = "1" ]; then
         local svc_dir="$ROOT_DIR/backend/services/$svc"
         local newest_src
         newest_src=$(find "$svc_dir" \
