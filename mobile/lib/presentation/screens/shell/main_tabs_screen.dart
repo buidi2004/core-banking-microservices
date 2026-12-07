@@ -110,17 +110,19 @@ class MainTabsScreen extends StatelessWidget {
           // Demo repo dùng activeBlue alpha 0.2 — indicatorColor gán vào
           // glassColor của lens nên alpha quyết định độ đục của kính.
           indicatorColor: tokens.brandPrimary.withValues(alpha: 0.2),
-          // Bỏ hiệu ứng kính mờ/khúc xạ nặng: dùng GlassQuality.standard kết hợp
-          // blur: 0 và frost: 0 để tắt hoàn toàn BackdropFilterLayer & texture copy,
-          // vẫn giữ MaskingQuality.high để tránh overlap nhãn tab.
-          quality: GlassQuality.standard,
+          // Kính mờ đục (frosted blur): dùng GlassQuality.minimal + blur 22 + saturation 1.0
+          // để giữ BackdropFilter mượt không qua fragment shader/texture copy, kết hợp
+          // nền trắng ngọc trai 75% (minimal tôn trọng glassColor.a trực tiếp thay vì giảm
+          // còn 12% như shader standard) và giữ MaskingQuality.high để tránh overlap nhãn tab.
+          quality: GlassQuality.minimal,
           maskingQuality: MaskingQuality.high,
           settings: LiquidGlassSettings.ios26Light.copyWith(
             bodyMode: GlassBodyMode.clear,
-            blur: 0,
+            blur: 22.0,
+            saturation: 1.0,
             frost: 0,
             frostOpacity: 0,
-            glassColor: const Color(0xE6FBFBFF), // Nền ngọc trai sáng ~90%, không blur
+            glassColor: const Color(0xBFFBFBFF),
           ),
         ),
     );

@@ -1283,7 +1283,7 @@ void main() {
   });
 
   testWidgets(
-      'MainTabsScreen avoids nested GlassPage and uses GlassQuality.standard with MaskingQuality.high on Android',
+      'MainTabsScreen avoids nested GlassPage and uses frosted GlassQuality.minimal with MaskingQuality.high on Android',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -1325,8 +1325,10 @@ void main() {
 
     expect(find.byType(GlassPage), findsOneWidget);
     final tabBar = tester.widget<GlassTabBar>(find.byType(GlassTabBar));
-    expect(tabBar.quality, GlassQuality.standard);
+    expect(tabBar.quality, GlassQuality.minimal);
     expect(tabBar.maskingQuality, MaskingQuality.high);
+    expect(tabBar.settings?.effectiveBlur, greaterThanOrEqualTo(20.0));
+    expect(tabBar.settings?.glassColor.a, greaterThanOrEqualTo(0.7));
     // Đảm bảo chạy nhánh _buildHighQualityMode (có JellyClipper ClipPath) và
     // KHÔNG bọc nhãn tab vào FractionallySizedBox của _buildSimpleMode (nguyên
     // nhân dồn/phóng to chữ "Trang chủ / Thẻ" đè nhau).
