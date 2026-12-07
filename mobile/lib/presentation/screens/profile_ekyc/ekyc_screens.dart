@@ -542,7 +542,8 @@ class _EKycScreenState extends State<EKycScreen> {
       }
     } catch (_) {}
     try {
-      await ProfileRemoteDataSource().getMe();
+      ProfileRemoteDataSource.invalidateCache();
+      await ProfileRemoteDataSource().getMe(forceRefresh: true);
     } catch (_) {}
   }
 

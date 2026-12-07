@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bill_remote_datasource.dart';
@@ -388,7 +389,7 @@ class _FlightBookingScreenState extends State<FlightBookingScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: GlassBackButton(onTap: () => context.pop()),
+        leading: GlassBackButton(onTap: () => safePopOrGo(context)),
       ),
       body: Column(
         children: [

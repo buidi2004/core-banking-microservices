@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
@@ -412,7 +413,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                   if (_showPinModal) {
                     setState(() => _showPinModal = false);
                   } else {
-                    context.pop();
+                    safePopOrGo(context, fallback: '/transfer');
                   }
                 },
         ),
@@ -576,7 +577,12 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                           height: 46,
                           icon: CupertinoIcons.pencil,
                           label: 'Sửa số tiền',
-                          onPressed: _isSubmitting ? null : () => context.pop(),
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => safePopOrGo(
+                                    context,
+                                    fallback: '/transfer',
+                                  ),
                         ),
                       ),
                       const SizedBox(width: 10),

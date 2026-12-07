@@ -33,6 +33,7 @@ import 'package:sen_hong_bank/presentation/screens/home/home_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/home/notifications_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/lifestyle/vua_xo_so_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/more/more_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/profile_ekyc/user_profile_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/promotions/promotions_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/animated_hint_ticker.dart';
@@ -1051,6 +1052,232 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  test(
+      'ProfileRemoteDataSource caches getMe/getKycStatus with token isolation and omits chipPhoto by default',
+      () async {
+    ProfileRemoteDataSource.invalidateCache();
+    await AppSecureStorage.safeDeleteAll(AppSecureStorage.instance);
+    final previousAdapter = DioClient.sharedDio.httpClientAdapter;
+    final recordedRequests = <RequestOptions>[];
+    DioClient.sharedDio.httpClientAdapter = _PathRecordingAdapter((options) {
+      recordedRequests.add(options);
+      if (options.path.contains('users/me')) {
+        return ResponseBody.fromString(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'userId': 'u-cache-1',
+              'fullName': 'Tran Thi Cache',
+              'phoneNumber': '0912345678',
+              'email': 'cache@senbank.vn',
+            },
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      if (options.path.contains('kyc/status')) {
+        return ResponseBody.fromString(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'verificationStatus': 'APPROVED',
+              'currentKycTier': 'VERIFIED',
+              if (options.queryParameters['includeChipPhoto'] != false)
+                'chipPhotoBase64': 'FAKE_CHIP_B64',
+            },
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      return ResponseBody.fromString('{"success":true,"data":{}}', 200);
+    });
+
+    addTearDown(() async {
+      ProfileRemoteDataSource.invalidateCache();
+      DioClient.sharedDio.httpClientAdapter = previousAdapter;
+      await AppSecureStorage.safeDeleteAll(AppSecureStorage.instance);
+    });
+
+    await AppSecureStorage.safeWrite(
+      AppSecureStorage.instance,
+      key: AppConstants.keyAccessToken,
+      value: 'tok-user-a-00000000000000000001',
+    );
+
+    final ds = ProfileRemoteDataSource();
+    final me1 = await ds.getMe();
+    final me2 = await ds.getMe();
+    expect(me1['fullName'], 'Tran Thi Cache');
+    expect(me2['fullName'], 'Tran Thi Cache');
+    expect(recordedRequests.where((r) => r.path == '/users/me').length, 1);
+    expect(ProfileRemoteDataSource.cachedMeSync?['fullName'], 'Tran Thi Cache');
+
+    // Concurrent + cached getKycStatus coalesces and defaults includeChipPhoto=false
+    final kycResults = await Future.wait([
+      ds.getKycStatus(),
+      ds.getKycStatus(),
+    ]);
+    expect(kycResults[0]?['verificationStatus'], 'APPROVED');
+    expect(kycResults[0]?['chipPhotoBase64'], isNull);
+    final kycReqs =
+        recordedRequests.where((r) => r.path == '/kyc/status').toList();
+    expect(kycReqs.length, 1);
+    expect(kycReqs.first.queryParameters['includeChipPhoto'], isFalse);
+
+    // Explicitly requesting chip photo fetches fresh when cached lacked chip photo
+    final fullKyc = await ds.getKycStatus(includeChipPhoto: true);
+    expect(fullKyc?['chipPhotoBase64'], 'FAKE_CHIP_B64');
+    expect(recordedRequests.where((r) => r.path == '/kyc/status').length, 2);
+
+    // Token change invalidates cached profile automatically
+    await AppSecureStorage.safeWrite(
+      AppSecureStorage.instance,
+      key: AppConstants.keyAccessToken,
+      value: 'tok-user-b-00000000000000000002',
+    );
+    expect(ProfileRemoteDataSource.cachedMeSync, isNull);
+    await ds.getMe();
+    expect(recordedRequests.where((r) => r.path == '/users/me').length, 2);
+  });
+
+  testWidgets(
+      'UserProfileScreen renders 0ms from warm cache, runs parallel requests, preserves NFC avatar, and uses lazy CustomScrollView',
+      (WidgetTester tester) async {
+    ProfileRemoteDataSource.invalidateCache();
+    await AppSecureStorage.safeDeleteAll(AppSecureStorage.instance);
+    UserAvatarNotifier.avatarNotifier.value = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+    final previousAdapter = DioClient.sharedDio.httpClientAdapter;
+    final meStarted = Completer<void>();
+    final kycStarted = Completer<void>();
+    final releaseResponses = Completer<void>();
+
+    DioClient.sharedDio.httpClientAdapter = _AsyncGatedAdapter((options) async {
+      if (options.path.contains('users/me')) {
+        if (!meStarted.isCompleted) meStarted.complete();
+        await releaseResponses.future;
+        return ResponseBody.fromString(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'userId': 'u-fast-profile',
+              'fullName': 'Nguyễn Minh Nhật',
+              'phoneNumber': '0987654321',
+              'email': 'nhat@senbank.vn',
+              'avatarUrl': '',
+              'createdAt': '2026-01-15T00:00:00Z',
+            },
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      if (options.path.contains('kyc/status')) {
+        if (!kycStarted.isCompleted) kycStarted.complete();
+        await releaseResponses.future;
+        return ResponseBody.fromString(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'verificationStatus': 'APPROVED',
+              'currentKycTier': 'VERIFIED',
+            },
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      return ResponseBody.fromString('{"success":true,"data":{}}', 200);
+    });
+
+    addTearDown(() async {
+      if (!releaseResponses.isCompleted) releaseResponses.complete();
+      ProfileRemoteDataSource.invalidateCache();
+      DioClient.sharedDio.httpClientAdapter = previousAdapter;
+      UserAvatarNotifier.avatarNotifier.value = null;
+      await AppSecureStorage.safeDeleteAll(AppSecureStorage.instance);
+    });
+
+    await AppSecureStorage.safeWriteBatch(AppSecureStorage.instance, {
+      AppConstants.keyAccessToken: 'tok-profile-000000000000000001',
+      AppConstants.keyFullName: 'Nguyễn Minh Nhật',
+      AppConstants.keyPhoneNumber: '0987654321',
+    });
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      LiquidGlassWidgets.wrap(
+        adaptiveQuality: false,
+        theme: AppTheme.glassTheme,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const UserProfileScreen(),
+        ),
+      ),
+    );
+
+    // Frame 0 renders immediately from L1 cache with zero CircularProgressIndicator!
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('NGUYỄN MINH NHẬT'), findsOneWidget);
+
+    // Body uses lazy CustomScrollView without BackdropFilter/GlassCard shaders
+    final customScroll = find.descendant(
+      of: find.byType(UserProfileScreen),
+      matching: find.byType(CustomScrollView),
+    );
+    expect(customScroll, findsOneWidget);
+    expect(
+      find.descendant(of: customScroll, matching: find.byType(GlassCard)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: customScroll, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
+
+    // Pump microtasks so both network calls start simultaneously (not sequentially)
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(meStarted.isCompleted, isTrue);
+    expect(kycStarted.isCompleted, isTrue);
+
+    releaseResponses.complete();
+    await tester.pumpAndSettle();
+
+    // Empty server avatarUrl must NOT wipe existing NFC chip portrait
+    expect(UserAvatarNotifier.avatarNotifier.value, isNotNull);
+    expect(UserAvatarNotifier.avatarNotifier.value, isNotEmpty);
+    expect(find.textContaining('VERIFIED'), findsOneWidget);
+  });
+}
+
+class _AsyncGatedAdapter implements HttpClientAdapter {
+  _AsyncGatedAdapter(this.handler);
+  final Future<ResponseBody> Function(RequestOptions options) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) =>
+      handler(options);
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _PathRecordingAdapter implements HttpClientAdapter {

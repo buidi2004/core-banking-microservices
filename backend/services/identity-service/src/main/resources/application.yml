@@ -76,6 +76,13 @@ spring:
           connectiontimeout: 5000
           timeout: 5000
           writetimeout: 5000
+          quitwait: false
+          localhost: senhongbank.local
+
+management:
+  health:
+    mail:
+      enabled: false
 
 wallet:
   jwt:

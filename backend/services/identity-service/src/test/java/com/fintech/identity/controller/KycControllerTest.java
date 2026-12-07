@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -112,5 +113,24 @@ class KycControllerTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.currentKycTier").value("VERIFIED"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/kyc/status?includeChipPhoto=false: Bỏ qua tải ảnh chip base64")
+    void getKycStatus_WithoutChipPhoto() throws Exception {
+        when(kycService.getKycStatus("user-001", false)).thenReturn(KycResponse.builder()
+                .id("kyc-001")
+                .userId("user-001")
+                .verificationStatus("APPROVED")
+                .currentKycTier("VERIFIED")
+                .build());
+
+        mockMvc.perform(get("/api/v1/kyc/status")
+                        .header("X-User-Id", "user-001")
+                        .param("includeChipPhoto", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.verificationStatus").value("APPROVED"));
+
+        verify(kycService).getKycStatus("user-001", false);
     }
 }

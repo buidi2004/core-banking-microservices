@@ -94,14 +94,21 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
     setState(() => _isSubmitting = true);
     HapticFeedback.mediumImpact();
 
+    BuildContext? loadingDialogCtx;
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => Center(
-        child: CircularProgressIndicator(
-          color: SenThemeTokens.of(ctx).accentGlow,
-        ),
-      ),
+      builder: (ctx) {
+        loadingDialogCtx = ctx;
+        return PopScope(
+          canPop: false,
+          child: Center(
+            child: CircularProgressIndicator(
+              color: SenThemeTokens.of(ctx).accentGlow,
+            ),
+          ),
+        );
+      },
     );
 
     try {
@@ -113,12 +120,16 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
             ? _noteCtrl.text
             : (_isGroupSplit ? 'Chia tiền nhóm' : 'Yêu cầu chuyển tiền'),
       );
-      if (mounted) Navigator.pop(context);
+      if (loadingDialogCtx != null && loadingDialogCtx!.mounted) {
+        Navigator.of(loadingDialogCtx!).pop();
+      }
     } catch (error) {
       // Lỗi thật: đóng loading, báo lỗi và DỪNG — không được rơi xuống
       // khối "Đã tạo yêu cầu!" phía dưới.
+      if (loadingDialogCtx != null && loadingDialogCtx!.mounted) {
+        Navigator.of(loadingDialogCtx!).pop();
+      }
       if (mounted) {
-        Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(

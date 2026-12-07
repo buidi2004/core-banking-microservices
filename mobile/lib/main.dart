@@ -15,6 +15,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/app_theme_notifier.dart';
 import 'core/theme/hero_banner_notifier.dart';
 import 'core/theme/login_background_notifier.dart';
+import 'core/utils/navigation_utils.dart';
 import 'presentation/routes/app_router.dart';
 import 'presentation/screens/splash/splash_screen.dart';
 import 'presentation/widgets/floating_notification_hud.dart';
@@ -86,19 +87,49 @@ class SenHongApp extends StatefulWidget {
   State<SenHongApp> createState() => _SenHongAppState();
 }
 
+@immutable
+class _RouteVisualState {
+  const _RouteVisualState({
+    required this.path,
+    required this.hasActiveTransition,
+  });
+
+  final String path;
+  final bool hasActiveTransition;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _RouteVisualState &&
+          other.path == path &&
+          other.hasActiveTransition == hasActiveTransition;
+
+  @override
+  int get hashCode => Object.hash(path, hasActiveTransition);
+}
+
 class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
   final ValueNotifier<bool> _isBackgroundedNotifier =
       ValueNotifier<bool>(false);
   bool? _lastLightSurface;
-  late final ValueNotifier<String> _routePathNotifier;
+  late final ValueNotifier<_RouteVisualState> _routeVisualStateNotifier;
   bool _routeSyncScheduled = false;
+
+  _RouteVisualState _readRouteVisualState() {
+    final path = resolveTopRouteUri(appRouter).path;
+    return _RouteVisualState(
+      path: path.isEmpty ? '/' : path,
+      hasActiveTransition: rootTransitionObserver.hasActiveTransition.value,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
-    _routePathNotifier = ValueNotifier<String>(
-        appRouter.routeInformationProvider.value.uri.path);
+    _routeVisualStateNotifier =
+        ValueNotifier<_RouteVisualState>(_readRouteVisualState());
     appRouter.routerDelegate.addListener(_onRouteChanged);
+    rootTransitionObserver.hasActiveTransition.addListener(_onRouteChanged);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -140,8 +171,9 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
   }
 
   void _onRouteChanged() {
-    final nextPath = appRouter.routeInformationProvider.value.uri.path;
-    if (nextPath == _routePathNotifier.value || !mounted) return;
+    if (!mounted) return;
+    final nextState = _readRouteVisualState();
+    if (nextState == _routeVisualStateNotifier.value) return;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       if (_routeSyncScheduled) return;
@@ -149,21 +181,22 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _routeSyncScheduled = false;
         if (!mounted) return;
-        final resolved = appRouter.routeInformationProvider.value.uri.path;
-        if (resolved != _routePathNotifier.value) {
-          _routePathNotifier.value = resolved;
+        final resolved = _readRouteVisualState();
+        if (resolved != _routeVisualStateNotifier.value) {
+          _routeVisualStateNotifier.value = resolved;
         }
       });
     } else {
-      _routePathNotifier.value = nextPath;
+      _routeVisualStateNotifier.value = nextState;
     }
   }
 
   @override
   void dispose() {
     appRouter.routerDelegate.removeListener(_onRouteChanged);
+    rootTransitionObserver.hasActiveTransition.removeListener(_onRouteChanged);
     WidgetsBinding.instance.removeObserver(this);
-    _routePathNotifier.dispose();
+    _routeVisualStateNotifier.dispose();
     _isBackgroundedNotifier.dispose();
     super.dispose();
   }
@@ -210,10 +243,11 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
                 child: child ?? const SizedBox.shrink(),
               ),
             );
-            return ValueListenableBuilder<String>(
-              valueListenable: _routePathNotifier,
+            return ValueListenableBuilder<_RouteVisualState>(
+              valueListenable: _routeVisualStateNotifier,
               child: appOverlay,
-              builder: (context, routePath, overlayChild) {
+              builder: (context, visualState, overlayChild) {
+                final routePath = visualState.path;
                 final isLoginRoute = routePath.startsWith('/auth/login');
                 final isSplashRoute = routePath == '/splash';
                 final lightSurface = routePath != '/' &&
@@ -222,6 +256,8 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
                 // SplashScreen, LoginScreen, ScanQR và MainTabsScreen đều tự
                 // vẽ nền toàn màn hình (shader/gradient/mesh/camera riêng) nên
                 // tạm dừng ticker & ẩn nền gốc để tránh chạy trùng GPU layer/shader.
+                // Không ẩn khi còn animation pop/vuốt-back đang chạy để tránh hở
+                // nền đen #000000 dưới các màn hình dùng Scaffold trong suốt.
                 final hasOwnFullBackground = isSplashRoute ||
                     isLoginRoute ||
                     routePath == '/scan-qr' ||
@@ -229,6 +265,8 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
                     routePath == '/cards' ||
                     routePath.startsWith('/promotions') ||
                     routePath == '/more';
+                final hideAppBackground =
+                    hasOwnFullBackground && !visualState.hasActiveTransition;
                 final overlayStyle = SystemUiOverlayStyle(
                   statusBarColor: Colors.transparent,
                   statusBarIconBrightness:
@@ -258,9 +296,9 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
                       // Ảnh nền tách thành const widget riêng bọc RepaintBoundary —
                       // chỉ hiện và chạy ticker ở các route cần nền chung.
                       Offstage(
-                        offstage: hasOwnFullBackground,
+                        offstage: hideAppBackground,
                         child: TickerMode(
-                          enabled: !hasOwnFullBackground,
+                          enabled: !hideAppBackground,
                           child: const RepaintBoundary(child: _AppBackground()),
                         ),
                       ),

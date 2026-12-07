@@ -18,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -268,6 +269,23 @@ class OtpServiceTest {
         assertThatThrownBy(() -> otpService.sendOtp("0987654321", "INVALID_PURPOSE"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("không được hỗ trợ");
+    }
+
+    @Test
+    @DisplayName("sendOtp: Nếu gửi email bất đồng bộ thất bại thì xóa cooldown để người dùng gửi lại ngay")
+    void sendOtp_AsyncEmailFailure_ClearsCooldown() {
+        String phone = "0912345679";
+        String email = "retry@gmail.com";
+
+        when(userRepository.existsByPhoneNumber(phone)).thenReturn(false);
+        when(userRepository.existsByEmail(email)).thenReturn(false);
+        when(emailService.sendOtpEmail(eq(email), anyString(), eq("REGISTER")))
+                .thenReturn(CompletableFuture.completedFuture(false));
+
+        OtpSendResponse response = otpService.sendOtp(phone, "REGISTER", email);
+
+        assertThat(response).isNotNull();
+        verify(redisTemplate).delete("identity:otp:cooldown:" + phone + ":REGISTER");
     }
 }
 

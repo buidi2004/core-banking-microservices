@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -540,7 +541,9 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
       appBar: AppBar(
         backgroundColor: surfaceBg,
         elevation: 0,
-        leading: GlassBackButton(onTap: () => context.pop()),
+        leading: GlassBackButton(
+          onTap: () => safePopOrGo(context, fallback: '/promotions'),
+        ),
         title: Text(
           theme.title,
           style: const TextStyle(

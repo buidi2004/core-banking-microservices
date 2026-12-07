@@ -161,29 +161,53 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
   Future<void> _loadKycAndProfile() async {
     const storage = AppSecureStorage.instance;
     try {
-      // 1. Đọc dữ liệu đã xác thực từ Chip NFC / OCR trong Local Secure Storage trước
-      final savedName = await AppSecureStorage.safeRead(storage, key: AppConstants.keyFullName);
-      final savedCitizenId = await AppSecureStorage.safeRead(storage, key: AppConstants.keyCitizenId);
-      final savedOldId = await AppSecureStorage.safeRead(storage, key: AppConstants.keyOldIdNumber);
-      final savedDob = await AppSecureStorage.safeRead(storage, key: AppConstants.keyDateOfBirth);
-      final savedGender = await AppSecureStorage.safeRead(storage, key: AppConstants.keyGender);
-      final savedNationality = await AppSecureStorage.safeRead(storage, key: AppConstants.keyNationality);
-      final savedEthnicity = await AppSecureStorage.safeRead(storage, key: AppConstants.keyEthnicity);
-      final savedReligion = await AppSecureStorage.safeRead(storage, key: AppConstants.keyReligion);
-      final savedOrigin = await AppSecureStorage.safeRead(storage, key: AppConstants.keyPlaceOfOrigin);
-      final savedResidence = await AppSecureStorage.safeRead(storage, key: AppConstants.keyPlaceOfResidence);
-      final savedPersonalId = await AppSecureStorage.safeRead(storage, key: AppConstants.keyPersonalIdentification);
-      final savedExpiry = await AppSecureStorage.safeRead(storage, key: AppConstants.keyExpiryDate);
-      final savedIssueDate = await AppSecureStorage.safeRead(storage, key: AppConstants.keyIssueDate);
-      final savedAuthority = await AppSecureStorage.safeRead(storage, key: AppConstants.keyIssuingAuthority);
-      final savedAddress = await AppSecureStorage.safeRead(storage, key: AppConstants.keyAddress);
-      final savedFather = await AppSecureStorage.safeRead(storage, key: AppConstants.keyFatherName);
-      final savedMother = await AppSecureStorage.safeRead(storage, key: AppConstants.keyMotherName);
-      final savedSpouse = await AppSecureStorage.safeRead(storage, key: AppConstants.keySpouseName);
-      final savedMrzJson = await AppSecureStorage.safeRead(storage, key: AppConstants.keyMrzRawLines);
-      final savedChipReadAt = await AppSecureStorage.safeRead(storage, key: AppConstants.keyChipReadAt);
-      final savedDgs = await AppSecureStorage.safeRead(storage, key: AppConstants.keyDataGroupsRead);
-      final savedPhotoB64 = await AppSecureStorage.safeRead(storage, key: AppConstants.keyChipPhotoBase64);
+      // 1. Đọc song song dữ liệu đã xác thực từ Chip NFC / OCR trong Local Secure Storage trước
+      final local = await AppSecureStorage.safeReadMany(storage, const [
+        AppConstants.keyFullName,
+        AppConstants.keyCitizenId,
+        AppConstants.keyOldIdNumber,
+        AppConstants.keyDateOfBirth,
+        AppConstants.keyGender,
+        AppConstants.keyNationality,
+        AppConstants.keyEthnicity,
+        AppConstants.keyReligion,
+        AppConstants.keyPlaceOfOrigin,
+        AppConstants.keyPlaceOfResidence,
+        AppConstants.keyPersonalIdentification,
+        AppConstants.keyExpiryDate,
+        AppConstants.keyIssueDate,
+        AppConstants.keyIssuingAuthority,
+        AppConstants.keyAddress,
+        AppConstants.keyFatherName,
+        AppConstants.keyMotherName,
+        AppConstants.keySpouseName,
+        AppConstants.keyMrzRawLines,
+        AppConstants.keyChipReadAt,
+        AppConstants.keyDataGroupsRead,
+        AppConstants.keyChipPhotoBase64,
+      ]);
+      final savedName = local[AppConstants.keyFullName];
+      final savedCitizenId = local[AppConstants.keyCitizenId];
+      final savedOldId = local[AppConstants.keyOldIdNumber];
+      final savedDob = local[AppConstants.keyDateOfBirth];
+      final savedGender = local[AppConstants.keyGender];
+      final savedNationality = local[AppConstants.keyNationality];
+      final savedEthnicity = local[AppConstants.keyEthnicity];
+      final savedReligion = local[AppConstants.keyReligion];
+      final savedOrigin = local[AppConstants.keyPlaceOfOrigin];
+      final savedResidence = local[AppConstants.keyPlaceOfResidence];
+      final savedPersonalId = local[AppConstants.keyPersonalIdentification];
+      final savedExpiry = local[AppConstants.keyExpiryDate];
+      final savedIssueDate = local[AppConstants.keyIssueDate];
+      final savedAuthority = local[AppConstants.keyIssuingAuthority];
+      final savedAddress = local[AppConstants.keyAddress];
+      final savedFather = local[AppConstants.keyFatherName];
+      final savedMother = local[AppConstants.keyMotherName];
+      final savedSpouse = local[AppConstants.keySpouseName];
+      final savedMrzJson = local[AppConstants.keyMrzRawLines];
+      final savedChipReadAt = local[AppConstants.keyChipReadAt];
+      final savedDgs = local[AppConstants.keyDataGroupsRead];
+      final savedPhotoB64 = local[AppConstants.keyChipPhotoBase64];
 
       Uint8List? localPhoto;
       if (savedPhotoB64 != null && savedPhotoB64.isNotEmpty) {
@@ -234,13 +258,18 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
           if (savedChipReadAt != null && savedChipReadAt.isNotEmpty) _chipReadAt = savedChipReadAt;
           if (savedDgs != null && savedDgs.isNotEmpty) _dataGroupsRead = savedDgs;
           if (localPhoto != null) _chipPhotoBytes = localPhoto;
+          if (_fullName.isNotEmpty || _idNumber.isNotEmpty || _chipPhotoBytes != null) {
+            _loading = false;
+          }
         });
       }
 
       // 2. Tải thông tin từ Backend Identity Service
       final profileDs = ProfileRemoteDataSource();
       final results = await Future.wait([
-        profileDs.getKycStatus().catchError((_) => <String, dynamic>{}),
+        profileDs
+            .getKycStatus(includeChipPhoto: _chipPhotoBytes == null)
+            .catchError((_) => <String, dynamic>{}),
         profileDs.getMe().catchError((_) => <String, dynamic>{}),
       ]);
 

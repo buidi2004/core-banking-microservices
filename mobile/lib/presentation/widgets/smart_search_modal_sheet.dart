@@ -493,9 +493,11 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
                   borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pop(context);
-              context.push('/scan-qr');
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) {
+                Navigator.pop(context);
+                context.push('/scan-qr');
+              }
             },
             child: const Text('Mở máy quét trực tiếp'),
           ),
@@ -676,10 +678,12 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
                             borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () {
-                        Navigator.pop(sheetCtx);
-                        Navigator.pop(context);
-                        final uri = data.buildTransferUri();
-                        context.push(uri.toString());
+                        if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                        if (mounted) {
+                          Navigator.pop(context);
+                          final uri = data.buildTransferUri();
+                          context.push(uri.toString());
+                        }
                       },
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,

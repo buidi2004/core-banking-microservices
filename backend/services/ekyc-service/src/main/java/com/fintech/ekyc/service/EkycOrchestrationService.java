@@ -560,6 +560,11 @@ public class EkycOrchestrationService {
 
     @Transactional(readOnly = true)
     public KycResponse getKycStatus(String userId) {
+        return getKycStatus(userId, true);
+    }
+
+    @Transactional(readOnly = true)
+    public KycResponse getKycStatus(String userId, boolean includeChipPhoto) {
         EkycApplicationEntity app = applicationRepository.findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
         if (app == null) {
             return KycResponse.builder()
@@ -572,7 +577,7 @@ public class EkycOrchestrationService {
                 || "VERIFIED".equalsIgnoreCase(app.getVerificationStatus())
                 ? "VERIFIED"
                 : "UNVERIFIED";
-        return toKycResponseWithChip(app, tier);
+        return includeChipPhoto ? toKycResponseWithChip(app, tier) : mapToResponse(app, tier);
     }
 
     @Transactional(readOnly = true)

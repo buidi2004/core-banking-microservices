@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/app_theme_notifier.dart';
+import 'package:sen_hong_bank/presentation/widgets/theme_mesh_background.dart';
 
 /// Bộ chuyển trang chuẩn Apple Fintech (Apple Fluid Deceleration + Spatial Parallax):
 /// - Màn hình mới trượt vào mượt mà trên nền ảnh kính đồng nhất, không đè chữ/glass 2 màn lúc trượt
@@ -60,16 +62,30 @@ class _TransitionGlassBacking extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: Image.asset(
-        'assets/images/glass_background_pattern.png',
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        cacheWidth: 720,
-        errorBuilder: (_, __, ___) =>
-            const ColoredBox(color: Color(0xFFE0E2E1)),
-      ),
+    return ValueListenableBuilder<AppThemeState>(
+      valueListenable: AppThemeNotifier.themeNotifier,
+      builder: (context, themeState, _) {
+        if (themeState.useMeshBackground) {
+          return RepaintBoundary(
+            child: ThemeMeshBackground(
+              forceMesh: true,
+              colorsOverride: themeState.tokens.meshColors,
+              animate: false,
+            ),
+          );
+        }
+        return RepaintBoundary(
+          child: Image.asset(
+            'assets/images/glass_background_pattern.png',
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            cacheWidth: 720,
+            errorBuilder: (_, __, ___) =>
+                const ColoredBox(color: Color(0xFFE0E2E1)),
+          ),
+        );
+      },
     );
   }
 }
@@ -295,6 +311,7 @@ class _CachedModalTransition extends StatefulWidget {
     required this.scaleBegin,
     required this.curve,
     required this.useFade,
+    this.useGlassBacking = false,
     required this.child,
   });
 
@@ -303,6 +320,7 @@ class _CachedModalTransition extends StatefulWidget {
   final double scaleBegin;
   final Curve curve;
   final bool useFade;
+  final bool useGlassBacking;
   final Widget child;
 
   @override
@@ -315,11 +333,32 @@ class _CachedModalTransitionState extends State<_CachedModalTransition> {
   Animation<Offset>? _slide;
   Animation<double>? _scale;
   Animation<double>? _fade;
+  final ValueNotifier<bool> _animatingNotifier = ValueNotifier<bool>(false);
+
+  bool _statusIsActive(AnimationStatus status) =>
+      status == AnimationStatus.forward || status == AnimationStatus.reverse;
+
+  void _onStatusChanged(AnimationStatus status) {
+    final active = _statusIsActive(status);
+    if (active != _animatingNotifier.value && mounted) {
+      _animatingNotifier.value = active;
+    }
+  }
+
+  void _attachStatusListener() {
+    widget.animation.addStatusListener(_onStatusChanged);
+    _animatingNotifier.value = _statusIsActive(widget.animation.status);
+  }
+
+  void _detachStatusListener([_CachedModalTransition? target]) {
+    (target ?? widget).animation.removeStatusListener(_onStatusChanged);
+  }
 
   @override
   void initState() {
     super.initState();
     _ensureAnimations();
+    _attachStatusListener();
   }
 
   void _ensureAnimations() {
@@ -356,7 +395,9 @@ class _CachedModalTransitionState extends State<_CachedModalTransition> {
         widget.slideBegin != oldWidget.slideBegin ||
         widget.scaleBegin != oldWidget.scaleBegin ||
         widget.curve != oldWidget.curve) {
+      _detachStatusListener(oldWidget);
       _disposeCurves();
+      _attachStatusListener();
     }
     _ensureAnimations();
   }
@@ -370,7 +411,9 @@ class _CachedModalTransitionState extends State<_CachedModalTransition> {
 
   @override
   void dispose() {
+    _detachStatusListener();
     _disposeCurves();
+    _animatingNotifier.dispose();
     super.dispose();
   }
 
@@ -381,9 +424,28 @@ class _CachedModalTransitionState extends State<_CachedModalTransition> {
     }
     _ensureAnimations();
 
+    final Widget surface = widget.useGlassBacking
+        ? Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Positioned.fill(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _animatingNotifier,
+                  builder: (context, isAnimating, child) =>
+                      isAnimating ? child! : const SizedBox.shrink(),
+                  child: const IgnorePointer(
+                    child: _TransitionGlassBacking(),
+                  ),
+                ),
+              ),
+              RepaintBoundary(child: widget.child),
+            ],
+          )
+        : RepaintBoundary(child: widget.child);
+
     Widget result = ScaleTransition(
       scale: _scale!,
-      child: RepaintBoundary(child: widget.child),
+      child: surface,
     );
     if (widget.slideBegin != Offset.zero) {
       result = SlideTransition(
@@ -614,6 +676,7 @@ abstract final class AppPageTransitions {
     required Widget child,
     required LocalKey key,
     Duration duration = const Duration(milliseconds: 320),
+    bool useGlassBacking = false,
   }) {
     if (_useNativeIosPage) {
       return CupertinoPage<T>(key: key, child: child);
@@ -630,6 +693,7 @@ abstract final class AppPageTransitions {
           scaleBegin: 0.96,
           curve: fluidCurve,
           useFade: false,
+          useGlassBacking: useGlassBacking,
           child: child,
         );
       },
@@ -657,6 +721,7 @@ abstract final class AppPageTransitions {
           scaleBegin: 0.94,
           curve: AppPageTransitions.fluidCurve,
           useFade: true,
+          useGlassBacking: true,
           child: child,
         );
       },

@@ -1,10 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/fx_remittance_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
@@ -332,7 +332,7 @@ class _InternationalTransferScreenState
                             );
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (!mounted) return;
-                            context.pop();
+                            safePopOrGo(context);
                             final mt103 = (transfer['mt103Ref'] ?? '').toString();
                             final txStatus = (transfer['status'] ?? '').toString().toUpperCase();
                             final isHold = txStatus == 'COMPLIANCE_HOLD';
@@ -414,7 +414,7 @@ class _InternationalTransferScreenState
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: GlassBackButton(onTap: () => context.pop()),
+        leading: GlassBackButton(onTap: () => safePopOrGo(context)),
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),

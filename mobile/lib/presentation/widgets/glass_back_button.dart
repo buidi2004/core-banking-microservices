@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/apple_hig_tokens.dart';
+import '../../core/utils/navigation_utils.dart';
 
 /// Chất liệu kính Apple Glass.clear trùng khớp với track của GlassTabBar.bottom
 /// ở shell (preset ios26Light: bỏ frost, tint hợp trực tiếp không luminance
@@ -86,6 +88,17 @@ class GlassBackButton extends StatelessWidget {
               onPressed: onTap ??
                   () {
                     AppHaptics.light();
+                    final router = GoRouter.maybeOf(context);
+                    if (router != null && !router.canPop()) {
+                      final path = resolveTopRouteUri(router).path;
+                      if (path != '/' &&
+                          path != '/splash' &&
+                          !path.startsWith('/auth/login')) {
+                        router.go(
+                            path.startsWith('/auth/') ? '/auth/login' : '/');
+                        return;
+                      }
+                    }
                     Navigator.of(context).maybePop();
                   },
             ),

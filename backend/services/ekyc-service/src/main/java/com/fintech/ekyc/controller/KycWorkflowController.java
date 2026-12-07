@@ -39,7 +39,8 @@ public class KycWorkflowController {
             @RequestHeader("X-User-Id") String userId,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
             @RequestHeader(value = "X-User-Roles", required = false) String userRoles,
-            @RequestParam(value = "ownerId", required = false) String ownerId) {
+            @RequestParam(value = "ownerId", required = false) String ownerId,
+            @RequestParam(value = "includeChipPhoto", required = false) Boolean includeChipPhoto) {
         String effectiveUserId = userId;
         if (ownerId != null && !ownerId.isBlank()) {
             if (!isStaffViewer(userRole, userRoles)) {
@@ -47,7 +48,10 @@ public class KycWorkflowController {
             }
             effectiveUserId = ownerId.trim();
         }
-        return ResponseEntity.ok(ApiResponse.ok(orchestrationService.getKycStatus(effectiveUserId)));
+        KycResponse response = Boolean.FALSE.equals(includeChipPhoto)
+                ? orchestrationService.getKycStatus(effectiveUserId, false)
+                : orchestrationService.getKycStatus(effectiveUserId);
+        return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
     @GetMapping("/images/{imageType}")

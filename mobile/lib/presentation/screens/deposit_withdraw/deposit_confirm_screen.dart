@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
@@ -133,7 +134,7 @@ class _DepositConfirmScreenState extends State<DepositConfirmScreen> {
         flexibleSpace: const AppBarSeamFade(),
         actions: [
           TextButton(
-            onPressed: () => context.pop(),
+            onPressed: () => safePopOrGo(context, fallback: '/deposit'),
             child: const Text('Hủy',
                 style: TextStyle(
                     color: AppColors.errorText, fontWeight: FontWeight.bold)),

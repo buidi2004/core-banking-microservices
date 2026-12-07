@@ -44,8 +44,11 @@ public class KycController {
 
     @GetMapping("/status")
     public ResponseEntity<ApiResponse<KycResponse>> getKycStatus(
-            @RequestHeader(value = "X-User-Id") String userId) {
-        KycResponse response = kycService.getKycStatus(userId);
+            @RequestHeader(value = "X-User-Id") String userId,
+            @RequestParam(value = "includeChipPhoto", required = false) Boolean includeChipPhoto) {
+        KycResponse response = Boolean.FALSE.equals(includeChipPhoto)
+                ? kycService.getKycStatus(userId, false)
+                : kycService.getKycStatus(userId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

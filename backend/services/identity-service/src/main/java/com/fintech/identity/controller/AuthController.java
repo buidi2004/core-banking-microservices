@@ -66,9 +66,12 @@ public class AuthController {
         String mail = (request != null && request.getEmail() != null) ? request.getEmail() : email;
         String purp = (request != null && request.getPurpose() != null) ? request.getPurpose() : purpose;
         if ((phone == null || phone.isBlank()) && headerUserId != null && !headerUserId.isBlank()) {
-            phone = userRepository.findById(headerUserId).map(com.fintech.identity.domain.entity.UserEntity::getPhoneNumber).orElse(null);
-            if (mail == null) {
-                mail = userRepository.findById(headerUserId).map(com.fintech.identity.domain.entity.UserEntity::getEmail).orElse(null);
+            var user = userRepository.findById(headerUserId).orElse(null);
+            if (user != null) {
+                phone = user.getPhoneNumber();
+                if (mail == null) {
+                    mail = user.getEmail();
+                }
             }
         }
         if (phone == null || phone.isBlank()) {

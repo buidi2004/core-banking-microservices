@@ -1,8 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/lifestyle_vas_remote_datasource.dart';
 
@@ -178,7 +178,7 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (!mounted) return;
-                          context.pop();
+                          safePopOrGo(context);
                           final orderCode = (res['orderCode'] ?? '').toString();
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -244,7 +244,7 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: GlassBackButton(onTap: () => context.pop()),
+        leading: GlassBackButton(onTap: () => safePopOrGo(context)),
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),

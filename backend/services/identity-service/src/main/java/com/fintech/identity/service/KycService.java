@@ -82,6 +82,11 @@ public class KycService {
 
     @Transactional(readOnly = true)
     public KycResponse getKycStatus(String userId) {
+        return getKycStatus(userId, true);
+    }
+
+    @Transactional(readOnly = true)
+    public KycResponse getKycStatus(String userId, boolean includeChipPhoto) {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng với ID: " + userId));
 
@@ -97,7 +102,9 @@ public class KycService {
         }
 
         KycResponse response = mapToResponse(kyc, user.getKycTier());
-        kycImageRepository.findById(userId).ifPresent(img -> response.setChipPhotoBase64(img.getChipPhotoB64()));
+        if (includeChipPhoto) {
+            kycImageRepository.findById(userId).ifPresent(img -> response.setChipPhotoBase64(img.getChipPhotoB64()));
+        }
         return response;
     }
 

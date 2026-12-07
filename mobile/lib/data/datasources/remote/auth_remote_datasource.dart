@@ -9,6 +9,7 @@ import '../../../core/network/realtime_notification_service.dart';
 import '../../../core/storage/app_secure_storage.dart';
 import '../auth_local_datasource.dart';
 import 'api_response.dart';
+import 'profile_remote_datasource.dart';
 
 class AuthRemoteDataSource {
   final Dio _dio;
@@ -35,6 +36,7 @@ class AuthRemoteDataSource {
     // Không chặn login để gọi tuần tự /users/me & /wallets/me vì HomeScreen sẽ tải song song ngay sau khi điều hướng.
     final fullName = data['fullName'] as String?;
     final local = _local;
+    ProfileRemoteDataSource.invalidateCache();
     if (local != null) {
       await Future.wait([
         local.saveTokens(accessToken: accessToken, refreshToken: refreshToken),
@@ -65,6 +67,7 @@ class AuthRemoteDataSource {
     if (json['success'] != true) throw apiException(json);
 
     final data = json['data'] as Map<String, dynamic>?;
+    ProfileRemoteDataSource.invalidateCache();
     if (data != null) {
       final accessToken = (data['accessToken'] ?? data['token']) as String?;
       final refreshToken = data['refreshToken'] as String?;
@@ -136,6 +139,7 @@ class AuthRemoteDataSource {
     } catch (_) {}
 
     await _local?.clearTokens();
+    ProfileRemoteDataSource.invalidateCache();
     unawaited(_remoteLogoutCleanup(token, deviceId: deviceId));
   }
 
@@ -190,6 +194,7 @@ class AuthRemoteDataSource {
     } finally {
       // 3. Luôn luôn xóa token và thông tin cục bộ
       await _local?.clearTokens();
+      ProfileRemoteDataSource.invalidateCache();
     }
   }
 

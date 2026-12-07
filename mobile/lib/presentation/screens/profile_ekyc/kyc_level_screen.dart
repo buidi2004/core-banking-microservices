@@ -36,11 +36,22 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
 
   Future<void> _loadLimits() async {
     try {
-      final wallet = await WalletRemoteDataSource().getMyWallet();
-      Map<String, dynamic>? kycData;
-      try {
-        kycData = await ProfileRemoteDataSource().getKycStatus();
-      } catch (_) {}
+      final cachedKyc = ProfileRemoteDataSource.cachedKycStatusSync;
+      if (cachedKyc != null && mounted) {
+        final cachedStatus = cachedKyc['verificationStatus'] as String? ?? 'NOT_SUBMITTED';
+        if (cachedStatus != _kycStatus) {
+          setState(() => _kycStatus = cachedStatus);
+        }
+      }
+      final results = await Future.wait<Object?>([
+        WalletRemoteDataSource().getMyWallet(),
+        ProfileRemoteDataSource()
+            .getKycStatus()
+            .then<Map<String, dynamic>?>((v) => v)
+            .catchError((_) => null),
+      ]);
+      final wallet = results[0] as dynamic;
+      final kycData = results[1] as Map<String, dynamic>?;
 
       if (!mounted) return;
       final kycStatus = kycData?['verificationStatus'] as String? ?? 'NOT_SUBMITTED';

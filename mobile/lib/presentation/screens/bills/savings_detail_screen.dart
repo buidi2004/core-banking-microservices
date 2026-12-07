@@ -1,9 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
@@ -400,7 +400,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                       behavior: SnackBarBehavior.floating,
                     ),
                   );
-                  context.pop();
+                  safePopOrGo(context, fallback: '/bills/savings');
                 }
               } catch (e) {
                 if (mounted) {
@@ -714,7 +714,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
             iconColor: Colors.white,
             onTap: () {
               HapticFeedback.lightImpact();
-              context.pop();
+              safePopOrGo(context, fallback: '/bills/savings');
             },
           ),
           const SizedBox(width: 14),

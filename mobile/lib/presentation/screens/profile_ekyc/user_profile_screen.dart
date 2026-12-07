@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/cupertino.dart';
@@ -5,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ekyc_sdk/ekyc_sdk.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
@@ -55,136 +55,256 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   final String _branch = 'Hội sở chính - TP. Hồ Chí Minh';
   String _kycStatus = 'Hội Viên Sen V-Gold • eKYC Cấp 2';
 
+  static const List<String> _localStorageKeys = [
+    AppConstants.keyPhoneNumber,
+    AppConstants.keyFullName,
+    AppConstants.keyDateOfBirth,
+    AppConstants.keyCitizenId,
+    AppConstants.keyAvatarUrl,
+    AppConstants.keyUserId,
+    'profile_email',
+    'profile_alias',
+    'profile_created_at',
+    'profile_kyc_status',
+    'profile_vat_company',
+    'profile_vat_tax_code',
+    'profile_vat_address',
+    'profile_vat_enabled',
+    'profile_pdf_protect',
+  ];
+
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    _hydrateFromRamCacheSync();
+    unawaited(_loadProfile());
   }
 
-  Future<void> _loadProfile() async {
-    try {
-      const storage = AppSecureStorage.instance;
-      final savedPhone = await AppSecureStorage.safeRead(storage,
-          key: AppConstants.keyPhoneNumber);
-      final savedName = await AppSecureStorage.safeRead(storage,
-          key: AppConstants.keyFullName);
-      final savedDob = await AppSecureStorage.safeRead(storage,
-          key: AppConstants.keyDateOfBirth);
-      final savedCccd = await AppSecureStorage.safeRead(storage,
-          key: AppConstants.keyCitizenId);
-      final vatComp =
-          await AppSecureStorage.safeRead(storage, key: 'profile_vat_company');
-      final vatTax =
-          await AppSecureStorage.safeRead(storage, key: 'profile_vat_tax_code');
-      final vatAddr =
-          await AppSecureStorage.safeRead(storage, key: 'profile_vat_address');
-      final vatActive =
-          await AppSecureStorage.safeRead(storage, key: 'profile_vat_enabled');
-      final pdfPass =
-          await AppSecureStorage.safeRead(storage, key: 'profile_pdf_protect');
+  void _hydrateFromRamCacheSync() {
+    final syncMap = <String, String?>{
+      for (final k in _localStorageKeys) k: AppSecureStorage.readCached(k),
+    };
+    final hasLocalData = _applyLocalCacheValues(syncMap);
 
-      if (mounted) {
-        if (savedPhone != null && savedPhone.isNotEmpty) {
-          _phoneCtrl.text = savedPhone;
-        }
-        if (savedName != null && savedName.isNotEmpty) {
-          _nameCtrl.text = savedName;
-        }
-        if (savedDob != null && savedDob.isNotEmpty) {
-          _dobCtrl.text = savedDob;
-        }
-        if (savedCccd != null && savedCccd.isNotEmpty) {
-          _cid = savedCccd;
-        }
-        if (vatComp != null && vatComp.isNotEmpty) {
-          _companyNameCtrl.text = vatComp;
-        }
-        if (vatTax != null && vatTax.isNotEmpty) _taxCodeCtrl.text = vatTax;
-        if (vatAddr != null && vatAddr.isNotEmpty) {
-          _invoiceAddressCtrl.text = vatAddr;
-        }
-        if (vatActive != null) _vatInvoiceEnabled = vatActive == 'true';
-        if (pdfPass != null) _protectPdfWithPassword = pdfPass == 'true';
+    if (widget.profileDataSource == null) {
+      final cachedMe = ProfileRemoteDataSource.cachedMeSync;
+      if (cachedMe != null) {
+        _applyProfileData(cachedMe, updateGlobalAvatar: false);
+        _loading = false;
+      }
+      final cachedKyc = ProfileRemoteDataSource.cachedKycStatusSync;
+      if (cachedKyc != null) {
+        _applyKycData(cachedKyc);
+      }
+    }
+
+    if (hasLocalData) {
+      _loading = false;
+    }
+  }
+
+  bool _applyLocalCacheValues(Map<String, String?> local) {
+    final savedPhone = local[AppConstants.keyPhoneNumber];
+    final savedName = local[AppConstants.keyFullName];
+    final savedDob = local[AppConstants.keyDateOfBirth];
+    final savedCccd = local[AppConstants.keyCitizenId];
+    final savedAvatar = local[AppConstants.keyAvatarUrl];
+    final savedUserId = local[AppConstants.keyUserId];
+    final savedEmail = local['profile_email'];
+    final savedAlias = local['profile_alias'];
+    final savedCreated = local['profile_created_at'];
+    final savedKycStatus = local['profile_kyc_status'];
+    final vatComp = local['profile_vat_company'];
+    final vatTax = local['profile_vat_tax_code'];
+    final vatAddr = local['profile_vat_address'];
+    final vatActive = local['profile_vat_enabled'];
+    final pdfPass = local['profile_pdf_protect'];
+
+    if (!_isEditing) {
+      if (savedPhone != null && savedPhone.isNotEmpty) {
+        _phoneCtrl.text = savedPhone;
+      }
+      if (savedName != null && savedName.isNotEmpty) {
+        _nameCtrl.text = savedName;
+      }
+      if (savedDob != null && savedDob.isNotEmpty) {
+        _dobCtrl.text = savedDob;
+      }
+      if (savedEmail != null && savedEmail.isNotEmpty) {
+        _emailCtrl.text = savedEmail;
+      }
+      if (savedAlias != null && savedAlias.isNotEmpty) {
+        _aliasCtrl.text = savedAlias;
+      }
+      if (vatComp != null && vatComp.isNotEmpty) {
+        _companyNameCtrl.text = vatComp;
+      }
+      if (vatTax != null && vatTax.isNotEmpty) {
+        _taxCodeCtrl.text = vatTax;
+      }
+      if (vatAddr != null && vatAddr.isNotEmpty) {
+        _invoiceAddressCtrl.text = vatAddr;
+      }
+      if (vatActive != null) _vatInvoiceEnabled = vatActive == 'true';
+      if (pdfPass != null) _protectPdfWithPassword = pdfPass == 'true';
+    }
+
+    if (savedCccd != null && savedCccd.isNotEmpty) {
+      _cid = savedCccd;
+    } else if (_cid.isEmpty && savedUserId != null && savedUserId.isNotEmpty) {
+      _cid = savedUserId;
+    }
+    if ((_avatarUrl == null || _avatarUrl!.isEmpty) &&
+        savedAvatar != null &&
+        savedAvatar.isNotEmpty) {
+      _avatarUrl = savedAvatar;
+    }
+    if (_createdAt.isEmpty && savedCreated != null && savedCreated.isNotEmpty) {
+      _createdAt = _formatCreatedDate(savedCreated);
+    }
+    if (savedKycStatus != null && savedKycStatus.isNotEmpty) {
+      _kycStatus = savedKycStatus;
+    }
+
+    return (savedName != null && savedName.isNotEmpty) ||
+        (savedPhone != null && savedPhone.isNotEmpty);
+  }
+
+  String _formatCreatedDate(String rawCreated) {
+    final trimmed = rawCreated.trim();
+    if (trimmed.isEmpty) return '';
+    try {
+      final dt = DateTime.tryParse(trimmed)?.toLocal();
+      if (dt != null) {
+        return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+      }
+    } catch (_) {}
+    return trimmed;
+  }
+
+  void _applyProfileData(
+    Map<String, dynamic> profile, {
+    bool updateGlobalAvatar = true,
+  }) {
+    final avUrl = (profile['avatarUrl'] as String? ?? '').trim();
+    if (updateGlobalAvatar &&
+        avUrl.isNotEmpty &&
+        avUrl != UserAvatarNotifier.avatarNotifier.value) {
+      UserAvatarNotifier.update(avUrl);
+    }
+
+    if (!_isEditing) {
+      final fName = profile['fullName'] as String? ?? '';
+      if (fName.isNotEmpty) {
+        _nameCtrl.text = fName;
       }
 
-      final profile = await _profileDs.getMe();
-      if (!mounted) return;
-      final avUrl = profile['avatarUrl'] as String? ?? '';
-      UserAvatarNotifier.update(avUrl);
+      final pEmail = profile['email'] as String? ?? '';
+      if (pEmail.isNotEmpty) _emailCtrl.text = pEmail;
 
-      final kyc = await _profileDs.getKycStatus();
-      if (kyc != null && mounted) {
-        final status = kyc['verificationStatus'] as String? ??
-            kyc['status'] as String? ??
-            'VERIFIED';
-        final level = kyc['currentKycTier'] ?? kyc['level'] ?? 2;
+      String pDob =
+          profile['dob'] as String? ?? profile['dateOfBirth'] as String? ?? '';
+      if (pDob.contains('-')) {
+        final parts = pDob.split('T')[0].split('-');
+        if (parts.length == 3) {
+          pDob = '${parts[2]}/${parts[1]}/${parts[0]}';
+        }
+      }
+      if (pDob.isNotEmpty) {
+        _dobCtrl.text = pDob;
+      }
+
+      final pPhone = profile['phoneNumber'] as String? ?? '';
+      if (pPhone.isNotEmpty) _phoneCtrl.text = pPhone;
+      final pAlias = profile['accountAlias'] as String? ?? '';
+      if (pAlias.isNotEmpty) _aliasCtrl.text = pAlias;
+    }
+
+    final idCard = profile['identityCardNumber'] as String? ??
+        profile['idNumber'] as String? ??
+        profile['documentNumber'] as String?;
+    if (idCard != null && idCard.isNotEmpty) {
+      _cid = idCard;
+    } else if (_cid.isEmpty) {
+      _cid = (profile['id'] ?? profile['userId'] ?? '').toString();
+    }
+
+    final rawCreated = (profile['createdAt'] ?? '').toString();
+    if (rawCreated.isNotEmpty) {
+      _createdAt = _formatCreatedDate(rawCreated);
+    }
+
+    if (avUrl.isNotEmpty) {
+      _avatarUrl = avUrl;
+    } else if (_avatarUrl != null && _avatarUrl!.isEmpty) {
+      _avatarUrl = null;
+    }
+  }
+
+  bool _applyKycData(Map<String, dynamic> kyc) {
+    final status = kyc['verificationStatus'] as String? ??
+        kyc['status'] as String? ??
+        'VERIFIED';
+    final level = kyc['currentKycTier'] ?? kyc['level'] ?? 2;
+    final nextStatus = 'Hội Viên Sen V-Gold • eKYC $level ($status)';
+    if (nextStatus != _kycStatus) {
+      _kycStatus = nextStatus;
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _loadProfile({bool forceRefresh = false}) async {
+    try {
+      const storage = AppSecureStorage.instance;
+      final local = await AppSecureStorage.safeReadMany(storage, _localStorageKeys);
+      if (!mounted) return;
+
+      final hasLocalData = _applyLocalCacheValues(local);
+      if (hasLocalData && _loading) {
         setState(() {
-          _kycStatus = 'Hội Viên Sen V-Gold • eKYC $level ($status)';
+          _error = null;
+          _loading = false;
         });
       }
 
+      // Gọi song song getMe & getKycStatus (không chờ tuần tự; bỏ chipPhotoBase64 nặng).
+      final profileFuture = _profileDs.getMe(forceRefresh: forceRefresh);
+      final kycFuture = _profileDs
+          .getKycStatus(includeChipPhoto: false, forceRefresh: forceRefresh)
+          .then<Map<String, dynamic>?>((v) => v)
+          .catchError((_) => null);
+
+      final profile = await profileFuture;
+      if (!mounted) return;
+
       setState(() {
-        final fName = profile['fullName'] as String? ?? '';
-        if (fName.isNotEmpty) {
-          _nameCtrl.text = fName;
-        } else if (savedName != null && savedName.isNotEmpty && _nameCtrl.text.isEmpty) {
-          _nameCtrl.text = savedName;
-        }
-
-        final pEmail = profile['email'] as String? ?? '';
-        if (pEmail.isNotEmpty) _emailCtrl.text = pEmail;
-
-        String pDob = profile['dob'] as String? ??
-            profile['dateOfBirth'] as String? ??
-            '';
-        if (pDob.contains('-')) {
-          final parts = pDob.split('T')[0].split('-');
-          if (parts.length == 3) {
-            pDob = '${parts[2]}/${parts[1]}/${parts[0]}';
-          }
-        }
-        if (pDob.isNotEmpty) {
-          _dobCtrl.text = pDob;
-        } else if (savedDob != null && savedDob.isNotEmpty && _dobCtrl.text.isEmpty) {
-          _dobCtrl.text = savedDob;
-        }
-
-        final pPhone = profile['phoneNumber'] as String? ?? '';
-        if (pPhone.isNotEmpty) _phoneCtrl.text = pPhone;
-        final pAlias = profile['accountAlias'] as String? ?? '';
-        if (pAlias.isNotEmpty) _aliasCtrl.text = pAlias;
-
-        final idCard = profile['identityCardNumber'] as String? ??
-            profile['idNumber'] as String? ??
-            profile['documentNumber'] as String?;
-        if (idCard != null && idCard.isNotEmpty) {
-          _cid = idCard;
-        } else if (savedCccd != null && savedCccd.isNotEmpty) {
-          _cid = savedCccd;
-        } else {
-          _cid = (profile['id'] ?? profile['userId'] ?? '').toString();
-        }
-        final rawCreated = (profile['createdAt'] ?? '').toString();
-        if (rawCreated.isNotEmpty) {
-          try {
-            final dt = DateTime.tryParse(rawCreated)?.toLocal();
-            if (dt != null) {
-              _createdAt =
-                  '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
-            } else {
-              _createdAt = rawCreated;
-            }
-          } catch (_) {
-            _createdAt = rawCreated;
-          }
-        }
-        _avatarUrl = avUrl;
+        _applyProfileData(profile);
+        _error = null;
         _loading = false;
       });
+
+      final kyc = await kycFuture;
+      if (kyc != null && mounted) {
+        if (_applyKycData(kyc)) {
+          setState(() {});
+          if (widget.profileDataSource == null) {
+            unawaited(AppSecureStorage.safeWrite(
+              storage,
+              key: 'profile_kyc_status',
+              value: _kycStatus,
+            ));
+          }
+        }
+      }
     } catch (error) {
       if (mounted) {
+        final hasVisibleData =
+            _nameCtrl.text.isNotEmpty || _phoneCtrl.text.isNotEmpty;
         setState(() {
-          _error = extractErrorMessage(error);
+          if (!hasVisibleData) {
+            _error = extractErrorMessage(error);
+          }
           _loading = false;
         });
       }
@@ -219,17 +339,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       }
 
       const storage = AppSecureStorage.instance;
-      await AppSecureStorage.safeWrite(storage,
-          key: 'profile_vat_company', value: _companyNameCtrl.text.trim());
-      await AppSecureStorage.safeWrite(storage,
-          key: 'profile_vat_tax_code', value: _taxCodeCtrl.text.trim());
-      await AppSecureStorage.safeWrite(storage,
-          key: 'profile_vat_address', value: _invoiceAddressCtrl.text.trim());
-      await AppSecureStorage.safeWrite(storage,
-          key: 'profile_vat_enabled', value: _vatInvoiceEnabled.toString());
-      await AppSecureStorage.safeWrite(storage,
-          key: 'profile_pdf_protect',
-          value: _protectPdfWithPassword.toString());
+      await AppSecureStorage.safeWriteBatch(storage, {
+        'profile_vat_company': _companyNameCtrl.text.trim(),
+        'profile_vat_tax_code': _taxCodeCtrl.text.trim(),
+        'profile_vat_address': _invoiceAddressCtrl.text.trim(),
+        'profile_vat_enabled': _vatInvoiceEnabled.toString(),
+        'profile_pdf_protect': _protectPdfWithPassword.toString(),
+      });
 
       if (!mounted) return;
       setState(() => _isEditing = false);
@@ -592,8 +708,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             TextButton(
               onPressed: () {
                 HapticFeedback.lightImpact();
-                _loadProfile();
                 setState(() => _isEditing = false);
+                _loadProfile(forceRefresh: true);
               },
               child: const Text('Hủy',
                   style: TextStyle(
@@ -650,77 +766,131 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                 foregroundColor: SenThemeTokens.of(context)
                                     .resolvedElevatedFg,
                               ),
-                              onPressed: _loadProfile,
+                              onPressed: () => _loadProfile(forceRefresh: true),
                               child: const Text('Thử lại')),
                         ],
                       ),
                     ),
                   )
-                : SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
-                    child: AdaptiveLiquidGlassLayer(
-                      quality: GlassQuality.premium,
-                      settings: kGlassGroupedFormMaterial,
-                      blendAmount: 0.0,
-                      child: Column(
-                        children: [
-                        // Apple ID Hero Profile Header
-                        _buildAppleIdHeader(context),
-                        const SizedBox(height: 16),
-
-                        // Subtle Liquid Glass Account Metadata Card
-                        _buildMetadataCard(),
-                        const SizedBox(height: 18),
-
-                        // Inset Group 1: Thông tin cá nhân & Liên hệ
-                        _buildSectionHeader('THÔNG TIN LIÊN HỆ & ĐỊNH DANH'),
-                        _buildContactInfoCard(),
-                        const SizedBox(height: 18),
-
-                        // Inset Group 2: Cài đặt Hóa đơn VAT & Doanh nghiệp (Gom từ EmailSettingsScreen)
-                        _buildSectionHeader('HÓA ĐƠN VAT & DOANH NGHIỆP'),
-                        _buildVatInvoicingCard(),
-                        const SizedBox(height: 18),
-
-                        // Inset Group 3: Định danh CCCD & Hạn mức eKYC
-                        _buildSectionHeader('ĐỊNH DANH & HẠN MỨC GIAO DỊCH'),
-                        _buildIdentityNavigationCard(context),
-                        const SizedBox(height: 18),
-
-                        // Inset Group 4: Quyền riêng tư theo Nghị định 13
-                        _buildSectionHeader('QUYỀN RIÊNG TƯ & DỮ LIỆU CÁ NHÂN'),
-                        _buildPrivacyCard(),
-                        const SizedBox(height: 24),
-
-                        if (_isEditing) ...[
-                          SizedBox(
-                            width: double.infinity,
-                            height: 48,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: SenThemeTokens.of(context)
-                                    .resolvedElevatedBg,
-                                foregroundColor: SenThemeTokens.of(context)
-                                    .resolvedElevatedFg,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14)),
-                              ),
-                              onPressed: _isSaving ? null : _saveProfile,
-                              icon: const Icon(LucideIcons.check, size: 18),
-                              label: const Text('Lưu Thay Đổi Hồ Sơ',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.bold)),
-                            ),
+                : RefreshIndicator(
+                    onRefresh: () => _loadProfile(forceRefresh: true),
+                    color: SenThemeTokens.of(context).brandPrimary,
+                    child: CustomScrollView(
+                      cacheExtent: 240,
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
+                          sliver: SliverList.builder(
+                            itemCount: _isEditing ? 7 : 6,
+                            itemBuilder: (context, index) =>
+                                _buildProfileSectionAt(context, index),
                           ),
-                          const SizedBox(height: 20),
-                        ],
+                        ),
                       ],
                     ),
-                    ),
                   ),
+      ),
+    );
+  }
+
+  Widget _buildProfileSectionAt(BuildContext context, int index) {
+    return switch (index) {
+      0 => Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: RepaintBoundary(child: _buildAppleIdHeader(context)),
+        ),
+      1 => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: _buildMetadataCard(),
+        ),
+      2 => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            children: [
+              _buildSectionHeader('THÔNG TIN LIÊN HỆ & ĐỊNH DANH'),
+              _buildContactInfoCard(),
+            ],
+          ),
+        ),
+      3 => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            children: [
+              _buildSectionHeader('HÓA ĐƠN VAT & DOANH NGHIỆP'),
+              _buildVatInvoicingCard(),
+            ],
+          ),
+        ),
+      4 => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            children: [
+              _buildSectionHeader('ĐỊNH DANH & HẠN MỨC GIAO DỊCH'),
+              _buildIdentityNavigationCard(context),
+            ],
+          ),
+        ),
+      5 => Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: Column(
+            children: [
+              _buildSectionHeader('QUYỀN RIÊNG TƯ & DỮ LIỆU CÁ NHÂN'),
+              _buildPrivacyCard(),
+            ],
+          ),
+        ),
+      _ => Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: _isSaving ? null : _saveProfile,
+              icon: const Icon(LucideIcons.check, size: 18),
+              label: const Text('Lưu Thay Đổi Hồ Sơ',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ),
+    };
+  }
+
+  /// Vỏ card ngọc trai bán trong suốt tĩnh (0 BackdropFilter / 0 fragment shader /
+  /// 0 GPU geometry capture) bọc RepaintBoundary để mở màn tức thì và cuộn mượt 60-120fps.
+  Widget _buildProfileCardSurface({
+    required Widget child,
+    EdgeInsetsGeometry padding = EdgeInsets.zero,
+  }) {
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xDCFBFBFF),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: Colors.black.withValues(alpha: 0.06),
+            width: 0.6,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: padding,
+            child: child,
+          ),
+        ),
       ),
     );
   }
@@ -752,11 +922,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return Center(
       child: Column(
         children: [
-          Stack(
-            children: [
               UserAvatarWidget(
                 radius: 46,
-                avatarUrl: _avatarUrl,
+                avatarUrl: (_avatarUrl != null && _avatarUrl!.isNotEmpty)
+                    ? _avatarUrl
+                    : null,
                 localFile: _localAvatarFile,
                 isLoading: _isUploadingAvatar,
                 borderColor: SenThemeTokens.of(context).brandPrimary,
@@ -764,8 +934,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 onCameraTap: _showAvatarActionSheet,
                 onTap: _showAvatarActionSheet,
               ),
-            ],
-          ),
           const SizedBox(height: 12),
           Text(
             displayName,
@@ -777,14 +945,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                _aliasCtrl.text.isNotEmpty
-                    ? 'STK: $phone • Alias: ${_aliasCtrl.text}'
-                    : 'STK: $phone',
-                style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondaryLight),
+              Flexible(
+                child: Text(
+                  _aliasCtrl.text.isNotEmpty
+                      ? 'STK: $phone • Alias: ${_aliasCtrl.text}'
+                      : 'STK: $phone',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondaryLight),
+                ),
               ),
               const SizedBox(width: 6),
               InkWell(
@@ -827,12 +999,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   const Icon(LucideIcons.badgeCheck,
                       color: AppColors.emeraldGreen, size: 14),
                   const SizedBox(width: 5),
-                  Text(
-                    _kycStatus,
-                    style: const TextStyle(
-                        color: AppColors.emeraldGreen,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold),
+                  Flexible(
+                    child: Text(
+                      _kycStatus,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: AppColors.emeraldGreen,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold),
+                    ),
                   ),
                   const SizedBox(width: 4),
                   const Icon(LucideIcons.chevronRight,
@@ -847,24 +1023,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildMetadataCard() {
-    return GlassCard(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(
-          children: [
-            _buildMetaRow('Mã định danh chủ ví (CID)',
-                _cid.isNotEmpty ? 'SHB-$_cid' : 'SHB-88996688'),
-            const Divider(height: 12, color: AppColors.dividerLight),
-            _buildMetaRow('Ngày kích hoạt tài khoản',
-                _createdAt.isNotEmpty ? _createdAt : '01/01/2026'),
-            const Divider(height: 12, color: AppColors.dividerLight),
-            _buildMetaRow('Chi nhánh quản lý', _branch),
-            const Divider(height: 12, color: AppColors.dividerLight),
-            _buildMetaRow(
-                'Trạng thái tài khoản', 'Hoạt động bình thường (Active)',
-                isHighlight: true),
-          ],
-        ),
+    return _buildProfileCardSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        children: [
+          _buildMetaRow('Mã định danh chủ ví (CID)',
+              _cid.isNotEmpty ? 'SHB-$_cid' : 'SHB-88996688'),
+          const Divider(height: 12, color: AppColors.dividerLight),
+          _buildMetaRow('Ngày kích hoạt tài khoản',
+              _createdAt.isNotEmpty ? _createdAt : '01/01/2026'),
+          const Divider(height: 12, color: AppColors.dividerLight),
+          _buildMetaRow('Chi nhánh quản lý', _branch),
+          const Divider(height: 12, color: AppColors.dividerLight),
+          _buildMetaRow(
+              'Trạng thái tài khoản', 'Hoạt động bình thường (Active)',
+              isHighlight: true),
+        ],
       ),
     );
   }
@@ -916,11 +1090,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildContactInfoCard() {
-    return GlassCard(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          children: [
+    return _buildProfileCardSurface(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        children: [
             _buildField(
               label: 'Họ và tên (theo CCCD)',
               ctrl: _nameCtrl,
@@ -963,17 +1136,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ),
           ],
         ),
-      ),
     );
   }
 
   Widget _buildVatInvoicingCard() {
-    return GlassCard(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return _buildProfileCardSurface(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
             Row(
               children: [
                 Container(
@@ -1078,7 +1249,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ],
           ],
         ),
-      ),
     );
   }
 
@@ -1132,7 +1302,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       },
     ];
 
-    return GlassCard(
+    return _buildProfileCardSurface(
       child: Column(
         children: navItems.asMap().entries.map((entry) {
           final idx = entry.key;
@@ -1198,42 +1368,39 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildPrivacyCard() {
-    return GlassCard(
-      child: Material(
-        type: MaterialType.transparency,
-        child: ListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          onTap: _exportPersonalData,
-          leading: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color:
-                  SenThemeTokens.of(context).brandPrimary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: SenThemeTokens.of(context)
-                      .brandPrimary
-                      .withValues(alpha: 0.14)),
-            ),
-            child: Icon(LucideIcons.download,
-                color: SenThemeTokens.of(context).brandPrimaryText, size: 18),
+    return _buildProfileCardSurface(
+      child: ListTile(
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        onTap: _exportPersonalData,
+        leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color:
+                SenThemeTokens.of(context).brandPrimary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+                color: SenThemeTokens.of(context)
+                    .brandPrimary
+                    .withValues(alpha: 0.14)),
           ),
-          title: const Text(
-            'Quyền bảo vệ dữ liệu (Nghị định 13/2023)',
-            style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: AppColors.textPrimaryLight),
-          ),
-          subtitle: const Text(
-            'Yêu cầu bản sao trích xuất dữ liệu cá nhân có ký số',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
-          ),
-          trailing: const Icon(LucideIcons.chevronRight,
-              color: AppColors.textMutedLight, size: 16),
+          child: Icon(LucideIcons.download,
+              color: SenThemeTokens.of(context).brandPrimaryText, size: 18),
         ),
+        title: const Text(
+          'Quyền bảo vệ dữ liệu (Nghị định 13/2023)',
+          style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              color: AppColors.textPrimaryLight),
+        ),
+        subtitle: const Text(
+          'Yêu cầu bản sao trích xuất dữ liệu cá nhân có ký số',
+          style: TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
+        ),
+        trailing: const Icon(LucideIcons.chevronRight,
+            color: AppColors.textMutedLight, size: 16),
       ),
     );
   }

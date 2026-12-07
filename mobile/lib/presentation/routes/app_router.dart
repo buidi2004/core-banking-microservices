@@ -98,6 +98,7 @@ import '../screens/more/referral_screen.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/storage/app_secure_storage.dart';
 import '../../core/storage/app_session.dart';
+import '../../core/utils/navigation_utils.dart';
 import '../screens/support/help_center_screen.dart';
 import '../screens/support/live_chat_screen.dart';
 import '../screens/splash/splash_screen.dart';
@@ -106,9 +107,12 @@ import '../widgets/animated_branch_container.dart';
 final GlobalKey<NavigatorState> _rootNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'root');
 
+final RootTransitionObserver rootTransitionObserver = RootTransitionObserver();
+
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
   initialLocation: '/splash',
+  observers: [rootTransitionObserver],
   redirect: (BuildContext context, GoRouterState state) {
     final path = state.uri.toString();
 
@@ -458,6 +462,7 @@ final GoRouter appRouter = GoRouter(
       name: 'my-qr',
       pageBuilder: (context, state) => AppPageTransitions.modalSlideUp(
         key: state.pageKey,
+        useGlassBacking: true,
         child: const MyQRScreen(),
       ),
     ),
@@ -888,9 +893,11 @@ final GoRouter appRouter = GoRouter(
       name: 'search',
       redirect: (context, state) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          showSmartSearchModalSheet(context);
+          if (context.mounted) {
+            showSmartSearchModalSheet(context);
+          }
         });
-        return '/home';
+        return '/';
       },
     ),
     GoRoute(

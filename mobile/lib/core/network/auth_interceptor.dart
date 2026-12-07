@@ -8,6 +8,7 @@ import '../constants/app_constants.dart';
 import '../constants/api_constants.dart';
 import '../storage/app_secure_storage.dart';
 import '../theme/app_colors.dart';
+import '../utils/navigation_utils.dart';
 import '../../presentation/routes/app_router.dart';
 
 class AuthInterceptor extends Interceptor {
@@ -288,7 +289,7 @@ class AuthInterceptor extends Interceptor {
         return;
       }
 
-      final currentLoc = appRouter.routerDelegate.currentConfiguration.uri.toString();
+      final currentLoc = resolveTopRouteUri(appRouter).toString();
 
       // Tuyệt đối KHÔNG hiển thị popup nếu:
       // 1. Đang ở màn hình khởi động Splash (/splash)

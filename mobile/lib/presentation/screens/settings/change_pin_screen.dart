@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/constants/backend_capabilities.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
@@ -165,7 +166,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
           backgroundColor: AppColors.success,
         ),
       );
-      context.pop();
+      safePopOrGo(context, fallback: '/settings/security');
     } catch (e) {
       if (!mounted) return;
       HapticFeedback.vibrate();

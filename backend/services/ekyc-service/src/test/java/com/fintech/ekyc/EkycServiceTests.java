@@ -329,6 +329,32 @@ class EkycServiceTests {
                 orchestrationService.reviewKyc(submitted.getId(), "APPROVED", null, "mgr-1", "127.0.0.1"));
     }
 
+    @Test
+    void getKycStatusWithIncludeChipPhotoFalse_skipsChipPhotoBase64() {
+        String userId = "user-kyc-status-fast";
+        String dummyB64 = Base64.getEncoder().encodeToString("chip-bytes".getBytes(StandardCharsets.UTF_8));
+        storagePort.putObject(userId + "/sess-1/chip.jpg", Base64.getDecoder().decode(dummyB64), "image/jpeg");
+
+        var entity = com.fintech.ekyc.domain.entity.EkycApplicationEntity.builder()
+                .id("app-fast-1")
+                .userId(userId)
+                .documentType("CHIP_ID_CARD")
+                .documentNumber("079095123456")
+                .frontImageUrl("/api/v1/kyc/images/front")
+                .faceImageUrl("/api/v1/kyc/images/selfie")
+                .chipObjectKey(userId + "/sess-1/chip.jpg")
+                .verificationStatus("APPROVED")
+                .build();
+        applicationRepository.save(entity);
+
+        var slim = orchestrationService.getKycStatus(userId, false);
+        assertEquals("APPROVED", slim.getVerificationStatus());
+        assertNull(slim.getChipPhotoBase64());
+
+        var full = orchestrationService.getKycStatus(userId, true);
+        assertEquals(dummyB64, full.getChipPhotoBase64());
+    }
+
     private HybridPayloadRequest encryptPayload(String sessionId, String nonce, Map<String, Object> payload) throws Exception {
         byte[] aesKey = new byte[32];
         byte[] gcmNonce = new byte[12];

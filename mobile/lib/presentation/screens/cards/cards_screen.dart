@@ -13,6 +13,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
+import 'package:sen_hong_bank/presentation/widgets/smart_search_modal_sheet.dart';
 
 class CardsScreen extends StatefulWidget {
   const CardsScreen({super.key});
@@ -1404,7 +1405,7 @@ class _CardsScreenState extends State<CardsScreen> {
                 button: true,
                 label: 'Tìm kiếm và menu',
                 child: GestureDetector(
-                  onTap: () => context.push('/search'),
+                  onTap: () => showSmartSearchModalSheet(context),
                   child: const Icon(
                     Icons.menu_rounded,
                     size: 26,

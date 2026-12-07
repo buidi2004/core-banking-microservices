@@ -30,6 +30,8 @@ import java.util.Map;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -250,5 +252,26 @@ class EkycControllersTest {
                         .header("X-User-Id", "user-123")
                         .header("X-User-Role", "ROLE_USER"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void kycStatusWithIncludeChipPhotoFalseSkipsChipFetch() throws Exception {
+        when(orchestrationService.getKycStatus("user-fast", false))
+                .thenReturn(KycResponse.builder()
+                        .id("kyc-fast")
+                        .userId("user-fast")
+                        .verificationStatus("APPROVED")
+                        .currentKycTier("VERIFIED")
+                        .build());
+
+        mockMvc.perform(get("/api/v1/kyc/status")
+                        .header("X-User-Id", "user-fast")
+                        .param("includeChipPhoto", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.verificationStatus").value("APPROVED"))
+                .andExpect(jsonPath("$.data.chipPhotoBase64").doesNotExist());
+
+        verify(orchestrationService).getKycStatus("user-fast", false);
+        verify(orchestrationService, never()).getKycStatus("user-fast");
     }
 }

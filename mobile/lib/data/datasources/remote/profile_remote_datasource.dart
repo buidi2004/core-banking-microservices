@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -12,27 +13,97 @@ class ProfileRemoteDataSource {
   final Dio _dio;
   final FlutterSecureStorage _storage;
 
+  static const Duration _cacheTtl = Duration(seconds: 60);
   static Future<Map<String, dynamic>>? _getMeInFlight;
+  static Map<String, dynamic>? _meCache;
+  static DateTime? _meCacheAt;
+  static String? _meCacheTokenSig;
+
+  static Future<Map<String, dynamic>?>? _getKycStatusInFlight;
+  static bool _getKycStatusInFlightIncludeChip = false;
+  static Map<String, dynamic>? _kycCache;
+  static DateTime? _kycCacheAt;
+  static String? _kycCacheTokenSig;
+  static bool _kycCacheIncludeChip = false;
 
   ProfileRemoteDataSource({Dio? dio, FlutterSecureStorage? storage})
       : _dio = dio ?? DioClient().dio,
         _storage = storage ?? AppSecureStorage.instance;
 
-  Future<Map<String, dynamic>> getMe() async {
-    final useCoalescing = identical(_dio, DioClient.sharedDio) &&
-        identical(_storage, AppSecureStorage.instance);
-    if (useCoalescing && _getMeInFlight != null) {
-      return await _getMeInFlight!;
+  static String _currentTokenSig() {
+    final token = AppSecureStorage.readCached(AppConstants.keyAccessToken);
+    if (token == null || token.isEmpty) return '';
+    return token.length > 24 ? token.substring(token.length - 24) : token;
+  }
+
+  static bool _isCacheFresh(DateTime? cachedAt, String? cachedTokenSig) {
+    if (cachedAt == null) return false;
+    if (cachedTokenSig != _currentTokenSig()) return false;
+    return DateTime.now().difference(cachedAt) < _cacheTtl;
+  }
+
+  /// Đọc đồng bộ hồ sơ đã cache trong RAM nếu còn hạn (0ms cho Frame 0).
+  static Map<String, dynamic>? get cachedMeSync {
+    final cached = _meCache;
+    if (cached != null && _isCacheFresh(_meCacheAt, _meCacheTokenSig)) {
+      return Map<String, dynamic>.from(cached);
+    }
+    return null;
+  }
+
+  /// Đọc đồng bộ trạng thái eKYC đã cache trong RAM nếu còn hạn (0ms cho Frame 0).
+  static Map<String, dynamic>? get cachedKycStatusSync {
+    final cached = _kycCache;
+    if (cached != null && _isCacheFresh(_kycCacheAt, _kycCacheTokenSig)) {
+      return Map<String, dynamic>.from(cached);
+    }
+    return null;
+  }
+
+  static void invalidateCache() {
+    _getMeInFlight = null;
+    _meCache = null;
+    _meCacheAt = null;
+    _meCacheTokenSig = null;
+    _getKycStatusInFlight = null;
+    _getKycStatusInFlightIncludeChip = false;
+    _kycCache = null;
+    _kycCacheAt = null;
+    _kycCacheTokenSig = null;
+    _kycCacheIncludeChip = false;
+  }
+
+  bool get _useSharedCache =>
+      identical(_dio, DioClient.sharedDio) &&
+      identical(_storage, AppSecureStorage.instance);
+
+  Future<Map<String, dynamic>> getMe({bool forceRefresh = false}) async {
+    final useSharedCache = _useSharedCache;
+    if (useSharedCache && !forceRefresh) {
+      final cached = cachedMeSync;
+      if (cached != null) {
+        return cached;
+      }
+      final inFlight = _getMeInFlight;
+      if (inFlight != null) {
+        return Map<String, dynamic>.from(await inFlight);
+      }
     }
 
     final future = _fetchMe();
-    if (!useCoalescing) {
+    if (!useSharedCache) {
       return await future;
     }
 
     _getMeInFlight = future;
     try {
-      return await future;
+      final result = await future;
+      if (identical(_getMeInFlight, future)) {
+        _meCache = Map<String, dynamic>.from(result);
+        _meCacheAt = DateTime.now();
+        _meCacheTokenSig = _currentTokenSig();
+      }
+      return Map<String, dynamic>.from(result);
     } finally {
       if (identical(_getMeInFlight, future)) {
         _getMeInFlight = null;
@@ -43,9 +114,11 @@ class ProfileRemoteDataSource {
   Future<Map<String, dynamic>> _fetchMe() async {
     final response = await _dio.get(ApiConstants.userMe);
     final map = _map(response.data);
+    final isSharedStorage = identical(_storage, AppSecureStorage.instance);
+    final writeBatch = <String, String>{};
 
-    // Backend /users/me không trả về trường phoneNumber.
-    // Lấy phoneNumber từ secure storage hoặc payload của JWT access token.
+    // Backend /users/me có thể không trả về phoneNumber tùy cấu hình.
+    // Lấy phoneNumber từ cache/secure storage hoặc payload của JWT access token.
     if (map['phoneNumber'] == null || (map['phoneNumber'] as String).isEmpty) {
       final savedPhone = await AppSecureStorage.safeRead(_storage, key: AppConstants.keyPhoneNumber);
       if (savedPhone != null && savedPhone.isNotEmpty) {
@@ -56,9 +129,14 @@ class ProfileRemoteDataSource {
           final phoneFromJwt = _extractPhoneFromJwt(token);
           if (phoneFromJwt != null && phoneFromJwt.isNotEmpty) {
             map['phoneNumber'] = phoneFromJwt;
-            await AppSecureStorage.safeWrite(_storage, key: AppConstants.keyPhoneNumber, value: phoneFromJwt);
+            writeBatch[AppConstants.keyPhoneNumber] = phoneFromJwt;
           }
         }
+      }
+    } else if (isSharedStorage) {
+      final serverPhone = map['phoneNumber'] as String;
+      if (serverPhone != AppSecureStorage.readCached(AppConstants.keyPhoneNumber)) {
+        writeBatch[AppConstants.keyPhoneNumber] = serverPhone;
       }
     }
 
@@ -66,12 +144,42 @@ class ProfileRemoteDataSource {
     final fullName = DisplayNameSanitizer.clean(rawFullName);
     if (fullName.isNotEmpty) {
       map['fullName'] = fullName;
-      await AppSecureStorage.safeWrite(_storage, key: AppConstants.keyFullName, value: fullName);
+      if (!isSharedStorage ||
+          fullName != AppSecureStorage.readCached(AppConstants.keyFullName)) {
+        writeBatch[AppConstants.keyFullName] = fullName;
+      }
     }
 
     final avatarUrl = map['avatarUrl'] as String?;
-    if (avatarUrl != null && avatarUrl.isNotEmpty) {
-      await AppSecureStorage.safeWrite(_storage, key: AppConstants.keyAvatarUrl, value: avatarUrl);
+    if (avatarUrl != null &&
+        avatarUrl.isNotEmpty &&
+        (!isSharedStorage ||
+            avatarUrl != AppSecureStorage.readCached(AppConstants.keyAvatarUrl))) {
+      writeBatch[AppConstants.keyAvatarUrl] = avatarUrl;
+    }
+
+    if (isSharedStorage) {
+      final email = (map['email'] as String?)?.trim() ?? '';
+      if (email.isNotEmpty && email != AppSecureStorage.readCached('profile_email')) {
+        writeBatch['profile_email'] = email;
+      }
+      final alias = (map['accountAlias'] as String?)?.trim() ?? '';
+      if (alias.isNotEmpty && alias != AppSecureStorage.readCached('profile_alias')) {
+        writeBatch['profile_alias'] = alias;
+      }
+      final createdAt = (map['createdAt'] ?? '').toString().trim();
+      if (createdAt.isNotEmpty &&
+          createdAt != AppSecureStorage.readCached('profile_created_at')) {
+        writeBatch['profile_created_at'] = createdAt;
+      }
+    }
+
+    if (writeBatch.isNotEmpty) {
+      if (isSharedStorage) {
+        unawaited(AppSecureStorage.safeWriteBatch(_storage, writeBatch));
+      } else {
+        await AppSecureStorage.safeWriteBatch(_storage, writeBatch);
+      }
     }
     return map;
   }
@@ -121,7 +229,25 @@ class ProfileRemoteDataSource {
     }
 
     final response = await _dio.put(ApiConstants.userProfile, data: body);
-    return _map(response.data);
+    final updated = _map(response.data);
+    if (_useSharedCache) {
+      _meCache = Map<String, dynamic>.from(updated);
+      _meCacheAt = DateTime.now();
+      _meCacheTokenSig = _currentTokenSig();
+      final batch = <String, String>{};
+      final cleanName = DisplayNameSanitizer.clean(updated['fullName'] as String?);
+      if (cleanName.isNotEmpty) {
+        batch[AppConstants.keyFullName] = cleanName;
+      }
+      final updatedEmail = (updated['email'] as String?)?.trim() ?? '';
+      if (updatedEmail.isNotEmpty) {
+        batch['profile_email'] = updatedEmail;
+      }
+      if (batch.isNotEmpty) {
+        unawaited(AppSecureStorage.safeWriteBatch(_storage, batch));
+      }
+    }
+    return updated;
   }
 
   /// Cập nhật avatar: BE không có /users/me/avatar.
@@ -137,9 +263,17 @@ class ProfileRemoteDataSource {
         );
         final map = _map(response.data);
         await AppSecureStorage.safeWrite(_storage, key: AppConstants.keyAvatarUrl, value: avatarUrl);
+        if (_useSharedCache && _meCache != null) {
+          _meCache = Map<String, dynamic>.from(map);
+          _meCacheAt = DateTime.now();
+          _meCacheTokenSig = _currentTokenSig();
+        }
         return map;
       } catch (e) {
         await AppSecureStorage.safeWrite(_storage, key: AppConstants.keyAvatarUrl, value: avatarUrl);
+        if (_useSharedCache && _meCache != null) {
+          _meCache!['avatarUrl'] = avatarUrl;
+        }
         return {};
       }
     }
@@ -147,6 +281,9 @@ class ProfileRemoteDataSource {
     // Nếu avatarUrl là base64 → BACKEND CHƯA HỖ TRỢ UPLOAD ẢNH
     // Không gọi API, trả thông báo nghiệp vụ và lưu ảnh local
     await AppSecureStorage.safeWrite(_storage, key: AppConstants.keyAvatarUrl, value: avatarUrl);
+    if (_useSharedCache && _meCache != null) {
+      _meCache!['avatarUrl'] = avatarUrl;
+    }
     return {'message': 'Backend chưa hỗ trợ upload ảnh'};
   }
 
@@ -154,8 +291,58 @@ class ProfileRemoteDataSource {
     return await AppSecureStorage.safeRead(_storage, key: AppConstants.keyAvatarUrl);
   }
 
-  Future<Map<String, dynamic>?> getKycStatus() async {
-    final response = await _dio.get(ApiConstants.kycStatus);
+  Future<Map<String, dynamic>?> getKycStatus({
+    bool includeChipPhoto = false,
+    bool forceRefresh = false,
+  }) async {
+    final useSharedCache = _useSharedCache;
+    if (useSharedCache && !forceRefresh) {
+      final cached = _kycCache;
+      if (cached != null &&
+          _isCacheFresh(_kycCacheAt, _kycCacheTokenSig) &&
+          (!includeChipPhoto || _kycCacheIncludeChip)) {
+        return Map<String, dynamic>.from(cached);
+      }
+      final inFlight = _getKycStatusInFlight;
+      if (inFlight != null &&
+          (!includeChipPhoto || _getKycStatusInFlightIncludeChip)) {
+        final res = await inFlight;
+        return res != null ? Map<String, dynamic>.from(res) : null;
+      }
+    }
+
+    final future = _fetchKycStatus(includeChipPhoto: includeChipPhoto);
+    if (!useSharedCache) {
+      return await future;
+    }
+
+    _getKycStatusInFlight = future;
+    _getKycStatusInFlightIncludeChip = includeChipPhoto;
+    try {
+      final result = await future;
+      if (identical(_getKycStatusInFlight, future)) {
+        _kycCache = result != null ? Map<String, dynamic>.from(result) : null;
+        _kycCacheAt = DateTime.now();
+        _kycCacheTokenSig = _currentTokenSig();
+        _kycCacheIncludeChip = includeChipPhoto;
+      }
+      return result != null ? Map<String, dynamic>.from(result) : null;
+    } finally {
+      if (identical(_getKycStatusInFlight, future)) {
+        _getKycStatusInFlight = null;
+        _getKycStatusInFlightIncludeChip = false;
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>?> _fetchKycStatus({
+    required bool includeChipPhoto,
+  }) async {
+    final response = await _dio.get(
+      ApiConstants.kycStatus,
+      queryParameters:
+          includeChipPhoto ? null : const {'includeChipPhoto': false},
+    );
     final json = Map<String, dynamic>.from(response.data as Map);
     if (json['success'] != true) throw apiException(json);
     if (json['data'] is Map) {
@@ -166,16 +353,35 @@ class ProfileRemoteDataSource {
 
   Future<Map<String, dynamic>> submitKyc(Map<String, dynamic> payload) async {
     final response = await _dio.post(ApiConstants.kycSubmit, data: payload);
-    return _map(response.data);
+    final res = _map(response.data);
+    if (_useSharedCache) {
+      _kycCache = null;
+      _kycCacheAt = null;
+      _getKycStatusInFlight = null;
+    }
+    return res;
   }
 
   /// Đặt biệt danh tài khoản (Alias / Shop VietQR)
   Future<Map<String, dynamic>> updateAlias(String alias) async {
+    final normalized = alias.trim().toUpperCase();
     final response = await _dio.put(
       ApiConstants.userAlias,
-      queryParameters: {'alias': alias.trim().toUpperCase()},
+      queryParameters: {'alias': normalized},
     );
-    return _map(response.data);
+    final res = _map(response.data);
+    if (_useSharedCache) {
+      if (_meCache != null) {
+        _meCache!['accountAlias'] = normalized;
+        _meCacheAt = DateTime.now();
+      }
+      unawaited(AppSecureStorage.safeWrite(
+        _storage,
+        key: 'profile_alias',
+        value: normalized,
+      ));
+    }
+    return res;
   }
 
   Map<String, dynamic> _map(dynamic raw) {

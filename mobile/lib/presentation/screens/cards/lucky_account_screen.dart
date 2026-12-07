@@ -1,9 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
+import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 
 import '../../widgets/glass_back_button.dart';
@@ -151,7 +151,7 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        leading: GlassBackButton(onTap: () => context.pop()),
+        leading: GlassBackButton(onTap: () => safePopOrGo(context)),
       ),
       body: Column(
         children: [

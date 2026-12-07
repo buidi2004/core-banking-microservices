@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 @Slf4j
 @Service
@@ -115,8 +116,22 @@ public class OtpService {
             throw new IllegalArgumentException("Tài khoản chưa liên kết email hợp lệ. Không thể gửi mã OTP khôi phục.");
         }
 
+        final String resolvedEmail = targetEmail;
         try {
-            emailService.sendOtpEmail(targetEmail, code, resolvedPurpose);
+            CompletableFuture<Boolean> sendFuture = emailService.sendOtpEmail(resolvedEmail, code, resolvedPurpose);
+            if (sendFuture != null) {
+                sendFuture.whenComplete((sent, ex) -> {
+                    if (ex != null || Boolean.FALSE.equals(sent)) {
+                        log.warn("[OtpService] Gửi OTP bất đồng bộ thất bại cho {} — xóa cooldown để cho phép gửi lại",
+                                maskEmail(resolvedEmail));
+                        try {
+                            redisTemplate.delete(cooldownKey);
+                        } catch (Exception redisEx) {
+                            log.warn("[OtpService] Không thể xóa cooldown Redis sau lỗi gửi mail: {}", redisEx.getMessage());
+                        }
+                    }
+                });
+            }
         } catch (Exception e) {
             // Gửi email thất bại → xóa OTP đã lưu, không để mã mồ côi trong Redis
             redisTemplate.delete(key);
@@ -126,7 +141,7 @@ public class OtpService {
         }
 
         String refId = "REF-" + System.currentTimeMillis();
-        log.info("[In-House Core Banking OTP] Sinh mã OTP cho SĐT={}, purpose={}: code={} (Đã bắn email tới {})",
+        log.info("[In-House Core Banking OTP] Sinh mã OTP cho SĐT={}, purpose={}: code={} (Đang gửi email bất đồng bộ tới {})",
                 cleanPhone, resolvedPurpose, code, maskEmail(targetEmail));
 
         return OtpSendResponse.builder()

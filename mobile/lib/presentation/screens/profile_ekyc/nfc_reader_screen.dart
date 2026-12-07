@@ -841,6 +841,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               '${p[2]}-${p[1].padLeft(2, '0')}-${p[0].padLeft(2, '0')}';
         }
       }
+      ProfileRemoteDataSource.invalidateCache();
       ProfileRemoteDataSource()
           .updateMe(
             fullName: data.fullName,

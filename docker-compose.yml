@@ -318,7 +318,7 @@ services:
     ports:
       - "8081:8081"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv4Stack=true -XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
       MALLOC_ARENA_MAX: "2"
       DB_HOST: postgres-identity
       DB_PORT: 5432
