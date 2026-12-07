@@ -26,6 +26,7 @@ import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dar
 import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
+import 'package:sen_hong_bank/presentation/widgets/crimson_aura_background.dart';
 import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
 import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -2167,7 +2168,13 @@ class _LoginBackgroundPickerSheetState
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (preset.assetPath ==
+            if (preset.assetPath == CrimsonAuraBackground.sourceKey)
+              const CrimsonAuraBackground(
+                animate: false,
+                showOrb: true,
+                orbAlignment: Alignment(0.0, -0.35),
+              )
+            else if (preset.assetPath ==
                 LoginBackgroundNotifier.glassLotusAssetPath)
               DecoratedBox(
                 decoration: BoxDecoration(

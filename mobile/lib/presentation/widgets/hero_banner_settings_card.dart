@@ -81,7 +81,7 @@ class HeroBannerSettingsCard extends StatelessWidget {
           onClearCustom: HeroBannerNotifier.clearCustomImage,
           customClearedFeedback: 'Đã xóa ảnh tải lên tùy chỉnh.',
           presetsHeaderIcon: CupertinoIcons.sparkles,
-          presetsHeaderLabel: '12 MẪU HERO SENBANK & VIỆT NAM',
+          presetsHeaderLabel: '13 MẪU HERO SENBANK & VIỆT NAM',
           presets: _presetOptions,
           activeSource: heroState.source,
           defaultPresetId: HeroBannerNotifier.presets.first.id,

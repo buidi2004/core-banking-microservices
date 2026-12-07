@@ -5,6 +5,7 @@ import 'package:sen_hong_bank/core/theme/app_theme.dart';
 import 'package:sen_hong_bank/core/theme/app_theme_notifier.dart';
 import 'package:sen_hong_bank/core/theme/app_theme_presets.dart';
 import 'package:sen_hong_bank/core/theme/hero_banner_notifier.dart';
+import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/config_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/device_management_screen.dart';
@@ -12,6 +13,8 @@ import 'package:sen_hong_bank/presentation/screens/settings/notification_setting
 import 'package:sen_hong_bank/presentation/screens/settings/security_settings_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/balance_card.dart';
+import 'package:sen_hong_bank/presentation/widgets/crimson_aura_background.dart';
+import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
 import 'package:sen_hong_bank/presentation/widgets/hero_banner_settings_card.dart';
 import 'package:sen_hong_bank/presentation/widgets/login_background_settings_card.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
@@ -395,11 +398,11 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('appearance_studio_tab_1')));
     await tester.pumpAndSettle();
-    expect(find.text('12 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+    expect(find.text('13 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('appearance_studio_tab_2')));
     await tester.pumpAndSettle();
-    expect(find.text('12 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
+    expect(find.text('13 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('appearance_studio_tab_0')));
     await tester.pumpAndSettle();
@@ -459,5 +462,85 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Bật Chế độ Tối · Đỏ Huyền Bí cập nhật toàn bộ cụm Cài đặt, GlassBackButton & ThemeMeshBackground không tràn 360px',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await LoginBackgroundNotifier.init();
+
+    await tester.pumpWidget(
+      ValueListenableBuilder<AppThemeState>(
+        valueListenable: AppThemeNotifier.themeNotifier,
+        builder: (context, themeState, _) {
+          return MaterialApp(
+            theme: AppTheme.buildLightTheme(themeState.tokens),
+            darkTheme: AppTheme.buildDarkTheme(themeState.tokens.forDarkMode()),
+            themeMode:
+                themeState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+            home: const Stack(
+              fit: StackFit.expand,
+              children: [
+                ThemeMeshBackground(animate: false),
+                SettingsScreen(),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final darkSwitchFinder = find.byKey(const ValueKey('dark_mode_theme_switch'));
+    await tester.scrollUntilVisible(
+      darkSwitchFinder,
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<CupertinoSwitch>(darkSwitchFinder).value, isFalse);
+
+    await tester.tap(darkSwitchFinder);
+    await tester.pumpAndSettle();
+
+    expect(AppThemeNotifier.themeNotifier.value.isDarkMode, isTrue);
+    expect(find.byKey(const ValueKey('theme_dark_crimson_aura')), findsWidgets);
+    expect(find.byType(CrimsonAuraBackground), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // Kiểm tra các màn hình con Cài đặt ở chế độ Tối trên màn hẹp 360px
+    final darkTokens = AppThemeNotifier.themeNotifier.value.tokens;
+    final subScreens = <Widget>[
+      const SecuritySettingsScreen(),
+      const NotificationSettingsScreen(),
+      const DeviceManagementScreen(),
+      const ConfigScreen(),
+    ];
+    for (final screen in subScreens) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.buildDarkTheme(darkTokens),
+          themeMode: ThemeMode.dark,
+          home: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ThemeMeshBackground(animate: false),
+              screen,
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(GlassBackButton), findsOneWidget);
+    }
+
+    await AppThemeNotifier.setDarkMode(false);
   });
 }

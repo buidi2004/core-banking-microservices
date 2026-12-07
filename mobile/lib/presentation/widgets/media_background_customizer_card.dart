@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/custom_media_image_helper.dart';
 import '../../core/theme/sen_theme_tokens.dart';
+import 'crimson_aura_background.dart';
 import 'sen_action_button.dart';
 
 /// Mô tả chung một mẫu ảnh nền/banner dùng cho bộ tùy biến media dùng lại.
@@ -306,7 +307,7 @@ class _MediaBackgroundCustomizerCardState
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.font(
-                  color: AppColors.textPrimaryLight,
+                  color: tokens.pageTextPrimary,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -316,7 +317,7 @@ class _MediaBackgroundCustomizerCardState
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.font(
-                  color: AppColors.textSecondaryLight,
+                  color: tokens.pageTextSecondary,
                   fontSize: 11.5,
                 ),
               ),
@@ -393,7 +394,7 @@ class _MediaBackgroundCustomizerCardState
   Widget _buildSavedCustomTile(SenThemeTokens tokens) {
     final isActive = widget.isCustomActive;
     return Material(
-      color: isActive ? tokens.buttonSecondaryBg : Colors.white,
+      color: isActive ? tokens.buttonSecondaryBg : tokens.cardElevatedSurface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: () async {
@@ -409,9 +410,7 @@ class _MediaBackgroundCustomizerCardState
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isActive
-                  ? tokens.brandPrimary
-                  : Colors.black.withValues(alpha: 0.08),
+              color: isActive ? tokens.brandPrimary : tokens.cardBorder,
               width: isActive ? 1.5 : 0.7,
             ),
           ),
@@ -438,7 +437,7 @@ class _MediaBackgroundCustomizerCardState
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTheme.font(
-                        color: AppColors.textPrimaryLight,
+                        color: tokens.pageTextPrimary,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
@@ -452,7 +451,7 @@ class _MediaBackgroundCustomizerCardState
                       style: AppTheme.font(
                         color: isActive
                             ? tokens.brandPrimaryText
-                            : AppColors.textSecondaryLight,
+                            : tokens.pageTextSecondary,
                         fontSize: 11.5,
                         fontWeight:
                             isActive ? FontWeight.w600 : FontWeight.w400,
@@ -501,8 +500,8 @@ class _MediaBackgroundCustomizerCardState
   }) {
     return Material(
       color: isSelected
-          ? tokens.buttonSecondaryBg.withValues(alpha: 0.65)
-          : Colors.white,
+          ? tokens.buttonSecondaryBg.withValues(alpha: 0.72)
+          : tokens.cardElevatedSurface,
       borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -511,9 +510,7 @@ class _MediaBackgroundCustomizerCardState
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isSelected
-                  ? tokens.brandPrimary
-                  : Colors.black.withValues(alpha: 0.08),
+              color: isSelected ? tokens.brandPrimary : tokens.cardBorder,
               width: isSelected ? 1.8 : 0.7,
             ),
           ),
@@ -525,12 +522,19 @@ class _MediaBackgroundCustomizerCardState
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.asset(
-                      preset.assetPath,
-                      fit: BoxFit.cover,
-                      alignment: widget.thumbnailAlignment,
-                      cacheWidth: 300,
-                    ),
+                    if (preset.assetPath == CrimsonAuraBackground.sourceKey)
+                      const CrimsonAuraBackground(
+                        animate: false,
+                        showOrb: true,
+                        orbAlignment: Alignment(0.0, -0.05),
+                      )
+                    else
+                      Image.asset(
+                        preset.assetPath,
+                        fit: BoxFit.cover,
+                        alignment: widget.thumbnailAlignment,
+                        cacheWidth: 300,
+                      ),
                     if (isSelected)
                       Positioned(
                         top: 6,
@@ -586,7 +590,7 @@ class _MediaBackgroundCustomizerCardState
                       style: AppTheme.font(
                         color: isSelected
                             ? tokens.brandPrimaryText
-                            : AppColors.textPrimaryLight,
+                            : tokens.pageTextPrimary,
                         fontWeight: FontWeight.w700,
                         fontSize: 12,
                       ),
@@ -597,7 +601,7 @@ class _MediaBackgroundCustomizerCardState
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTheme.font(
-                        color: AppColors.textSecondaryLight,
+                        color: tokens.pageTextSecondary,
                         fontSize: 10.5,
                       ),
                     ),

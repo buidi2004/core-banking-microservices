@@ -11,6 +11,8 @@ class AppTheme {
 
   static final Map<String, ThemeData> _lightThemeCache =
       <String, ThemeData>{};
+  static final Map<String, ThemeData> _darkThemeCache =
+      <String, ThemeData>{};
 
   /// Font bundle cục bộ (assets/fonts + đăng ký trong pubspec.yaml).
   /// Dùng font bundle thay vì google_fonts runtime: offline 100%, không nháy
@@ -364,21 +366,44 @@ class AppTheme {
         );
   }
 
-  static ThemeData get darkTheme {
-    return ThemeData(
+  static ThemeData get darkTheme => buildDarkTheme(SenThemeTokens.darkCrimsonAura);
+
+  /// Dựng [ThemeData] tối OLED (Đỏ Huyền Bí) đồng bộ token toàn app.
+  static ThemeData buildDarkTheme(SenThemeTokens rawTokens) {
+    final tokens = rawTokens.isDark ? rawTokens : rawTokens.forDarkMode();
+    final cacheKey = 'dark:${tokens.presetId}:${tokens.buttonFinish.id}';
+    final cached = _darkThemeCache[cacheKey];
+    if (cached != null && cached.extension<SenThemeTokens>() == tokens) {
+      return cached;
+    }
+
+    final outlinedSide = BorderSide(
+      color: tokens.buttonOutlinedBorder.withValues(alpha: 0.55),
+    );
+    const cardBg = Color(0xE6140F12);
+    const surfaceBg = Color(0xFF140D11);
+    const inputFill = Color(0xFF1E1317);
+
+    final built = ThemeData(
       useMaterial3: true,
       splashFactory: InkRipple.splashFactory,
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: AppColors.bgDark,
-      primaryColor: AppColors.primary,
-      colorScheme: const ColorScheme.dark(
-        primary: AppColors.primary,
-        secondary: AppColors.primaryLight,
-        surface: AppColors.bgSurfaceDark,
-        error: AppColors.error,
+      scaffoldBackgroundColor: Colors.transparent,
+      primaryColor: tokens.brandPrimary,
+      colorScheme: ColorScheme.dark(
+        primary: tokens.brandPrimary,
         onPrimary: Colors.white,
-        onSurface: AppColors.textPrimaryDark,
+        primaryContainer: tokens.buttonSecondaryBg,
+        onPrimaryContainer: tokens.buttonSecondaryFg,
+        secondary: tokens.accentGlow,
+        secondaryContainer: tokens.buttonSecondaryBg,
+        onSecondaryContainer: tokens.buttonSecondaryFg,
+        surface: surfaceBg,
+        onSurface: Colors.white,
+        error: AppColors.error,
+        surfaceTint: Colors.transparent,
       ),
+      extensions: <ThemeExtension<dynamic>>[tokens],
       textTheme: _darkTextTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -387,11 +412,17 @@ class AppTheme {
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
-        iconTheme: const IconThemeData(color: AppColors.textPrimaryDark),
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+        iconTheme: const IconThemeData(color: Colors.white),
         titleTextStyle: font(
-          color: AppColors.textPrimaryDark,
+          color: Colors.white,
           fontSize: 18,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -400,26 +431,200 @@ class AppTheme {
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
-      snackBarTheme: _buildSnackBarTheme(const Color(0xFF1E293B)),
+      snackBarTheme: _buildSnackBarTheme(const Color(0xFF1E1114)),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: tokens.accentGlow,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: tokens.buttonPrimaryBg,
+        foregroundColor: Colors.white,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: tokens.accentGlow,
+        selectionColor: tokens.brandPrimary.withValues(alpha: 0.30),
+        selectionHandleColor: tokens.accentGlow,
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: tokens.accentGlow,
+        thumbColor: tokens.accentGlow,
+        overlayColor: tokens.brandPrimary.withValues(alpha: 0.20),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: Colors.white,
+        unselectedLabelColor: Colors.white70,
+        indicatorColor: tokens.accentGlow,
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return tokens.accentGlow;
+          return Colors.white54;
+        }),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          return Colors.white70;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return tokens.brandPrimary;
+          return Colors.white24;
+        }),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return tokens.buttonPrimaryBg;
+          return null;
+        }),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: const Color(0xFF1E1317),
+        selectedColor: tokens.buttonSecondaryBg,
+        checkmarkColor: Colors.white,
+        side: BorderSide(
+          color: Colors.white.withValues(alpha: 0.14),
+        ),
+        labelStyle: font(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+        secondaryLabelStyle: font(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+      ),
       cardTheme: CardThemeData(
-        color: AppColors.cardDark,
+        color: cardBg,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.cardBorderDark, width: 1),
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: 0.12),
+            width: 0.8,
+          ),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: const Color(0xFF160E12),
+        titleTextStyle: font(
+          color: Colors.white,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+        contentTextStyle: font(
+          color: Colors.white70,
+          fontSize: 14,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Color(0xFF140C10),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: Colors.white.withValues(alpha: 0.12),
+        thickness: 0.8,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: inputFill,
+        hintStyle: font(color: Colors.white54, fontSize: 14),
+        labelStyle: font(color: Colors.white70, fontSize: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tokens.accentGlow, width: 1.5),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryDark,
+          backgroundColor: tokens.buttonFinish == AppButtonFinish.tintedGlass
+              ? tokens.buttonSecondaryBg
+              : tokens.buttonPrimaryBg,
           foregroundColor: Colors.white,
+          disabledBackgroundColor: const Color(0xFF281D22),
+          disabledForegroundColor: Colors.white38,
           minimumSize: const Size(double.infinity, 52),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: tokens.accentGlow.withValues(alpha: 0.45),
+              width: 0.9,
+            ),
+          ),
           elevation: 4,
-          shadowColor: AppColors.bottomBarGlow.withOpacity(0.45),
-          textStyle: const TextStyle(
-              fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 0.3),
+          shadowColor: tokens.brandPrimary.withValues(alpha: 0.45),
+          textStyle: font(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: tokens.buttonPrimaryBg,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: const Color(0xFF281D22),
+          disabledForegroundColor: Colors.white38,
+          minimumSize: const Size(double.infinity, 52),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: font(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tokens.buttonOutlinedFg,
+          side: outlinedSide,
+          minimumSize: const Size(double.infinity, 48),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: font(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: tokens.accentGlow,
+          textStyle: font(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: Colors.white70,
+        titleTextStyle: font(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+        subtitleTextStyle: font(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w400,
+          color: Colors.white70,
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
@@ -433,6 +638,8 @@ class AppTheme {
         },
       ),
     );
+    _darkThemeCache[cacheKey] = built;
+    return built;
   }
 
   static SnackBarThemeData _buildSnackBarTheme(Color backgroundColor) {

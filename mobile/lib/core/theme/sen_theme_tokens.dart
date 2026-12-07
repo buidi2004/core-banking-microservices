@@ -43,6 +43,7 @@ enum AppButtonFinish {
 class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
   final String presetId;
   final AppButtonFinish buttonFinish;
+  final bool isDark;
 
   // Màu thương hiệu & điểm nhấn
   final Color brandPrimary;
@@ -76,6 +77,7 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
   const SenThemeTokens({
     required this.presetId,
     this.buttonFinish = AppButtonFinish.solid,
+    this.isDark = false,
     required this.brandPrimary,
     required this.brandPrimaryDark,
     required this.brandPrimaryLight,
@@ -131,6 +133,88 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
       Color(0xFFEEF6FF),
     ],
   );
+
+  /// Chế độ Tối Đỏ Huyền Bí (Pitch Black OLED + Hào quang đỏ rực theo mẫu).
+  static const SenThemeTokens darkCrimsonAura = SenThemeTokens(
+    presetId: 'vietnam_crimson',
+    buttonFinish: AppButtonFinish.solid,
+    isDark: true,
+    brandPrimary: Color(0xFFEF1622),
+    brandPrimaryDark: Color(0xFFB3000B),
+    brandPrimaryLight: Color(0xFFFF3B47),
+    brandPrimaryText: Color(0xFFFF6B73),
+    accentGlow: Color(0xFFFF4D58),
+    buttonPrimaryBg: Color(0xFFDC1420),
+    buttonPrimaryFg: Colors.white,
+    buttonGradientStart: Color(0xFFE50914),
+    buttonGradientEnd: Color(0xFF9E000A),
+    buttonShadow: Color(0xFFEF1622),
+    buttonSecondaryBg: Color(0xFF2B0D12),
+    buttonSecondaryFg: Color(0xFFFFB3B8),
+    buttonOutlinedBorder: Color(0xFFFF4D58),
+    buttonOutlinedFg: Color(0xFFFF858C),
+    chipSelectedBg: Color(0xFFDC1420),
+    chipSelectedFg: Colors.white,
+    chipSelectedBorder: Color(0xFFFF4D58),
+    balanceCardColors: [
+      Color(0xFF0A0304),
+      Color(0xFF420409),
+      Color(0xFF9E0612),
+      Color(0xFFE50914),
+    ],
+    meshColors: [
+      Color(0xFF020203),
+      Color(0xFF070203),
+      Color(0xFF3A0206),
+      Color(0xFF9E040E),
+    ],
+  );
+
+  /// Token chữ & bề mặt thích ứng sáng/tối thống nhất cho toàn bộ UI.
+  Color get pageTextPrimary => isDark ? Colors.white : const Color(0xFF0F172A);
+  Color get pageTextSecondary =>
+      isDark ? const Color(0xCCFFFFFF) : const Color(0xFF475569);
+  Color get pageTextMuted =>
+      isDark ? const Color(0x99FFFFFF) : const Color(0xFF55657A);
+  Color get cardSurface =>
+      isDark ? const Color(0xE6140F12) : const Color(0xDCFBFBFF);
+  Color get cardElevatedSurface =>
+      isDark ? const Color(0xFF1A1216) : Colors.white;
+  Color get cardBorder => isDark
+      ? Colors.white.withValues(alpha: 0.14)
+      : Colors.black.withValues(alpha: 0.06);
+  Color get subtleDivider =>
+      isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
+  Color get sheetSurface => isDark ? const Color(0xFF140C10) : Colors.white;
+  Color get tileIconPlate =>
+      isDark ? const Color(0xFF211318) : const Color(0xFFF7F9FC);
+  Color get tileIconBorder => isDark
+      ? Colors.white.withValues(alpha: 0.14)
+      : const Color(0xFFE8EDF3);
+
+  /// Chuyển đổi bộ token hiện tại sang phiên bản Chế độ Tối OLED tương ứng.
+  SenThemeTokens forDarkMode() {
+    if (presetId == 'vietnam_crimson' || presetId == 'sen_sapphire') {
+      return darkCrimsonAura.copyWith(
+        presetId: presetId,
+        buttonFinish: buttonFinish,
+      );
+    }
+    return copyWith(
+      isDark: true,
+      brandPrimaryText: Color.lerp(accentGlow, Colors.white, 0.42)!,
+      buttonSecondaryBg: Color.lerp(const Color(0xFF120C10), brandPrimary, 0.24)!,
+      buttonSecondaryFg: Color.lerp(accentGlow, Colors.white, 0.65)!,
+      buttonOutlinedBorder: Color.lerp(accentGlow, Colors.white, 0.25)!,
+      buttonOutlinedFg: Color.lerp(accentGlow, Colors.white, 0.55)!,
+      meshColors: [
+        const Color(0xFF020203),
+        Color.lerp(const Color(0xFF050406), brandPrimaryDark, 0.18)!,
+        Color.lerp(const Color(0xFF0A060A), brandPrimary, 0.36)!,
+        Color.lerp(brandPrimaryDark, accentGlow, 0.30)!,
+      ],
+    );
+  }
 
   /// Truy xuất an toàn từ `BuildContext`; luôn fallback về mặc định nếu
   /// widget test dựng cây rút gọn không qua `AppTheme.buildLightTheme`.
@@ -233,6 +317,7 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
   SenThemeTokens copyWith({
     String? presetId,
     AppButtonFinish? buttonFinish,
+    bool? isDark,
     Color? brandPrimary,
     Color? brandPrimaryDark,
     Color? brandPrimaryLight,
@@ -256,6 +341,7 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
     return SenThemeTokens(
       presetId: presetId ?? this.presetId,
       buttonFinish: buttonFinish ?? this.buttonFinish,
+      isDark: isDark ?? this.isDark,
       brandPrimary: brandPrimary ?? this.brandPrimary,
       brandPrimaryDark: brandPrimaryDark ?? this.brandPrimaryDark,
       brandPrimaryLight: brandPrimaryLight ?? this.brandPrimaryLight,
@@ -285,6 +371,7 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
     return SenThemeTokens(
       presetId: t < 0.5 ? presetId : other.presetId,
       buttonFinish: t < 0.5 ? buttonFinish : other.buttonFinish,
+      isDark: t < 0.5 ? isDark : other.isDark,
       brandPrimary: Color.lerp(brandPrimary, other.brandPrimary, t)!,
       brandPrimaryDark: Color.lerp(brandPrimaryDark, other.brandPrimaryDark, t)!,
       brandPrimaryLight: Color.lerp(brandPrimaryLight, other.brandPrimaryLight, t)!,
@@ -333,6 +420,7 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
     return other is SenThemeTokens &&
         other.presetId == presetId &&
         other.buttonFinish == buttonFinish &&
+        other.isDark == isDark &&
         other.brandPrimary == brandPrimary &&
         other.brandPrimaryDark == brandPrimaryDark &&
         other.brandPrimaryLight == brandPrimaryLight &&
@@ -358,6 +446,7 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
   int get hashCode => Object.hashAll([
         presetId,
         buttonFinish,
+        isDark,
         brandPrimary,
         brandPrimaryDark,
         brandPrimaryLight,

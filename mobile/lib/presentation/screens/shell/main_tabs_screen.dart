@@ -57,13 +57,19 @@ class MainTabsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = SenThemeTokens.of(context);
+    final isDark =
+        tokens.isDark || Theme.of(context).brightness == Brightness.dark;
+    final activeColor = isDark ? tokens.accentGlow : tokens.brandPrimary;
+    final inactiveColor =
+        isDark ? const Color(0xB8FFFFFF) : AppColors.textSecondaryLight;
     // GlassScaffold tự bọc GlassPage, đăng ký nền GlassBackgroundSource, lo
     // z-order và edgeFade — tránh lồng 2 lần GlassPage ở vỏ điều hướng chính.
     return GlassScaffold(
       transitionCornerRadius:
           defaultTargetPlatform == TargetPlatform.iOS ? null : 0.0,
       background: const ThemeMeshBackground(),
-      statusBarStyle: GlassStatusBarStyle.auto,
+      statusBarStyle:
+          isDark ? GlassStatusBarStyle.light : GlassStatusBarStyle.auto,
       extendBody: true,
       body: navigationShell,
       bottomBar: GlassTabBar.bottom(
@@ -71,22 +77,22 @@ class MainTabsScreen extends StatelessWidget {
             GlassTab(
               icon: const Icon(LucideIcons.house),
               label: 'Trang chủ',
-              glowColor: tokens.brandPrimary,
+              glowColor: activeColor,
             ),
             GlassTab(
               icon: const Icon(LucideIcons.creditCard),
               label: 'Thẻ',
-              glowColor: tokens.brandPrimary,
+              glowColor: activeColor,
             ),
             GlassTab(
               icon: _buildGiftIcon(),
               label: 'Ưu đãi',
-              glowColor: tokens.brandPrimary,
+              glowColor: activeColor,
             ),
             GlassTab(
               icon: const Icon(LucideIcons.layoutGrid),
               label: 'Xem thêm',
-              glowColor: tokens.brandPrimary,
+              glowColor: activeColor,
             ),
           ],
           selectedIndex: navigationShell.currentIndex,
@@ -98,36 +104,47 @@ class MainTabsScreen extends StatelessWidget {
           extraButton: GlassTabBarExtraButton(
             icon: AnimatedScanQrIcon(
               size: 30,
-              color: tokens.brandPrimary,
+              color: activeColor,
               repeat: true,
             ),
             label: 'Quét mã QR',
-            iconColor: tokens.brandPrimary,
+            iconColor: activeColor,
             onTap: () => _openQrScanner(context),
           ),
           // Accent thương hiệu theo chủ đề đang chọn; chất liệu kính giữ nguyên
           // preset ios26 của LiquidGlassWidgets.wrap ở main.dart.
-          selectedIconColor: tokens.brandPrimary,
-          unselectedIconColor: AppColors.textSecondaryLight,
-          selectedLabelColor: tokens.brandPrimary,
-          unselectedLabelColor: AppColors.textSecondaryLight,
+          selectedIconColor: activeColor,
+          unselectedIconColor: inactiveColor,
+          selectedLabelColor: activeColor,
+          unselectedLabelColor: inactiveColor,
           // Demo repo dùng activeBlue alpha 0.2 — indicatorColor gán vào
           // glassColor của lens nên alpha quyết định độ đục của kính.
-          indicatorColor: tokens.brandPrimary.withValues(alpha: 0.2),
+          indicatorColor: isDark
+              ? tokens.brandPrimary.withValues(alpha: 0.34)
+              : tokens.brandPrimary.withValues(alpha: 0.2),
           // Kính mờ đục (frosted blur): dùng GlassQuality.minimal + blur 22 + saturation 1.0
           // để giữ BackdropFilter mượt không qua fragment shader/texture copy, kết hợp
           // nền trắng ngọc trai 75% (minimal tôn trọng glassColor.a trực tiếp thay vì giảm
           // còn 12% như shader standard) và giữ MaskingQuality.high để tránh overlap nhãn tab.
           quality: GlassQuality.minimal,
           maskingQuality: MaskingQuality.high,
-          settings: LiquidGlassSettings.ios26Light.copyWith(
-            bodyMode: GlassBodyMode.clear,
-            blur: 22.0,
-            saturation: 1.0,
-            frost: 0,
-            frostOpacity: 0,
-            glassColor: const Color(0xBFFBFBFF),
-          ),
+          settings: isDark
+              ? LiquidGlassSettings.ios26Dark.copyWith(
+                  bodyMode: GlassBodyMode.clear,
+                  blur: 22.0,
+                  saturation: 1.0,
+                  frost: 0,
+                  frostOpacity: 0,
+                  glassColor: const Color(0xCC120C10),
+                )
+              : LiquidGlassSettings.ios26Light.copyWith(
+                  bodyMode: GlassBodyMode.clear,
+                  blur: 22.0,
+                  saturation: 1.0,
+                  frost: 0,
+                  frostOpacity: 0,
+                  glassColor: const Color(0xBFFBFBFF),
+                ),
         ),
     );
   }

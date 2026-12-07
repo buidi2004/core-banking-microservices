@@ -8,7 +8,6 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
 import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
-import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_theme_presets.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
@@ -196,6 +195,9 @@ class _HomeScreenState extends State<HomeScreen>
 
   Color _serviceSurface(Map<String, dynamic> item, SenThemeTokens tokens) {
     final base = item['surface'] as Color? ?? Colors.white;
+    if (tokens.isDark) {
+      return Color.lerp(const Color(0xE0140E11), tokens.buttonSecondaryBg, 0.35)!;
+    }
     if (tokens.presetId == AppThemePresets.defaultPresetId) return base;
     return Color.lerp(base, tokens.buttonSecondaryBg, 0.82)!;
   }
@@ -248,17 +250,22 @@ class _HomeScreenState extends State<HomeScreen>
     double? height,
   }) {
     final tokens = SenThemeTokens.of(context);
-    final isDefaultTheme = tokens.presetId == AppThemePresets.defaultPresetId;
-    final borderColor = isDefaultTheme
-        ? Colors.white.withValues(alpha: 0.95)
-        : Color.lerp(
-            Colors.white,
-            tokens.buttonOutlinedBorder,
-            0.25,
-          )!;
-    final shadowColor = isDefaultTheme
-        ? const Color(0xFF17324D).withValues(alpha: 0.10)
-        : tokens.brandPrimaryDark.withValues(alpha: 0.12);
+    final isDefaultTheme =
+        !tokens.isDark && tokens.presetId == AppThemePresets.defaultPresetId;
+    final borderColor = tokens.isDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : (isDefaultTheme
+            ? Colors.white.withValues(alpha: 0.95)
+            : Color.lerp(
+                Colors.white,
+                tokens.buttonOutlinedBorder,
+                0.25,
+              )!);
+    final shadowColor = tokens.isDark
+        ? tokens.brandPrimary.withValues(alpha: 0.22)
+        : (isDefaultTheme
+            ? const Color(0xFF17324D).withValues(alpha: 0.10)
+            : tokens.brandPrimaryDark.withValues(alpha: 0.12));
 
     // Đặt boxShadow trên Container ngoài thay vì Ink để tránh _RenderInkFeatures
     // cắt vuông shadow (clipRect), đồng thời đồng bộ borderRadius 28 cho Material/InkWell.
@@ -325,7 +332,7 @@ class _HomeScreenState extends State<HomeScreen>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.titleSmall(
-                  color: AppColors.textPrimaryLight,
+                  color: SenThemeTokens.of(context).pageTextPrimary,
                 ).copyWith(fontWeight: FontWeight.w600),
               ),
             ),
@@ -366,7 +373,9 @@ class _HomeScreenState extends State<HomeScreen>
               _serviceLabel(item),
               textAlign: TextAlign.center,
               style: AppTypography.bodySmall(
-                color: const Color(0xFF061F42),
+                color: SenThemeTokens.of(context).isDark
+                    ? Colors.white
+                    : const Color(0xFF061F42),
               ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -410,22 +419,26 @@ class _HomeScreenState extends State<HomeScreen>
                     height: 54,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: isDefaultTheme
-                            ? const Color(0xFFF7F9FC)
-                            : Color.lerp(
-                                const Color(0xFFF7F9FC),
-                                tokens.buttonSecondaryBg,
-                                0.50,
-                              )!,
+                        color: tokens.isDark
+                            ? tokens.tileIconPlate
+                            : (isDefaultTheme
+                                ? const Color(0xFFF7F9FC)
+                                : Color.lerp(
+                                    const Color(0xFFF7F9FC),
+                                    tokens.buttonSecondaryBg,
+                                    0.50,
+                                  )!),
                         borderRadius: BorderRadius.circular(17),
                         border: Border.all(
-                          color: isDefaultTheme
-                              ? const Color(0xFFE8EDF3)
-                              : Color.lerp(
-                                  const Color(0xFFE8EDF3),
-                                  tokens.buttonOutlinedBorder,
-                                  0.24,
-                                )!,
+                          color: tokens.isDark
+                              ? tokens.tileIconBorder
+                              : (isDefaultTheme
+                                  ? const Color(0xFFE8EDF3)
+                                  : Color.lerp(
+                                      const Color(0xFFE8EDF3),
+                                      tokens.buttonOutlinedBorder,
+                                      0.24,
+                                    )!),
                         ),
                       ),
                       child: Padding(
@@ -453,7 +466,9 @@ class _HomeScreenState extends State<HomeScreen>
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.bodySmall(
-                          color: const Color(0xFF1E293B),
+                          color: tokens.isDark
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
                         ).copyWith(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
@@ -484,7 +499,9 @@ class _HomeScreenState extends State<HomeScreen>
                 child: Text(
                   'Mua sắm - Giải trí - Đầu tư',
                   style: AppTypography.titleMedium(
-                    color: const Color(0xFF1E293B),
+                    color: SenThemeTokens.of(context).isDark
+                        ? Colors.white
+                        : const Color(0xFF1E293B),
                   ).copyWith(
                     fontWeight: FontWeight.w700,
                     fontSize: 16,

@@ -627,8 +627,8 @@ class _MoreScreenState extends State<MoreScreen> {
         actions: [
           IconButton(
             tooltip: 'Thông báo',
-            icon: const Icon(LucideIcons.bell,
-                color: AppColors.textPrimaryLight, size: 20),
+            icon: Icon(LucideIcons.bell,
+                color: SenThemeTokens.of(context).pageTextPrimary, size: 20),
             onPressed: () {
               HapticFeedback.selectionClick();
               context.push('/notifications');
@@ -706,11 +706,18 @@ class _MoreScreenState extends State<MoreScreen> {
   }
 
   Widget _buildSearchBar() {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.85),
+        color: tokens.isDark
+            ? tokens.cardSurface
+            : Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(0.5)),
+        border: Border.all(
+          color: tokens.isDark
+              ? tokens.cardBorder
+              : Colors.white.withOpacity(0.5),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -722,9 +729,9 @@ class _MoreScreenState extends State<MoreScreen> {
       child: CupertinoSearchTextField(
         controller: _searchCtrl,
         placeholder: 'Tìm kiếm tiện ích, dịch vụ, hóa đơn, bảo mật...',
-        style: const TextStyle(fontSize: 14, color: AppColors.textPrimaryLight),
+        style: TextStyle(fontSize: 14, color: tokens.pageTextPrimary),
         placeholderStyle:
-            const TextStyle(fontSize: 13, color: AppColors.textMutedLight),
+            TextStyle(fontSize: 13, color: tokens.pageTextMuted),
         backgroundColor: Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         onChanged: (val) {
@@ -772,16 +779,16 @@ class _MoreScreenState extends State<MoreScreen> {
                   Text(
                     'Không tìm thấy tiện ích',
                     style: AppTypography.titleMedium(
-                            color: AppColors.textPrimaryLight)
+                            color: tokens.pageTextPrimary)
                         .copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Không có dịch vụ nào khớp với từ khóa "$searchQuery". Hãy thử tìm: thẻ, tiết kiệm, vay, hóa đơn, pin...',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.textSecondaryLight,
+                        color: tokens.pageTextSecondary,
                         height: 1.4),
                   ),
                 ],
@@ -881,15 +888,15 @@ class _MoreScreenState extends State<MoreScreen> {
 
   List<Widget> _buildQuickActionsSlivers(BuildContext context) {
     return [
-      const SliverPadding(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
         sliver: SliverToBoxAdapter(
           child: Text(
             'Tiện ích trọng tâm',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF111827),
+              color: SenThemeTokens.of(context).pageTextPrimary,
               letterSpacing: -0.3,
             ),
           ),
@@ -907,6 +914,7 @@ class _MoreScreenState extends State<MoreScreen> {
           delegate: SliverChildBuilderDelegate(
             (ctx, index) {
               final item = _quickActions[index];
+              final t = SenThemeTokens.of(ctx);
               return SoftPressScale(
                 pressedScale: 0.94,
                 spring: AppMotion.bouncySpring,
@@ -923,7 +931,9 @@ class _MoreScreenState extends State<MoreScreen> {
                         motion: item.motion,
                         child: Icon(
                           item.icon,
-                          color: const Color(0xFF616161),
+                          color: t.isDark
+                              ? t.accentGlow
+                              : const Color(0xFF616161),
                           size: 24,
                         ),
                       ),
@@ -933,10 +943,10 @@ class _MoreScreenState extends State<MoreScreen> {
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF1F2937),
+                          color: t.pageTextPrimary,
                         ),
                       ),
                     ],
@@ -962,10 +972,10 @@ class _MoreScreenState extends State<MoreScreen> {
         sliver: SliverToBoxAdapter(
           child: Text(
             sectionTitle,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF111827),
+              color: SenThemeTokens.of(context).pageTextPrimary,
               letterSpacing: -0.3,
             ),
           ),
@@ -977,6 +987,7 @@ class _MoreScreenState extends State<MoreScreen> {
           itemCount: items.length,
           itemBuilder: (context, idx) {
             final item = items[idx];
+            final tokens = SenThemeTokens.of(context);
             return SoftPressScale(
               pressedScale: 0.975,
               child: Material(
@@ -992,13 +1003,15 @@ class _MoreScreenState extends State<MoreScreen> {
                         const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                     child: Row(
                       children: [
-                        // Icon nét đơn độc lập (Bare Icon) màu xám chì trung tính #616161
+                        // Icon nét đơn độc lập (Bare Icon)
                         AnimatedServiceIcon(
                           motion: ServiceIconMotion.bounceLift,
                           child: Icon(
                             item.icon,
                             size: 22,
-                            color: const Color(0xFF616161),
+                            color: tokens.isDark
+                                ? tokens.brandPrimaryText
+                                : const Color(0xFF616161),
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -1010,10 +1023,10 @@ class _MoreScreenState extends State<MoreScreen> {
                             children: [
                               Text(
                                 item.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF1F2937),
+                                  color: tokens.pageTextPrimary,
                                   letterSpacing: -0.2,
                                   height: 1.3,
                                 ),
@@ -1022,10 +1035,10 @@ class _MoreScreenState extends State<MoreScreen> {
                                 const SizedBox(height: 3),
                                 Text(
                                   item.sub,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w400,
-                                    color: AppColors.textSecondaryLight,
+                                    color: tokens.pageTextSecondary,
                                     height: 1.3,
                                   ),
                                 ),
@@ -1034,11 +1047,13 @@ class _MoreScreenState extends State<MoreScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        // Mũi tên điều hướng mảnh #9E9E9E
-                        const Icon(
+                        // Mũi tên điều hướng mảnh
+                        Icon(
                           LucideIcons.chevronRight,
                           size: 16,
-                          color: Color(0xFF9E9E9E),
+                          color: tokens.isDark
+                              ? Colors.white54
+                              : const Color(0xFF9E9E9E),
                         ),
                       ],
                     ),
@@ -1053,21 +1068,25 @@ class _MoreScreenState extends State<MoreScreen> {
   }
 
   Widget _buildLogoutButton() {
+    final tokens = SenThemeTokens.of(context);
+    final dangerColor =
+        tokens.isDark ? const Color(0xFFFF6B73) : AppColors.errorText;
     return SizedBox(
       width: double.infinity,
       height: 48,
       child: OutlinedButton.icon(
         onPressed: _handleLogout,
-        icon: const Icon(LucideIcons.logOut,
-            color: AppColors.errorText, size: 18),
+        icon: Icon(LucideIcons.logOut, color: dangerColor, size: 18),
         label: Text(
           'Đăng xuất tài khoản',
-          style: AppTypography.titleSmall(color: AppColors.errorText)
+          style: AppTypography.titleSmall(color: dangerColor)
               .copyWith(fontWeight: FontWeight.w600),
         ),
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white.withOpacity(0.85),
-          side: BorderSide(color: AppColors.errorText.withOpacity(0.35)),
+          backgroundColor: tokens.isDark
+              ? const Color(0xFF280D12)
+              : Colors.white.withOpacity(0.85),
+          side: BorderSide(color: dangerColor.withOpacity(0.45)),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
@@ -1085,24 +1104,24 @@ class _MoreScreenState extends State<MoreScreen> {
             Icon(CupertinoIcons.suit_diamond_fill,
                 size: 13, color: tokens.brandPrimaryText),
             const SizedBox(width: 6),
-            const Text(
+            Text(
               'SEN HỒNG DIGITAL BANK',
               style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 11,
-                  color: AppColors.textPrimaryLight,
+                  color: tokens.pageTextPrimary,
                   letterSpacing: 0.8),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Giấy phép hoạt động số 88/GP-NHNN do Ngân hàng Nhà nước cấp\n'
           'Bảo hiểm tiền gửi Việt Nam (DIV) bảo trợ theo Luật các TCTD\n'
           'Hotline 24/7: 1900 6688 • contact@senbank.vn',
           textAlign: TextAlign.center,
           style: TextStyle(
-              fontSize: 10, color: AppColors.textSecondaryLight, height: 1.4),
+              fontSize: 10, color: tokens.pageTextSecondary, height: 1.4),
         ),
         const SizedBox(height: 6),
         GestureDetector(
@@ -1119,17 +1138,23 @@ class _MoreScreenState extends State<MoreScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.55),
+              color: tokens.isDark
+                  ? tokens.cardSurface
+                  : Colors.white.withOpacity(0.55),
               borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: Colors.white.withOpacity(0.4), width: 0.5),
+              border: Border.all(
+                color: tokens.isDark
+                    ? tokens.cardBorder
+                    : Colors.white.withOpacity(0.4),
+                width: 0.5,
+              ),
             ),
-            child: const Text(
+            child: Text(
               'Phiên bản 2.4.0 (Build 2026.10.21)',
               style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textMutedLight),
+                  color: tokens.pageTextMuted),
             ),
           ),
         ),

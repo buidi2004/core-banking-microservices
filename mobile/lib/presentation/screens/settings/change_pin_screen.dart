@@ -229,11 +229,11 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                           Icon(CupertinoIcons.lock_circle_fill,
                               color: tokens.brandPrimary, size: 20),
                           const SizedBox(width: 10),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'Để đảm bảo an toàn tài chính, không chia sẻ mã PIN cho bất kỳ ai.',
                               style: TextStyle(
-                                  color: AppColors.textPrimaryLight,
+                                  color: tokens.pageTextPrimary,
                                   fontSize: 12,
                                   height: 1.3),
                             ),
@@ -272,7 +272,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                       stepDesc,
                       textAlign: TextAlign.center,
                       style: AppTypography.bodySmall(
-                          color: AppColors.textSecondaryLight),
+                          color: tokens.pageTextSecondary),
                     ),
                     const SizedBox(height: 24),
 
@@ -304,8 +304,10 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                                 : null,
                             border: Border.all(
                               color: isFilled
-                                  ? SenThemeTokens.of(context).accentGlow
-                                  : AppColors.borderLight,
+                                  ? tokens.accentGlow
+                                  : (tokens.isDark
+                                      ? tokens.pageTextMuted
+                                      : AppColors.borderLight),
                               width: 2,
                             ),
                           ),
@@ -362,7 +364,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                                   child: Text(
                                     'Quy tắc bảo mật mã PIN',
                                     style: AppTypography.titleSmall(
-                                            color: AppColors.textPrimaryLight)
+                                            color: tokens.pageTextPrimary)
                                         .copyWith(fontWeight: FontWeight.bold),
                                   ),
                                 ),
@@ -451,9 +453,9 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: isActive ? tokens.primaryGradient : null,
-            color: isActive ? null : AppColors.surfaceLight,
+            color: isActive ? null : tokens.tileIconPlate,
             border: Border.all(
-                color: isActive ? tokens.accentGlow : AppColors.borderLight),
+                color: isActive ? tokens.accentGlow : tokens.tileIconBorder),
           ),
           child: Center(
             child: Text(
@@ -461,7 +463,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
               style: TextStyle(
                 color: isActive
                     ? tokens.buttonPrimaryFg
-                    : AppColors.textMutedLight,
+                    : tokens.pageTextMuted,
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
               ),
@@ -475,7 +477,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
             fontSize: 10.5,
             fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
             color:
-                isActive ? tokens.brandPrimaryText : AppColors.textMutedLight,
+                isActive ? tokens.brandPrimaryText : tokens.pageTextMuted,
           ),
         ),
       ],
@@ -483,29 +485,33 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
   }
 
   Widget _buildStepLine({required bool isDone}) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       width: 32,
       height: 2,
       margin: const EdgeInsets.only(bottom: 16, left: 4, right: 4),
-      color: isDone ? AppColors.emeraldGreen : AppColors.borderLight,
+      color: isDone ? AppColors.emeraldGreen : tokens.subtleDivider,
     );
   }
 
   Widget _buildRuleItem(String text) {
+    final tokens = SenThemeTokens.of(context);
+    final checkFg = tokens.isDark
+        ? const Color(0xFF34D399)
+        : AppColors.successTextLight;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(CupertinoIcons.check_mark,
-              size: 14, color: AppColors.successTextLight),
+          Icon(CupertinoIcons.check_mark, size: 14, color: checkFg),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 11.5,
-                  color: AppColors.textSecondaryLight,
+                  color: tokens.pageTextSecondary,
                   height: 1.3),
             ),
           ),
@@ -522,6 +528,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
   }
 
   Widget _buildNumpadBtn(String digit) {
+    final tokens = SenThemeTokens.of(context);
     return InkWell(
       onTap: () => _onKeyPress(digit),
       borderRadius: BorderRadius.circular(34),
@@ -529,12 +536,17 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
         width: 68,
         height: 68,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.9),
+          color: tokens.isDark
+              ? tokens.cardElevatedSurface
+              : Colors.white.withOpacity(0.9),
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.borderLight, width: 1.2),
+          border: Border.all(
+            color: tokens.isDark ? tokens.cardBorder : AppColors.borderLight,
+            width: 1.2,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.03),
+              color: Colors.black.withOpacity(tokens.isDark ? 0.25 : 0.03),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -543,10 +555,10 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
         child: Center(
           child: Text(
             digit,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimaryLight,
+              color: tokens.pageTextPrimary,
             ),
           ),
         ),

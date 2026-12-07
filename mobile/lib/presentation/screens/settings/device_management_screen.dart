@@ -153,34 +153,43 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
         actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.successBg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.successBorder),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  CupertinoIcons.lock_circle_fill,
-                  color: AppColors.successText,
-                  size: 13,
+          Builder(builder: (context) {
+            final isDark = tokens.isDark;
+            final badgeFg =
+                isDark ? const Color(0xFF34D399) : AppColors.successText;
+            return Container(
+              margin: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF0E2920) : AppColors.successBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? badgeFg.withValues(alpha: 0.45)
+                      : AppColors.successBorder,
                 ),
-                SizedBox(width: 4),
-                Text(
-                  'AN TOÀN',
-                  style: TextStyle(
-                    color: AppColors.successText,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    CupertinoIcons.lock_circle_fill,
+                    color: badgeFg,
+                    size: 13,
                   ),
-                ),
-              ],
-            ),
-          ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'AN TOÀN',
+                    style: TextStyle(
+                      color: badgeFg,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
         ],
       ),
       body: SafeArea(
@@ -219,8 +228,8 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                   Text(
                     _errorMessage!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.textPrimaryLight,
+                    style: TextStyle(
+                      color: tokens.pageTextPrimary,
                       fontSize: 14,
                     ),
                   ),
@@ -260,15 +269,15 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         ),
         const SizedBox(height: 10),
         if (_devices.isEmpty)
-          const GlassCard(
+          GlassCard(
             quality: GlassQuality.standard,
             child: Padding(
-              padding: EdgeInsets.all(20),
+              padding: const EdgeInsets.all(20),
               child: Center(
                 child: Text(
                   'Chưa có phiên đăng nhập nào',
                   style: TextStyle(
-                    color: AppColors.textSecondaryLight,
+                    color: tokens.pageTextSecondary,
                     fontSize: 13.5,
                   ),
                 ),
@@ -279,34 +288,40 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
           _buildDevicesList(tokens),
         if (hasOtherDevices) ...[
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.errorBg,
-                foregroundColor: AppColors.errorText,
-                side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          Builder(builder: (context) {
+            final isDark = tokens.isDark;
+            final errorFg =
+                isDark ? const Color(0xFFFF858C) : AppColors.errorText;
+            return SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor:
+                      isDark ? const Color(0xFF280D12) : AppColors.errorBg,
+                  foregroundColor: errorFg,
+                  side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: _logoutAllOtherDevices,
+                icon: Icon(
+                  CupertinoIcons.xmark_circle_fill,
+                  color: errorFg,
+                  size: 18,
+                ),
+                label: Text(
+                  'Đăng xuất khỏi tất cả các thiết bị khác',
+                  style: TextStyle(
+                    color: errorFg,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
                 ),
               ),
-              onPressed: _logoutAllOtherDevices,
-              icon: const Icon(
-                CupertinoIcons.xmark_circle_fill,
-                color: AppColors.errorText,
-                size: 18,
-              ),
-              label: const Text(
-                'Đăng xuất khỏi tất cả các thiết bị khác',
-                style: TextStyle(
-                  color: AppColors.errorText,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
-                ),
-              ),
-            ),
-          ),
+            );
+          }),
         ],
         const SizedBox(height: 20),
         _buildSecurityPolicyCard(tokens),
@@ -317,13 +332,18 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
   }
 
   Widget _buildHardwareSecurityCard(SenThemeTokens tokens) {
+    final isDark = tokens.isDark;
+    final successFg =
+        isDark ? const Color(0xFF34D399) : AppColors.successText;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(
           colors: [
-            Colors.white.withValues(alpha: 0.96),
+            isDark
+                ? const Color(0xFF1A0E12)
+                : Colors.white.withValues(alpha: 0.96),
             tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
@@ -338,19 +358,19 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 CupertinoIcons.checkmark_seal_fill,
-                color: AppColors.successText,
+                color: successFg,
                 size: 20,
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Bảo Mật Phần Cứng Thiết Bị',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.textPrimaryLight,
+                    color: tokens.pageTextPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 14.5,
                   ),
@@ -359,7 +379,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: isDark ? tokens.cardElevatedSurface : Colors.white,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
@@ -378,21 +398,24 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
           ),
           const SizedBox(height: 12),
           _buildHardwareDetail(
-              'Mã hóa phần cứng:', 'Secure Enclave / Android Keystore'),
+              'Mã hóa phần cứng:', 'Secure Enclave / Android Keystore', tokens),
           _buildHardwareDetail(
-              'Cấp độ mật mã:', 'AES-256 GCM + RSA-4096'),
+              'Cấp độ mật mã:', 'AES-256 GCM + RSA-4096', tokens),
           _buildHardwareDetail(
-              'Hệ điều hành:', 'Nguyên bản (Không Root / Jailbreak)',
+              'Hệ điều hành:', 'Nguyên bản (Không Root / Jailbreak)', tokens,
               isGreen: true),
           _buildHardwareDetail(
-              'Chứng chỉ Smart OTP:', 'SENBANK-HARDWARE-TOKEN-VALID'),
+              'Chứng chỉ Smart OTP:', 'SENBANK-HARDWARE-TOKEN-VALID', tokens),
         ],
       ),
     );
   }
 
-  Widget _buildHardwareDetail(String label, String value,
+  Widget _buildHardwareDetail(
+      String label, String value, SenThemeTokens tokens,
       {bool isGreen = false}) {
+    final successFg =
+        tokens.isDark ? const Color(0xFF34D399) : AppColors.successText;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Row(
@@ -400,8 +423,8 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondaryLight,
+            style: TextStyle(
+              color: tokens.pageTextSecondary,
               fontSize: 12,
             ),
           ),
@@ -411,8 +434,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
               value,
               textAlign: TextAlign.right,
               style: TextStyle(
-                color:
-                    isGreen ? AppColors.successText : AppColors.textPrimaryLight,
+                color: isGreen ? successFg : tokens.pageTextPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 12,
               ),
@@ -439,6 +461,10 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
   }
 
   Widget _buildDevicesList(SenThemeTokens tokens) {
+    final isDark = tokens.isDark;
+    final successFg =
+        isDark ? const Color(0xFF34D399) : AppColors.successText;
+    final errorFg = isDark ? const Color(0xFFFF858C) : AppColors.errorText;
     return Column(
       children: _devices.map((d) {
         final isCurrent = d['isCurrent'] == true;
@@ -475,7 +501,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                               : CupertinoIcons.device_laptop,
                           color: isCurrent
                               ? tokens.brandPrimaryText
-                              : AppColors.textSecondaryLight,
+                              : tokens.pageTextSecondary,
                           size: 20,
                         ),
                       ),
@@ -486,8 +512,8 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                           children: [
                             Text(
                               d['model'] as String,
-                              style: const TextStyle(
-                                color: AppColors.textPrimaryLight,
+                              style: TextStyle(
+                                color: tokens.pageTextPrimary,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 14,
                               ),
@@ -495,8 +521,8 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                             const SizedBox(height: 2),
                             Text(
                               d['os'] as String,
-                              style: const TextStyle(
-                                color: AppColors.textSecondaryLight,
+                              style: TextStyle(
+                                color: tokens.pageTextSecondary,
                                 fontSize: 12,
                               ),
                             ),
@@ -508,9 +534,9 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                           tooltip: 'Thu hồi phiên',
                           constraints:
                               const BoxConstraints(minWidth: 44, minHeight: 44),
-                          icon: const Icon(
+                          icon: Icon(
                             CupertinoIcons.square_arrow_right,
-                            color: AppColors.errorText,
+                            color: errorFg,
                             size: 20,
                           ),
                           onPressed: () => _logoutDevice(d['id'] as String),
@@ -522,14 +548,20 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.successBg,
+                            color: isDark
+                                ? const Color(0xFF0E2920)
+                                : AppColors.successBg,
                             borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: AppColors.successBorder),
+                            border: Border.all(
+                              color: isDark
+                                  ? successFg.withValues(alpha: 0.45)
+                                  : AppColors.successBorder,
+                            ),
                           ),
-                          child: const Text(
+                          child: Text(
                             'HIỆN TẠI',
                             style: TextStyle(
-                              color: AppColors.successText,
+                              color: successFg,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                             ),
@@ -544,7 +576,9 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceLight,
+                      color: isDark
+                          ? tokens.cardElevatedSurface
+                          : AppColors.surfaceLight,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Row(
@@ -553,16 +587,16 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               CupertinoIcons.location_solid,
-                              color: AppColors.textSecondaryLight,
+                              color: tokens.pageTextSecondary,
                               size: 13,
                             ),
                             const SizedBox(width: 4),
                             Text(
                               d['ip'] as String,
-                              style: const TextStyle(
-                                color: AppColors.textSecondaryLight,
+                              style: TextStyle(
+                                color: tokens.pageTextSecondary,
                                 fontSize: 11.5,
                               ),
                             ),
@@ -576,7 +610,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                             style: TextStyle(
                               color: isCurrent
                                   ? tokens.brandPrimaryText
-                                  : AppColors.textSecondaryLight,
+                                  : tokens.pageTextSecondary,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -633,11 +667,11 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                   size: 18,
                 ),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Chính sách tuân thủ Thông tư 50/TT-NHNN',
                     style: TextStyle(
-                      color: AppColors.textPrimaryLight,
+                      color: tokens.pageTextPrimary,
                       fontWeight: FontWeight.w700,
                       fontSize: 13.5,
                     ),
@@ -646,10 +680,10 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               '• Mỗi tài khoản SenBank chỉ cấp quyền sinh mã Smart OTP trên duy nhất 01 thiết bị chính chủ tại cùng một thời điểm.',
               style: TextStyle(
-                color: AppColors.textSecondaryLight,
+                color: tokens.pageTextSecondary,
                 fontSize: 12,
                 height: 1.35,
               ),
@@ -661,29 +695,32 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
   }
 
   Widget _buildEmergencyLockSection() {
+    final tokens = SenThemeTokens.of(context);
+    final isDark = tokens.isDark;
+    final errorFg = isDark ? const Color(0xFFFF858C) : AppColors.errorText;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.errorBg,
+        color: isDark ? const Color(0xFF240B10) : AppColors.errorBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.error.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 CupertinoIcons.lock_fill,
-                color: AppColors.errorText,
+                color: errorFg,
                 size: 19,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Quy trình khẩn cấp khi thất lạc thiết bị',
                   style: TextStyle(
-                    color: AppColors.errorText,
+                    color: errorFg,
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
                   ),
@@ -692,10 +729,10 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Nếu nghi ngờ thất lạc hoặc xâm nhập trái phép, hãy khóa khẩn cấp ngay để bảo toàn 100% số dư.',
             style: TextStyle(
-              color: AppColors.textSecondaryLight,
+              color: tokens.pageTextSecondary,
               fontSize: 12,
               height: 1.35,
             ),

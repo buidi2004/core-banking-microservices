@@ -382,14 +382,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(16),
   }) {
+    final tokens = SenThemeTokens.of(context);
     return RepaintBoundary(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xDCFBFBFF),
+          color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: Colors.black.withValues(alpha: 0.06),
-            width: 0.6,
+            color: tokens.cardBorder,
+            width: 0.7,
           ),
         ),
         child: Material(
@@ -473,7 +474,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           borderRadius: BorderRadius.circular(18),
           gradient: LinearGradient(
             colors: [
-              Colors.white.withValues(alpha: 0.96),
+              tokens.isDark
+                  ? const Color(0xFF1A0E12)
+                  : Colors.white.withValues(alpha: 0.96),
               tokens.buttonSecondaryBg,
             ],
             begin: Alignment.topLeft,
@@ -510,24 +513,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'SENBANK DIGITAL BANK',
                       style: TextStyle(
-                        color: AppColors.textPrimaryLight,
+                        color: tokens.pageTextPrimary,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                         letterSpacing: 0.5,
                       ),
                     ),
-                    SizedBox(height: 3),
+                    const SizedBox(height: 3),
                     Text(
                       'Phiên bản 2.4.0 • Build 20260906 (Ổn định)',
                       style: TextStyle(
-                          color: AppColors.textSecondaryLight, fontSize: 11),
+                          color: tokens.pageTextSecondary, fontSize: 11),
                     ),
                   ],
                 ),
@@ -653,7 +656,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Text(
                 title,
                 style: AppTheme.font(
-                  color: const Color(0xFF222222),
+                  color: tokens.pageTextPrimary,
                   fontWeight: FontWeight.w600,
                   fontSize: 14.5,
                 ),
@@ -662,7 +665,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Text(
                 sub,
                 style: AppTheme.font(
-                  color: AppColors.textSecondaryLight,
+                  color: tokens.pageTextSecondary,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w400,
                 ),
@@ -836,20 +839,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _showAliasModal,
             leading: Icon(CupertinoIcons.at,
                 color: SenThemeTokens.of(context).brandPrimaryText, size: 22),
-            title: const Text(
+            title: Text(
               'Tài khoản Biệt danh (Alias / Nickname)',
               style: TextStyle(
-                  color: AppColors.textPrimaryLight,
+                  color: SenThemeTokens.of(context).pageTextPrimary,
                   fontWeight: FontWeight.w600,
                   fontSize: 13),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Đang dùng: SEN.NGUYENVANA • Đổi biệt danh',
               style: TextStyle(
-                  color: AppColors.textSecondaryLight, fontSize: 12),
+                  color: SenThemeTokens.of(context).pageTextSecondary,
+                  fontSize: 12),
             ),
-            trailing: const Icon(CupertinoIcons.chevron_forward,
-                color: AppColors.textSecondaryLight, size: 16),
+            trailing: Icon(CupertinoIcons.chevron_forward,
+                color: SenThemeTokens.of(context).pageTextSecondary, size: 16),
           ),
         ],
       ),
@@ -877,10 +881,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             leading: Icon(CupertinoIcons.globe,
                 color: tokens.brandPrimaryText, size: 22),
-            title: const Text(
+            title: Text(
               'Ngôn ngữ ứng dụng (Language)',
               style: TextStyle(
-                  color: AppColors.textPrimaryLight,
+                  color: tokens.pageTextPrimary,
                   fontWeight: FontWeight.w600,
                   fontSize: 16),
             ),
@@ -889,7 +893,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               builder: (context, selectedLanguage, _) {
                 return DropdownButton<String>(
                   value: selectedLanguage,
-                  dropdownColor: AppColors.surfaceLight,
+                  dropdownColor: tokens.sheetSurface,
                   iconEnabledColor: tokens.brandPrimaryText,
                   underline: const SizedBox(),
                   style: TextStyle(
@@ -960,17 +964,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               return ListTile(
                 leading: Icon(CupertinoIcons.trash_circle_fill,
                     color: tokens.brandPrimaryText, size: 24),
-                title: const Text(
+                title: Text(
                   'Dọn dẹp bộ nhớ đệm (Cache)',
                   style: TextStyle(
-                      color: AppColors.textPrimaryLight,
+                      color: tokens.pageTextPrimary,
                       fontWeight: FontWeight.w600,
                       fontSize: 13),
                 ),
                 subtitle: Text(
                   'Dung lượng tạm thời: ${cacheSizeMb.toStringAsFixed(1)} MB',
-                  style: const TextStyle(
-                      color: AppColors.textSecondaryLight, fontSize: 12),
+                  style: TextStyle(
+                      color: tokens.pageTextSecondary, fontSize: 12),
                 ),
                 trailing: ValueListenableBuilder<bool>(
                   valueListenable: _isClearingCacheNotifier,
@@ -1033,20 +1037,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => context.push('/settings/config'),
             leading: Icon(CupertinoIcons.gear_alt_fill,
                 color: tokens.brandPrimaryText, size: 22),
-            title: const Text(
+            title: Text(
               'Cấu hình Mạng & API Core Banking',
               style: TextStyle(
-                  color: AppColors.textPrimaryLight,
+                  color: tokens.pageTextPrimary,
                   fontWeight: FontWeight.w600,
                   fontSize: 16),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Đổi Gateway, kiểm tra Ping RTT, nhật ký gói tin Live',
               style: TextStyle(
-                  color: AppColors.textSecondaryLight, fontSize: 13),
+                  color: tokens.pageTextSecondary, fontSize: 13),
             ),
-            trailing: const Icon(CupertinoIcons.chevron_forward,
-                color: AppColors.textSecondaryLight, size: 18),
+            trailing: Icon(CupertinoIcons.chevron_forward,
+                color: tokens.pageTextSecondary, size: 18),
           ),
         ),
         const SizedBox(height: 14),
@@ -1059,12 +1063,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Icon(CupertinoIcons.building_2_fill,
                       color: tokens.brandPrimaryText, size: 18),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'NGÂN HÀNG SỐ SEN HỒNG (SENBANK VIỆT NAM)',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: AppColors.textPrimaryLight,
+                        color: tokens.pageTextPrimary,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                         letterSpacing: 0.5,
@@ -1074,10 +1078,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 '• Giấy phép thành lập và hoạt động số: 128/GP-NHNN do Thống đốc Ngân hàng Nhà nước cấp.\n• Hội sở chính: Tòa nhà Sen Hồng Tower, 54 Liễu Giai, P. Cống Vị, Q. Ba Đình, Hà Nội.\n• Tổng đài chăm sóc khách hàng VIP 24/7: 1900 6688\n• Email hỗ trợ kỹ thuật: support@senbank.vn',
                 style: TextStyle(
-                  color: AppColors.textSecondaryLight,
+                  color: tokens.pageTextSecondary,
                   fontSize: 13,
                   height: 1.45,
                 ),
@@ -1094,6 +1098,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String subtitle,
     required ValueNotifier<bool> valueListenable,
   }) {
+    final tokens = SenThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -1104,8 +1109,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimaryLight,
+                  style: TextStyle(
+                    color: tokens.pageTextPrimary,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
@@ -1113,8 +1118,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                      color: AppColors.textSecondaryLight, fontSize: 12),
+                  style: TextStyle(
+                      color: tokens.pageTextSecondary, fontSize: 12),
                 ),
               ],
             ),
@@ -1144,24 +1149,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
+    final tokens = SenThemeTokens.of(context);
     return ListTile(
       onTap: onTap,
       leading: Icon(icon, color: iconColor, size: 22),
       title: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.textPrimaryLight,
+        style: TextStyle(
+          color: tokens.pageTextPrimary,
           fontWeight: FontWeight.w600,
           fontSize: 16,
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(
-            color: AppColors.textSecondaryLight, fontSize: 13),
+        style: TextStyle(
+            color: tokens.pageTextSecondary, fontSize: 13),
       ),
-      trailing: const Icon(CupertinoIcons.chevron_forward,
-          color: AppColors.textSecondaryLight, size: 18),
+      trailing: Icon(CupertinoIcons.chevron_forward,
+          color: tokens.pageTextSecondary, size: 18),
     );
   }
 }

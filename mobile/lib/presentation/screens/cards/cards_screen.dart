@@ -1236,8 +1236,10 @@ class _CardsScreenState extends State<CardsScreen> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF8F5),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFFAF8F5),
       body: SafeArea(
         bottom: false,
         child: ListView.builder(
@@ -1372,17 +1374,19 @@ class _CardsScreenState extends State<CardsScreen> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: const Color(0xFF64748B),
+                        color: tokens.isDark
+                            ? Colors.white54
+                            : const Color(0xFF64748B),
                         width: 1.2,
                       ),
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Text(
                         'AI',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF1E293B),
+                          color: tokens.pageTextPrimary,
                         ),
                       ),
                     ),
@@ -1396,10 +1400,10 @@ class _CardsScreenState extends State<CardsScreen> {
                 label: 'Thông báo',
                 child: GestureDetector(
                   onTap: () => context.push('/notifications'),
-                  child: const Icon(
+                  child: Icon(
                     Icons.notifications_none_rounded,
                     size: 26,
-                    color: Color(0xFF1E293B),
+                    color: tokens.pageTextPrimary,
                   ),
                 ),
               ),
@@ -1410,10 +1414,10 @@ class _CardsScreenState extends State<CardsScreen> {
                 label: 'Tìm kiếm và menu',
                 child: GestureDetector(
                   onTap: () => showSmartSearchModalSheet(context),
-                  child: const Icon(
+                  child: Icon(
                     Icons.menu_rounded,
                     size: 26,
-                    color: Color(0xFF1E293B),
+                    color: tokens.pageTextPrimary,
                   ),
                 ),
               ),
@@ -1441,10 +1445,10 @@ class _CardsScreenState extends State<CardsScreen> {
                     'Thẻ (${_cards.length})',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E1E1E),
+                      color: tokens.pageTextPrimary,
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -1679,8 +1683,14 @@ class _CardsScreenState extends State<CardsScreen> {
                     width: 58,
                     height: 58,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SenThemeTokens.of(context).cardElevatedSurface,
                       shape: BoxShape.circle,
+                      border: SenThemeTokens.of(context).isDark
+                          ? Border.all(
+                              color: SenThemeTokens.of(context).cardBorder,
+                              width: 0.8,
+                            )
+                          : null,
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(0.04),
@@ -1748,20 +1758,20 @@ class _CardsScreenState extends State<CardsScreen> {
               const SizedBox(height: 8),
               Text(
                 topLabel,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF292524),
+                  color: SenThemeTokens.of(context).pageTextPrimary,
                   height: 1.2,
                 ),
                 textAlign: TextAlign.center,
               ),
               Text(
                 bottomLabel,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF292524),
+                  color: SenThemeTokens.of(context).pageTextPrimary,
                   height: 1.2,
                 ),
                 textAlign: TextAlign.center,
@@ -1787,12 +1797,14 @@ class _CardsScreenState extends State<CardsScreen> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: tokens.cardElevatedSurface,
               shape: BoxShape.circle,
               border: Border.all(
                 color: _isExpanded
                     ? tokens.buttonOutlinedBorder.withValues(alpha: 0.5)
-                    : const Color(0xFFEDE8E0),
+                    : tokens.isDark
+                        ? tokens.cardBorder
+                        : const Color(0xFFEDE8E0),
                 width: 1,
               ),
               boxShadow: [
@@ -1815,7 +1827,7 @@ class _CardsScreenState extends State<CardsScreen> {
                 size: 16,
                 color: _isExpanded
                     ? tokens.brandPrimaryText
-                    : const Color(0xFF57534E),
+                    : tokens.pageTextSecondary,
               ),
             ),
           ),
@@ -2409,12 +2421,12 @@ class _CardsScreenState extends State<CardsScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Ưu đãi thẻ',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF262626),
+                  color: tokens.pageTextPrimary,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -2496,12 +2508,12 @@ class _CardsScreenState extends State<CardsScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Thẻ nổi bật',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF262626),
+                  color: tokens.pageTextPrimary,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -2583,10 +2595,10 @@ class _CardsScreenState extends State<CardsScreen> {
             const SizedBox(height: 8),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF262626),
+                color: SenThemeTokens.of(context).pageTextPrimary,
                 height: 1.3,
               ),
               maxLines: 2,

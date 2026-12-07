@@ -196,34 +196,43 @@ class _NotificationSettingsScreenState
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
         actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.successBg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.successBorder),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  CupertinoIcons.lock_circle_fill,
-                  color: AppColors.successText,
-                  size: 13,
+          Builder(builder: (context) {
+            final isDark = tokens.isDark;
+            final badgeFg =
+                isDark ? const Color(0xFF34D399) : AppColors.successText;
+            return Container(
+              margin: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF0E2920) : AppColors.successBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? badgeFg.withValues(alpha: 0.45)
+                      : AppColors.successBorder,
                 ),
-                SizedBox(width: 4),
-                Text(
-                  '24/7',
-                  style: TextStyle(
-                    color: AppColors.successText,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11.5,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    CupertinoIcons.lock_circle_fill,
+                    color: badgeFg,
+                    size: 13,
                   ),
-                ),
-              ],
-            ),
-          ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '24/7',
+                    style: TextStyle(
+                      color: badgeFg,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
         ],
       ),
       body: SafeArea(
@@ -277,13 +286,16 @@ class _NotificationSettingsScreenState
   }
 
   Widget _buildInfoBanner(SenThemeTokens tokens) {
+    final isDark = tokens.isDark;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(
           colors: [
-            Colors.white.withValues(alpha: 0.96),
+            isDark
+                ? const Color(0xFF1A0E12)
+                : Colors.white.withValues(alpha: 0.96),
             tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
@@ -299,7 +311,7 @@ class _NotificationSettingsScreenState
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isDark ? tokens.cardElevatedSurface : Colors.white,
               shape: BoxShape.circle,
               border: Border.all(
                 color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
@@ -312,23 +324,23 @@ class _NotificationSettingsScreenState
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Thông báo OTT Siêu Tốc',
                   style: TextStyle(
-                    color: AppColors.textPrimaryLight,
+                    color: tokens.pageTextPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
                   'Nhận biến động số dư và mã giao dịch tức thì qua Internet hoàn toàn miễn phí thay thế SMS Banking.',
                   style: TextStyle(
-                    color: AppColors.textSecondaryLight,
+                    color: tokens.pageTextSecondary,
                     height: 1.35,
                     fontSize: 12.5,
                   ),
@@ -562,10 +574,10 @@ class _NotificationSettingsScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Ngưỡng số tiền thông báo',
                         style: TextStyle(
-                          color: AppColors.textPrimaryLight,
+                          color: tokens.pageTextPrimary,
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
                         ),
@@ -586,7 +598,7 @@ class _NotificationSettingsScreenState
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 activeTrackColor: tokens.brandPrimary,
-                inactiveTrackColor: AppColors.borderLight,
+                inactiveTrackColor: tokens.subtleDivider,
                 thumbColor: tokens.brandPrimary,
                 overlayColor: tokens.brandPrimary.withValues(alpha: 0.16),
                 trackHeight: 4,
@@ -599,10 +611,10 @@ class _NotificationSettingsScreenState
                 onChanged: (val) => setState(() => _minAmountThreshold = val),
               ),
             ),
-            const Text(
+            Text(
               'Các giao dịch nhỏ dưới ngưỡng chỉ lưu lịch sử ví, không phát chuông làm phiền.',
               style: TextStyle(
-                color: AppColors.textSecondaryLight,
+                color: tokens.pageTextSecondary,
                 fontSize: 11.5,
               ),
             ),
@@ -648,8 +660,8 @@ class _NotificationSettingsScreenState
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.textPrimaryLight,
+                style: TextStyle(
+                  color: tokens.pageTextPrimary,
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
                 ),
@@ -657,8 +669,8 @@ class _NotificationSettingsScreenState
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: AppColors.textSecondaryLight,
+                style: TextStyle(
+                  color: tokens.pageTextSecondary,
                   height: 1.25,
                   fontSize: 12,
                 ),
@@ -682,10 +694,10 @@ class _NotificationSettingsScreenState
   }
 
   Widget _buildDivider() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 11),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Divider(
-        color: AppColors.borderLight,
+        color: SenThemeTokens.of(context).subtleDivider,
         height: 1,
       ),
     );

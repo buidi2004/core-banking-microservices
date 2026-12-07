@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../presentation/widgets/crimson_aura_background.dart';
 import '../constants/app_constants.dart';
 import 'custom_media_image_helper.dart';
 import 'sen_theme_tokens.dart';
@@ -115,6 +116,12 @@ class LoginBackgroundNotifier {
       title: 'Đỉnh Đêm Obsidian',
       subtitle: 'Đêm than chì · Chủ đề Obsidian Thanh Lịch',
       assetPath: 'assets/images/login_obsidian_peak.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'crimson_aura',
+      title: 'Đêm Đỏ Hào Quang',
+      subtitle: 'Nền đen tuyền · Hào quang đỏ chế độ tối',
+      assetPath: CrimsonAuraBackground.sourceKey,
     ),
     LoginBackgroundPreset(
       id: 'glass_liquid',
@@ -321,6 +328,18 @@ class LoginBackgroundNotifier {
     double? height,
     int? cacheWidth,
   }) {
+    if (source == CrimsonAuraBackground.sourceKey) {
+      return SizedBox(
+        key: const ValueKey(CrimsonAuraBackground.sourceKey),
+        width: width,
+        height: height,
+        child: const CrimsonAuraBackground(
+          animate: false,
+          showOrb: true,
+          orbAlignment: Alignment(0.0, -0.58),
+        ),
+      );
+    }
     if (source.startsWith('assets/')) {
       return Image.asset(
         source,
@@ -422,7 +441,22 @@ class LoginBackgroundNotifier {
 
   /// Tạo lớp phủ tối hài hòa theo sắc độ chủ đề đang kích hoạt mà vẫn đảm bảo
   /// độ tương phản chữ trắng > 5:1 trên toàn bộ màn Đăng nhập và ô xem trước.
-  static LinearGradient scrimGradientFor(SenThemeTokens? tokens) {
+  static LinearGradient scrimGradientFor(
+    SenThemeTokens? tokens, {
+    String? source,
+  }) {
+    if (source == CrimsonAuraBackground.sourceKey) {
+      return const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color(0x1A020203),
+          Color(0x38020203),
+          Color(0x66020203),
+        ],
+        stops: [0.0, 0.35, 0.80],
+      );
+    }
     if (tokens == null) return scrimGradient;
     const baseDark = Color(0xFF060C18);
     final topTint =
@@ -459,7 +493,9 @@ class LoginBackgroundNotifier {
         ),
         DecoratedBox(
           key: scrimKey,
-          decoration: BoxDecoration(gradient: scrimGradientFor(tokens)),
+          decoration: BoxDecoration(
+            gradient: scrimGradientFor(tokens, source: source),
+          ),
         ),
       ],
     );
@@ -531,6 +567,7 @@ class LoginBackgroundNotifier {
 
   static bool _isSourceValid(String? source, Uint8List? decoded) {
     if (source == null || source.isEmpty) return false;
+    if (source == CrimsonAuraBackground.sourceKey) return true;
     if (source.startsWith('assets/')) {
       return presets.any((p) => p.assetPath == source);
     }

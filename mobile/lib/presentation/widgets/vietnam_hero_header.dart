@@ -725,7 +725,7 @@ class _HeroBannerBackdrop extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (!isDefaultTheme)
+                  if (!isDefaultTheme || tokens.isDark)
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -733,7 +733,9 @@ class _HeroBannerBackdrop extends StatelessWidget {
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            tokens.meshColors[1].withValues(alpha: 0.24),
+                            tokens.isDark
+                                ? const Color(0xFF040203).withValues(alpha: 0.85)
+                                : tokens.meshColors[1].withValues(alpha: 0.24),
                           ],
                           stops: const [0.76, 1.0],
                         ),

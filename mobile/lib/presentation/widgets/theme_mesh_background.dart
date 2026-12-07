@@ -9,6 +9,7 @@ import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_theme_notifier.dart';
 import '../../core/theme/app_theme_presets.dart';
 import '../../core/theme/sen_theme_tokens.dart';
+import 'crimson_aura_background.dart';
 
 /// Nền toàn ứng dụng hỗ trợ chuyển đổi linh hoạt giữa ảnh kính mặc định
 /// (`glass_background_pattern.webp`) và nền Mesh Gradient động theo chủ đề.
@@ -40,6 +41,16 @@ class ThemeMeshBackground extends StatelessWidget {
       valueListenable: AppThemeNotifier.themeNotifier,
       builder: (context, themeState, _) {
         final useMesh = forceMesh ?? themeState.useMeshBackground;
+        final isDark = themeState.isDarkMode && colorsOverride == null;
+        if (isDark && forceMesh == null) {
+          return CrimsonAuraBackground(
+            key: const ValueKey('theme_dark_crimson_aura'),
+            glowColor: themeState.tokens.brandPrimaryLight,
+            deepGlowColor: themeState.tokens.brandPrimaryDark,
+            showOrb: false,
+            animate: animate && useMesh,
+          );
+        }
         final rawColors = colorsOverride ?? themeState.tokens.meshColors;
         final colors = rawColors.length >= 3
             ? rawColors

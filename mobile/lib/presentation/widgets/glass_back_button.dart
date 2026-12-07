@@ -28,6 +28,19 @@ final LiquidGlassSettings kGlassClearMaterial =
   glassColor: const Color(0x4DFBFBFF), // ~30% trắng
 );
 
+final LiquidGlassSettings kGlassDarkClearMaterial =
+    LiquidGlassSettings.ios26Dark.copyWith(
+  bodyMode: GlassBodyMode.clear,
+  frost: 0,
+  frostOpacity: 0,
+  blur: 5,
+  thickness: 12,
+  shadow: const [
+    BoxShadow(color: Color(0x4D000000), blurRadius: 10, offset: Offset(0, 4)),
+  ],
+  glassColor: const Color(0x5A1C1216),
+);
+
 /// Chất liệu Liquid Glass trong suốt cho thẻ diện tích lớn (Đăng nhập, Thông báo):
 /// dùng trực tiếp thông số quang học của GlassTabBar.bottom (ios26Light: blur 0.6,
 /// thickness 32, paraxial refraction, rimLight 1.0, bỏ frost) và hạ nhẹ tint
@@ -38,6 +51,14 @@ final LiquidGlassSettings kGlassCardClearMaterial =
   frost: 0,
   frostOpacity: 0,
   glassColor: const Color(0x29FBFBFF), // ~16% trắng trong suốt
+);
+
+final LiquidGlassSettings kGlassDarkCardClearMaterial =
+    LiquidGlassSettings.ios26Dark.copyWith(
+  bodyMode: GlassBodyMode.clear,
+  frost: 0,
+  frostOpacity: 0,
+  glassColor: const Color(0x9E160F12),
 );
 
 /// Chất liệu kính trắng sữa dùng cho [AdaptiveLiquidGlassLayer] gom nhóm nhiều
@@ -64,6 +85,7 @@ class GlassBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     // Thở thêm 6dp bên trái — mặc định AppBar leading ép nút sát mép màn hình.
     // GlassBackdropGroup cho nút dùng chung một canvas bắt backdrop LỚN HƠN
     // nút: nếu không, useOwnLayer tạo layer đúng 44x44 và cắt cụt dome + bóng
@@ -80,8 +102,9 @@ class GlassBackButton extends StatelessWidget {
               icon: const Icon(LucideIcons.chevronLeft, size: 22),
               semanticLabel: 'Quay lại',
               size: 44,
-              iconColor: iconColor ?? AppColors.textPrimaryLight,
-              settings: kGlassClearMaterial,
+              iconColor:
+                  iconColor ?? (isDark ? Colors.white : AppColors.textPrimaryLight),
+              settings: isDark ? kGlassDarkClearMaterial : kGlassClearMaterial,
               // GlassButton mặc định chạy quality standard (chỉ BackdropFilter,
               // KHÔNG khúc xạ) — ép premium để có khúc xạ paraxial thật ở mép kính.
               quality: GlassQuality.premium,

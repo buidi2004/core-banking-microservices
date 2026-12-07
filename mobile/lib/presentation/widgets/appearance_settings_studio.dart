@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import 'hero_banner_settings_card.dart';
@@ -70,11 +69,11 @@ class _AppearanceSettingsStudioState extends State<AppearanceSettingsStudio> {
     return RepaintBoundary(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xDCFBFBFF),
+          color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: Colors.black.withValues(alpha: 0.06),
-            width: 0.6,
+            color: tokens.cardBorder,
+            width: 0.7,
           ),
         ),
         child: Padding(
@@ -112,10 +111,12 @@ class _AppearanceSettingsStudioState extends State<AppearanceSettingsStudio> {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.78),
+        color: tokens.isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: Colors.black.withValues(alpha: 0.06),
+          color: tokens.cardBorder,
           width: 0.6,
         ),
       ),
@@ -156,7 +157,7 @@ class _AppearanceSettingsStudioState extends State<AppearanceSettingsStudio> {
                     style: AppTheme.font(
                       color: isActive
                           ? tokens.chipSelectedFg
-                          : AppColors.textPrimaryLight,
+                          : tokens.pageTextPrimary,
                       fontSize: 12,
                       fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
                     ),

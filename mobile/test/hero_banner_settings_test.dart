@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/theme/hero_banner_notifier.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
+import 'package:sen_hong_bank/presentation/widgets/crimson_aura_background.dart';
 import 'package:sen_hong_bank/presentation/widgets/hero_banner_settings_card.dart';
 import 'package:sen_hong_bank/presentation/widgets/vietnam_hero_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,15 +27,18 @@ void main() {
   });
 
   test(
-      'HeroBannerNotifier cung cấp đúng 12 mẫu Hero và toàn bộ asset đều nạp được',
+      'HeroBannerNotifier cung cấp đúng 13 mẫu Hero và toàn bộ asset đều nạp được',
       () async {
-    expect(HeroBannerNotifier.presets, hasLength(12));
+    expect(HeroBannerNotifier.presets, hasLength(13));
     final ids = HeroBannerNotifier.presets.map((e) => e.id).toSet();
     final paths = HeroBannerNotifier.presets.map((e) => e.assetPath).toSet();
-    expect(ids, hasLength(12));
-    expect(paths, hasLength(12));
+    expect(ids, hasLength(13));
+    expect(paths, hasLength(13));
 
     for (final preset in HeroBannerNotifier.presets) {
+      if (preset.assetPath == CrimsonAuraBackground.sourceKey) {
+        continue;
+      }
       final data = await rootBundle.load(preset.assetPath);
       expect(data.lengthInBytes, greaterThan(0),
           reason: 'Asset thiếu hoặc rỗng: ${preset.assetPath}');
@@ -42,7 +46,7 @@ void main() {
   });
 
   testWidgets(
-      'SettingsScreen hiển thị 12 mẫu Hero, chọn mẫu cập nhật ngay cho VietnamHeroHeader và lưu bền vững',
+      'SettingsScreen hiển thị 13 mẫu Hero, chọn mẫu cập nhật ngay cho VietnamHeroHeader và lưu bền vững',
       (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -92,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hero Trang chủ'), findsOneWidget);
-    expect(find.text('12 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+    expect(find.text('13 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
     // Thu hẹp trong HeroBannerSettingsCard vì thẻ Hình nền Đăng nhập cũng dùng chung tên mẫu
     final heroCardPresetFinder = find.descendant(

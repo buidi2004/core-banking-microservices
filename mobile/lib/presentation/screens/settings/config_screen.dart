@@ -268,37 +268,46 @@ class _ConfigScreenState extends State<ConfigScreen> {
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
         actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.successBg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.successBorder),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: AppColors.successText,
-                    shape: BoxShape.circle,
-                  ),
+          Builder(builder: (context) {
+            final isDark = tokens.isDark;
+            final badgeFg =
+                isDark ? const Color(0xFF34D399) : AppColors.successText;
+            return Container(
+              margin: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF0E2920) : AppColors.successBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isDark
+                      ? badgeFg.withValues(alpha: 0.45)
+                      : AppColors.successBorder,
                 ),
-                const SizedBox(width: 5),
-                const Text(
-                  'ONLINE',
-                  style: TextStyle(
-                    color: AppColors.successText,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: badgeFg,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'ONLINE',
+                    style: TextStyle(
+                      color: badgeFg,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
         ],
       ),
       body: SafeArea(
@@ -349,13 +358,18 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   Widget _buildNetworkHealthCard(SenThemeTokens tokens) {
+    final isDark = tokens.isDark;
+    final successFg =
+        isDark ? const Color(0xFF34D399) : AppColors.successText;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(
           colors: [
-            Colors.white.withValues(alpha: 0.96),
+            isDark
+                ? const Color(0xFF1A0E12)
+                : Colors.white.withValues(alpha: 0.96),
             tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
@@ -376,13 +390,13 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 size: 20,
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Trạng Thái Đường Truyền Realtime',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.textPrimaryLight,
+                    color: tokens.pageTextPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
                   ),
@@ -397,7 +411,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: isDark ? tokens.cardElevatedSurface : Colors.white,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: tokens.buttonOutlinedBorder.withValues(alpha: 0.35),
@@ -443,7 +457,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 child: _buildMetricCol(
                   'Độ trễ (RTT)',
                   '$_pingMs ms',
-                  AppColors.successText,
+                  successFg,
+                  tokens,
                 ),
               ),
               const SizedBox(width: 8),
@@ -451,7 +466,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 child: _buildMetricCol(
                   'Mất gói (Loss)',
                   '0.0 %',
-                  AppColors.successText,
+                  successFg,
+                  tokens,
                 ),
               ),
               const SizedBox(width: 8),
@@ -460,6 +476,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                   'Băng thông',
                   '1.2 Gbps',
                   tokens.brandPrimaryText,
+                  tokens,
                 ),
               ),
             ],
@@ -469,16 +486,17 @@ class _ConfigScreenState extends State<ConfigScreen> {
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
               value: (_pingMs / 100).clamp(0.1, 1.0),
-              backgroundColor: Colors.white,
+              backgroundColor:
+                  isDark ? tokens.cardElevatedSurface : Colors.white,
               valueColor: AlwaysStoppedAnimation<Color>(tokens.brandPrimary),
               minHeight: 6,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Kết nối ổn định với tiêu chuẩn mã hóa ngân hàng, đáp ứng chuyển tiền tức thì.',
             style: TextStyle(
-              color: AppColors.textSecondaryLight,
+              color: tokens.pageTextSecondary,
               fontSize: 11.5,
               height: 1.3,
             ),
@@ -488,7 +506,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
     );
   }
 
-  Widget _buildMetricCol(String label, String val, Color valColor) {
+  Widget _buildMetricCol(
+      String label, String val, Color valColor, SenThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -496,8 +515,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.textSecondaryLight,
+          style: TextStyle(
+            color: tokens.pageTextSecondary,
             fontSize: 11,
           ),
         ),
@@ -533,6 +552,9 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   Widget _buildGatewaysList(SenThemeTokens tokens) {
+    final isDark = tokens.isDark;
+    final successFg =
+        isDark ? const Color(0xFF34D399) : AppColors.successText;
     return Column(
       children: List.generate(_gateways.length, (idx) {
         final g = _gateways[idx];
@@ -542,7 +564,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
           child: Material(
             color: isSelected
                 ? tokens.buttonSecondaryBg
-                : Colors.white.withValues(alpha: 0.90),
+                : tokens.cardSurface,
             borderRadius: BorderRadius.circular(14),
             child: InkWell(
               onTap: () => _selectGateway(idx),
@@ -554,7 +576,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                   border: Border.all(
                     color: isSelected
                         ? tokens.brandPrimary
-                        : AppColors.borderLight,
+                        : tokens.cardBorder,
                     width: isSelected ? 1.5 : 0.8,
                   ),
                 ),
@@ -566,7 +588,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                           : CupertinoIcons.circle,
                       color: isSelected
                           ? tokens.brandPrimary
-                          : AppColors.textMutedLight,
+                          : tokens.pageTextMuted,
                       size: 20,
                     ),
                     const SizedBox(width: 12),
@@ -579,7 +601,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                             style: TextStyle(
                               color: isSelected
                                   ? tokens.brandPrimaryText
-                                  : AppColors.textPrimaryLight,
+                                  : tokens.pageTextPrimary,
                               fontWeight: FontWeight.w700,
                               fontSize: 13.5,
                             ),
@@ -589,8 +611,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
                             g['url'] as String,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textSecondaryLight,
+                            style: TextStyle(
+                              color: tokens.pageTextSecondary,
                               fontSize: 11,
                             ),
                           ),
@@ -605,21 +627,25 @@ class _ConfigScreenState extends State<ConfigScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.successBg
-                            : AppColors.surfaceLight,
+                            ? (isDark
+                                ? const Color(0xFF0E2920)
+                                : AppColors.successBg)
+                            : tokens.tileIconPlate,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: isSelected
-                              ? AppColors.successBorder
-                              : AppColors.borderLight,
+                              ? (isDark
+                                  ? successFg.withValues(alpha: 0.45)
+                                  : AppColors.successBorder)
+                              : tokens.tileIconBorder,
                         ),
                       ),
                       child: Text(
                         '${g['ping']} ms',
                         style: TextStyle(
                           color: isSelected
-                              ? AppColors.successText
-                              : AppColors.textSecondaryLight,
+                              ? successFg
+                              : tokens.pageTextSecondary,
                           fontWeight: FontWeight.w700,
                           fontSize: 11,
                         ),
@@ -636,6 +662,10 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   Widget _buildEndpointsInputCard(SenThemeTokens tokens) {
+    final isDark = tokens.isDark;
+    final fieldFill =
+        isDark ? tokens.cardElevatedSurface : AppColors.surfaceLight;
+    final fieldBorder = tokens.cardBorder;
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -645,13 +675,13 @@ class _ConfigScreenState extends State<ConfigScreen> {
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'REST API Base URL (Dán link cổng 8080)',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppColors.textPrimaryLight,
+                      color: tokens.pageTextPrimary,
                       fontWeight: FontWeight.w600,
                       fontSize: 12.5,
                     ),
@@ -701,36 +731,36 @@ class _ConfigScreenState extends State<ConfigScreen> {
             TextField(
               controller: _apiUrlCtrl,
               onChanged: (val) => _wsUrlCtrl.text = DioClient.deriveWsUrl(val),
-              style: const TextStyle(
-                color: AppColors.textPrimaryLight,
+              style: TextStyle(
+                color: tokens.pageTextPrimary,
                 fontSize: 13,
                 fontFamily: 'monospace',
               ),
               decoration: InputDecoration(
                 hintText: 'https://xxx-8080.app.github.dev/api/v1',
-                hintStyle: const TextStyle(
-                  color: AppColors.textMutedLight,
+                hintStyle: TextStyle(
+                  color: tokens.pageTextMuted,
                   fontSize: 12,
                 ),
                 filled: true,
-                fillColor: AppColors.surfaceLight,
+                fillColor: fieldFill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.borderLight),
+                  borderSide: BorderSide(color: fieldBorder),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.borderLight),
+                  borderSide: BorderSide(color: fieldBorder),
                 ),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'WebSocket STOMP URL (Tự đồng bộ từ REST URL)',
               style: TextStyle(
-                color: AppColors.textPrimaryLight,
+                color: tokens.pageTextPrimary,
                 fontWeight: FontWeight.w600,
                 fontSize: 12.5,
               ),
@@ -738,21 +768,21 @@ class _ConfigScreenState extends State<ConfigScreen> {
             const SizedBox(height: 6),
             TextField(
               controller: _wsUrlCtrl,
-              style: const TextStyle(
-                color: AppColors.textPrimaryLight,
+              style: TextStyle(
+                color: tokens.pageTextPrimary,
                 fontSize: 13,
                 fontFamily: 'monospace',
               ),
               decoration: InputDecoration(
                 filled: true,
-                fillColor: AppColors.surfaceLight,
+                fillColor: fieldFill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.borderLight),
+                  borderSide: BorderSide(color: fieldBorder),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.borderLight),
+                  borderSide: BorderSide(color: fieldBorder),
                 ),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -809,10 +839,10 @@ class _ConfigScreenState extends State<ConfigScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Thời gian chờ kết nối (Timeout)',
                         style: TextStyle(
-                          color: AppColors.textPrimaryLight,
+                          color: tokens.pageTextPrimary,
                           fontWeight: FontWeight.w600,
                           fontSize: 13.5,
                         ),
@@ -822,8 +852,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
                       const SizedBox(height: 2),
                       Text(
                         '${_timeoutSeconds.toInt()} giây (Mặc định: 15s)',
-                        style: const TextStyle(
-                          color: AppColors.textSecondaryLight,
+                        style: TextStyle(
+                          color: tokens.pageTextSecondary,
                           fontSize: 12,
                         ),
                       ),
@@ -839,7 +869,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                     max: 30,
                     divisions: 5,
                     activeColor: tokens.brandPrimary,
-                    inactiveColor: AppColors.borderLight,
+                    inactiveColor: tokens.subtleDivider,
                     onChanged: (v) => setState(() => _timeoutSeconds = v),
                   ),
                 ),
@@ -866,8 +896,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.textPrimaryLight,
+                style: TextStyle(
+                  color: tokens.pageTextPrimary,
                   fontWeight: FontWeight.w600,
                   fontSize: 13.5,
                 ),
@@ -875,8 +905,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: AppColors.textSecondaryLight,
+                style: TextStyle(
+                  color: tokens.pageTextSecondary,
                   fontSize: 11.5,
                 ),
               ),
@@ -897,10 +927,10 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   Widget _buildDivider() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 10),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Divider(
-        color: AppColors.borderLight,
+        color: SenThemeTokens.of(context).subtleDivider,
         height: 1,
       ),
     );

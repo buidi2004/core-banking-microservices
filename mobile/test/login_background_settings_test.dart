@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/core/theme/custom_media_image_helper.dart';
 import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/login_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
+import 'package:sen_hong_bank/presentation/widgets/crimson_aura_background.dart';
 import 'package:sen_hong_bank/presentation/widgets/login_background_settings_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,16 +31,19 @@ void main() {
   });
 
   test(
-      'LoginBackgroundNotifier cung cấp đúng 12 mẫu nền và toàn bộ asset đều nạp được',
+      'LoginBackgroundNotifier cung cấp đúng 13 mẫu nền và toàn bộ asset đều nạp được',
       () async {
-    expect(LoginBackgroundNotifier.presets, hasLength(12));
+    expect(LoginBackgroundNotifier.presets, hasLength(13));
     final ids = LoginBackgroundNotifier.presets.map((e) => e.id).toSet();
     final paths =
         LoginBackgroundNotifier.presets.map((e) => e.assetPath).toSet();
-    expect(ids, hasLength(12));
-    expect(paths, hasLength(12));
+    expect(ids, hasLength(13));
+    expect(paths, hasLength(13));
 
     for (final preset in LoginBackgroundNotifier.presets) {
+      if (preset.assetPath == CrimsonAuraBackground.sourceKey) {
+        continue;
+      }
       final data = await rootBundle.load(preset.assetPath);
       expect(data.lengthInBytes, greaterThan(0),
           reason: 'Asset thiếu hoặc rỗng: ${preset.assetPath}');
@@ -68,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nền Đăng nhập'), findsOneWidget);
-    expect(find.text('12 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
+    expect(find.text('13 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
     expect(find.text('Nền đang áp dụng: Biển Nhiệt Đới'), findsOneWidget);
 
     // Chọn mẫu "Non nước Tràng An" trong thẻ Hình nền Đăng nhập

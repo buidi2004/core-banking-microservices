@@ -233,15 +233,20 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
       valueListenable: AppThemeNotifier.themeNotifier,
       builder: (context, themeState, _) {
         final tokens = themeState.tokens;
+        final lightTokens = themeState.isDarkMode
+            ? themeState.preset.tokens.copyWith(
+                buttonFinish: themeState.buttonFinish,
+              )
+            : tokens;
+        final darkTokens = tokens.isDark ? tokens : tokens.forDarkMode();
         return MaterialApp.router(
           title: 'Sen Hồng Bank',
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.buildLightTheme(tokens),
+          theme: AppTheme.buildLightTheme(lightTokens),
+          darkTheme: AppTheme.buildDarkTheme(darkTokens),
+          themeMode: themeState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
           themeAnimationDuration: const Duration(milliseconds: 420),
           themeAnimationCurve: Curves.easeInOutCubic,
-          // App dựng trên nền sáng Liquid Glass nên chốt Brightness.light,
-          // đổi màu nút & điểm nhấn động thông qua AppThemeNotifier.
-          themeMode: ThemeMode.light,
           locale: const Locale('vi', 'VN'),
           supportedLocales: const [Locale('vi', 'VN')],
           localizationsDelegates: const [
@@ -265,7 +270,8 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
                 final routePath = visualState.path;
                 final isLoginRoute = routePath.startsWith('/auth/login');
                 final isSplashRoute = routePath == '/splash';
-                final lightSurface = routePath != '/' &&
+                final lightSurface = !themeState.isDarkMode &&
+                    routePath != '/' &&
                     routePath != '/scan-qr' &&
                     !isLoginRoute;
                 // SplashScreen, LoginScreen, ScanQR và MainTabsScreen đều tự
@@ -290,7 +296,9 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
                       lightSurface ? Brightness.light : Brightness.dark,
                   systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarIconBrightness:
-                      isLoginRoute ? Brightness.light : Brightness.dark,
+                      (isLoginRoute || themeState.isDarkMode)
+                          ? Brightness.light
+                          : Brightness.dark,
                   systemNavigationBarDividerColor: Colors.transparent,
                   systemNavigationBarContrastEnforced: false,
                 );

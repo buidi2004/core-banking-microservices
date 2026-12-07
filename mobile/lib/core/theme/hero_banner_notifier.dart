@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../presentation/widgets/crimson_aura_background.dart';
 import '../constants/app_constants.dart';
 import 'custom_media_image_helper.dart';
 
@@ -125,6 +126,14 @@ class HeroBannerNotifier {
       assetPath: 'assets/images/hero_obsidian_peak.webp',
       fallbackTopColor: Color(0xFF090D16),
       fallbackBottomColor: Color(0xFF1E293B),
+    ),
+    HeroBannerPreset(
+      id: 'crimson_aura',
+      title: 'Đêm Đỏ Hào Quang',
+      subtitle: 'Nền đen tuyền · Hào quang đỏ chế độ tối',
+      assetPath: CrimsonAuraBackground.sourceKey,
+      fallbackTopColor: Color(0xFF020203),
+      fallbackBottomColor: Color(0xFF8C000A),
     ),
     HeroBannerPreset(
       id: 'senbank_festival',
@@ -335,6 +344,18 @@ class HeroBannerNotifier {
     double? height,
     int? cacheWidth,
   }) {
+    if (source == CrimsonAuraBackground.sourceKey) {
+      return SizedBox(
+        key: const ValueKey(CrimsonAuraBackground.sourceKey),
+        width: width,
+        height: height,
+        child: const CrimsonAuraBackground(
+          animate: false,
+          showOrb: true,
+          orbAlignment: Alignment(0.58, -0.10),
+        ),
+      );
+    }
     if (source.startsWith('assets/')) {
       return Image.asset(
         source,
@@ -431,6 +452,7 @@ class HeroBannerNotifier {
 
   static bool _isSourceValid(String? source, Uint8List? decoded) {
     if (source == null || source.isEmpty) return false;
+    if (source == CrimsonAuraBackground.sourceKey) return true;
     if (source.startsWith('assets/')) {
       return presets.any((p) => p.assetPath == source);
     }

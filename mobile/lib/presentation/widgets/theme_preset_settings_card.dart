@@ -9,6 +9,7 @@ import '../../core/theme/app_theme_presets.dart';
 import '../../core/theme/hero_banner_notifier.dart';
 import '../../core/theme/login_background_notifier.dart';
 import '../../core/theme/sen_theme_tokens.dart';
+import 'crimson_aura_background.dart';
 import 'sen_action_button.dart';
 import 'theme_mesh_background.dart';
 
@@ -145,11 +146,11 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
         return RepaintBoundary(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xDCFBFBFF),
+              color: tokens.cardSurface,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: Colors.black.withValues(alpha: 0.06),
-                width: 0.6,
+                color: tokens.cardBorder,
+                width: 0.7,
               ),
             ),
             child: Padding(
@@ -182,8 +183,8 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
           children: [
             Positioned.fill(
               child: ThemeMeshBackground(
-                forceMesh: themeState.useMeshBackground,
-                colorsOverride: tokens.meshColors,
+                forceMesh: themeState.isDarkMode ? null : themeState.useMeshBackground,
+                colorsOverride: themeState.isDarkMode ? null : tokens.meshColors,
                 animate: false,
               ),
             ),
@@ -318,8 +319,12 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
     AppThemeState themeState,
     SenThemeTokens tokens,
   ) {
-    final linkedHero =
-        HeroBannerNotifier.byId(themeState.preset.linkedHeroBannerId);
+    final useDarkAuraHero = themeState.isDarkMode &&
+        HeroBannerNotifier.bannerNotifier.value.source ==
+            CrimsonAuraBackground.sourceKey;
+    final linkedHero = HeroBannerNotifier.byId(
+      useDarkAuraHero ? 'crimson_aura' : themeState.preset.linkedHeroBannerId,
+    );
     final linkedLogin = LoginBackgroundNotifier.byId(
         themeState.preset.linkedLoginBackgroundId);
     final heroHighlight = Color.lerp(tokens.accentGlow, Colors.white, 0.72)!;
@@ -463,7 +468,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.font(
-                    color: AppColors.textPrimaryLight,
+                    color: tokens.pageTextPrimary,
                     fontSize: 9.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -516,7 +521,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.font(
-                  color: AppColors.textPrimaryLight,
+                  color: tokens.pageTextPrimary,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -526,7 +531,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.font(
-                  color: AppColors.textSecondaryLight,
+                  color: tokens.pageTextSecondary,
                   fontSize: 11.5,
                 ),
               ),
@@ -596,10 +601,12 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.78),
+        color: tokens.isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: Colors.black.withValues(alpha: 0.06),
+          color: tokens.cardBorder,
           width: 0.6,
         ),
       ),
@@ -642,7 +649,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                           ? (finish == AppButtonFinish.tintedGlass
                               ? tokens.brandPrimaryText
                               : tokens.buttonPrimaryFg)
-                          : AppColors.textSecondaryLight,
+                          : tokens.pageTextSecondary,
                       fontSize: 12.5,
                       fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
                     ),
@@ -663,11 +670,14 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
     required bool isDefaultPreset,
     required bool isSelected,
   }) {
-    final pTokens = preset.tokens.copyWith(buttonFinish: buttonFinish);
+    final baseTokens = preset.tokens.copyWith(buttonFinish: buttonFinish);
+    final pTokens =
+        SenThemeTokens.of(context).isDark ? baseTokens.forDarkMode() : baseTokens;
+    final parentTokens = SenThemeTokens.of(context);
     return Material(
       color: isSelected
           ? pTokens.buttonSecondaryBg
-          : Colors.white.withValues(alpha: 0.88),
+          : parentTokens.cardElevatedSurface,
       borderRadius: BorderRadius.circular(13),
       child: InkWell(
         onTap: () => _selectPreset(preset),
@@ -678,9 +688,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
             border: Border.all(
-              color: isSelected
-                  ? pTokens.brandPrimary
-                  : Colors.black.withValues(alpha: 0.08),
+              color: isSelected ? pTokens.brandPrimary : parentTokens.cardBorder,
               width: isSelected ? 1.7 : 0.7,
             ),
           ),
@@ -725,7 +733,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                       style: AppTheme.font(
                         color: isSelected
                             ? pTokens.brandPrimaryText
-                            : AppColors.textPrimaryLight,
+                            : parentTokens.pageTextPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
@@ -738,7 +746,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTheme.font(
-                        color: AppColors.textSecondaryLight,
+                        color: parentTokens.pageTextSecondary,
                         fontSize: 10,
                       ),
                     ),
@@ -755,19 +763,41 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
   Widget _buildOptionsBox(AppThemeState themeState, SenThemeTokens tokens) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.72),
+        color: tokens.isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.white.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: Colors.black.withValues(alpha: 0.06),
+          color: tokens.cardBorder,
           width: 0.6,
         ),
       ),
       child: Column(
         children: [
           _buildToggleItem(
+            title: 'Chế độ Tối · Đỏ Huyền Bí',
+            subtitle:
+                'Nền đen OLED ánh đỏ hào quang áp dụng cho toàn bộ ứng dụng',
+            value: themeState.isDarkMode,
+            tokens: tokens,
+            activeColor: tokens.brandPrimary,
+            switchKey: const ValueKey('dark_mode_theme_switch'),
+            onChanged: (v) {
+              HapticFeedback.selectionClick();
+              AppThemeNotifier.setDarkMode(v);
+            },
+          ),
+          Divider(
+            height: 1,
+            color: tokens.subtleDivider,
+            indent: 12,
+            endIndent: 12,
+          ),
+          _buildToggleItem(
             title: 'Nền Mesh Gradient động theo chủ đề',
             subtitle: 'Vẽ nền bằng GPU shader mịn nhẹ thay cho ảnh nền tĩnh',
             value: themeState.useMeshBackground,
+            tokens: tokens,
             activeColor: tokens.brandPrimary,
             onChanged: (v) {
               HapticFeedback.selectionClick();
@@ -776,7 +806,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
           ),
           Divider(
             height: 1,
-            color: Colors.black.withValues(alpha: 0.06),
+            color: tokens.subtleDivider,
             indent: 12,
             endIndent: 12,
           ),
@@ -785,6 +815,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
             subtitle:
                 'Tự động đổi ảnh bìa Trang chủ & Đăng nhập khi chọn chủ đề',
             value: themeState.syncHeroWithTheme,
+            tokens: tokens,
             activeColor: tokens.brandPrimary,
             onChanged: (v) {
               HapticFeedback.selectionClick();
@@ -800,7 +831,9 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
     required String title,
     required String subtitle,
     required bool value,
+    required SenThemeTokens tokens,
     required Color activeColor,
+    Key? switchKey,
     required ValueChanged<bool> onChanged,
   }) {
     return Padding(
@@ -814,7 +847,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                 Text(
                   title,
                   style: AppTheme.font(
-                    color: AppColors.textPrimaryLight,
+                    color: tokens.pageTextPrimary,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -823,7 +856,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                 Text(
                   subtitle,
                   style: AppTheme.font(
-                    color: AppColors.textSecondaryLight,
+                    color: tokens.pageTextSecondary,
                     fontSize: 11,
                   ),
                 ),
@@ -832,6 +865,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
           ),
           const SizedBox(width: 8),
           CupertinoSwitch(
+            key: switchKey,
             value: value,
             activeTrackColor: activeColor,
             onChanged: onChanged,

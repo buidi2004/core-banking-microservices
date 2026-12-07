@@ -1041,7 +1041,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 shape: const LiquidRoundedSuperellipse(borderRadius: 24),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                settings: kGlassCardClearMaterial,
+                settings: tokens.isDark
+                    ? kGlassDarkCardClearMaterial
+                    : kGlassCardClearMaterial,
                 useOwnLayer: true,
                 quality: GlassQuality.premium,
                 child: Column(
@@ -1070,13 +1072,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       Text(
                         'Tính năng sắp ra mắt',
                         style: AppTypography.titleMedium(
-                            color: AppColors.textPrimaryLight),
+                            color: tokens.pageTextPrimary),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         'Kênh thông báo $tabName sẽ sớm được cập nhật. Quý khách vui lòng quay lại sau.',
                         style: AppTypography.bodySmall(
-                            color: AppColors.textSecondaryLight),
+                            color: tokens.pageTextSecondary),
                         textAlign: TextAlign.center,
                       ),
                     ],
@@ -1103,7 +1105,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: GlassContainer.card(
             shape: const LiquidRoundedSuperellipse(borderRadius: 24),
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            settings: kGlassCardClearMaterial,
+            settings: tokens.isDark
+                ? kGlassDarkCardClearMaterial
+                : kGlassCardClearMaterial,
             useOwnLayer: true,
             quality: GlassQuality.premium,
             child: Column(
@@ -1115,12 +1119,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Text('Đăng nhập để xem biến động số dư',
                     textAlign: TextAlign.center,
                     style: AppTypography.titleMedium(
-                        color: AppColors.textPrimaryLight)),
+                        color: tokens.pageTextPrimary)),
                 const SizedBox(height: 8),
                 Text(
                   'Thông báo khuyến mãi & hệ thống có thể xem ngay ở 2 mục bên cạnh. Để xem biến động số dư cá nhân, vui lòng đăng nhập tài khoản (chưa đăng xuất vẫn xem lại được từ màn hình khóa).',
                   style: AppTypography.bodySmall(
-                      color: AppColors.textSecondaryLight),
+                      color: tokens.pageTextSecondary),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
@@ -1269,7 +1273,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 item,
                 tabIndex: _selectedTab,
               ),
-              glassSettings: kGlassCardClearMaterial,
+              glassSettings: tokens.isDark
+                  ? kGlassDarkCardClearMaterial
+                  : kGlassCardClearMaterial,
               formatTimeFallback: _formatNotifTime,
             );
           },
@@ -1296,7 +1302,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               style: TextStyle(
                 color: isSelected
                     ? tokens.chipSelectedFg
-                    : AppColors.textPrimaryLight,
+                    : tokens.pageTextPrimary,
                 fontSize: 11.5,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               ),
@@ -1579,8 +1585,8 @@ class _NotificationListItemState extends State<_NotificationListItem> {
                                     titleStr,
                                     style: AppTypography.titleMedium(
                                       color: isRead
-                                          ? AppColors.textSecondaryLight
-                                          : AppColors.textPrimaryLight,
+                                          ? tokens.pageTextSecondary
+                                          : tokens.pageTextPrimary,
                                     ).copyWith(
                                       fontWeight: isRead
                                           ? FontWeight.w500
@@ -1598,8 +1604,12 @@ class _NotificationListItemState extends State<_NotificationListItem> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                       color: isPositive
-                                          ? AppColors.successTextLight
-                                          : AppColors.errorText,
+                                          ? (tokens.isDark
+                                              ? AppColors.emeraldGreenLight
+                                              : AppColors.successTextLight)
+                                          : (tokens.isDark
+                                              ? const Color(0xFFFF6B73)
+                                              : AppColors.errorText),
                                     ),
                                   ),
                               ],

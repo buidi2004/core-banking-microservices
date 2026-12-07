@@ -326,4 +326,61 @@ void main() {
 
     await AppThemeNotifier.resetToDefault();
   });
+
+  testWidgets(
+      'Chế độ Tối · Đỏ Huyền Bí đồng bộ token tối, Hero/Login Crimson Aura, lưu bền vững và đạt WCAG AA',
+      (tester) async {
+    expect(AppThemeNotifier.themeNotifier.value.isDarkMode, isFalse);
+
+    await AppThemeNotifier.setDarkMode(true);
+    final state = AppThemeNotifier.themeNotifier.value;
+    expect(state.isDarkMode, isTrue);
+    expect(state.tokens.isDark, isTrue);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(AppConstants.keyAppDarkMode), isTrue);
+    expect(
+      HeroBannerNotifier.bannerNotifier.value.source,
+      'senbank://bg/crimson_aura',
+    );
+    expect(
+      LoginBackgroundNotifier.backgroundNotifier.value.source,
+      'senbank://bg/crimson_aura',
+    );
+
+    final darkTheme = AppTheme.buildDarkTheme(state.tokens);
+    expect(darkTheme.brightness, Brightness.dark);
+
+    // Kiểm tra độ tương phản chữ và nút trên nền OLED tối #020203 & cardSurface
+    const oledBlack = Color(0xFF020203);
+    expect(
+      _contrastRatio(state.tokens.pageTextPrimary, oledBlack),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      _contrastRatio(state.tokens.pageTextSecondary, oledBlack),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      _contrastRatio(state.tokens.brandPrimaryText, oledBlack),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      _contrastRatio(
+        state.tokens.buttonPrimaryFg,
+        state.tokens.buttonPrimaryBg,
+      ),
+      greaterThanOrEqualTo(4.5),
+    );
+
+    // ThemeMeshBackground hiển thị nền Đỏ Huyền Bí toàn app khi isDarkMode bật
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: ThemeMeshBackground())),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('theme_dark_crimson_aura')), findsOneWidget);
+
+    await AppThemeNotifier.setDarkMode(false);
+    expect(AppThemeNotifier.themeNotifier.value.isDarkMode, isFalse);
+  });
 }

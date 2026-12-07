@@ -518,10 +518,10 @@ class _PromotionsScreenState extends State<PromotionsScreen>
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Ưu Đãi & Quà Tặng',
           style: TextStyle(
-              color: AppColors.textPrimaryLight,
+              color: tokens.pageTextPrimary,
               fontWeight: FontWeight.bold,
               fontSize: 18),
         ),
@@ -598,9 +598,15 @@ class _PromotionsScreenState extends State<PromotionsScreen>
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.85),
+        color: tokens.isDark
+            ? tokens.cardSurface
+            : Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tokens.brandPrimary.withValues(alpha: 0.20)),
+        border: Border.all(
+          color: tokens.isDark
+              ? tokens.cardBorder
+              : tokens.brandPrimary.withValues(alpha: 0.20),
+        ),
         boxShadow: [
           BoxShadow(
             color: tokens.buttonShadow.withValues(alpha: 0.08),
@@ -642,7 +648,7 @@ class _PromotionsScreenState extends State<PromotionsScreen>
                       style: TextStyle(
                         color: isSelected
                             ? tokens.primaryButtonForeground()
-                            : AppColors.textSecondaryLight,
+                            : tokens.pageTextSecondary,
                         fontWeight:
                             isSelected ? FontWeight.bold : FontWeight.w600,
                         fontSize: 11.5,

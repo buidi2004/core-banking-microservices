@@ -79,7 +79,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
           onClearCustom: LoginBackgroundNotifier.clearCustomImage,
           customClearedFeedback: 'Đã xóa ảnh nền tùy chỉnh.',
           presetsHeaderIcon: CupertinoIcons.photo_fill_on_rectangle_fill,
-          presetsHeaderLabel: '12 MẪU NỀN ĐĂNG NHẬP SENBANK',
+          presetsHeaderLabel: '13 MẪU NỀN ĐĂNG NHẬP SENBANK',
           presets: _presetOptions,
           activeSource: bgState.source,
           defaultPresetId: LoginBackgroundNotifier.presets.first.id,
