@@ -172,11 +172,11 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
           context,
         );
       }
-      // Nền đăng nhập khác nền kính mặc định: nạp sẵn đúng cacheWidth: 1280
+      // Nền đăng nhập khác nền kính hoa sen: nạp sẵn đúng cacheWidth: 1280
       final loginBgSource =
           LoginBackgroundNotifier.backgroundNotifier.value.source;
       if (loginBgSource.startsWith('assets/') &&
-          loginBgSource != LoginBackgroundNotifier.defaultAssetPath) {
+          loginBgSource != LoginBackgroundNotifier.glassLotusAssetPath) {
         precacheImage(
           ResizeImage(AssetImage(loginBgSource), width: 1280),
           context,

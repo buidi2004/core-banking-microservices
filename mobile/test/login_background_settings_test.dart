@@ -29,14 +29,14 @@ void main() {
   });
 
   test(
-      'LoginBackgroundNotifier cung cấp đúng 6 mẫu nền và toàn bộ asset đều nạp được',
+      'LoginBackgroundNotifier cung cấp đúng 7 mẫu nền và toàn bộ asset đều nạp được',
       () async {
-    expect(LoginBackgroundNotifier.presets, hasLength(6));
+    expect(LoginBackgroundNotifier.presets, hasLength(7));
     final ids = LoginBackgroundNotifier.presets.map((e) => e.id).toSet();
     final paths =
         LoginBackgroundNotifier.presets.map((e) => e.assetPath).toSet();
-    expect(ids, hasLength(6));
-    expect(paths, hasLength(6));
+    expect(ids, hasLength(7));
+    expect(paths, hasLength(7));
 
     for (final preset in LoginBackgroundNotifier.presets) {
       final data = await rootBundle.load(preset.assetPath);
@@ -67,8 +67,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nền Đăng nhập'), findsOneWidget);
-    expect(find.text('6 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
-    expect(find.text('Nền đang áp dụng: Kính Liquid Glass'), findsOneWidget);
+    expect(find.text('7 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
+    expect(find.text('Nền đang áp dụng: Biển Nhiệt Đới'), findsOneWidget);
 
     // Chọn mẫu "Non nước Tràng An" trong thẻ Hình nền Đăng nhập
     // (tìm thu hẹp trong LoginBackgroundSettingsCard vì Hero Banner cũng có mẫu trùng tên)
@@ -267,9 +267,13 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    // Nền mặc định: không có lớp đè asset mẫu nào được vẽ
+    // Nền mặc định: hiển thị đúng ảnh Biển Nhiệt Đới mặc định, chưa vẽ Vịnh Hạ Long
     await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
     await tester.pump();
+    expect(
+      find.byKey(const ValueKey(LoginBackgroundNotifier.defaultAssetPath)),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('assets/images/banners/halong_bay.webp')),
       findsNothing,

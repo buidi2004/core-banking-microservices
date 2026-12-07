@@ -67,16 +67,26 @@ class LoginBackgroundState {
 class LoginBackgroundNotifier {
   LoginBackgroundNotifier._();
 
-  /// Nền kính Liquid Glass gốc của toàn app — cũng là nền mặc định của Đăng nhập.
-  static const String defaultAssetPath =
+  /// Nền kính Liquid Glass gốc của toàn app (với họa tiết hoa sen chìm).
+  static const String glassLotusAssetPath =
       'assets/images/glass_background_pattern.webp';
 
-  /// 6 mẫu hình nền chính thức cho màn Đăng nhập của Sen Hồng Bank.
+  /// Nền mặc định hiển thị ngay trên màn hình Đăng nhập.
+  static const String defaultAssetPath =
+      'assets/images/login_tropical_beach.webp';
+
+  /// 7 mẫu hình nền chính thức cho màn Đăng nhập của Sen Hồng Bank.
   static const List<LoginBackgroundPreset> presets = [
+    LoginBackgroundPreset(
+      id: 'tropical_beach',
+      title: 'Biển Nhiệt Đới',
+      subtitle: 'Bãi biển nắng vàng · Thư giãn',
+      assetPath: 'assets/images/login_tropical_beach.webp',
+    ),
     LoginBackgroundPreset(
       id: 'glass_liquid',
       title: 'Kính Liquid Glass',
-      subtitle: 'Nền kính mặc định của SenBank',
+      subtitle: 'Nền kính hoa sen SenBank',
       assetPath: 'assets/images/glass_background_pattern.webp',
     ),
     LoginBackgroundPreset(
@@ -146,10 +156,10 @@ class LoginBackgroundNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedSourceRaw = prefs.getString(AppConstants.keyLoginBackground);
-      // Di chuyển path nền mặc định cũ (.png -> .webp) cho máy nâng cấp từ bản cũ.
+      // Di chuyển path nền kính cũ (.png -> .webp) cho máy nâng cấp từ bản cũ.
       final savedSource =
           savedSourceRaw == 'assets/images/glass_background_pattern.png'
-              ? defaultAssetPath
+              ? glassLotusAssetPath
               : savedSourceRaw;
       final savedCustom =
           prefs.getString(AppConstants.keyCustomLoginBackground);
@@ -390,9 +400,9 @@ class LoginBackgroundNotifier {
     );
   }
 
-  /// Lớp nền phía dưới lớp phủ: navy + hoa sen (mặc định) hoặc ảnh đã chọn.
+  /// Lớp nền phía dưới lớp phủ: navy + hoa sen (Kính Liquid Glass) hoặc ảnh đã chọn.
   static Widget _buildBase(String source, Uint8List? bytes, int? cacheWidth) {
-    if (source == defaultAssetPath) {
+    if (source == glassLotusAssetPath) {
       return const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

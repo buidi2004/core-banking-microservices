@@ -10,7 +10,7 @@ import '../../core/theme/login_background_notifier.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import 'media_background_customizer_card.dart';
 
-/// Thẻ cài đặt cho phép xem trước trực tiếp, chọn 1 trong 6 mẫu hình nền
+/// Thẻ cài đặt cho phép xem trước trực tiếp, chọn 1 trong 7 mẫu hình nền
 /// cho màn hình Đăng nhập hoặc tải ảnh từ thiết bị lên làm hình nền.
 class LoginBackgroundSettingsCard extends StatelessWidget {
   /// Callback tùy chọn phục vụ kiểm thử (thay thế ImagePicker thật khi test).
@@ -49,7 +49,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
           isDefault: bgState.isDefault,
           resetButtonLabel: 'Nền mặc định',
           onResetDefault: LoginBackgroundNotifier.resetToDefault,
-          defaultResetFeedback: 'Đã khôi phục hình nền kính mặc định!',
+          defaultResetFeedback: 'Đã khôi phục hình nền Đăng nhập mặc định!',
           imagePickerOverride: imagePickerOverride,
           galleryButtonLabel: 'Tải ảnh nền',
           cameraButtonLabel: 'Chụp ảnh nền',
@@ -78,7 +78,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
           onClearCustom: LoginBackgroundNotifier.clearCustomImage,
           customClearedFeedback: 'Đã xóa ảnh nền tùy chỉnh.',
           presetsHeaderIcon: CupertinoIcons.photo_fill_on_rectangle_fill,
-          presetsHeaderLabel: '6 MẪU NỀN ĐĂNG NHẬP SENBANK',
+          presetsHeaderLabel: '7 MẪU NỀN ĐĂNG NHẬP SENBANK',
           presets: presetOptions,
           activeSource: bgState.source,
           defaultPresetId: LoginBackgroundNotifier.presets.first.id,
@@ -135,7 +135,8 @@ class _LoginBackgroundPreview extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: bgState.isDefault
+                  colors: bgState.source ==
+                          LoginBackgroundNotifier.glassLotusAssetPath
                       ? [
                           Colors.white.withValues(alpha: 0.14),
                           Colors.black.withValues(alpha: 0.44),
@@ -166,7 +167,10 @@ class _LoginBackgroundPreview extends StatelessWidget {
                               )!
                                   .withValues(alpha: 0.68),
                             ],
-                  stops: bgState.isDefault ? null : const [0.0, 0.45, 1.0],
+                  stops: bgState.source ==
+                          LoginBackgroundNotifier.glassLotusAssetPath
+                      ? null
+                      : const [0.0, 0.45, 1.0],
                 ),
               ),
               child: Padding(

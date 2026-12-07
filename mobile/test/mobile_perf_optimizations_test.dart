@@ -807,13 +807,13 @@ void main() {
   });
 
   testWidgets(
-      'LoginBackgroundNotifier default backdrop uses precache-matched 384x384 ResizeImage without Opacity saveLayer',
+      'LoginBackgroundNotifier glass lotus backdrop uses precache-matched 384x384 ResizeImage without Opacity saveLayer',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: SizedBox.expand(
           child: LoginBackgroundNotifier.buildBackdrop(
-            LoginBackgroundNotifier.defaultAssetPath,
+            LoginBackgroundNotifier.glassLotusAssetPath,
           ),
         ),
       ),

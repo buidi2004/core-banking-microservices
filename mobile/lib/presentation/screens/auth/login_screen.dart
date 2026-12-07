@@ -579,7 +579,7 @@ class _LoginScreenState extends State<LoginScreen> {
       child: ValueListenableBuilder<LoginBackgroundState>(
         valueListenable: LoginBackgroundNotifier.backgroundNotifier,
         builder: (context, bgState, _) {
-          if (bgState.isDefault) {
+          if (bgState.source == LoginBackgroundNotifier.glassLotusAssetPath) {
             return const Stack(
               fit: StackFit.expand,
               children: [

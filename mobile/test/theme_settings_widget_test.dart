@@ -399,7 +399,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('appearance_studio_tab_2')));
     await tester.pumpAndSettle();
-    expect(find.text('6 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
+    expect(find.text('7 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('appearance_studio_tab_0')));
     await tester.pumpAndSettle();
