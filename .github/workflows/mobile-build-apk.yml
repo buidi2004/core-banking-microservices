@@ -13,7 +13,7 @@ on:
         required: false
         default: true
   push:
-    branches: [ main, master ]
+    branches: [ main, master, mobile/v1-baseline, feat/mobile-upgrade ]
     tags: [ 'v*' ]
 
 permissions:
@@ -27,6 +27,24 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Resolve Branch Metadata
+        id: meta
+        run: |
+          BRANCH_SLUG=$(echo "${GITHUB_REF_NAME}" | tr '/.' '-')
+          if [ "${GITHUB_REF_NAME}" = "main" ] || [ "${GITHUB_REF_NAME}" = "master" ] || [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            APK_FILE="sen-hong-bank-v1.0.0.apk"
+            ARTIFACT_NAME="sen-hong-bank-v1.0.0-apk"
+            RELEASE_TAG="v1.0.0-build.${GITHUB_RUN_NUMBER}"
+          else
+            APK_FILE="sen-hong-bank-${BRANCH_SLUG}-v1.0.0.apk"
+            ARTIFACT_NAME="sen-hong-bank-${BRANCH_SLUG}-apk"
+            RELEASE_TAG="v1.0.0-${BRANCH_SLUG}-build.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "branch_slug=${BRANCH_SLUG}" >> "$GITHUB_OUTPUT"
+          echo "apk_file=${APK_FILE}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -57,28 +75,28 @@ jobs:
       - name: Prepare APK Asset
         run: |
           mkdir -p dist
-          cp mobile/build/app/outputs/flutter-apk/app-release.apk dist/sen-hong-bank-v1.0.0.apk
-          ls -la dist/
+          cp mobile/build/app/outputs/flutter-apk/app-release.apk "dist/${{ steps.meta.outputs.apk_file }}"
+          ls -lh dist/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sen-hong-bank-v1.0.0-apk
-          path: dist/sen-hong-bank-v1.0.0.apk
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: dist/${{ steps.meta.outputs.apk_file }}
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.create_release != 'false' }}
         with:
-          tag_name: ${{ github.event.inputs.release_version || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || format('v1.0.0-build.{0}', github.run_number) }}
-          name: "📱 Sen Hồng Mobile Banking v1.0.0 (Build #${{ github.run_number }})"
+          tag_name: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.release_version) || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || steps.meta.outputs.release_tag }}
+          name: "📱 Sen Hồng Mobile Banking (${{ github.ref_name }} • Build #${{ github.run_number }})"
           body: |
-            ## 🏦 Sen Hồng Core Banking Mobile App — Production Release
+            ## 🏦 Sen Hồng Core Banking Mobile App — Release (${{ github.ref_name }})
 
             ### 📦 Thông tin gói cài đặt
             - **Tên ứng dụng:** Sen Hồng Bank Mobile
             - **Phiên bản:** v1.0.0 (Build #${{ github.run_number }})
-            - **Tệp cài đặt:** `sen-hong-bank-v1.0.0.apk`
+            - **Tệp cài đặt:** `${{ steps.meta.outputs.apk_file }}`
             - **Cam kết Git SHA:** `${{ github.sha }}`
             - **Nhánh:** `${{ github.ref_name }}`
 
@@ -90,9 +108,9 @@ jobs:
             - 🤖 **Trợ lý tài chính AI Chatbot 24/7:** Tư vấn thông minh RAG Hybrid Search (pgvector + tsvector RRF).
 
             ---
-            *👉 Tải trực tiếp tệp `sen-hong-bank-v1.0.0.apk` bên dưới để cài đặt trên thiết bị Android.*
+            *👉 Tải trực tiếp tệp `${{ steps.meta.outputs.apk_file }}` bên dưới để cài đặt trên thiết bị Android.*
           files: |
-            dist/sen-hong-bank-v1.0.0.apk
+            dist/${{ steps.meta.outputs.apk_file }}
           draft: false
           prerelease: false
         env:
