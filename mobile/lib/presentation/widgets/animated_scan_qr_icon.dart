@@ -12,6 +12,8 @@ import '../../core/theme/sen_theme_tokens.dart';
 /// - Dùng [CustomPainter] lắng nghe trực tiếp `repaint: _controller`, không
 ///   gọi `setState` hay rebuild widget tree mỗi frame.
 /// - Bọc [RepaintBoundary] đúng kích thước icon để cô lập vùng vẽ.
+/// - Mặc định chỉ quét 1 nhịp khi xuất hiện và khi người dùng chạm (`repeat = false`)
+///   để tránh ép lớp kính Liquid Glass của Bottom Bar phải repaint mỗi frame lúc đứng yên.
 /// - Tự động dừng và đưa thanh quét về giữa khi tắt `TickerMode`, bật
 ///   Reduce Motion hoặc app xuống nền.
 class AnimatedScanQrIcon extends StatefulWidget {
@@ -21,12 +23,14 @@ class AnimatedScanQrIcon extends StatefulWidget {
     this.color,
     this.strokeWidth,
     this.animate = true,
+    this.repeat = false,
   });
 
   final double size;
   final Color? color;
   final double? strokeWidth;
   final bool animate;
+  final bool repeat;
 
   @override
   State<AnimatedScanQrIcon> createState() => _AnimatedScanQrIconState();
@@ -41,6 +45,8 @@ class _AnimatedScanQrIconState extends State<AnimatedScanQrIcon>
   );
 
   bool _lifecycleResumed = true;
+  bool _hasPlayedInitialSweep = false;
+  bool _returningToCenter = false;
 
   @override
   void initState() {
@@ -48,19 +54,45 @@ class _AnimatedScanQrIconState extends State<AnimatedScanQrIcon>
     WidgetsBinding.instance.addObserver(this);
   }
 
+  Future<void> _playSingleSweep() async {
+    if (!mounted) return;
+    _returningToCenter = false;
+    try {
+      await _controller.forward(from: 0.0);
+      if (!mounted || widget.repeat) return;
+      _returningToCenter = true;
+      await _controller.animateTo(
+        0.5,
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeOutCubic,
+      );
+    } catch (_) {
+      // Controller bị dừng hoặc widget unmount giữa chừng.
+    } finally {
+      _returningToCenter = false;
+    }
+  }
+
   void _syncAnimation() {
     final shouldAnimate = widget.animate &&
         _lifecycleResumed &&
         AppMotion.shouldAnimateAmbient(context);
-    if (shouldAnimate) {
-      if (!_controller.isAnimating) {
-        _controller.repeat(reverse: true);
-      }
-    } else {
+    if (!shouldAnimate) {
       if (_controller.isAnimating) {
         _controller.stop();
       }
       _controller.value = 0.5;
+      return;
+    }
+
+    if (widget.repeat) {
+      if (!_controller.isAnimating || _returningToCenter) {
+        _returningToCenter = false;
+        _controller.repeat(reverse: true);
+      }
+    } else if (!_hasPlayedInitialSweep) {
+      _hasPlayedInitialSweep = true;
+      _playSingleSweep();
     }
   }
 
@@ -73,7 +105,8 @@ class _AnimatedScanQrIconState extends State<AnimatedScanQrIcon>
   @override
   void didUpdateWidget(covariant AnimatedScanQrIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.animate != widget.animate) {
+    if (oldWidget.animate != widget.animate ||
+        oldWidget.repeat != widget.repeat) {
       _syncAnimation();
     }
   }
@@ -102,15 +135,26 @@ class _AnimatedScanQrIconState extends State<AnimatedScanQrIcon>
     final resolvedStrokeWidth =
         widget.strokeWidth ?? (widget.size * 0.095).clamp(2.2, 3.4);
 
-    return RepaintBoundary(
-      child: SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: CustomPaint(
-          painter: _ScanQrIconPainter(
-            progress: _controller,
-            color: resolvedColor,
-            strokeWidth: resolvedStrokeWidth,
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        if (!widget.repeat &&
+            widget.animate &&
+            _lifecycleResumed &&
+            AppMotion.shouldAnimateAmbient(context)) {
+          _playSingleSweep();
+        }
+      },
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: CustomPaint(
+            painter: _ScanQrIconPainter(
+              progress: _controller,
+              color: resolvedColor,
+              strokeWidth: resolvedStrokeWidth,
+            ),
           ),
         ),
       ),

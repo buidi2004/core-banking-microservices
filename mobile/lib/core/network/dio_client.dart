@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
@@ -330,8 +330,9 @@ class DioClient {
       _CodespacesFailoverInterceptor(),
       AuthInterceptor(),
       IdempotencyInterceptor(),
-      // MOB-011: chỉ log ở debug/profile; không log header/body ở bất kỳ chế độ nào.
-      if (!kReleaseMode)
+      // MOB-011: chỉ log ở debug mode (tắt ở profile/release để tránh I/O logcat
+      // làm nhiễu đo hiệu năng); không log header/body ở bất kỳ chế độ nào.
+      if (kDebugMode)
         PrettyDioLogger(
           request: false,
           requestHeader: false,

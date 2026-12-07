@@ -120,9 +120,9 @@ class _BeamPainter extends CustomPainter {
       ..color = baseBorderColor;
     _glowPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth * 2.5
-      ..color = Colors.white.withValues(alpha: glowOpacity)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, glowSigma);
+      ..strokeWidth = strokeWidth * 2.4
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: (glowOpacity * 0.32).clamp(0.0, 1.0));
     _beamPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth

@@ -25,13 +25,10 @@ import 'presentation/widgets/user_avatar_widget.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Khởi tạo toàn bộ cấu hình, L1 RAM cache và pre-warm toàn bộ fragment shaders
-  // song song trong 1 nhịp trước khi render Splash Screen ngọc trai sáng (0 nền đen).
+  // Chỉ nạp đồng bộ những thành phần bắt buộc cho frame 0 (Splash + Theme + Auth cache)
+  // để hiển thị Splash Screen ngay lập tức; các service & shader khác nạp song song
+  // ngay sau frame đầu tiên trong _initBackgroundServices().
   await Future.wait([
-    DioClient.initSavedGateway(),
-    UserAvatarNotifier.init(),
-    HeroBannerNotifier.init(),
-    LoginBackgroundNotifier.init(),
     AppThemeNotifier.init(),
     AppSecureStorage.safeReadMany(
       AppSecureStorage.instance,
@@ -47,30 +44,40 @@ void main() async {
     ),
     LiquidGlassWidgets.initialize(enablePerformanceMonitor: false),
     SplashScreen.prewarmShader(),
-    ThemeMeshBackground.prewarmShader(),
   ]);
 
   // Khởi chạy ứng dụng ngay lập tức để render Splash Screen hoa sen nở không độ trễ
   runApp(
     LiquidGlassWidgets.wrap(
       brightnessResolver: Theme.maybeBrightnessOf,
-      // Giữ mặc định false của repo (cờ experimental): nếu bật, benchmark
-      // trên emulator/khung chuyển cảnh sẽ tự hạ quality premium → standard
-      // làm mất khúc xạ thật (supportsNativeLens) ở Bottom Bar. Các list/form
-      // nặng đã chủ động dùng GlassQuality.standard riêng.
-      adaptiveQuality: false,
+      // Tự động điều chỉnh trần chất lượng (premium -> standard) nếu GPU thiết bị
+      // vượt ngưỡng frame budget, giữ sàn standard để không rớt về BackdropFilter.
+      adaptiveQuality: true,
+      adaptiveConfig: const GlassAdaptiveScopeConfig(
+        minQuality: GlassQuality.standard,
+        maxQuality: GlassQuality.premium,
+        frostStep: true,
+        allowStepUp: false,
+      ),
       theme: AppTheme.glassTheme,
       child: const SenHongApp(),
     ),
   );
 
-  // Nạp quyền thiết bị & dịch vụ FCM ngầm song song sau khi frame đầu tiên đã vẽ
+  // Nạp cấu hình gateway, avatar/banner, shader nền, và FCM ngầm sau frame đầu tiên
   _initBackgroundServices();
 }
 
 void _initBackgroundServices() {
   WidgetsBinding.instance.addPostFrameCallback((_) async {
-    // Kiểm tra/đồng bộ endpoint ngầm sau khi Splash frame đầu tiên đã hiển thị
+    await Future.wait([
+      DioClient.initSavedGateway(),
+      UserAvatarNotifier.init(),
+      HeroBannerNotifier.init(),
+      LoginBackgroundNotifier.init(),
+      ThemeMeshBackground.prewarmShader(),
+    ]);
+    // Kiểm tra/đồng bộ endpoint ngầm sau khi đã nạp gateway đã lưu
     unawaited(DioClient.syncGatewayInBackground());
     // Không xin quyền hệ thống tại đây để tránh làm phiền người dùng lúc mở app
     // Quyền hệ thống sẽ được xin sau khi người dùng hoàn tất đăng nhập hoặc đăng ký

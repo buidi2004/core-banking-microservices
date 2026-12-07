@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
@@ -108,6 +107,8 @@ class _GlobalFloatingNotificationOverlayState
   String? _cachedUserName;
   String? _cachedAccountNumber;
   String? _cachedBalance;
+  String? _lastShownTxId;
+  int _lastShownAtMs = 0;
 
   @override
   void initState() {
@@ -152,6 +153,17 @@ class _GlobalFloatingNotificationOverlayState
         amount = -amount;
       }
       final txId = (payload['transactionId'] ?? payload['id'])?.toString();
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (txId != null &&
+          txId.isNotEmpty &&
+          txId == _lastShownTxId &&
+          nowMs - _lastShownAtMs < 3000) {
+        return;
+      }
+      if (txId != null && txId.isNotEmpty) {
+        _lastShownTxId = txId;
+        _lastShownAtMs = nowMs;
+      }
 
       // Payload realtime của BE đã có đủ dữ liệu -> không cần gọi thêm API
       // (trước đây gọi ví + profile mỗi lần nhận thông báo, làm chậm hiển thị).
@@ -342,8 +354,13 @@ class _GlobalFloatingNotificationOverlayState
 
     _dismissTimer?.cancel();
     if (!mounted) return;
+    final wasHidden = _currentNotificationNotifier.value == null;
     _currentNotificationNotifier.value = enriched;
-    _animController.forward(from: 0.0);
+    // Chỉ phát animation trượt vào khi banner đang ẩn; khi có burst nhiều
+    // thông báo liên tiếp, cập nhật nội dung tại chỗ để không giật animation.
+    if (wasHidden || _animController.status != AnimationStatus.completed) {
+      _animController.forward(from: 0.0);
+    }
 
     // Thời gian hiển thị 6.5s để người dùng kịp đọc đầy đủ các thông tin
     _dismissTimer = Timer(const Duration(milliseconds: 6500), () {
@@ -505,30 +522,25 @@ class _GlobalFloatingNotificationOverlayState
                       },
                       child: GestureDetector(
                         onTap: () => _handleNotificationTap(notif),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.97),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: tokens.brandPrimary
-                                      .withValues(alpha: 0.28),
-                                  width: 0.9,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.08),
-                                    blurRadius: 14,
-                                    offset: const Offset(0, 5),
-                                  ),
-                                ],
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.97),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: tokens.brandPrimary
+                                  .withValues(alpha: 0.28),
+                              width: 0.9,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 14,
+                                offset: const Offset(0, 5),
                               ),
-                              padding:
-                                  const EdgeInsets.fromLTRB(14, 10, 12, 11),
-                              child: Column(
+                            ],
+                          ),
+                          padding: const EdgeInsets.fromLTRB(14, 10, 12, 11),
+                          child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -910,8 +922,6 @@ class _GlobalFloatingNotificationOverlayState
               ),
             ),
           ),
-        ),
-      ),
-    );
+        );
   }
 }

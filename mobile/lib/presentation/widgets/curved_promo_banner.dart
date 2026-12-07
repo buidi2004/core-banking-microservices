@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_carousel_widget/flutter_carousel_widget.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_motion.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import '../../data/datasources/remote/promotion_remote_datasource.dart';
 import 'banner_image_helper.dart';
@@ -248,7 +249,9 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
         alignment: Alignment.bottomRight,
         margin: const EdgeInsets.fromLTRB(0, 0, 14, 22),
       ),
-      autoPlay: (hasMultiple && TickerMode.of(context))
+      autoPlay: (hasMultiple &&
+              TickerMode.of(context) &&
+              !AppMotion.isReduceMotion(context))
           ? const CarouselAutoPlay(
               interval: Duration(seconds: 4),
               duration: Duration(milliseconds: 650),

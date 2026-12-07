@@ -653,12 +653,38 @@ class _HomeScreenState extends State<HomeScreen>
     context.push(route);
   }
 
-  /// Khi có biến động số dư realtime, làm mới số dư ví.
-  /// (debounce 400ms để gộp nhiều event của cùng 1 giao dịch).
+  /// Khi có biến động số dư realtime, cập nhật lạc quan từ payload nếu có
+  /// và gộp/throttle làm mới số dư + unread count theo batch 550ms để tránh
+  /// gọi API chồng chéo và rebuild Home liên tục khi có nhiều event dồn dập.
+  final Set<String> _recentRealtimeTxIds = <String>{};
+  Future<void>? _walletRefreshInFlight;
+  Future<void>? _unreadRefreshInFlight;
+
   void _listenRealtime() {
-    _notifSub = RealtimeNotificationService().notificationStream.listen((_) {
+    _notifSub = RealtimeNotificationService().notificationStream.listen((payload) {
+      if (!mounted) return;
+      final txId = (payload['transactionId'] ?? payload['id'] ?? '').toString();
+      if (txId.isNotEmpty && !_recentRealtimeTxIds.add(txId)) {
+        return;
+      }
+      if (_recentRealtimeTxIds.length > 50) {
+        _recentRealtimeTxIds.remove(_recentRealtimeTxIds.first);
+      }
+
+      // Cập nhật lạc quan số dư tức thì từ payload nếu backend đã gửi kèm
+      final rawNewBalance = payload['newBalance'];
+      final parsedNewBalance = rawNewBalance is num
+          ? rawNewBalance.toDouble()
+          : double.tryParse(rawNewBalance?.toString() ?? '');
+      if (parsedNewBalance != null) {
+        _heroDataNotifier.value = _heroDataNotifier.value.copyWith(
+          balance: parsedNewBalance,
+          isLoadingBalance: false,
+        );
+      }
+
       _refreshTimer?.cancel();
-      _refreshTimer = Timer(const Duration(milliseconds: 400), () {
+      _refreshTimer = Timer(const Duration(milliseconds: 550), () {
         if (mounted) {
           _loadWallet();
           _loadUnreadNotifications();
@@ -696,7 +722,13 @@ class _HomeScreenState extends State<HomeScreen>
     ]);
   }
 
-  Future<void> _loadUnreadNotifications() async {
+  Future<void> _loadUnreadNotifications() {
+    return _unreadRefreshInFlight ??= _runLoadUnreadNotifications().whenComplete(() {
+      _unreadRefreshInFlight = null;
+    });
+  }
+
+  Future<void> _runLoadUnreadNotifications() async {
     try {
       final count = await NotificationRemoteDataSource().getUnreadCount();
       if (mounted) {
@@ -740,7 +772,13 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (_) {}
   }
 
-  Future<void> _loadWallet() async {
+  Future<void> _loadWallet() {
+    return _walletRefreshInFlight ??= _runLoadWallet().whenComplete(() {
+      _walletRefreshInFlight = null;
+    });
+  }
+
+  Future<void> _runLoadWallet() async {
     try {
       final wallet = await WalletRemoteDataSource().getMyWallet();
       if (mounted) {
@@ -1081,6 +1119,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 child: const ChatbotLottieAvatar(
                                   size: 84,
                                   fit: BoxFit.contain,
+                                  repeat: false,
                                 ),
                                 builder: (_, isScrolling, child) => TickerMode(
                                   enabled: !isScrolling,

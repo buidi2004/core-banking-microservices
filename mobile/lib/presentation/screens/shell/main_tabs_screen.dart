@@ -110,7 +110,12 @@ class MainTabsScreen extends StatelessWidget {
           // Demo repo dùng activeBlue alpha 0.2 — indicatorColor gán vào
           // glassColor của lens nên alpha quyết định độ đục của kính.
           indicatorColor: tokens.brandPrimary.withValues(alpha: 0.2),
-          quality: GlassQuality.premium,
+          // Trên Android (Impeller Vulkan / Mali-G77) dùng GlassQuality.standard
+          // để chuyển sang LightweightLiquidGlass (không copy toàn màn hình mỗi
+          // frame khi cuộn), giữ MaskingQuality.high để tránh overlap nhãn tab.
+          quality: defaultTargetPlatform == TargetPlatform.iOS
+              ? GlassQuality.premium
+              : GlassQuality.standard,
           maskingQuality: MaskingQuality.high,
           // Chất liệu Apple Glass.clear cho track (theo demo
           // color_fidelity_demo của repo): bodyMode clear = tint hợp trực

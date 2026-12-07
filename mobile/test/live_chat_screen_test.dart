@@ -114,7 +114,7 @@ void main() {
 
     // Verify Assistant Notice banner is visible initially
     expect(
-      find.textContaining('Kênh Trợ Lý Tự Động. Kênh kết nối trực tiếp'),
+      find.textContaining('Kênh Trợ Lý AI Sen Hồng.'),
       findsOneWidget,
     );
     final dismissBtn = find.byKey(const Key('dismiss_assistant_notice_button'));
@@ -126,7 +126,7 @@ void main() {
 
     // Verify notice banner is dismissed and no longer visible
     expect(
-      find.textContaining('Kênh Trợ Lý Tự Động. Kênh kết nối trực tiếp'),
+      find.textContaining('Kênh Trợ Lý AI Sen Hồng.'),
       findsNothing,
     );
   });

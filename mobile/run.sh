@@ -87,6 +87,17 @@ cmd_run() {
     fi
 }
 
+# 2b. Khởi chạy ở chế độ Profile để đo FPS/GPU thực tế (AOT, không JIT debug)
+cmd_profile() {
+    print_banner
+    auto_adb_reverse
+    if check_flutter; then
+        echo -e "${BLUE}📊 Đang khởi chạy Sen Hồng Bank ở chế độ PROFILE (AOT)...${NC}"
+        cd "$MOBILE_DIR"
+        flutter run --profile "$@"
+    fi
+}
+
 # 3. Khởi chạy trên trình duyệt Chrome (Web Mode)
 cmd_run_chrome() {
     cmd_run -d chrome
@@ -361,6 +372,10 @@ case "$COMMAND" in
         shift 2>/dev/null || true
         cmd_run "$@"
         ;;
+    profile)
+        shift 2>/dev/null || true
+        cmd_profile "$@"
+        ;;
     cloud)
         shift 2>/dev/null || true
         cmd_run_cloud "$@"
@@ -414,6 +429,7 @@ case "$COMMAND" in
         echo -e "${BOLD}CÁCH SỬ DỤNG SCRIPT MOBILE:${NC}"
         echo "  ./run.sh                  Mở Menu CLI tương tác"
         echo "  ./run.sh run [flags]      Khởi chạy ứng dụng (truyền tham số tự do)"
+        echo "  ./run.sh profile [flags]  Khởi chạy ở chế độ Profile (AOT, đo GPU/FPS)"
         echo "  ./run.sh chrome           Khởi chạy nhanh trên Google Chrome"
         echo "  ./run.sh deps             Cài đặt dependencies (flutter pub get)"
         echo "  ./run.sh devices          Liệt kê các máy ảo & thiết bị đang cắm"
