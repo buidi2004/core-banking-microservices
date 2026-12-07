@@ -140,10 +140,12 @@ class _ReferralScreenState extends State<ReferralScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            QrImageView(
-              data: 'https://senhongbank.vn/ref/$_myRefCode',
-              size: 200,
-              version: QrVersions.auto,
+            RepaintBoundary(
+              child: QrImageView(
+                data: 'https://senhongbank.vn/ref/$_myRefCode',
+                size: 200,
+                version: QrVersions.auto,
+              ),
             ),
             const SizedBox(height: 16),
             Text(

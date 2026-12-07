@@ -30,7 +30,8 @@ class PromotionCategoryScreen extends StatefulWidget {
       _PromotionCategoryScreenState();
 }
 
-class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
+class _PromotionCategoryScreenState extends State<PromotionCategoryScreen>
+    with WidgetsBindingObserver {
   final _pageController = PageController(viewportFraction: .93);
   Timer? _timer;
   final ValueNotifier<int> _pageNotifier = ValueNotifier<int>(0);
@@ -484,9 +485,17 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   _PromotionTheme get _theme => _themes[widget.categoryKey] ?? _themes['car']!;
 
   bool _tickerEnabled = true;
+  bool _lifecycleResumed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   void _startTimer() {
     if (!mounted ||
+        !_lifecycleResumed ||
         !_tickerEnabled ||
         AppMotion.isReduceMotion(context) ||
         _theme.slides.length < 2) {
@@ -508,11 +517,10 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final enabled =
-        TickerMode.of(context) && !AppMotion.isReduceMotion(context);
+  void _syncTimer() {
+    final enabled = _lifecycleResumed &&
+        TickerMode.of(context) &&
+        !AppMotion.isReduceMotion(context);
     if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
     _tickerEnabled = enabled;
     if (enabled) {
@@ -524,7 +532,22 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _lifecycleResumed) return;
+    _lifecycleResumed = resumed;
+    if (mounted) _syncTimer();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _pageNotifier.dispose();
     _pageController.dispose();

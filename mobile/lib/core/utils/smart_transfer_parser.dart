@@ -22,7 +22,8 @@ class ParsedTransferData {
 
   /// Tạo URI chuyển tiền tự động
   Uri buildTransferUri() {
-    final cleanAccount = (accountNumber ?? '').replaceAll(RegExp(r'\s+'), '');
+    final cleanAccount =
+        (accountNumber ?? '').replaceAll(SmartTransferParser._whitespaceReg, '');
     final name = (recipientName != null && recipientName!.isNotEmpty)
         ? recipientName!
         : (cleanAccount.isNotEmpty ? cleanAccount : 'Người nhận');
@@ -82,6 +83,41 @@ class SmartTransferParser {
     'senhong': ('Ví Sen Hồng', '970499'),
   };
 
+  static final RegExp _whitespaceReg = RegExp(r'\s+');
+  static final List<(RegExp regex, String name, String bin)> _bankMatchers = [
+    for (final entry in _banks.entries)
+      (
+        RegExp('\\b${RegExp.escape(entry.key)}\\b', caseSensitive: false),
+        entry.value.$1,
+        entry.value.$2,
+      ),
+  ];
+  static final RegExp _stkExplicitReg = RegExp(
+    r'(?:stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|tk|acc|stk\s*[:\-])\s*[:\-]?\s*([0-9]{6,19})',
+    caseSensitive: false,
+  );
+  static final RegExp _phoneReg = RegExp(r'\b(0[35789][0-9]{8})\b');
+  static final RegExp _digitsReg = RegExp(r'\b([0-9]{8,16})\b');
+  static final RegExp _amountExplicitReg = RegExp(
+    r'(?:số\s*tiền|so\s*tien|tiền|tien|ck|chuyển|chuyen|amount|st)\s*[:\-]?\s*([0-9\.,]+)\s*(k|vnd|đ|d|triệu|trieu|tr|nghìn|nghin)?',
+    caseSensitive: false,
+  );
+  static final RegExp _unitAmtReg = RegExp(
+    r'\b([0-9]+(?:[\.,][0-9]+)?)\s*(k|vnd|đ|d|triệu|trieu|tr|nghìn|nghin)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _nameReg = RegExp(
+    r'(?:người\s*nhận|nguoi\s*nhan|chủ\s*tk|chu\s*tk|tên|ten|đến|den|tới|toi)\s*[:\-]?\s*([A-ZÀ-Ỹ\s]{3,35})',
+    caseSensitive: false,
+  );
+  static final RegExp _noteReg = RegExp(
+    r'(?:nội\s*dung|noi\s*dung|nd|lý\s*do|ly\s*do|lời\s*nhắn|loi\s*nhan|ghi\s*chú|ghi\s*chu|content|memo|msg)\s*[:\-]?\s*([^\n\r,;]+)',
+    caseSensitive: false,
+  );
+  static final RegExp _emvAmtReg = RegExp(r'54(\d{2})(\d+)');
+  static final RegExp _emvNoteReg = RegExp(r'08(\d{2})([A-Za-z0-9\s]+)');
+  static final RegExp _emvTag0110Reg = RegExp(r'0110(0[35789]\d{8})');
+
   /// Phân tích dữ liệu văn bản từ clipboard hoặc OCR/QR code
   static ParsedTransferData parse(String input) {
     final text = input.trim();
@@ -108,32 +144,24 @@ class SmartTransferParser {
     final lower = text.toLowerCase();
 
     // 2.1 Tìm kiếm tên Ngân hàng
-    for (final entry in _banks.entries) {
-      final key = entry.key;
-      // Dùng regex boundary để tránh nhầm từ con
-      final reg = RegExp('\\b${RegExp.escape(key)}\\b', caseSensitive: false);
-      if (reg.hasMatch(lower)) {
-        matchedBankName = entry.value.$1;
-        matchedBankBin = entry.value.$2;
+    for (final matcher in _bankMatchers) {
+      if (matcher.$1.hasMatch(lower)) {
+        matchedBankName = matcher.$2;
+        matchedBankBin = matcher.$3;
         break;
       }
     }
 
     // 2.2 Tìm số tài khoản (STK / SĐT)
     // Ưu tiên cú pháp có tiền tố rõ ràng: STK, số tk, tài khoản, account, sdt
-    final stkExplicitReg = RegExp(
-      r'(?:stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|tk|acc|stk\s*[:\-])\s*[:\-]?\s*([0-9]{6,19})',
-      caseSensitive: false,
-    );
-    final stkMatch = stkExplicitReg.firstMatch(text);
+    final stkMatch = _stkExplicitReg.firstMatch(text);
     if (stkMatch != null) {
       matchedAccount = stkMatch.group(1);
     }
 
     // Nếu chưa thấy, tìm số điện thoại 10 số (bắt đầu 03, 05, 07, 08, 09)
     if (matchedAccount == null) {
-      final phoneReg = RegExp(r'\b(0[35789][0-9]{8})\b');
-      final phoneMatch = phoneReg.firstMatch(text);
+      final phoneMatch = _phoneReg.firstMatch(text);
       if (phoneMatch != null) {
         matchedAccount = phoneMatch.group(1);
       }
@@ -141,8 +169,7 @@ class SmartTransferParser {
 
     // Nếu chưa thấy, tìm chuỗi số dài liên tiếp từ 8 đến 16 số (STK thông dụng)
     if (matchedAccount == null) {
-      final digitsReg = RegExp(r'\b([0-9]{8,16})\b');
-      final digitsMatch = digitsReg.firstMatch(text);
+      final digitsMatch = _digitsReg.firstMatch(text);
       if (digitsMatch != null) {
         matchedAccount = digitsMatch.group(1);
       }
@@ -150,11 +177,7 @@ class SmartTransferParser {
 
     // 2.3 Tìm số tiền chuyển
     // Cú pháp tiền tố: số tiền, tiền, ck, amount, st, vnd
-    final amountExplicitReg = RegExp(
-      r'(?:số\s*tiền|so\s*tien|tiền|tien|ck|chuyển|chuyen|amount|st)\s*[:\-]?\s*([0-9\.,]+)\s*(k|vnd|đ|d|triệu|trieu|tr|nghìn|nghin)?',
-      caseSensitive: false,
-    );
-    final amtMatch = amountExplicitReg.firstMatch(text);
+    final amtMatch = _amountExplicitReg.firstMatch(text);
     if (amtMatch != null) {
       final numStr = amtMatch.group(1)!;
       final unit = amtMatch.group(2)?.toLowerCase();
@@ -163,11 +186,7 @@ class SmartTransferParser {
 
     // Nếu chưa thấy số tiền, tìm số đi liền với đơn vị tiền tệ (ví dụ: 50k, 200k, 1.5tr, 500.000d, 1000000 vnd)
     if (matchedAmount == null) {
-      final unitAmtReg = RegExp(
-        r'\b([0-9]+(?:[\.,][0-9]+)?)\s*(k|vnd|đ|d|triệu|trieu|tr|nghìn|nghin)\b',
-        caseSensitive: false,
-      );
-      final unitMatch = unitAmtReg.firstMatch(text);
+      final unitMatch = _unitAmtReg.firstMatch(text);
       if (unitMatch != null) {
         final numStr = unitMatch.group(1)!;
         final unit = unitMatch.group(2)!.toLowerCase();
@@ -176,11 +195,7 @@ class SmartTransferParser {
     }
 
     // 2.4 Tìm tên người nhận
-    final nameReg = RegExp(
-      r'(?:người\s*nhận|nguoi\s*nhan|chủ\s*tk|chu\s*tk|tên|ten|đến|den|tới|toi)\s*[:\-]?\s*([A-ZÀ-Ỹ\s]{3,35})',
-      caseSensitive: false,
-    );
-    final nameMatch = nameReg.firstMatch(text);
+    final nameMatch = _nameReg.firstMatch(text);
     if (nameMatch != null) {
       final candidate = nameMatch.group(1)!.trim();
       // Loại bỏ các từ khóa thừa
@@ -191,11 +206,7 @@ class SmartTransferParser {
     }
 
     // 2.5 Tìm nội dung chuyển tiền (ND, lời nhắn, memo)
-    final noteReg = RegExp(
-      r'(?:nội\s*dung|noi\s*dung|nd|lý\s*do|ly\s*do|lời\s*nhắn|loi\s*nhan|ghi\s*chú|ghi\s*chu|content|memo|msg)\s*[:\-]?\s*([^\n\r,;]+)',
-      caseSensitive: false,
-    );
-    final noteMatch = noteReg.firstMatch(text);
+    final noteMatch = _noteReg.firstMatch(text);
     if (noteMatch != null) {
       matchedNote = noteMatch.group(1)!.trim();
     }
@@ -230,7 +241,7 @@ class SmartTransferParser {
       if (tags.containsKey('54')) {
         amount = double.tryParse(tags['54']!);
       } else {
-        final amtMatch = RegExp(r'54(\d{2})(\d+)').firstMatch(emv);
+        final amtMatch = _emvAmtReg.firstMatch(emv);
         if (amtMatch != null) {
           final len = int.tryParse(amtMatch.group(1)!) ?? 0;
           final val = amtMatch.group(2)!;
@@ -248,7 +259,7 @@ class SmartTransferParser {
         }
       }
       if (note == null) {
-        final noteMatch = RegExp(r'08(\d{2})([A-Za-z0-9\s]+)').firstMatch(emv);
+        final noteMatch = _emvNoteReg.firstMatch(emv);
         if (noteMatch != null) {
           final len = int.tryParse(noteMatch.group(1)!) ?? 0;
           final val = noteMatch.group(2)!;
@@ -271,7 +282,7 @@ class SmartTransferParser {
 
       // Fallback: nếu chưa lấy được account, bóc tách SĐT 10 số (tag 0110)
       if (account == null || account.isEmpty) {
-        final tagMatch = RegExp(r'0110(0[35789]\d{8})').firstMatch(emv);
+        final tagMatch = _emvTag0110Reg.firstMatch(emv);
         if (tagMatch != null) {
           account = tagMatch.group(1);
         }

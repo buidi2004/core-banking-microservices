@@ -37,7 +37,14 @@ class AuthInterceptor extends Interceptor {
           path.contains(ApiConstants.refresh);
 
       if (!isAuthEndpoint && !isSkipAuth) {
-        final token = await AppSecureStorage.safeRead(_storage, key: AppConstants.keyAccessToken);
+        final canUseL1Cache = identical(_storage, AppSecureStorage.instance) &&
+            AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken);
+        final token = canUseL1Cache
+            ? AppSecureStorage.readCached(AppConstants.keyAccessToken)
+            : await AppSecureStorage.safeRead(
+                _storage,
+                key: AppConstants.keyAccessToken,
+              );
         if (token != null && token.isNotEmpty) {
           final requestToken = _accessTokenExpiresSoon(token)
               ? await _performTokenRefresh(options.baseUrl)

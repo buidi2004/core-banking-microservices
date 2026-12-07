@@ -415,16 +415,18 @@ class _MyQRScreenState extends State<MyQRScreen> {
                             child: Center(child: SenQrSkeleton(size: 170)),
                           )
                         else
-                          QrImageView(
-                            data: _qrData,
-                            version: QrVersions.auto,
-                            size: 210,
-                            eyeStyle: const QrEyeStyle(
-                                eyeShape: QrEyeShape.square,
-                                color: AppColors.textPrimaryLight),
-                            dataModuleStyle: const QrDataModuleStyle(
-                                dataModuleShape: QrDataModuleShape.square,
-                                color: AppColors.textPrimaryLight),
+                          RepaintBoundary(
+                            child: QrImageView(
+                              data: _qrData,
+                              version: QrVersions.auto,
+                              size: 210,
+                              eyeStyle: const QrEyeStyle(
+                                  eyeShape: QrEyeShape.square,
+                                  color: AppColors.textPrimaryLight),
+                              dataModuleStyle: const QrDataModuleStyle(
+                                  dataModuleShape: QrDataModuleShape.square,
+                                  color: AppColors.textPrimaryLight),
+                            ),
                           ),
                         const SizedBox(height: 14),
                         Text(

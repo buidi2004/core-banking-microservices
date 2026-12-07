@@ -34,17 +34,22 @@ class AppSecureStorage {
   /// Đọc dữ liệu an toàn từ L1 Cache hoặc SecureStorage.
   static Future<String?> safeRead(FlutterSecureStorage storage,
       {required String key}) async {
-    if (_memoryCache.containsKey(key)) {
-      return _memoryCache[key];
-    }
-    if (_knownReadKeys.contains(key)) {
-      return null;
+    final useL1Cache = identical(storage, instance);
+    if (useL1Cache) {
+      if (_memoryCache.containsKey(key)) {
+        return _memoryCache[key];
+      }
+      if (_knownReadKeys.contains(key)) {
+        return null;
+      }
     }
     try {
       final val = await storage.read(key: key);
-      _knownReadKeys.add(key);
-      if (val != null) {
-        _memoryCache[key] = val;
+      if (useL1Cache) {
+        _knownReadKeys.add(key);
+        if (val != null) {
+          _memoryCache[key] = val;
+        }
       }
       return val;
     } on MissingPluginException {
@@ -58,7 +63,11 @@ class AppSecureStorage {
   /// Ghi dữ liệu an toàn vào SecureStorage và cập nhật L1 cache.
   static Future<void> safeWrite(FlutterSecureStorage storage,
       {required String key, required String value}) async {
-    _memoryCache[key] = value;
+    final useL1Cache = identical(storage, instance);
+    if (useL1Cache) {
+      _knownReadKeys.add(key);
+      _memoryCache[key] = value;
+    }
     try {
       await storage.write(key: key, value: value);
     } on MissingPluginException {
@@ -98,7 +107,10 @@ class AppSecureStorage {
     Map<String, String> entries,
   ) async {
     if (entries.isEmpty) return;
-    _memoryCache.addAll(entries);
+    if (identical(storage, instance)) {
+      _knownReadKeys.addAll(entries.keys);
+      _memoryCache.addAll(entries);
+    }
     try {
       await Future.wait(
         entries.entries.map((e) => storage.write(key: e.key, value: e.value)),
@@ -126,8 +138,10 @@ class AppSecureStorage {
   /// Xóa khóa an toàn khỏi cả L1 cache và SecureStorage.
   static Future<void> safeDelete(FlutterSecureStorage storage,
       {required String key}) async {
-    _memoryCache.remove(key);
-    _knownReadKeys.add(key);
+    if (identical(storage, instance)) {
+      _memoryCache.remove(key);
+      _knownReadKeys.add(key);
+    }
     try {
       await storage.delete(key: key);
     } on MissingPluginException {
@@ -139,9 +153,11 @@ class AppSecureStorage {
   static Future<void> safeDeleteMany(
       FlutterSecureStorage storage, List<String> keys) async {
     if (keys.isEmpty) return;
-    for (final key in keys) {
-      _memoryCache.remove(key);
-      _knownReadKeys.add(key);
+    if (identical(storage, instance)) {
+      for (final key in keys) {
+        _memoryCache.remove(key);
+        _knownReadKeys.add(key);
+      }
     }
     try {
       await Future.wait(keys.map((k) => storage.delete(key: k)));
@@ -152,8 +168,10 @@ class AppSecureStorage {
 
   /// Xóa toàn bộ dữ liệu an toàn
   static Future<void> safeDeleteAll(FlutterSecureStorage storage) async {
-    _memoryCache.clear();
-    _knownReadKeys.clear();
+    if (identical(storage, instance)) {
+      _memoryCache.clear();
+      _knownReadKeys.clear();
+    }
     try {
       await storage.deleteAll();
     } catch (_) {}

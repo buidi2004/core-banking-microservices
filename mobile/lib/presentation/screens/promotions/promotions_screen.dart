@@ -23,7 +23,8 @@ class PromotionsScreen extends StatefulWidget {
   State<PromotionsScreen> createState() => _PromotionsScreenState();
 }
 
-class _PromotionsScreenState extends State<PromotionsScreen> {
+class _PromotionsScreenState extends State<PromotionsScreen>
+    with WidgetsBindingObserver {
   final PageController _bannerController = PageController();
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _voucherInputController = TextEditingController();
@@ -36,6 +37,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   final List<Map<String, dynamic>> _apiVouchers = [];
   bool _isApplyingVoucher = false;
   bool _bannerAutoScrollEnabled = true;
+  bool _lifecycleResumed = true;
   bool _loadingContent = true;
 
   final List<String> _tabs = [
@@ -147,6 +149,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     PromotionRemoteDataSource.campaignsRevision.addListener(_onCampaignsChanged);
     if (!_isTestBinding) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -343,6 +346,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   void _startBannerTimer() {
     if (_isTestBinding ||
         !mounted ||
+        !_lifecycleResumed ||
         !_bannerAutoScrollEnabled ||
         AppMotion.isReduceMotion(context) ||
         _heroBanners.length < 2) {
@@ -367,11 +371,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final enabled =
-        TickerMode.of(context) && !AppMotion.isReduceMotion(context);
+  void _syncBannerTimer() {
+    final enabled = _lifecycleResumed &&
+        TickerMode.of(context) &&
+        !AppMotion.isReduceMotion(context);
     if (enabled == _bannerAutoScrollEnabled &&
         (_bannerTimer != null || !enabled)) {
       return;
@@ -386,7 +389,22 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncBannerTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _lifecycleResumed) return;
+    _lifecycleResumed = resumed;
+    if (mounted) _syncBannerTimer();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     PromotionRemoteDataSource.campaignsRevision
         .removeListener(_onCampaignsChanged);
     _bannerTimer?.cancel();
