@@ -35,6 +35,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('AnimatedScanQrIcon dừng sau nhịp quét đầu tiên khi repeat=false (0 GPU idle)',
+      (tester) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(412, 915)),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AnimatedScanQrIcon(
+                size: 30,
+                color: Color(0xFFA0480C),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Nếu còn ticker chạy vô hạn, pumpAndSettle sẽ timeout.
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('AnimatedScanQrIcon dừng animation khi Reduce Motion hoặc TickerMode off',
       (tester) async {
     await tester.pumpWidget(

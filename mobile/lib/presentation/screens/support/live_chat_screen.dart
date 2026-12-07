@@ -1112,8 +1112,10 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                   ),
                                 ],
                                 const SizedBox(height: 6),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Text(
                                       msg['time']!,
@@ -1125,7 +1127,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                       ),
                                     ),
                                     if (!isUser && msg['sender'] == 'agent') ...[
-                                      const SizedBox(width: 10),
+                                      const SizedBox(width: 4),
                                       InkWell(
                                         borderRadius: BorderRadius.circular(14),
                                         onTap: () => _sendChatFeedback(msg, 1),
@@ -1168,7 +1170,6 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
                                       InkWell(
                                         borderRadius: BorderRadius.circular(14),
                                         onTap: () => _sendChatFeedback(msg, -1),
