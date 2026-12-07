@@ -35,7 +35,7 @@ class AppThemePresets {
       title: 'Sen Hồng Classic',
       subtitle: 'Xanh Sapphire chuẩn mực · mặc định',
       linkedHeroBannerId: 'senbank_festival',
-      linkedLoginBackgroundId: 'glass_liquid',
+      linkedLoginBackgroundId: 'tropical_beach',
       tokens: SenThemeTokens.classicSapphire,
     ),
     AppThemePreset(
@@ -43,7 +43,7 @@ class AppThemePresets {
       title: 'Hào khí Việt Nam',
       subtitle: 'Đỏ son rực rỡ & hổ phách ấm áp',
       linkedHeroBannerId: 'vietnam_spirit',
-      linkedLoginBackgroundId: 'vietnam_spirit',
+      linkedLoginBackgroundId: 'crimson_forest',
       tokens: SenThemeTokens(
         presetId: 'vietnam_crimson',
         brandPrimary: Color(0xFFB91C1C),
@@ -82,7 +82,7 @@ class AppThemePresets {
       title: 'Ngọc bích Hạ Long',
       subtitle: 'Xanh ngọc lục bảo · di sản biển đảo',
       linkedHeroBannerId: 'halong_bay',
-      linkedLoginBackgroundId: 'halong_bay',
+      linkedLoginBackgroundId: 'emerald_forest',
       tokens: SenThemeTokens(
         presetId: 'halong_emerald',
         brandPrimary: Color(0xFF047857),
@@ -121,7 +121,7 @@ class AppThemePresets {
       title: 'Hoàng Kim Sen Vàng',
       subtitle: 'Vàng đồng sang trọng · tài lộc',
       linkedHeroBannerId: 'golden_bridge',
-      linkedLoginBackgroundId: 'golden_bridge',
+      linkedLoginBackgroundId: 'amber_sunset',
       tokens: SenThemeTokens(
         presetId: 'lotus_amber',
         brandPrimary: Color(0xFFB45309),
@@ -160,7 +160,7 @@ class AppThemePresets {
       title: 'Tím Tràng An',
       subtitle: 'Tím chàm hiện đại · thanh lịch',
       linkedHeroBannerId: 'trang_an',
-      linkedLoginBackgroundId: 'trang_an',
+      linkedLoginBackgroundId: 'violet_sakura',
       tokens: SenThemeTokens(
         presetId: 'trang_an_violet',
         brandPrimary: Color(0xFF6D28D9),
@@ -199,7 +199,7 @@ class AppThemePresets {
       title: 'Obsidian Thanh Lịch',
       subtitle: 'Than chì tối giản · chuẩn Apple Card',
       linkedHeroBannerId: 'sapa_terraces',
-      linkedLoginBackgroundId: 'senbank_festival',
+      linkedLoginBackgroundId: 'obsidian_peak',
       tokens: SenThemeTokens(
         presetId: 'obsidian_slate',
         brandPrimary: Color(0xFF1E293B),

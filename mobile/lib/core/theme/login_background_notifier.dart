@@ -75,13 +75,44 @@ class LoginBackgroundNotifier {
   static const String defaultAssetPath =
       'assets/images/login_tropical_beach.webp';
 
-  /// 7 mẫu hình nền chính thức cho màn Đăng nhập của Sen Hồng Bank.
+  /// 12 mẫu hình nền chính thức cho màn Đăng nhập của Sen Hồng Bank
+  /// (bao gồm 6 mẫu đồng bộ bảng màu chủ đề trong app + 6 mẫu di sản/kính gốc).
   static const List<LoginBackgroundPreset> presets = [
     LoginBackgroundPreset(
       id: 'tropical_beach',
       title: 'Biển Nhiệt Đới',
-      subtitle: 'Bãi biển nắng vàng · Thư giãn',
+      subtitle: 'Xanh biển nắng vàng · Chủ đề Sen Hồng Classic',
       assetPath: 'assets/images/login_tropical_beach.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'crimson_forest',
+      title: 'Rừng Đỏ Hoàng Hôn',
+      subtitle: 'Sắc đỏ son · Chủ đề Hào khí Việt Nam',
+      assetPath: 'assets/images/login_crimson_forest.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'emerald_forest',
+      title: 'Rừng Ngọc Bích',
+      subtitle: 'Xanh ngọc sâu · Chủ đề Ngọc bích Hạ Long',
+      assetPath: 'assets/images/login_emerald_forest.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'amber_sunset',
+      title: 'Hoàng Hôn Hoàng Kim',
+      subtitle: 'Vàng hổ phách · Chủ đề Hoàng Kim Sen Vàng',
+      assetPath: 'assets/images/login_amber_sunset.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'violet_sakura',
+      title: 'Anh Đào Hoàng Hôn Tím',
+      subtitle: 'Tím mộng mơ · Chủ đề Tím Tràng An',
+      assetPath: 'assets/images/login_violet_sakura.webp',
+    ),
+    LoginBackgroundPreset(
+      id: 'obsidian_peak',
+      title: 'Đỉnh Đêm Obsidian',
+      subtitle: 'Đêm than chì · Chủ đề Obsidian Thanh Lịch',
+      assetPath: 'assets/images/login_obsidian_peak.webp',
     ),
     LoginBackgroundPreset(
       id: 'glass_liquid',

@@ -29,14 +29,14 @@ void main() {
   });
 
   test(
-      'LoginBackgroundNotifier cung cấp đúng 7 mẫu nền và toàn bộ asset đều nạp được',
+      'LoginBackgroundNotifier cung cấp đúng 12 mẫu nền và toàn bộ asset đều nạp được',
       () async {
-    expect(LoginBackgroundNotifier.presets, hasLength(7));
+    expect(LoginBackgroundNotifier.presets, hasLength(12));
     final ids = LoginBackgroundNotifier.presets.map((e) => e.id).toSet();
     final paths =
         LoginBackgroundNotifier.presets.map((e) => e.assetPath).toSet();
-    expect(ids, hasLength(7));
-    expect(paths, hasLength(7));
+    expect(ids, hasLength(12));
+    expect(paths, hasLength(12));
 
     for (final preset in LoginBackgroundNotifier.presets) {
       final data = await rootBundle.load(preset.assetPath);
@@ -67,7 +67,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nền Đăng nhập'), findsOneWidget);
-    expect(find.text('7 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
+    expect(find.text('12 MẪU NỀN ĐĂNG NHẬP SENBANK'), findsOneWidget);
     expect(find.text('Nền đang áp dụng: Biển Nhiệt Đới'), findsOneWidget);
 
     // Chọn mẫu "Non nước Tràng An" trong thẻ Hình nền Đăng nhập

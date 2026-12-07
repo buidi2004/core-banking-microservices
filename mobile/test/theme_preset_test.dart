@@ -127,7 +127,7 @@ void main() {
     );
     expect(
       LoginBackgroundNotifier.backgroundNotifier.value.activePreset?.id,
-      'halong_bay',
+      'emerald_forest',
     );
     await AppThemeNotifier.setButtonFinish(AppButtonFinish.gradient);
     await AppThemeNotifier.setUseMeshBackground(true);
@@ -179,7 +179,7 @@ void main() {
     );
     expect(
       LoginBackgroundNotifier.backgroundNotifier.value.activePreset?.id,
-      'glass_liquid',
+      'tropical_beach',
     );
   });
 

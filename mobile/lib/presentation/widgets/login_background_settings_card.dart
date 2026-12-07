@@ -10,7 +10,7 @@ import '../../core/theme/login_background_notifier.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import 'media_background_customizer_card.dart';
 
-/// Thẻ cài đặt cho phép xem trước trực tiếp, chọn 1 trong 7 mẫu hình nền
+/// Thẻ cài đặt cho phép xem trước trực tiếp, chọn 1 trong 12 mẫu hình nền
 /// cho màn hình Đăng nhập hoặc tải ảnh từ thiết bị lên làm hình nền.
 class LoginBackgroundSettingsCard extends StatelessWidget {
   /// Callback tùy chọn phục vụ kiểm thử (thay thế ImagePicker thật khi test).
@@ -78,7 +78,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
           onClearCustom: LoginBackgroundNotifier.clearCustomImage,
           customClearedFeedback: 'Đã xóa ảnh nền tùy chỉnh.',
           presetsHeaderIcon: CupertinoIcons.photo_fill_on_rectangle_fill,
-          presetsHeaderLabel: '7 MẪU NỀN ĐĂNG NHẬP SENBANK',
+          presetsHeaderLabel: '12 MẪU NỀN ĐĂNG NHẬP SENBANK',
           presets: presetOptions,
           activeSource: bgState.source,
           defaultPresetId: LoginBackgroundNotifier.presets.first.id,
