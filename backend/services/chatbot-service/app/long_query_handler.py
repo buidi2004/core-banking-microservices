@@ -981,7 +981,14 @@ def handle_comprehensive_long_query(query: str) -> Optional[Dict[str, Any]]:
     # KỊCH BẢN 23: PHÂN TÍCH TIỀN CHI TIÊU SINH HOẠT, QUẢN TRỊ TÀI CHÍNH CÁ NHÂN & QUY TẮC 50/30/20
     # Ví dụ: "Hướng dẫn phân tích tiền chi tiêu sinh hoạt hàng tháng và cách lập ngân sách theo quy tắc 50/30/20"
     # =========================================================================
-    has_expense_term = any(k in q_lower for k in [
+    # Nhường các câu yêu cầu phân tích chi tiêu cá nhân / theo kỳ / kiểm soát hạn mức cho ReAct Agent
+    is_personal_spending_analytics = any(k in q_lower for k in [
+        "tháng này", "thang nay", "tuần này", "tuan nay", "30 ngày", "30 ngay",
+        "của tôi", "cua toi", "ăn uống", "an uong", "mua sắm", "mua sam",
+        "cơ cấu chi", "co cau chi", "biểu đồ", "bieu do", "kiểm soát chi", "kiem soat chi",
+        "đặt hạn mức", "dat han muc",
+    ])
+    has_expense_term = (not is_personal_spending_analytics) and any(k in q_lower for k in [
         "chi tiêu sinh hoạt", "chi tieu sinh hoat", "tiền sinh hoạt", "tien sinh hoat",
         "phân tích chi tiêu", "phan tich chi tieu", "quản lý chi tiêu", "quan ly chi tieu",
         "lập ngân sách", "lap ngan sach", "50/30/20", "6 chiếc lọ", "6 chiec lo", "sổ thu chi", "so thu chi"

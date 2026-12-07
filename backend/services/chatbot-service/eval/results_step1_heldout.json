@@ -1,0 +1,94 @@
+[
+  {
+    "mode": "domain_on",
+    "k": 4,
+    "recall_at_k": 0.8144,
+    "hit_rate_at_k": 1.0,
+    "mrr": 0.7689,
+    "avg_latency_ms": 38.5,
+    "p95_latency_ms": 46.6,
+    "domain_route_accuracy": 0.7708,
+    "no_info_false_positive_rate": 1.0,
+    "graded_noinfo_refusal_rate": 0.0,
+    "graded_sourced_pass_rate": 1.0,
+    "corrective_merges": 41,
+    "empty_results": 0,
+    "threshold_rejects": 0,
+    "per_domain_hit_rate": {
+      "ACCOUNT_OPENING_DOCS": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "BCA_VNEID_EKYC": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "BILLS_TOPUP": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "BIOMETRICS": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "CARDS": {
+        "n": 3,
+        "hit_rate": 1.0
+      },
+      "DISPUTE": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "FINANCIAL_ADVISORY": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "GENERAL_ACCOUNT": {
+        "n": 4,
+        "hit_rate": 1.0
+      },
+      "INSURANCE": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "LOANS": {
+        "n": 4,
+        "hit_rate": 1.0
+      },
+      "MACRO_ECONOMICS": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "PHI_HAN_MUC": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "PROMOTIONS": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "SAVINGS": {
+        "n": 4,
+        "hit_rate": 1.0
+      },
+      "SECURITY": {
+        "n": 3,
+        "hit_rate": 1.0
+      },
+      "SME_BUSINESS": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "TERMS_OF_SERVICE": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "TRANSFER": {
+        "n": 6,
+        "hit_rate": 1.0
+      }
+    },
+    "missed_questions": [],
+    "split": "heldout"
+  }
+]

@@ -22,11 +22,31 @@ if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
 
+def _load_heldout_normalized_questions() -> set:
+    """Tải tập câu hỏi held-out (30%) để lọc chống rò rỉ dữ liệu khỏi tập huấn luyện."""
+    path = SERVICE_ROOT / "eval" / "golden_questions.json"
+    if not path.exists():
+        return set()
+    try:
+        from app.vietnamese_nlp import strip_vietnamese_accents
+        data = json.loads(path.read_text(encoding="utf-8"))
+        out = set()
+        for q in data.get("questions", []):
+            if q.get("split") == "heldout":
+                norm = " ".join(strip_vietnamese_accents(q.get("question", "")).lower().split())
+                if norm:
+                    out.add(norm)
+        return out
+    except Exception:
+        return set()
+
+
 def build_training_dataset(conn: Any, days: int = 30) -> List[Dict[str, Any]]:
     """
     Trích xuất tập cặp (query, positive_texts, negative_texts) từ `chat_logs` + `parent_documents`.
-    Chỉ dùng log sạch (`is_spam = FALSE AND is_quarantined = FALSE`).
+    Chỉ dùng log sạch (`is_spam = FALSE AND is_quarantined = FALSE`) và loại bỏ câu trùng tập held-out.
     """
+    heldout_set = _load_heldout_normalized_questions()
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -67,8 +87,16 @@ def build_training_dataset(conn: Any, days: int = 30) -> List[Dict[str, Any]]:
                 doc_map[int(did)] = {"source_file": sfile, "content": content[:1500]}
 
     dataset: List[Dict[str, Any]] = []
+    try:
+        from app.vietnamese_nlp import strip_vietnamese_accents as _strip_acc
+    except Exception:
+        _strip_acc = lambda s: s.lower()
+
     for q_clean, chunk_ids, fb, clicked in parsed_rows:
         if not q_clean or not chunk_ids:
+            continue
+        q_norm = " ".join(_strip_acc(q_clean).lower().split())
+        if heldout_set and q_norm in heldout_set:
             continue
         positives: List[str] = []
         negatives: List[str] = []
@@ -183,20 +211,20 @@ def run_weekly_training(
     if not trained:
         return {"status": "SKIPPED", "pairs_count": len(dataset), "promoted": False}
 
-    # Evaluation Gate trên golden_questions.json
+    # Evaluation Gate trên tập heldout (30% golden không dùng cho sinh dữ liệu/train)
     from eval.run_eval import evaluate_mode, load_golden
     from sentence_transformers import SentenceTransformer
 
-    golden = load_golden(SERVICE_ROOT / "eval" / "golden_questions.json")
-    baseline_path = SERVICE_ROOT / "eval" / "baseline_metrics.json"
+    golden_heldout = load_golden(SERVICE_ROOT / "eval" / "golden_questions.json", split="heldout")
+    baseline_path = SERVICE_ROOT / "eval" / "baseline_metrics_heldout.json"
     if baseline_path.exists():
         baseline_metrics = json.loads(baseline_path.read_text(encoding="utf-8"))
     else:
-        baseline_metrics = evaluate_mode(rag_engine, rag_engine._get_embed_model(), golden, k=4, use_domain_filter=True, candidate_limit=20)
+        baseline_metrics = evaluate_mode(rag_engine, rag_engine._get_embed_model(), golden_heldout, k=4, use_domain_filter=True, candidate_limit=20)
         baseline_path.write_text(json.dumps(baseline_metrics, ensure_ascii=False, indent=2), encoding="utf-8")
 
     cand_model = SentenceTransformer(str(candidate_dir))
-    candidate_metrics = evaluate_mode(rag_engine, cand_model, golden, k=4, use_domain_filter=True, candidate_limit=20)
+    candidate_metrics = evaluate_mode(rag_engine, cand_model, golden_heldout, k=4, use_domain_filter=True, candidate_limit=20)
     passed, reasons = evaluate_gate(candidate_metrics, baseline_metrics)
 
     if passed:

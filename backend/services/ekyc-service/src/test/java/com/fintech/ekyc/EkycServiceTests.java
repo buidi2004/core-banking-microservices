@@ -244,8 +244,9 @@ class EkycServiceTests {
                 orchestrationService.submitKyc("user-other", firstReq, "127.0.0.1"));
 
         String legacyUser = "user-legacy-only";
-        when(identitySyncClient.fetchLegacyBiometricTemplate(legacyUser))
-                .thenReturn(List.of(0.11, 0.22, 0.33));
+        when(identitySyncClient.fetchLegacyBiometricTemplateDetail(legacyUser))
+                .thenReturn(new IdentitySyncClient.LegacyBiometricTemplate(
+                        List.of(0.11, 0.22, 0.33), "arcface-w600k-r50@1.0.0", "legacy-sess-1"));
         List<ModelVersionMeta> livModels = List.of(
                 new ModelVersionMeta("liveness", "minifasnet_v2.onnx", "minifasnet-v2+pad-l2@1.0.0", "sha-liv", "CPU"));
         List<ModelVersionMeta> matchModels = List.of(

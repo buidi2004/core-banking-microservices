@@ -320,6 +320,85 @@ class FacePipeline:
         return embeddings
 
     @staticmethod
+    def compute_face_quality_weight(img_bgr: np.ndarray, face: DetectedFace) -> float:
+        """Tính trọng số chất lượng [0.05..1.0] cho từng khung burst để gộp embedding có trọng số."""
+        if img_bgr is None or img_bgr.size == 0:
+            return 0.05
+        h, w = img_bgr.shape[:2]
+        x1, y1, x2, y2 = face.bbox
+        x1 = max(0, min(w - 1, int(x1)))
+        y1 = max(0, min(h - 1, int(y1)))
+        x2 = max(x1 + 1, min(w, int(x2)))
+        y2 = max(y1 + 1, min(h, int(y2)))
+        crop = img_bgr[y1:y2, x1:x2]
+        if crop.size == 0:
+            return 0.05
+        norm_crop = cv2.resize(crop, (112, 112), interpolation=cv2.INTER_AREA)
+        gray = cv2.cvtColor(norm_crop, cv2.COLOR_BGR2GRAY)
+        lap_var = float(cv2.Laplacian(gray, cv2.CV_32F).var())
+        sharp_norm = min(1.0, max(0.0, lap_var / 60.0))
+
+        mean_b = float(np.mean(gray))
+        bright_norm = max(0.0, 1.0 - abs(mean_b - 134.0) / 100.0)
+
+        left_m = float(np.mean(gray[:, :56]))
+        right_m = float(np.mean(gray[:, 56:]))
+        sym_diff = abs(left_m - right_m) / max(left_m, right_m, 1.0)
+        sym_norm = max(0.0, 1.0 - sym_diff / 0.48)
+
+        yaw_norm = 1.0
+        if face.kps is not None and len(face.kps) >= 3:
+            inter_ocular = float(np.linalg.norm(face.kps[1] - face.kps[0]))
+            eye_mid_x = (float(face.kps[0][0]) + float(face.kps[1][0])) / 2.0
+            yaw_ratio = abs(float(face.kps[2][0]) - eye_mid_x) / max(inter_ocular, 1.0)
+            yaw_norm = max(0.0, 1.0 - yaw_ratio / 0.25)
+
+        det_score = float(min(1.0, max(0.0, face.score)))
+        weight = 0.45 * sharp_norm + 0.20 * bright_norm + 0.15 * sym_norm + 0.10 * yaw_norm + 0.10 * det_score
+        return float(min(1.0, max(0.05, weight)))
+
+    def embed_weighted_burst(self, items: list[tuple[np.ndarray, DetectedFace]]) -> np.ndarray:
+        """Gộp nhiều khung burst trong 1 GPU pass theo trọng số chất lượng từng khung."""
+        if not items:
+            raise ValueError("Danh sách burst rỗng")
+        embs = self.embed_many(items)
+        weights = [self.compute_face_quality_weight(img, face) for img, face in items]
+        acc = np.zeros_like(embs[0], dtype=np.float32)
+        for w_i, emb in zip(weights, embs):
+            acc += float(w_i) * emb
+        return acc / max(float(np.linalg.norm(acc)), 1e-9)
+
+    def _fuse_burst_with_selfie(
+        self,
+        selfie_img: np.ndarray,
+        selfie_analysis: FaceAnalysis,
+        burst_frames: list[np.ndarray] | None,
+        burst_analyses: list[FaceAnalysis] | None,
+    ) -> tuple[np.ndarray | None, bool, str]:
+        if selfie_analysis.embedding is None or selfie_analysis.face is None:
+            return None, True, ""
+        if not burst_analyses:
+            return selfie_analysis.embedding, True, ""
+
+        weights = [self.compute_face_quality_weight(selfie_img, selfie_analysis.face)]
+        embs = [selfie_analysis.embedding]
+        for idx, ba in enumerate(burst_analyses):
+            if ba.embedding is None or ba.face is None:
+                continue
+            sim_selfie = self.cosine_similarity(selfie_analysis.embedding, ba.embedding)
+            if sim_selfie < 0.65:
+                return None, False, "Phát hiện khung hình burst không khớp chủ thể — nghi ngờ đánh tráo người"
+            b_img = burst_frames[idx] if burst_frames and idx < len(burst_frames) else None
+            w_i = self.compute_face_quality_weight(b_img, ba.face) if b_img is not None else 0.7
+            weights.append(w_i)
+            embs.append(ba.embedding)
+
+        acc = np.zeros_like(embs[0], dtype=np.float32)
+        for w_i, emb in zip(weights, embs):
+            acc += float(w_i) * emb
+        return acc / max(float(np.linalg.norm(acc)), 1e-9), True, ""
+
+    @staticmethod
     def _umeyama(src: np.ndarray, dst: np.ndarray) -> np.ndarray | None:
         """Thuật toán Umeyama tính ma trận tương đồng 2D chuẩn InsightFace từ 5 điểm mốc."""
         num, dim = src.shape
@@ -510,6 +589,124 @@ class FacePipeline:
             "latency_ms": latency,
         }
 
+    @staticmethod
+    def _sample_skin_bgr(img_bgr: np.ndarray, face: DetectedFace) -> tuple[float, float, float] | None:
+        if img_bgr is None or img_bgr.size == 0:
+            return None
+        h, w = img_bgr.shape[:2]
+        x1, y1, x2, y2 = face.bbox
+        bw = max(1, x2 - x1)
+        bh = max(1, y2 - y1)
+        sx1 = max(0, int(x1 + bw * 0.22))
+        sx2 = min(w, int(x2 - bw * 0.22))
+        sy1 = max(0, int(y1 + bh * 0.25))
+        sy2 = min(h, int(y2 - bh * 0.20))
+        if sx2 <= sx1 or sy2 <= sy1:
+            return None
+        roi = img_bgr[sy1:sy2, sx1:sx2]
+        mean_bgr = np.mean(roi.reshape(-1, 3), axis=0)
+        return float(mean_bgr[0]), float(mean_bgr[1]), float(mean_bgr[2])
+
+    @staticmethod
+    def verify_flash_challenge(
+        baseline_frame: tuple[np.ndarray, DetectedFace],
+        flash_frames: list[tuple[str, np.ndarray, DetectedFace]],
+        min_channel_delta: float = 8.0,
+    ) -> dict:
+        """Kiểm tra PAD L3 Flash-challenge: đo độ dịch chuyển phản xạ màu R/G/B trên da mặt theo chuỗi nonce."""
+        base_img, base_face = baseline_frame
+        base_bgr = FacePipeline._sample_skin_bgr(base_img, base_face)
+        if base_bgr is None or not flash_frames:
+            return {
+                "passed": False,
+                "matched_steps": 0,
+                "error_code": "EKYC_FLASH_CHALLENGE_FAILED",
+                "reason": "Thiếu khung hình hoặc không đo được vùng da mặt cho flash-challenge",
+            }
+        base_b, base_g, base_r = base_bgr
+        matched_steps = 0
+        deltas: list[dict] = []
+
+        for color_name, img, face in flash_frames:
+            cur_bgr = FacePipeline._sample_skin_bgr(img, face)
+            if cur_bgr is None:
+                continue
+            cb, cg, cr = cur_bgr
+            cname = color_name.strip().upper()
+            if cname == "RED":
+                base_dom = base_r - 0.5 * (base_g + base_b)
+                cur_dom = cr - 0.5 * (cg + cb)
+            elif cname == "GREEN":
+                base_dom = base_g - 0.5 * (base_r + base_b)
+                cur_dom = cg - 0.5 * (cr + cb)
+            elif cname == "BLUE":
+                base_dom = base_b - 0.5 * (base_r + base_g)
+                cur_dom = cb - 0.5 * (cr + cg)
+            else:
+                continue
+            delta = cur_dom - base_dom
+            ok = delta >= min_channel_delta
+            if ok:
+                matched_steps += 1
+            deltas.append({"color": cname, "delta": round(delta, 2), "matched": ok})
+
+        required = len(flash_frames)
+        if matched_steps < required:
+            return {
+                "passed": False,
+                "matched_steps": matched_steps,
+                "required_steps": required,
+                "error_code": "EKYC_FLASH_CHALLENGE_FAILED",
+                "reason": "Không phát hiện phản xạ ánh sáng màn hình khớp chuỗi flash-challenge trên da mặt",
+                "deltas": deltas,
+            }
+        return {
+            "passed": True,
+            "matched_steps": matched_steps,
+            "required_steps": required,
+            "deltas": deltas,
+        }
+
+    @staticmethod
+    def assess_deepfake_temporal(
+        face_crops: list[np.ndarray],
+        min_mad: float = 0.45,
+        max_mad: float = 45.0,
+    ) -> dict:
+        """Kiểm tra PAD L3 temporal consistency trên chuỗi crop mặt chống đóng băng hoặc ghép face-swap."""
+        if len(face_crops) < 2:
+            return {"passed": True, "min_mad": None, "max_mad": None}
+        grays = []
+        for crop in face_crops:
+            if crop is None or crop.size == 0:
+                continue
+            resized = cv2.resize(crop, (112, 112), interpolation=cv2.INTER_AREA)
+            gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY) if resized.ndim == 3 else resized
+            grays.append(gray.astype(np.float32))
+        if len(grays) < 2:
+            return {"passed": True, "min_mad": None, "max_mad": None}
+
+        mads = [float(np.mean(np.abs(grays[i] - grays[i - 1]))) for i in range(1, len(grays))]
+        lo = min(mads)
+        hi = max(mads)
+        if lo < min_mad:
+            return {
+                "passed": False,
+                "min_mad": round(lo, 3),
+                "max_mad": round(hi, 3),
+                "error_code": "EKYC_DEEPFAKE_SUSPECTED",
+                "reason": "Chuỗi khung hình khuôn mặt đóng băng bất thường (nghi vấn luồng tổng hợp/replay)",
+            }
+        if hi > max_mad:
+            return {
+                "passed": False,
+                "min_mad": round(lo, 3),
+                "max_mad": round(hi, 3),
+                "error_code": "EKYC_DEEPFAKE_SUSPECTED",
+                "reason": "Biến thiên nhiễu ghép giữa các khung hình vượt ngưỡng tự nhiên",
+            }
+        return {"passed": True, "min_mad": round(lo, 3), "max_mad": round(hi, 3)}
+
     # ------------------------------------------------------------------
     # PAD Level 2: Temporal Motion, Moiré Replay & Server Active Liveness
     # ------------------------------------------------------------------
@@ -639,34 +836,39 @@ class FacePipeline:
 
         def _metrics(face: DetectedFace) -> tuple[float, float]:
             kps = face.kps
-            inter_ocular = float(np.linalg.norm(kps[1] - kps[0]))
-            eye_mid_x = (float(kps[0][0]) + float(kps[1][0])) / 2.0
-            yaw_ratio = (float(kps[2][0]) - eye_mid_x) / max(inter_ocular, 1.0)
+            eye_vec = kps[1] - kps[0]
+            inter_ocular = float(np.linalg.norm(eye_vec))
+            eye_mid = (kps[0] + kps[1]) / 2.0
+            if float(kps[1][0]) > float(kps[0][0]) and inter_ocular > 1.0:
+                ex = eye_vec / inter_ocular
+                yaw_ratio = float(np.dot(kps[2] - eye_mid, ex)) / inter_ocular
+            else:
+                yaw_ratio = (float(kps[2][0]) - float(eye_mid[0])) / max(inter_ocular, 1.0)
             mouth_ratio = float(np.linalg.norm(kps[4] - kps[3])) / max(inter_ocular, 1.0)
             return yaw_ratio, mouth_ratio
 
         base_yaw, base_mouth = _metrics(selfie_face)
         aux_metrics = [_metrics(f) for f in valid_aux]
-        all_yaws = [base_yaw, *(y for y, _ in aux_metrics)]
         all_mouths = [base_mouth, *(m for _, m in aux_metrics)]
-        yaw_span = max(all_yaws) - min(all_yaws)
         min_mouth = min(all_mouths)
 
         for ch in issued_challenges:
             name = ch.strip().lower()
-            if name in ("turn_left", "turn_right"):
-                has_turn = (
-                    yaw_span >= 0.045
-                    or any(
-                        abs(y - base_yaw) >= 0.045 or abs(y) >= 0.075
-                        for y, _ in aux_metrics
-                    )
-                )
-                if not has_turn:
-                    return False, "Không ghi nhận chuyển động quay đầu hợp lệ trên khung hình xác thực."
+            if name in ("turn_left", "turnleft"):
+                # Tren frame camera truoc chua lat guong (Android ImageAnalysis / SCRFD),
+                # quay dau sang trai (vat ly) lam mui dich ve +X -> yaw_ratio tang so voi selfie trung tinh.
+                # Bat buoc co bien thien thuc su so voi selfie (chong static-replay anh da quay san).
+                has_turn_left = any((y - base_yaw) >= 0.045 for y, _ in aux_metrics)
+                if not has_turn_left:
+                    return False, "Không ghi nhận chuyển động quay đầu sang trái hợp lệ trên khung hình xác thực."
+            elif name in ("turn_right", "turnright"):
+                # Quay dau sang phai (vat ly) lam mui dich ve -X -> yaw_ratio giam so voi selfie trung tinh.
+                has_turn_right = any((y - base_yaw) <= -0.045 for y, _ in aux_metrics)
+                if not has_turn_right:
+                    return False, "Không ghi nhận chuyển động quay đầu sang phải hợp lệ trên khung hình xác thực."
             elif name == "smile":
                 has_smile = any(
-                    (m - base_mouth) >= 0.020 or (m - min_mouth) >= 0.020 or m >= 0.50
+                    (m - base_mouth) >= 0.020 or (m - min_mouth) >= 0.020
                     for _, m in aux_metrics
                 )
                 if not has_smile:
@@ -897,16 +1099,45 @@ class FacePipeline:
         selfie_analysis: FaceAnalysis | None = None,
         ref_analysis: FaceAnalysis | None = None,
         aux_analyses: list[FaceAnalysis] | None = None,
+        burst_frames: list[np.ndarray] | None = None,
+        burst_analyses: list[FaceAnalysis] | None = None,
     ) -> dict:
-        """So khớp chéo chống ĐÁNH TRÁO NGƯỜI (anti-swap), thread-safe không lưu state trên self."""
+        """So khớp chéo chống ĐÁNH TRÁO NGƯỜI (anti-swap), kết hợp gộp burst theo trọng số chất lượng."""
         effective_selfie = selfie_analysis if selfie_analysis is not None else self.analyze(selfie)
         effective_ref = ref_analysis if ref_analysis is not None else self.analyze(reference)
+        fused_selfie_emb, burst_ok, burst_reason = self._fuse_burst_with_selfie(
+            selfie, effective_selfie, burst_frames, burst_analyses
+        )
+        if not burst_ok:
+            return {
+                "matched": False,
+                "similarity": 0.0,
+                "threshold": FACE_MATCH_THRESHOLD,
+                "reason": burst_reason,
+                "selfie": effective_selfie.face and {"bbox": effective_selfie.face.bbox, "score": round(effective_selfie.face.score, 4)},
+                "reference": effective_ref.face and {"bbox": effective_ref.face.bbox, "score": round(effective_ref.face.score, 4)},
+                "auxFrames": [],
+                "effectiveSelfieEmbedding": None,
+            }
+        effective_selfie_for_match = (
+            FaceAnalysis(
+                face=effective_selfie.face,
+                embedding=fused_selfie_emb,
+                detect_ms=effective_selfie.detect_ms,
+                embed_ms=effective_selfie.embed_ms,
+                face_count=effective_selfie.face_count,
+                has_competing_face=effective_selfie.has_competing_face,
+            )
+            if fused_selfie_emb is not None
+            else effective_selfie
+        )
         base = self.match(
             selfie,
             reference,
-            selfie_analysis=effective_selfie,
+            selfie_analysis=effective_selfie_for_match,
             ref_analysis=effective_ref,
         )
+        base["effectiveSelfieEmbedding"] = fused_selfie_emb
         if (not aux_frames and not aux_analyses) or effective_ref.embedding is None or base.get("similarity") is None:
             base["auxFrames"] = []
             return base
@@ -914,14 +1145,14 @@ class FacePipeline:
         aux_results, all_ok = self._check_aux_frames(
             aux_frames,
             effective_ref.embedding,
-            selfie_embedding=effective_selfie.embedding,
+            selfie_embedding=effective_selfie_for_match.embedding,
             aux_analyses=aux_analyses,
         )
         base["auxFrames"] = aux_results
         if not all_ok:
             base["matched"] = False
             base["reason"] = "Phát hiện khung hình phụ không khớp chủ thể — nghi ngờ đánh tráo người"
-        elif aux_results and effective_selfie.embedding is not None and effective_ref.embedding is not None:
+        elif aux_results and effective_selfie_for_match.embedding is not None and effective_ref.embedding is not None:
             clean_aux_embs = [
                 aux_analyses[entry["index"]].embedding
                 for entry in aux_results
@@ -936,7 +1167,7 @@ class FacePipeline:
             if clean_aux_embs:
                 mean_aux = np.mean(np.stack(clean_aux_embs, axis=0), axis=0)
                 mean_aux = mean_aux / max(float(np.linalg.norm(mean_aux)), 1e-9)
-                centroid = 0.75 * effective_selfie.embedding + 0.25 * mean_aux
+                centroid = 0.75 * effective_selfie_for_match.embedding + 0.25 * mean_aux
                 centroid = centroid / max(float(np.linalg.norm(centroid)), 1e-9)
                 centroid_sim = self.cosine_similarity(centroid, effective_ref.embedding)
                 effective_sim = max(effective_sim, centroid_sim)
@@ -964,8 +1195,10 @@ class FacePipeline:
         aux_frames: list[np.ndarray] | None = None,
         selfie_analysis: FaceAnalysis | None = None,
         aux_analyses: list[FaceAnalysis] | None = None,
+        burst_frames: list[np.ndarray] | None = None,
+        burst_analyses: list[FaceAnalysis] | None = None,
     ) -> dict:
-        """So khớp 1:1 selfie (+ aux_frames) với vector 512-d đã lưu sau eKYC."""
+        """So khớp 1:1 selfie (+ burst + aux_frames) với vector 512-d đã lưu sau eKYC."""
         a = selfie_analysis if selfie_analysis is not None else self.analyze(selfie)
         if a.embedding is None:
             return {
@@ -978,9 +1211,23 @@ class FacePipeline:
                 "auxFrames": [],
                 "latency": {"detect_ms": round(a.detect_ms, 2), "embed_ms": round(a.embed_ms, 2)},
             }
+        fused_selfie_emb, burst_ok, burst_reason = self._fuse_burst_with_selfie(
+            selfie, a, burst_frames, burst_analyses
+        )
+        if not burst_ok or fused_selfie_emb is None:
+            return {
+                "matched": False,
+                "similarity": 0.0,
+                "threshold": FACE_MATCH_THRESHOLD,
+                "reason": burst_reason or "Khung hình burst không hợp lệ",
+                "selfie": a.face and {"bbox": a.face.bbox, "score": round(a.face.score, 4)},
+                "reference": {"storedTemplate": True},
+                "auxFrames": [],
+                "latency": {"detect_ms": round(a.detect_ms, 2), "embed_ms": round(a.embed_ms, 2)},
+            }
         norm_ref = ref_embedding.astype(np.float32)
         norm_ref = norm_ref / max(float(np.linalg.norm(norm_ref)), 1e-9)
-        sim = self.cosine_similarity(a.embedding, norm_ref)
+        sim = self.cosine_similarity(fused_selfie_emb, norm_ref)
         base = {
             "matched": bool(sim >= FACE_MATCH_THRESHOLD),
             "similarity": round(sim, 4),
@@ -988,12 +1235,13 @@ class FacePipeline:
             "reason": "So khớp thành công" if sim >= FACE_MATCH_THRESHOLD else "Độ khớp dưới ngưỡng",
             "selfie": {"bbox": a.face.bbox, "score": round(a.face.score, 4)},
             "reference": {"storedTemplate": True},
+            "effectiveSelfieEmbedding": fused_selfie_emb,
             "latency": {"detect_ms": round(a.detect_ms, 2), "embed_ms": round(a.embed_ms, 2)},
         }
         aux_results, all_ok = self._check_aux_frames(
             aux_frames,
             norm_ref,
-            selfie_embedding=a.embedding,
+            selfie_embedding=fused_selfie_emb,
             aux_analyses=aux_analyses,
         )
         base["auxFrames"] = aux_results
@@ -1016,7 +1264,7 @@ class FacePipeline:
             if clean_aux_embs:
                 mean_aux = np.mean(np.stack(clean_aux_embs, axis=0), axis=0)
                 mean_aux = mean_aux / max(float(np.linalg.norm(mean_aux)), 1e-9)
-                centroid = 0.75 * a.embedding + 0.25 * mean_aux
+                centroid = 0.75 * fused_selfie_emb + 0.25 * mean_aux
                 centroid = centroid / max(float(np.linalg.norm(centroid)), 1e-9)
                 centroid_sim = self.cosine_similarity(centroid, norm_ref)
                 effective_sim = max(effective_sim, centroid_sim)

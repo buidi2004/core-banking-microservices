@@ -18,6 +18,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class MyQRScreen extends StatefulWidget {
   const MyQRScreen({super.key});
@@ -344,12 +345,18 @@ class _MyQRScreenState extends State<MyQRScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: _refreshAll,
           color: tokens.brandPrimary,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
             child: Column(
               children: [
                 // QR Main Card
@@ -403,11 +410,9 @@ class _MyQRScreenState extends State<MyQRScreen> {
                         ),
                         const SizedBox(height: 16),
                         if (_isGeneratingQr)
-                          SizedBox(
+                          const SizedBox(
                             height: 210,
-                            child: Center(
-                                child: CircularProgressIndicator(
-                                    color: tokens.brandPrimary)),
+                            child: Center(child: SenQrSkeleton(size: 170)),
                           )
                         else
                           QrImageView(
@@ -722,12 +727,9 @@ class _MyQRScreenState extends State<MyQRScreen> {
                 const SizedBox(height: 12),
 
                 if (_isLoadingRecentReceived) ...[
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: tokens.brandPrimary),
-                    ),
+                  const SenInlineCardSkeleton(
+                    rows: 3,
+                    padding: EdgeInsets.symmetric(vertical: 4),
                   ),
                 ] else if (_recentQrReceived.isEmpty) ...[
                   Container(

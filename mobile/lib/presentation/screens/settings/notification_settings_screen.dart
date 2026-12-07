@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -226,13 +227,9 @@ class _NotificationSettingsScreenState
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: _isLoading
-            ? Center(
-                child: CupertinoActivityIndicator(
-                  color: tokens.brandPrimary,
-                  radius: 15,
-                ),
-              )
+            ? const SenToggleListSkeleton(itemCount: 6)
             : ListView(
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),

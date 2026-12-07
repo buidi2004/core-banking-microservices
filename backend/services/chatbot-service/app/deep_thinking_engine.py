@@ -48,6 +48,127 @@ def _number_in_text(number_token: str, texts: List[str]) -> bool:
     return False
 
 
+_CLAIM_STOPWORDS = frozenset({
+    "da", "quy", "khach", "sen", "hong", "bank", "ngan", "hang", "cua", "va",
+    "cho", "voi", "khi", "trong", "tai", "duoc", "la", "co", "khong", "se",
+    "nhu", "the", "nao", "nhe", "a", "em", "xin", "vui", "long", "lien", "he",
+    "bam", "chon", "nhanh", "goi", "y", "ben", "duoi", "de", "xem", "tiep",
+})
+
+
+def _content_tokens(text: str) -> set:
+    words = re.findall(r"[a-z0-9]{2,}", strip_vietnamese_accents(text or "").lower())
+    return {w for w in words if w not in _CLAIM_STOPWORDS}
+
+
+def extract_atomic_claims(answer_text: str, provided_claims: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """Tách câu trả lời thành các claim nghiệp vụ/số liệu để kiểm chứng ở mức từng mệnh đề."""
+    if provided_claims:
+        normalized = []
+        for item in provided_claims:
+            if isinstance(item, dict) and str(item.get("text") or "").strip():
+                normalized.append({
+                    "text": str(item["text"]).strip(),
+                    "chunk_id": str(item.get("chunk_id") or "").strip() or None,
+                })
+            elif isinstance(item, str) and item.strip():
+                normalized.append({"text": item.strip(), "chunk_id": None})
+        if normalized:
+            return normalized[:12]
+
+    claims: List[Dict[str, Any]] = []
+    boilerplate_markers = (
+        "quý khách có thể bấm chọn nhanh",
+        "cứ nhắn em nhé",
+        "rất vui được đồng hành",
+    )
+    for raw_line in re.split(r"[\n]+|(?<=[.!?])\s+", answer_text or ""):
+        clean = re.sub(r"^[*\-\d.)\s]+", "", raw_line).strip()
+        if len(clean) < 18:
+            continue
+        c_low = clean.lower()
+        if any(m in c_low for m in boilerplate_markers):
+            continue
+        has_num = bool(PERCENT_CLAIM_RE.search(clean) or MONEY_CLAIM_RE.search(clean) or re.search(r"\b\d+(?:[.,]\d+)?\s*(?:tháng|năm|ngày|giờ|giây|lần|triệu|tỷ)\b", c_low))
+        if has_num or len(clean.split()) >= 7:
+            claims.append({"text": clean, "chunk_id": None})
+    return claims[:12]
+
+
+def verify_claims_against_context(
+    answer_text: str,
+    retrieved_context: Optional[str],
+    *,
+    provided_claims: Optional[List[Dict[str, Any]]] = None,
+    query: str = "",
+) -> Dict[str, Any]:
+    """Kiểm chứng từng mệnh đề (claim-level) của câu trả lời đối chiếu với từng đoạn nguồn."""
+    claims = extract_atomic_claims(answer_text, provided_claims=provided_claims)
+    if not retrieved_context or not claims:
+        return {
+            "verified_claims": [],
+            "unsupported_claims": [],
+            "claim_support_ratio": 1.0,
+            "confidence_score": 0.95,
+            "grounding_warnings": [],
+        }
+
+    # Chia context theo từng khối tài liệu ("--- Tài liệu: ...")
+    chunks = [c.strip() for c in retrieved_context.split("--- Tài liệu:") if c.strip()]
+    if not chunks:
+        chunks = [retrieved_context]
+    chunk_tokens_list = [_content_tokens(ch) for ch in chunks]
+    all_texts = [retrieved_context, query]
+
+    verified_claims: List[Dict[str, Any]] = []
+    unsupported_claims: List[Dict[str, Any]] = []
+    warnings: List[str] = []
+
+    for cl in claims:
+        cl_text = cl["text"]
+        # 1. Kiểm mọi số %/VNĐ trong claim
+        nums = [m.group(0) for m in PERCENT_CLAIM_RE.finditer(cl_text)] + [m.group(0) for m in MONEY_CLAIM_RE.finditer(cl_text)]
+        nums_missing = [n for n in nums if not _number_in_text(_claim_token(n), all_texts)]
+
+        # 2. Kiểm độ phủ từ khóa nội dung trên chunk mạnh nhất
+        cl_toks = _content_tokens(cl_text)
+        best_overlap = 0.0
+        for ch_toks in chunk_tokens_list:
+            if cl_toks:
+                overlap = len(cl_toks & ch_toks) / len(cl_toks)
+                if overlap > best_overlap:
+                    best_overlap = overlap
+
+        supported = (not nums_missing) and (best_overlap >= 0.25 or not cl_toks)
+        record = {
+            "text": cl_text,
+            "chunk_id": cl.get("chunk_id"),
+            "supported": supported,
+            "overlap": round(best_overlap, 2),
+            "missing_numbers": nums_missing,
+        }
+        if supported:
+            verified_claims.append(record)
+        else:
+            unsupported_claims.append(record)
+            if nums_missing:
+                warnings.extend(_claim_token(n) for n in nums_missing)
+            else:
+                warnings.append(f"claim:{cl_text[:60]}")
+
+    total = len(claims)
+    support_ratio = len(verified_claims) / total if total > 0 else 1.0
+    penalty = 0.08 * len(unsupported_claims)
+    conf = max(0.45, round(0.96 - penalty, 2))
+    return {
+        "verified_claims": verified_claims,
+        "unsupported_claims": unsupported_claims,
+        "claim_support_ratio": round(support_ratio, 3),
+        "confidence_score": conf,
+        "grounding_warnings": list(dict.fromkeys(warnings))[:6],
+    }
+
+
 class DeepThinkingEngine:
     """
     Động cơ tư duy chuyên sâu của Trợ lý AI Tài chính Sen Hồng:
@@ -62,7 +183,8 @@ class DeepThinkingEngine:
         answer_text: str,
         sources: Optional[List[str]] = None,
         base_latency_ms: float = 0.0,
-        retrieved_context: Optional[str] = None
+        retrieved_context: Optional[str] = None,
+        provided_claims: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """
         Phân tích câu hỏi và sinh chuỗi suy luận logic 5 bước cùng bảng đánh giá độ tin cậy.
@@ -201,38 +323,35 @@ class DeepThinkingEngine:
         thought_lines.append(f"   - Loại trừ hoàn toàn hiện tượng làm tròn sai lệch hoặc ảo giác toán học.")
 
         # ---------------------------------------------------------------------
-        # BƯỚC 3.5: GROUNDING VERIFICATION — đối soát con số trong câu trả lời với ngữ cảnh RAG
+        # BƯỚC 3.5: CLAIM-LEVEL GROUNDING VERIFICATION
         # ---------------------------------------------------------------------
         grounding_note = "Không áp dụng (không có ngữ cảnh retrieval để đối soát — câu trả lời deterministic/hội thoại)."
         confidence_score = 0.95
+        claim_report: Dict[str, Any] = {}
         if retrieved_context:
-            grounding_sources = [retrieved_context, query]
-            claims = []
-            for m in PERCENT_CLAIM_RE.finditer(answer_text):
-                claims.append(m.group(0))
-            for m in MONEY_CLAIM_RE.finditer(answer_text):
-                claims.append(m.group(0))
-            unique_claims = list(dict.fromkeys(_claim_token(c) for c in claims))
-            unverifiable = []
-            for token in unique_claims:
-                if not _number_in_text(token, grounding_sources):
-                    unverifiable.append(token)
-            if unique_claims:
-                penalty_per_claim = 0.08
-                confidence_score = max(0.5, 0.95 - penalty_per_claim * len(unverifiable))
-                if unverifiable:
+            claim_report = verify_claims_against_context(
+                answer_text,
+                retrieved_context,
+                provided_claims=provided_claims,
+                query=query,
+            )
+            verified_cnt = len(claim_report.get("verified_claims", []))
+            unsupported = claim_report.get("unsupported_claims", [])
+            confidence_score = claim_report.get("confidence_score", 0.95)
+            grounding_warnings.extend(claim_report.get("grounding_warnings", []))
+            total_c = verified_cnt + len(unsupported)
+            if total_c > 0:
+                if unsupported:
                     grounding_note = (
-                        f"⚠️ {len(unverifiable)}/{len(unique_claims)} con số trong câu trả lời không tìm thấy "
-                        f"trong ngữ cảnh nguồn ({'; '.join(unverifiable[:5])}) — confidence bị hạ tương ứng."
+                        f"⚠️ {len(unsupported)}/{total_c} mệnh đề/số liệu chưa truy vết đầy đủ từ nguồn "
+                        f"({'; '.join(grounding_warnings[:4])}) — confidence hạ còn {confidence_score:.2f}."
                     )
-                    grounding_warnings.extend(unverifiable[:5])
                 else:
                     grounding_note = (
-                        f"✅ {len(unique_claims)} con số trong câu trả lời đều truy vết được trong ngữ cảnh nguồn. "
-                        "Không phát hiện ảo giác số liệu."
+                        f"✅ {verified_cnt}/{total_c} mệnh đề & số liệu đều truy vết được trong ngữ cảnh nguồn."
                     )
             else:
-                grounding_note = "Câu trả lời không chứa tuyên bố số học — không cần đối soát grounding."
+                grounding_note = "Câu trả lời không chứa tuyên bố số học/chính sách dài — không cần đối soát."
 
         steps.append(f"Đối soát grounding số liệu với ngữ cảnh nguồn: {grounding_note}")
         thought_lines.append(f"🔍 **3b. Kiểm chứng Grounding (đối soát số liệu với nguồn):**")

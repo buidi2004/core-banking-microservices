@@ -95,15 +95,19 @@ class NativeVerificationBundle {
   final Uint8List bestFrameJpegBytes;
   final String? bestFramePath;
   final List<Uint8List> auxFramesJpegBytes;
+  final List<Uint8List> burstFramesJpegBytes;
   final List<String> completedChallenges;
   final Map<String, dynamic> cameraAttestation;
+  final Map<String, dynamic> qualityTelemetry;
 
   const NativeVerificationBundle({
     required this.bestFrameJpegBytes,
     this.bestFramePath,
     required this.auxFramesJpegBytes,
+    this.burstFramesJpegBytes = const [],
     required this.completedChallenges,
     required this.cameraAttestation,
+    this.qualityTelemetry = const {},
   });
 
   factory NativeVerificationBundle.fromMap(Map<Object?, Object?> raw) {
@@ -139,12 +143,31 @@ class NativeVerificationBundle {
 
     final rawPath = map['bestFramePath']?.toString();
 
+    final burstList = <Uint8List>[];
+    final rawBurst = map['burstFramesJpegBytes'];
+    if (rawBurst is List) {
+      for (final item in rawBurst) {
+        if (item is Uint8List && item.isNotEmpty) {
+          burstList.add(item);
+        } else if (item is List && item.isNotEmpty) {
+          burstList.add(Uint8List.fromList(item.cast<int>()));
+        }
+      }
+    }
+
+    final rawTelemetry = map['qualityTelemetry'];
+    final telemetry = rawTelemetry is Map
+        ? deepNormalizePlatformMap(rawTelemetry)
+        : const <String, dynamic>{};
+
     return NativeVerificationBundle(
       bestFrameJpegBytes: bestBytes,
       bestFramePath: (rawPath != null && rawPath.isNotEmpty) ? rawPath : null,
       auxFramesJpegBytes: List<Uint8List>.unmodifiable(auxList),
+      burstFramesJpegBytes: List<Uint8List>.unmodifiable(burstList),
       completedChallenges: completed,
       cameraAttestation: attestation,
+      qualityTelemetry: telemetry,
     );
   }
 }
@@ -160,6 +183,9 @@ abstract interface class NativeCameraClient {
     int auxMaxWidth = 480,
     List<LivenessChallenge>? challenges,
     String? sessionId,
+    String? ekycSessionId,
+    Map<String, dynamic>? qualityConfig,
+    String? playIntegrityToken,
   });
 
   Future<void> startLivenessStream({List<LivenessChallenge>? challenges});
@@ -201,6 +227,9 @@ class MethodChannelNativeCameraClient implements NativeCameraClient {
     int auxMaxWidth = 480,
     List<LivenessChallenge>? challenges,
     String? sessionId,
+    String? ekycSessionId,
+    Map<String, dynamic>? qualityConfig,
+    String? playIntegrityToken,
   }) async {
     _activeSessionId = sessionId;
     final wireChallenges = challenges?.map((c) => c.wireName).toList();
@@ -213,6 +242,12 @@ class MethodChannelNativeCameraClient implements NativeCameraClient {
         if (wireChallenges != null && wireChallenges.isNotEmpty)
           'challenges': wireChallenges,
         if (sessionId != null) 'sessionId': sessionId,
+        if (ekycSessionId != null && ekycSessionId.isNotEmpty)
+          'ekycSessionId': ekycSessionId,
+        if (qualityConfig != null && qualityConfig.isNotEmpty)
+          'qualityConfig': qualityConfig,
+        if (playIntegrityToken != null && playIntegrityToken.isNotEmpty)
+          'playIntegrityToken': playIntegrityToken,
       },
     );
     if (raw == null) {

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import logging
@@ -7,7 +8,7 @@ from typing import Optional
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException, Depends, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.config import settings
 from app.rate_limiter import SlidingWindowRateLimiter, sanitize_user_id
@@ -74,7 +75,7 @@ app = FastAPI(
 
 # Rate limit sliding-window (in-memory, 1 worker) cho endpoint chat theo user/IP
 rate_limiter = SlidingWindowRateLimiter(settings.RATE_LIMIT_PER_MINUTE)
-RATE_LIMITED_PATHS = {"/api/v1/chat", "/chat"}
+RATE_LIMITED_PATHS = {"/api/v1/chat", "/chat", "/api/v1/chat/stream", "/chat/stream"}
 
 
 @app.middleware("http")
@@ -151,6 +152,32 @@ def _extract_jwt_sub(auth_header: Optional[str]) -> Optional[str]:
         logger.debug("Could not parse JWT payload: %s", e)
     return None
 
+def _resolve_effective_user_id(
+    req_raw: Request,
+    x_user_id: Optional[str],
+    authorization: Optional[str],
+    body_user_id: Optional[str],
+) -> Optional[str]:
+    """Trích xuất & làm sạch user_id thống nhất giữa /chat và /chat/stream."""
+    header_user_id = x_user_id or req_raw.headers.get("x-user-id") or req_raw.headers.get("X-User-Id")
+    jwt_user_id = _extract_jwt_sub(authorization or req_raw.headers.get("authorization"))
+    effective_user_id = (
+        sanitize_user_id(header_user_id)
+        or sanitize_user_id(jwt_user_id)
+        or sanitize_user_id(body_user_id)
+    )
+    if header_user_id and not effective_user_id:
+        logger.warning("Rejected malformed X-User-Id header (treated as anonymous).")
+    return effective_user_id
+
+
+def _chunk_stream_text(text: str, words_per_chunk: int = 3):
+    """Tách văn bản theo cụm từ giữ nguyên khoảng trắng & xuống dòng để stream mượt."""
+    tokens = re.findall(r"\S+\s*", text or "")
+    for idx in range(0, len(tokens), words_per_chunk):
+        yield "".join(tokens[idx:idx + words_per_chunk])
+
+
 @app.post("/api/v1/chat", response_model=ChatResponse, tags=["Chat"])
 @app.post("/chat", response_model=ChatResponse, tags=["Chat"])
 def chat(
@@ -167,11 +194,7 @@ def chat(
     - Định tuyến Jev System One siêu tốc (< 10ms)
     - Hybrid Search trên PostgreSQL pgvector và Grounded LLM
     """
-    header_user_id = x_user_id or req_raw.headers.get("x-user-id") or req_raw.headers.get("X-User-Id")
-    jwt_user_id = _extract_jwt_sub(authorization or req_raw.headers.get("authorization"))
-    effective_user_id = sanitize_user_id(header_user_id) or sanitize_user_id(jwt_user_id) or sanitize_user_id(request.user_id)
-    if header_user_id and not effective_user_id:
-        logger.warning("Rejected malformed X-User-Id header (treated as anonymous).")
+    effective_user_id = _resolve_effective_user_id(req_raw, x_user_id, authorization, request.user_id)
     logger.info("Received chat query from user %s: '%s'", effective_user_id or "Anonymous", request.question)
     try:
         return rag_engine.answer_query(
@@ -185,6 +208,58 @@ def chat(
         logger.exception("Error in answer_query: %s", e)
         # Không lộ chi tiết exception nội bộ (DB URL, stack) cho client
         raise HTTPException(status_code=500, detail="Hệ thống tạm thời gặp sự cố. Quý khách vui lòng thử lại sau ạ.")
+
+
+@app.post("/api/v1/chat/stream", tags=["Chat"])
+@app.post("/chat/stream", tags=["Chat"])
+async def chat_stream(
+    request: ChatRequest,
+    req_raw: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    _auth: bool = Depends(verify_internal_key),
+):
+    """
+    Streaming Server-Sent Events (SSE) cho Trợ lý AI:
+    - event: status -> trạng thái xử lý ("thinking")
+    - event: delta  -> từng cụm ký tự câu trả lời hiện dần trên Flutter
+    - event: done   -> full ChatResponse JSON (sources, quick_replies, suggested_action, ui_cards)
+    """
+    effective_user_id = _resolve_effective_user_id(req_raw, x_user_id, authorization, request.user_id)
+    logger.info("Received SSE stream query from user %s: '%s'", effective_user_id or "Anonymous", request.question)
+
+    async def _event_generator():
+        yield f"event: status\ndata: {json.dumps({'stage': 'thinking', 'message': 'Trợ lý AI đang xử lý...'}, ensure_ascii=False)}\n\n"
+        try:
+            resp = await asyncio.to_thread(
+                rag_engine.answer_query,
+                request.question,
+                request.history,
+                user_id=effective_user_id,
+                client_context=request.client_context,
+                session_id=request.session_id,
+            )
+            for chunk in _chunk_stream_text(resp.answer, words_per_chunk=3):
+                yield f"event: delta\ndata: {json.dumps({'text': chunk}, ensure_ascii=False)}\n\n"
+                await asyncio.sleep(0.012)
+            yield f"event: done\ndata: {resp.model_dump_json()}\n\n"
+        except Exception as e:
+            logger.exception("Error in chat_stream: %s", e)
+            err_payload = json.dumps(
+                {"detail": "Hệ thống tạm thời gặp sự cố. Quý khách vui lòng thử lại sau ạ."},
+                ensure_ascii=False,
+            )
+            yield f"event: error\ndata: {err_payload}\n\n"
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream; charset=utf-8",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
 
 @app.post("/api/v1/chat/feedback", response_model=FeedbackResponse, tags=["Chat"])
 @app.post("/chat/feedback", response_model=FeedbackResponse, tags=["Chat"])
@@ -441,6 +516,80 @@ def admin_approve_weakness_report(
     approver = sanitize_user_id(x_user_id) or "manager"
     ok = rag_engine.learning_store.approve_weakness_report(report_id, approved_by=approver)
     return {"status": "OK" if ok else "NOT_FOUND", "approved": ok, "approved_by": approver}
+
+
+@app.post("/admin/weaknesses/draft-kb", tags=["Admin"])
+def admin_draft_kb_from_weaknesses(
+    max_questions: int = 8,
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Bước 5H: Gom cụm câu hỏi yếu trong log thật -> LLM nháp tài liệu .md chờ Manager duyệt."""
+    weak_logs = rag_engine.learning_store.query_chat_logs(limit=max(1, min(max_questions, 20)), only_weak=True)
+    questions = [str(w.get("question_clean") or "").strip() for w in weak_logs if w.get("question_clean")]
+    suggested_filename = "57_faq_bo_sung_tu_nhat_ky.md"
+
+    if not questions:
+        return {
+            "status": "NO_WEAKNESSES",
+            "filename": suggested_filename,
+            "content": "",
+            "sample_questions": [],
+        }
+
+    draft_md = ""
+    if rag_engine.llm_clients:
+        prompt = (
+            "Bạn là chuyên viên sản phẩm Ngân hàng Số Sen Hồng.\n"
+            "Dưới đây là các câu hỏi khách hàng thường gặp nhưng tài liệu hiện tại trả lời chưa tốt:\n"
+            + "\n".join(f"- {q}" for q in questions[:max_questions])
+            + "\n\nHãy nháp một tài liệu Markdown FAQ súc tích gồm:\n"
+            "# Tài liệu bổ sung FAQ & Hướng dẫn dịch vụ\n"
+            "Các mục `## ...` với câu hỏi, giải đáp rõ ràng và chỗ trống `[CẦN MANAGER ĐIỀN/XÁC NHẬN]` nếu là số liệu chính sách chưa xác thực."
+        )
+        for _, client in list(rag_engine.llm_clients.items()):
+            try:
+                res = client.chat.completions.create(
+                    model=rag_engine.llm_model,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.2,
+                    max_tokens=900,
+                )
+                draft_md = (res.choices[0].message.content or "").strip()
+                if draft_md:
+                    break
+            except Exception:
+                continue
+
+    if not draft_md:
+        sections = ["# Tài liệu bổ sung FAQ từ Nhật ký Điểm yếu\n"]
+        for idx, q in enumerate(questions[:max_questions], 1):
+            sections.append(f"## {idx}. {q}\n- Nội dung chính sách: [CẦN MANAGER XÁC NHẬN]\n- Hướng dẫn trên App: Mở ứng dụng Sen Hồng > Xem chi tiết.\n")
+        draft_md = "\n".join(sections)
+
+    return {
+        "status": "DRAFT_READY",
+        "filename": suggested_filename,
+        "sample_questions": questions[:max_questions],
+        "content": draft_md,
+    }
+
+
+@app.post("/admin/weaknesses/approve-kb", tags=["Admin"])
+def admin_approve_kb_draft(
+    payload: KbDocUpsertRequest,
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Manager duyệt bản nháp .md -> lưu vào data/ và tự động ingest vào pgvector."""
+    clean_name, target = _resolve_kb_path(payload.filename)
+    target.write_text(payload.content, encoding="utf-8")
+    rag_engine._domain_docs_cache.clear()
+    ingest_res = rag_engine.ingest_documents(force=False) if payload.auto_ingest else None
+    return {
+        "status": "APPROVED_AND_INGESTED" if ingest_res else "APPROVED_SAVED",
+        "filename": clean_name,
+        "bytes_written": len(payload.content.encode("utf-8")),
+        "ingest": ingest_res.model_dump() if ingest_res else None,
+    }
 
 
 @app.post("/admin/auto-train", tags=["Admin"])

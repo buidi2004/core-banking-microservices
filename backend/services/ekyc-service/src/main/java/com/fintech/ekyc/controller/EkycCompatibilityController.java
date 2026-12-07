@@ -77,7 +77,9 @@ public class EkycCompatibilityController {
             @PathVariable String sessionId,
             @RequestBody Map<String, String> body,
             @RequestHeader("X-User-Id") String userId,
+            @RequestHeader(value = "X-Ekyc-Gateway-Key", required = false) String gatewayKey,
             HttpServletRequest servletReq) {
+        requireGatewayKey(gatewayKey);
         byte[] front = decodeB64(body.get("frontImageBase64"));
         byte[] back = decodeB64(body.get("backImageBase64"));
         return ResponseEntity.ok(
@@ -96,6 +98,8 @@ public class EkycCompatibilityController {
         out.put("loadedModels", aiHealth.loadedModels());
         out.put("faceMatchThreshold", properties.getFaceMatchThreshold());
         out.put("sessionTtlSeconds", properties.getSessionTtlSeconds());
+        out.put("cameraAttestationStrict", properties.getCamera().getAttestation().isStrictMode());
+        out.put("nfcCscaStrict", properties.getNfc().getCsca().isStrictMode());
         return ResponseEntity.ok(out);
     }
 

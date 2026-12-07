@@ -58,6 +58,9 @@ public class WalletRestController {
     private final StringRedisTemplate redisTemplate;
     private final SecretKey jwtSecretKey;
     private final String internalApiKey;
+    private final java.util.Map<String, CachedIdentity> identityCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record CachedIdentity(Map<String, Object> data, long expiresAtMs) {}
 
     public WalletRestController(WalletPersistencePort walletPersistencePort,
                                 WalletAccountClosureService walletAccountClosureService,
@@ -70,9 +73,16 @@ public class WalletRestController {
         this.walletPersistencePort = walletPersistencePort;
         this.walletAccountClosureService = walletAccountClosureService;
         this.internalApiKey = internalApiKey;
+        var httpClient = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(2))
+                .build();
+        var requestFactory = new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(java.time.Duration.ofSeconds(5));
         this.identityClient = RestClient.builder().baseUrl(identityServiceUrl)
+                .requestFactory(requestFactory)
                 .defaultHeader("X-Internal-Key", internalApiKey).build();
         this.ekycClient = RestClient.builder().baseUrl(ekycServiceUrl)
+                .requestFactory(requestFactory)
                 .defaultHeader("X-Internal-Key", internalApiKey).build();
         this.walletKafkaProducer = walletKafkaProducer;
         this.redisTemplate = redisTemplate;
@@ -320,12 +330,13 @@ public class WalletRestController {
             }
         }
 
+        // Lọc sơ bộ theo status & số dư trước khi gọi identity-service (tránh N+1 HTTP calls)
+        List<Wallet> preFiltered = new ArrayList<>();
         for (Wallet w : allWallets) {
             String currentStatus = w.getStatus() != null ? w.getStatus().name() : "ACTIVE";
             if (filterStatus != null && !currentStatus.equalsIgnoreCase(filterStatus)) {
                 continue;
             }
-
             double bal = w.getBalance().getAmount().doubleValue();
             if (minBalance != null && bal < minBalance) {
                 continue;
@@ -333,8 +344,19 @@ public class WalletRestController {
             if (maxBalance != null && bal > maxBalance) {
                 continue;
             }
+            preFiltered.add(w);
+        }
 
-            Map<String, Object> identity = lookupIdentity("id", w.getOwnerId());
+        // Batch fetch toàn bộ thông tin user trong 1 HTTP round-trip thay vì O(N) calls
+        Map<String, Map<String, Object>> batchIdentities = lookupIdentitiesBatch(
+                preFiltered.stream().map(Wallet::getOwnerId).distinct().toList());
+
+        for (Wallet w : preFiltered) {
+            String currentStatus = w.getStatus() != null ? w.getStatus().name() : "ACTIVE";
+            Map<String, Object> identity = batchIdentities.get(w.getOwnerId());
+            if (identity == null) {
+                identity = lookupIdentity("id", w.getOwnerId());
+            }
             String phone = identity != null && identity.get("phoneNumber") != null ? String.valueOf(identity.get("phoneNumber")) : "";
             String name = identity != null && identity.get("fullName") != null ? String.valueOf(identity.get("fullName")) : "Khách hàng " + w.getOwnerId().substring(0, Math.min(8, w.getOwnerId().length()));
             String kycTier = identity != null && identity.get("kycTier") != null ? String.valueOf(identity.get("kycTier")) : "VERIFIED";
@@ -652,17 +674,51 @@ public class WalletRestController {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> lookupIdentity(String field, String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String cacheKey = field + ":" + value;
+        long now = System.currentTimeMillis();
+        CachedIdentity cached = identityCache.get(cacheKey);
+        if (cached != null && cached.expiresAtMs() > now) {
+            return cached.data();
+        }
         try {
             String uri = "phone".equals(field)
                     ? "/api/v1/internal/users/by-phone?phoneNumber={value}"
                     : "/api/v1/internal/users/{value}";
-            return identityClient.get().uri(uri, value).retrieve().body(Map.class);
+            Map<String, Object> body = identityClient.get().uri(uri, value).retrieve().body(Map.class);
+            if (body != null) {
+                if (identityCache.size() >= 5_000) {
+                    identityCache.clear();
+                }
+                identityCache.put(cacheKey, new CachedIdentity(body, now + 30_000L));
+            }
+            return body;
         } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
             log.debug("Identity not found ({}={})", field, value);
             return null;
         } catch (Exception e) {
             log.warn("Identity lookup failed ({}={}): {}", field, value, e.getMessage());
             return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Map<String, Object>> lookupIdentitiesBatch(List<String> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            Map<String, Map<String, Object>> resp = identityClient.post()
+                    .uri("/api/v1/internal/users/batch")
+                    .body(userIds)
+                    .retrieve()
+                    .body(Map.class);
+            return resp != null ? resp : Map.of();
+        } catch (Exception e) {
+            log.debug("Batch identity lookup fallback to single calls: {}", e.getMessage());
+            return Map.of();
         }
     }
 

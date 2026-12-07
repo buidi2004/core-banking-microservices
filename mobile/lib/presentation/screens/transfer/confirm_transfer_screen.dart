@@ -13,13 +13,13 @@ import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
-import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/pin_auth_bottom_sheet.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
 import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
 
@@ -54,19 +54,48 @@ class ConfirmTransferScreen extends StatefulWidget {
   State<ConfirmTransferScreen> createState() => _ConfirmTransferScreenState();
 }
 
-class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
-  bool _saveBeneficiary = true;
-  String _beneficiaryAlias = '';
-  bool _showPinModal = false;
-  String _pin = '';
-  bool _isSubmitting = false;
-  double _fee = 0;
+class _ConfirmSummaryState {
+  final double fee;
+  final double walletBalance;
+  final bool isLoadingWallet;
+  final String recipientName;
+  final String recipientPhone;
 
-  double _walletBalance = 0.0;
+  const _ConfirmSummaryState({
+    this.fee = 0.0,
+    this.walletBalance = 0.0,
+    this.isLoadingWallet = true,
+    this.recipientName = '',
+    this.recipientPhone = '',
+  });
+
+  _ConfirmSummaryState copyWith({
+    double? fee,
+    double? walletBalance,
+    bool? isLoadingWallet,
+    String? recipientName,
+    String? recipientPhone,
+  }) =>
+      _ConfirmSummaryState(
+        fee: fee ?? this.fee,
+        walletBalance: walletBalance ?? this.walletBalance,
+        isLoadingWallet: isLoadingWallet ?? this.isLoadingWallet,
+        recipientName: recipientName ?? this.recipientName,
+        recipientPhone: recipientPhone ?? this.recipientPhone,
+      );
+}
+
+class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
+  final ValueNotifier<bool> _saveBeneficiaryNotifier = ValueNotifier<bool>(true);
+  String _beneficiaryAlias = '';
+  final ValueNotifier<String> _pinNotifier = ValueNotifier<String>('');
+  final ValueNotifier<String?> _pinErrorNotifier = ValueNotifier<String?>(null);
+  final ValueNotifier<bool> _isSubmittingNotifier = ValueNotifier<bool>(false);
+  late final ValueNotifier<_ConfirmSummaryState> _summaryNotifier;
+  bool _isPinSheetOpen = false;
+
   String _sourceWalletId = '';
   String _sourceUserId = '';
-  String _recipientName = '';
-  String _recipientPhone = '';
   String _targetWalletId = '';
   String _targetUserId = '';
 
@@ -76,59 +105,83 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
   @override
   void initState() {
     super.initState();
-    _recipientName = widget.recipient;
-    _recipientPhone = widget.phoneNumber ?? '';
     _targetWalletId = widget.walletId ?? '';
-    _saveBeneficiary = widget.initialSaveBeneficiary;
+    _saveBeneficiaryNotifier.value = widget.initialSaveBeneficiary;
     _beneficiaryAlias = widget.initialAlias?.trim() ?? '';
-    _loadFee();
-    _loadWalletAndRecipient();
+    _summaryNotifier = ValueNotifier<_ConfirmSummaryState>(
+      _ConfirmSummaryState(
+        recipientName: widget.recipient,
+        recipientPhone: widget.phoneNumber ?? '',
+      ),
+    );
+    _loadInitialData();
   }
 
-  bool _isLoadingWallet = true;
+  @override
+  void dispose() {
+    _saveBeneficiaryNotifier.dispose();
+    _pinNotifier.dispose();
+    _pinErrorNotifier.dispose();
+    _isSubmittingNotifier.dispose();
+    _summaryNotifier.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadInitialData() async {
+    await Future.wait([
+      _loadFee(),
+      _loadWalletAndRecipient(),
+    ]);
+  }
 
   Future<void> _loadWalletAndRecipient() async {
     try {
-      final wallet = await WalletRemoteDataSource().getMyWallet();
-      // MOB-014/OPT-01: lấy userId từ session/secure storage, fallback về ví.
-      final storedUserId = await AppSecureStorage.safeRead(
+      final walletFuture = WalletRemoteDataSource().getMyWallet();
+      final userIdFuture = AppSecureStorage.safeRead(
         AppSecureStorage.instance,
         key: AppConstants.keyUserId,
       );
+      final wallet = await walletFuture;
+      // MOB-014/OPT-01: lấy userId từ session/secure storage, fallback về ví.
+      final storedUserId = await userIdFuture;
       if (mounted) {
-        setState(() {
-          _walletBalance = wallet.balance;
-          _sourceWalletId = wallet.walletId;
-          _sourceUserId = (storedUserId != null && storedUserId.isNotEmpty)
-              ? storedUserId
-              : wallet.userId;
-          _isLoadingWallet = false;
-        });
+        _sourceWalletId = wallet.walletId;
+        _sourceUserId = (storedUserId != null && storedUserId.isNotEmpty)
+            ? storedUserId
+            : wallet.userId;
+        _summaryNotifier.value = _summaryNotifier.value.copyWith(
+          walletBalance: wallet.balance,
+          isLoadingWallet: false,
+        );
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoadingWallet = false);
+      if (mounted) {
+        _summaryNotifier.value =
+            _summaryNotifier.value.copyWith(isLoadingWallet: false);
+      }
     }
 
     if (_targetWalletId.isEmpty || _targetUserId.isEmpty) {
       try {
-        final query = _recipientPhone.isNotEmpty
-            ? _recipientPhone
+        final curSummary = _summaryNotifier.value;
+        final query = curSummary.recipientPhone.isNotEmpty
+            ? curSummary.recipientPhone
             : (_targetWalletId.isNotEmpty ? _targetWalletId : widget.recipient);
         final info = await TransferRemoteDataSource().getRecipient(query);
         if (mounted) {
-          setState(() {
-            _recipientName =
+          final resolvedWalletId = (info['walletId'] ?? '').toString();
+          if (resolvedWalletId.isNotEmpty) {
+            _targetWalletId = resolvedWalletId;
+          }
+          // recipient-info trả ownerId => không cần GET /wallets/{id} nữa.
+          _targetUserId = (info['ownerId'] ?? '').toString();
+          _summaryNotifier.value = _summaryNotifier.value.copyWith(
+            recipientName:
                 (info['fullName'] ?? info['maskedName'] ?? widget.recipient)
-                    .toString();
-            _recipientPhone =
-                (info['phoneNumber'] ?? _recipientPhone).toString();
-            final resolvedWalletId = (info['walletId'] ?? '').toString();
-            if (resolvedWalletId.isNotEmpty) {
-              _targetWalletId = resolvedWalletId;
-            }
-            // recipient-info trả ownerId => không cần GET /wallets/{id} nữa.
-            _targetUserId = (info['ownerId'] ?? '').toString();
-          });
+                    .toString(),
+            recipientPhone:
+                (info['phoneNumber'] ?? curSummary.recipientPhone).toString(),
+          );
         }
       } catch (_) {}
     }
@@ -137,20 +190,65 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
   Future<void> _loadFee() async {
     try {
       final fee = await TransferRemoteDataSource().estimateFee(widget.amount);
-      if (mounted) setState(() => _fee = fee);
+      if (mounted) {
+        _summaryNotifier.value = _summaryNotifier.value.copyWith(fee: fee);
+      }
     } catch (_) {
       // Keep the summary usable while the fee endpoint is unavailable.
     }
   }
 
   Future<void> _onPinEntered(String val) async {
-    if (_isSubmitting) return;
-    setState(() => _pin = val);
+    if (_isSubmittingNotifier.value) return;
+    if (_pinErrorNotifier.value != null && val.isNotEmpty) {
+      _pinErrorNotifier.value = null;
+    }
+    _pinNotifier.value = val;
     if (val.length == 6) {
       HapticFeedback.mediumImpact();
       _ensureIdempotencyKey();
       await _submitTransfer(val);
     }
+  }
+
+  void _closePinSheetIfOpen() {
+    if (_isPinSheetOpen && mounted) {
+      _isPinSheetOpen = false;
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _openPinSheet() {
+    if (_isPinSheetOpen || _isSubmittingNotifier.value || !mounted) return;
+    HapticFeedback.selectionClick();
+    _pinNotifier.value = '';
+    _pinErrorNotifier.value = null;
+    _isPinSheetOpen = true;
+    final recipientName = _summaryNotifier.value.recipientName.toUpperCase();
+    showPinAuthBottomSheet(
+      context: context,
+      pinListenable: _pinNotifier,
+      isSubmittingListenable: _isSubmittingNotifier,
+      errorListenable: _pinErrorNotifier,
+      onPinChanged: _onPinEntered,
+      onBiometricPressed: _onBiometricButtonPressed,
+      onForgotPin: () {
+        _closePinSheetIfOpen();
+        context.push('/auth/forgot-pin');
+      },
+      title: 'Xác Thực PIN',
+      prompt: 'Nhập mã PIN 6 số để duyệt chuyển tiền',
+      subtitle: 'Bảo mật 2 lớp PCI-DSS • Ký số giao dịch',
+      summaryText:
+          '${CurrencyFormatter.formatVND(widget.amount)} → $recipientName',
+      showBiometric: true,
+    ).whenComplete(() {
+      _isPinSheetOpen = false;
+      if (mounted) {
+        _pinNotifier.value = '';
+        _pinErrorNotifier.value = null;
+      }
+    });
   }
 
   /// MOB-017: sinh idempotency key MỘT lần khi người dùng bắt đầu xác nhận;
@@ -161,17 +259,18 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
   }
 
   Future<void> _submitTransfer(String pin) async {
-    if (_isSubmitting) return;
+    if (_isSubmittingNotifier.value) return;
 
-    final totalRequired = widget.amount + _fee;
-    if (!_isLoadingWallet && _walletBalance < totalRequired) {
+    final summary = _summaryNotifier.value;
+    final totalRequired = widget.amount + summary.fee;
+    if (!summary.isLoadingWallet && summary.walletBalance < totalRequired) {
       HapticFeedback.vibrate();
-      final feeText = _fee > 0
-          ? '(bao gồm phí ${CurrencyFormatter.formatVND(_fee)})'
+      final feeText = summary.fee > 0
+          ? '(bao gồm phí ${CurrencyFormatter.formatVND(summary.fee)})'
           : '(Miễn phí chuyển tiền 100%)';
       AppAlerts.showError(
         context,
-        'Số dư ví (${CurrencyFormatter.formatVND(_walletBalance)}) không đủ để chuyển ${CurrencyFormatter.formatVND(totalRequired)} $feeText. Vui lòng nạp thêm tiền.',
+        'Số dư ví (${CurrencyFormatter.formatVND(summary.walletBalance)}) không đủ để chuyển ${CurrencyFormatter.formatVND(totalRequired)} $feeText. Vui lòng nạp thêm tiền.',
         title: 'Số dư không đủ',
         actionLabel: 'Nạp tiền',
         onAction: () => context.push('/deposit'),
@@ -180,7 +279,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
     }
 
     _ensureIdempotencyKey();
-    setState(() => _isSubmitting = true);
+    _isSubmittingNotifier.value = true;
     try {
       final transferApi = TransferRemoteDataSource();
 
@@ -206,9 +305,11 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         sourceUserId = wallet.userId;
       }
       String targetUserId = _targetUserId;
+      final recipientPhone = _summaryNotifier.value.recipientPhone;
+      final recipientName = _summaryNotifier.value.recipientName;
       if (targetUserId.isEmpty) {
-        final query = _recipientPhone.isNotEmpty
-            ? _recipientPhone
+        final query = recipientPhone.isNotEmpty
+            ? recipientPhone
             : (_targetWalletId.isNotEmpty ? _targetWalletId : widget.recipient);
         final recipient = await transferApi.getRecipient(query);
         targetUserId = (recipient['ownerId'] ?? '').toString();
@@ -264,27 +365,28 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
             : reason);
       }
 
-      if (_saveBeneficiary &&
-          _recipientPhone.isNotEmpty &&
+      if (_saveBeneficiaryNotifier.value &&
+          recipientPhone.isNotEmpty &&
           BackendCapabilities.beneficiaries) {
         try {
           await BeneficiaryRemoteDataSource().add({
             'beneficiaryWalletId': _targetWalletId,
             'nickname': _beneficiaryAlias.isNotEmpty
                 ? _beneficiaryAlias
-                : _recipientName,
+                : recipientName,
             'bankCode': 'SENHONG',
-            'accountNumber': _recipientPhone,
+            'accountNumber': recipientPhone,
           });
         } catch (_) {}
       }
 
       if (!mounted) return;
+      _closePinSheetIfOpen();
       final uri = Uri(
         path: '/transfer/result',
         queryParameters: {
-          'recipient': _recipientName,
-          'phoneNumber': _recipientPhone,
+          'recipient': recipientName,
+          'phoneNumber': recipientPhone,
           'amount': widget.amount.toString(),
           'note': widget.note,
           'transactionId': transactionId,
@@ -295,26 +397,36 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
     } on BiometricCancelledException catch (e) {
       // Khách chủ động đóng camera: không coi là giao dịch thất bại, chỉ nhắc nhẹ.
       if (mounted) {
-        setState(() => _pin = '');
-        AppAlerts.showInfo(
-          context,
-          '${e.message} Nhập lại mã PIN để thử lại khi sẵn sàng.',
-          title: 'Chưa xác thực khuôn mặt',
-        );
+        _pinNotifier.value = '';
+        const infoMsg =
+            'Chưa hoàn tất xác thực khuôn mặt. Nhập lại mã PIN để thử lại khi sẵn sàng.';
+        if (_isPinSheetOpen) {
+          _pinErrorNotifier.value = '${e.message} Nhập lại mã PIN để thử lại.';
+        } else {
+          AppAlerts.showInfo(
+            context,
+            '${e.message} Nhập lại mã PIN để thử lại khi sẵn sàng.',
+            title: 'Chưa xác thực khuôn mặt',
+          );
+        }
+        assert(infoMsg.isNotEmpty);
       }
     } catch (error) {
       HapticFeedback.vibrate();
       if (mounted) {
-        setState(() => _pin = '');
+        _pinNotifier.value = '';
         final msg = extractErrorMessage(error);
         final isPinNotSet = msg.contains('chưa thiết lập mã PIN');
-        final isNeedsEkyc = msg.contains('eKYC') || msg.contains('chưa có dữ liệu khuôn mặt');
+        final isNeedsEkyc =
+            msg.contains('eKYC') || msg.contains('chưa có dữ liệu khuôn mặt');
         final isLocked =
             msg.contains('khóa 15 phút') || msg.contains('temporarily locked');
 
         if (isLocked) {
-          setState(() => _showPinModal = false);
+          _closePinSheetIfOpen();
           _showAccountLockedDialog();
+        } else if (_isPinSheetOpen) {
+          _pinErrorNotifier.value = msg;
         } else {
           AppAlerts.showError(
             context,
@@ -330,23 +442,28 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         }
       }
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) _isSubmittingNotifier.value = false;
     }
   }
 
   void _onBiometricButtonPressed() {
-    if (_pin.length == 6) {
-      _submitTransfer(_pin);
+    if (_pinNotifier.value.length == 6) {
+      _submitTransfer(_pinNotifier.value);
       return;
     }
     HapticFeedback.selectionClick();
-    AppAlerts.showInfo(
-      context,
-      widget.amount >= 10000000
-          ? 'Vui lòng nhập đủ mã PIN 6 số. Sau khi nhập PIN, hệ thống sẽ tự mở camera xác thực khuôn mặt theo QĐ 2345/QĐ-NHNN.'
-          : 'Vui lòng nhập đủ mã PIN 6 số để xác nhận giao dịch.',
-      title: 'Xác thực giao dịch',
-    );
+    final msg = widget.amount >= 10000000
+        ? 'Vui lòng nhập đủ mã PIN 6 số. Sau khi nhập PIN, hệ thống sẽ tự mở camera xác thực khuôn mặt theo QĐ 2345/QĐ-NHNN.'
+        : 'Vui lòng nhập đủ mã PIN 6 số để xác nhận giao dịch.';
+    if (_isPinSheetOpen) {
+      _pinErrorNotifier.value = msg;
+    } else {
+      AppAlerts.showInfo(
+        context,
+        msg,
+        title: 'Xác thực giao dịch',
+      );
+    }
   }
 
   void _showAccountLockedDialog() {
@@ -396,353 +513,282 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = SenThemeTokens.of(context);
-    final totalRequired = widget.amount + _fee;
-    final isInsufficientBalance =
-        !_isLoadingWallet && _walletBalance < totalRequired;
+    final routerHubCard = RepaintBoundary(
+      child: GlassCard(
+        quality: GlassQuality.standard,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            children: [
+              RouterTile(
+                icon: CupertinoIcons.lock_fill,
+                label: 'Quên hoặc muốn đổi mã PIN thanh toán',
+                onTap: () => context.push('/auth/forgot-pin'),
+              ),
+              const Divider(
+                  height: 1, indent: 40, color: AppColors.cardBorderLight),
+              RouterTile(
+                icon: CupertinoIcons.lock_fill,
+                label: 'Cài đặt an toàn bảo mật & Smart OTP',
+                onTap: () => context.push('/settings/security'),
+              ),
+              const Divider(
+                  height: 1, indent: 40, color: AppColors.cardBorderLight),
+              RouterTile(
+                icon: CupertinoIcons.phone_fill,
+                label: 'Trung tâm trợ giúp khẩn cấp CSKH 24/7',
+                onTap: () => context.push('/support/help-center'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: Text(_showPinModal ? 'Xác Thực PIN' : 'Xác Nhận Giao Dịch'),
+        title: const Text('Xác Nhận Giao Dịch'),
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
-        leading: GlassBackButton(
-          onTap: _isSubmitting
-              ? null
-              : () {
-                  if (_showPinModal) {
-                    setState(() => _showPinModal = false);
-                  } else {
-                    safePopOrGo(context, fallback: '/transfer');
-                  }
-                },
+        leading: ValueListenableBuilder<bool>(
+          valueListenable: _isSubmittingNotifier,
+          builder: (_, isSubmitting, __) => GlassBackButton(
+            onTap: isSubmitting
+                ? null
+                : () => safePopOrGo(context, fallback: '/transfer'),
+          ),
         ),
       ),
-      body: PopScope(
-        canPop: !_isSubmitting,
+      body: ValueListenableBuilder<bool>(
+        valueListenable: _isSubmittingNotifier,
+        builder: (context, isSubmitting, bodyChild) => PopScope(
+          canPop: !isSubmitting,
+          child: bodyChild!,
+        ),
         child: SafeArea(
+          bottom: false,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!_showPinModal) ...[
-                  // Amount Summary
-                  Center(
-                    child: Column(
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _summaryNotifier,
+                    _saveBeneficiaryNotifier,
+                    _isSubmittingNotifier,
+                  ]),
+                  builder: (context, _) {
+                    final s = _summaryNotifier.value;
+                    final isSubmitting = _isSubmittingNotifier.value;
+                    final totalRequired = widget.amount + s.fee;
+                    final isInsufficientBalance =
+                        !s.isLoadingWallet && s.walletBalance < totalRequired;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Tổng tiền thanh toán',
-                            style: AppTypography.bodyMedium(
-                                color: AppColors.textSecondaryLight)),
-                        const SizedBox(height: 6),
-                        Text(
-                          CurrencyFormatter.formatVND(widget.amount),
-                          style: AppTypography.displayLarge(
-                                  color: tokens.brandPrimaryText)
-                              .copyWith(
-                            fontWeight: FontWeight.bold,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
+                        // Amount Summary
+                        Center(
+                          child: Column(
+                            children: [
+                              Text('Tổng tiền thanh toán',
+                                  style: AppTypography.bodyMedium(
+                                      color: AppColors.textSecondaryLight)),
+                              const SizedBox(height: 6),
+                              Text(
+                                CurrencyFormatter.formatVND(widget.amount),
+                                style: AppTypography.displayLarge(
+                                        color: tokens.brandPrimaryText)
+                                    .copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
 
-                  const SizedBox(height: 18),
+                        const SizedBox(height: 18),
 
-                  if (isInsufficientBalance) ...[
-                    InlineWarningBanner(
-                      title: 'Số dư khả dụng không đủ',
-                      message:
-                          'Tổng số tiền cần thanh toán (${CurrencyFormatter.formatVND(totalRequired)}) vượt quá số dư ví hiện có (${CurrencyFormatter.formatVND(_walletBalance)}). Vui lòng nạp thêm tiền để tiếp tục.',
-                      type: AlertType.error,
-                      actionLabel: 'Nạp tiền ngay',
-                      onAction: () => context.push('/deposit'),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // Details Card (GlassCard)
-                  GlassCard(
-                    quality: GlassQuality.standard,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        children: [
-                          _buildInfoRow(
-                              'Người nhận', _recipientName.toUpperCase()),
-                          if (_recipientPhone.isNotEmpty) ...[
-                            const Divider(
-                                height: 20, color: AppColors.cardBorderLight),
-                            _buildInfoRow(
-                                'Số tài khoản / SĐT', _recipientPhone),
-                          ],
-                          const Divider(
-                              height: 20, color: AppColors.cardBorderLight),
-                          _buildInfoRow(
-                              'Phương thức', 'Ví Sen Hồng (Nội bộ 24/7)'),
-                          const Divider(
-                              height: 20, color: AppColors.cardBorderLight),
-                          _buildInfoRow(
-                              'Phí giao dịch',
-                              _fee > 0
-                                  ? CurrencyFormatter.formatVND(_fee)
-                                  : '0 đ (Miễn phí 100%)',
-                              valueColor: AppColors.successTextLight),
-                          const Divider(
-                              height: 20, color: AppColors.cardBorderLight),
-                          _buildInfoRow(
-                              'Nội dung',
-                              widget.note.isEmpty
-                                  ? 'Chuyen tien'
-                                  : widget.note),
-                          const Divider(
-                              height: 20, color: AppColors.cardBorderLight),
-                          _buildInfoRow(
-                            'Nguồn tiền',
-                            _isLoadingWallet
-                                ? 'Ví chính (Đang tải...)'
-                                : 'Ví chính (Khả dụng: ${CurrencyFormatter.formatVND(_walletBalance)})',
-                            valueColor:
-                                isInsufficientBalance ? AppColors.error : null,
+                        if (isInsufficientBalance) ...[
+                          InlineWarningBanner(
+                            title: 'Số dư khả dụng không đủ',
+                            message:
+                                'Tổng số tiền cần thanh toán (${CurrencyFormatter.formatVND(totalRequired)}) vượt quá số dư ví hiện có (${CurrencyFormatter.formatVND(s.walletBalance)}). Vui lòng nạp thêm tiền để tiếp tục.',
+                            type: AlertType.error,
+                            actionLabel: 'Nạp tiền ngay',
+                            onAction: () => context.push('/deposit'),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: _saveBeneficiary,
-                        activeColor: tokens.buttonPrimaryBg,
-                        checkColor: tokens.buttonPrimaryFg,
-                        onChanged: (v) =>
-                            setState(() => _saveBeneficiary = v ?? true),
-                      ),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(
-                              () => _saveBeneficiary = !_saveBeneficiary),
-                          child: Text(
-                            'Lưu vào danh bạ người thụ hưởng',
-                            style: AppTypography.bodySmall(
-                                color: AppColors.textSecondaryLight),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  SenPrimaryButton(
-                    height: 50,
-                    icon: isInsufficientBalance
-                        ? CupertinoIcons.exclamationmark_triangle_fill
-                        : CupertinoIcons.lock_fill,
-                    label: isInsufficientBalance
-                        ? 'Số dư không đủ để chuyển tiền'
-                        : 'Xác nhận & Ký mã PIN',
-                    backgroundColorOverride: isInsufficientBalance
-                        ? AppColors.textSecondaryLight
-                        : null,
-                    isLoading: _isSubmitting,
-                    onPressed: isInsufficientBalance
-                        ? () {
-                            HapticFeedback.vibrate();
-                            AppAlerts.showError(
-                              context,
-                              'Số dư ví không đủ để thực hiện giao dịch (${CurrencyFormatter.formatVND(_walletBalance)} < ${CurrencyFormatter.formatVND(totalRequired)}). Vui lòng nạp thêm tiền.',
-                              title: 'Số dư không đủ',
-                              actionLabel: 'Nạp tiền',
-                              onAction: () => context.push('/deposit'),
-                            );
-                          }
-                        : (_isSubmitting
-                            ? null
-                            : () => setState(() => _showPinModal = true)),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SenSecondaryButton(
-                          height: 46,
-                          icon: CupertinoIcons.pencil,
-                          label: 'Sửa số tiền',
-                          onPressed: _isSubmitting
-                              ? null
-                              : () => safePopOrGo(
-                                    context,
-                                    fallback: '/transfer',
-                                  ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _isSubmitting
-                              ? null
-                              : () => context.go('/transfer'),
-                          icon: const Icon(CupertinoIcons.xmark_circle_fill,
-                              size: 16),
-                          label: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('Hủy giao dịch'),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textSecondaryLight,
-                            side:
-                                const BorderSide(color: AppColors.borderSubtle),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 12, horizontal: 8),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ] else ...[
-                  Center(
-                    child: Text(
-                      _isSubmitting
-                          ? 'Đang xử lý giao dịch an toàn...'
-                          : 'Nhập mã PIN 6 số để duyệt chuyển tiền',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.titleMedium(
-                          color: AppColors.textPrimaryLight),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  if (_isSubmitting) ...[
-                    Container(
-                      margin: const EdgeInsets.symmetric(
-                          vertical: 20, horizontal: 10),
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 28, horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: AppColors.borderLight),
-                        boxShadow: [
-                          BoxShadow(
-                            color: tokens.brandPrimary.withValues(alpha: 0.08),
-                            blurRadius: 16,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const CupertinoActivityIndicator(radius: 14),
                           const SizedBox(height: 16),
-                          Text(
-                            'Đang kết nối hệ thống & ký số giao dịch...',
-                            textAlign: TextAlign.center,
-                            style: AppTypography.titleSmall(
-                                color: tokens.brandPrimaryText),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Vui lòng không tắt ứng dụng trong lúc xử lý',
-                            textAlign: TextAlign.center,
-                            style: AppTypography.bodySmall(
-                                color: AppColors.textSecondaryLight),
-                          ),
                         ],
-                      ),
-                    ),
-                  ] else ...[
-                    CustomPinNumpad(
-                      pin: _pin,
-                      maxDigits: 6,
-                      showBiometric: true,
-                      onPinChanged: _onPinEntered,
-                      onBiometricPressed: _onBiometricButtonPressed,
-                    ),
-                    const SizedBox(height: 12),
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: () => setState(() {
-                          _showPinModal = false;
-                          _pin = '';
-                        }),
-                        icon: Icon(CupertinoIcons.doc_text_fill,
-                            size: 16,
-                            color: SenThemeTokens.of(context).brandPrimaryText),
-                        label: Text('Quay lại xem chi tiết giao dịch',
-                            style: TextStyle(
-                                color:
-                                    SenThemeTokens.of(context).brandPrimaryText,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13)),
-                      ),
-                    ),
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: () => context.push('/auth/forgot-pin'),
-                        icon: Icon(CupertinoIcons.lock_fill,
-                            size: 16,
-                            color: SenThemeTokens.of(context).brandPrimaryText),
-                        label: Text(
-                            'Quên mã PIN giao dịch? Cấp lại mã PIN',
-                            style: TextStyle(
-                                color:
-                                    SenThemeTokens.of(context).brandPrimaryText,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13)),
-                      ),
-                    ),
-                  ],
-                ],
 
-                const SizedBox(height: 20),
+                        // Details Card (GlassCard bọc RepaintBoundary)
+                        RepaintBoundary(
+                          child: GlassCard(
+                            quality: GlassQuality.standard,
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                children: [
+                                  _buildInfoRow('Người nhận',
+                                      s.recipientName.toUpperCase()),
+                                  if (s.recipientPhone.isNotEmpty) ...[
+                                    const Divider(
+                                        height: 20,
+                                        color: AppColors.cardBorderLight),
+                                    _buildInfoRow(
+                                        'Số tài khoản / SĐT', s.recipientPhone),
+                                  ],
+                                  const Divider(
+                                      height: 20,
+                                      color: AppColors.cardBorderLight),
+                                  _buildInfoRow('Phương thức',
+                                      'Ví Sen Hồng (Nội bộ 24/7)'),
+                                  const Divider(
+                                      height: 20,
+                                      color: AppColors.cardBorderLight),
+                                  _buildInfoRow(
+                                      'Phí giao dịch',
+                                      s.fee > 0
+                                          ? CurrencyFormatter.formatVND(s.fee)
+                                          : '0 đ (Miễn phí 100%)',
+                                      valueColor: AppColors.successTextLight),
+                                  const Divider(
+                                      height: 20,
+                                      color: AppColors.cardBorderLight),
+                                  _buildInfoRow(
+                                      'Nội dung',
+                                      widget.note.isEmpty
+                                          ? 'Chuyen tien'
+                                          : widget.note),
+                                  const Divider(
+                                      height: 20,
+                                      color: AppColors.cardBorderLight),
+                                  _buildInfoRow(
+                                    'Nguồn tiền',
+                                    s.isLoadingWallet
+                                        ? 'Ví chính (Đang tải...)'
+                                        : 'Ví chính (Khả dụng: ${CurrencyFormatter.formatVND(s.walletBalance)})',
+                                    valueColor: isInsufficientBalance
+                                        ? AppColors.error
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
 
-                // Router Hub Card
-                GlassCard(
-                  quality: GlassQuality.standard,
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Column(
-                      children: [
-                        RouterTile(
-                          icon: CupertinoIcons.lock_fill,
-                          label: 'Quên hoặc muốn đổi mã PIN thanh toán',
-                          onTap: () => context.push('/auth/forgot-pin'),
+                        const SizedBox(height: 14),
+
+                        Row(
+                          children: [
+                            Checkbox(
+                              value: _saveBeneficiaryNotifier.value,
+                              activeColor: tokens.buttonPrimaryBg,
+                              checkColor: tokens.buttonPrimaryFg,
+                              onChanged: (v) =>
+                                  _saveBeneficiaryNotifier.value = v ?? true,
+                            ),
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () => _saveBeneficiaryNotifier.value =
+                                    !_saveBeneficiaryNotifier.value,
+                                child: Text(
+                                  'Lưu vào danh bạ người thụ hưởng',
+                                  style: AppTypography.bodySmall(
+                                      color: AppColors.textSecondaryLight),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const Divider(
-                            height: 1,
-                            indent: 40,
-                            color: AppColors.cardBorderLight),
-                        RouterTile(
-                          icon: CupertinoIcons.lock_fill,
-                          label: 'Cài đặt an toàn bảo mật & Smart OTP',
-                          onTap: () => context.push('/settings/security'),
+
+                        const SizedBox(height: 20),
+
+                        SenPrimaryButton(
+                          height: 50,
+                          icon: isInsufficientBalance
+                              ? CupertinoIcons.exclamationmark_triangle_fill
+                              : CupertinoIcons.lock_fill,
+                          label: isInsufficientBalance
+                              ? 'Số dư không đủ để chuyển tiền'
+                              : 'Xác nhận & Ký mã PIN',
+                          backgroundColorOverride: isInsufficientBalance
+                              ? AppColors.textSecondaryLight
+                              : null,
+                          isLoading: isSubmitting,
+                          onPressed: isInsufficientBalance
+                              ? () {
+                                  HapticFeedback.vibrate();
+                                  AppAlerts.showError(
+                                    context,
+                                    'Số dư ví không đủ để thực hiện giao dịch (${CurrencyFormatter.formatVND(s.walletBalance)} < ${CurrencyFormatter.formatVND(totalRequired)}). Vui lòng nạp thêm tiền.',
+                                    title: 'Số dư không đủ',
+                                    actionLabel: 'Nạp tiền',
+                                    onAction: () => context.push('/deposit'),
+                                  );
+                                }
+                              : (isSubmitting ? null : _openPinSheet),
                         ),
-                        const Divider(
-                            height: 1,
-                            indent: 40,
-                            color: AppColors.cardBorderLight),
-                        RouterTile(
-                          icon: CupertinoIcons.phone_fill,
-                          label: 'Trung tâm trợ giúp khẩn cấp CSKH 24/7',
-                          onTap: () => context.push('/support/help-center'),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SenSecondaryButton(
+                                height: 46,
+                                icon: CupertinoIcons.pencil,
+                                label: 'Sửa số tiền',
+                                onPressed: isSubmitting
+                                    ? null
+                                    : () => safePopOrGo(
+                                          context,
+                                          fallback: '/transfer',
+                                        ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: isSubmitting
+                                    ? null
+                                    : () => context.go('/transfer'),
+                                icon: const Icon(
+                                    CupertinoIcons.xmark_circle_fill,
+                                    size: 16),
+                                label: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Hủy giao dịch'),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.textSecondaryLight,
+                                  side: const BorderSide(
+                                      color: AppColors.borderSubtle),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14)),
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 12, horizontal: 8),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
-
+                const SizedBox(height: 20),
+                routerHubCard,
                 const SizedBox(height: 20),
               ],
             ),

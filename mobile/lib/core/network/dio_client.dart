@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
+import '../utils/background_decoder.dart';
 import 'auth_interceptor.dart';
 import 'idempotency_interceptor.dart';
 
@@ -241,7 +241,8 @@ class DioClient {
         '$cloudEndpointRegistryUrl?t=${DateTime.now().millisecondsSinceEpoch}',
       );
       if (res.statusCode == 200 && res.data != null) {
-        final decoded = jsonDecode(res.data.toString());
+        final decoded =
+            await BackgroundDecoder.decodeJson(res.data.toString());
         if (decoded is Map<String, dynamic>) {
           final remoteApi = (decoded['apiUrl'] ?? decoded['gatewayUrl'] ?? '')
               .toString()
@@ -357,7 +358,7 @@ class _CodespacesFailoverInterceptor extends Interceptor {
       final raw = (response.data as String).trim();
       if (raw.startsWith('{') || raw.startsWith('[')) {
         try {
-          response.data = jsonDecode(raw);
+          response.data = await BackgroundDecoder.decodeJson(raw);
           return handler.next(response);
         } catch (_) {}
       }
@@ -489,7 +490,7 @@ class _CodespacesFailoverInterceptor extends Interceptor {
         final raw = (res.data as String).trim();
         if (raw.startsWith('{') || raw.startsWith('[')) {
           try {
-            res.data = jsonDecode(raw);
+            res.data = await BackgroundDecoder.decodeJson(raw);
           } catch (_) {}
         }
       }

@@ -38,6 +38,12 @@ public class InternalUserController {
     private final UserRepository userRepository;
     private final com.fintech.identity.repository.UserProfileRepository userProfileRepository;
     private final com.fintech.identity.repository.UserKycRepository userKycRepository;
+    private com.fintech.identity.service.UserService userService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUserService(com.fintech.identity.service.UserService userService) {
+        this.userService = userService;
+    }
 
     @Value("${ekyc.internal.api.key:}")
     private String expectedInternalKey;
@@ -107,6 +113,19 @@ public class InternalUserController {
                 .map(user -> ResponseEntity.ok(view(user)))
                 .orElseGet(() -> ResponseEntity.status(404)
                         .body(Map.of("error", "USER_NOT_FOUND", "id", id)));
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<Map<String, Map<String, Object>>> byIdsBatch(
+            @RequestBody(required = false) List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return ResponseEntity.ok(Map.of());
+        }
+        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+        for (UserEntity user : userRepository.findAllById(ids)) {
+            result.put(user.getId(), view(user));
+        }
+        return ResponseEntity.ok(result);
     }
 
     /**
@@ -197,6 +216,9 @@ public class InternalUserController {
 
         userRepository.save(user);
         userProfileRepository.save(profile);
+        if (userService != null) {
+            userService.evictProfileCache(id);
+        }
         return ResponseEntity.ok(view(user));
     }
 

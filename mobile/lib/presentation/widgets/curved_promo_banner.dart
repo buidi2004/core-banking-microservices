@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import '../../data/datasources/remote/promotion_remote_datasource.dart';
 import 'banner_image_helper.dart';
+import 'sen_skeleton.dart';
 
 /// Mô tả một banner khuyến mãi (nội dung từ Backend /promotions/campaigns)
 class _PromoData {
@@ -193,7 +194,15 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loadingPromos || _promos.isEmpty) {
+    if (_loadingPromos) {
+      return SenBannerSkeleton(
+        height: widget.isDiagonalSlanted ? 148 : 180,
+        margin: widget.isDiagonalSlanted
+            ? EdgeInsets.zero
+            : const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      );
+    }
+    if (_promos.isEmpty) {
       return const SizedBox.shrink();
     }
     if (widget.isDiagonalSlanted) {

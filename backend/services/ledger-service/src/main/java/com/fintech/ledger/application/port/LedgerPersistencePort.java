@@ -57,4 +57,28 @@ public interface LedgerPersistencePort {
     default BigDecimal sumAccountCodePrefix(String codePrefix, PostingSide side) {
         return BigDecimal.ZERO;
     }
+
+    record TurnoverAggregates(
+            BigDecimal totalDebit,
+            BigDecimal totalCredit,
+            BigDecimal debit1011,
+            BigDecimal credit1011,
+            BigDecimal debit4211,
+            BigDecimal credit4211,
+            long totalPostings,
+            long totalEntries) {}
+
+    default TurnoverAggregates getTurnoverAggregates() {
+        BigDecimal totalDebit = sumAmount(PostingSide.DEBIT);
+        BigDecimal totalCredit = sumAmount(PostingSide.CREDIT);
+        BigDecimal debit1011 = sumAccountCodePrefix("1011", PostingSide.DEBIT);
+        BigDecimal credit1011 = sumAccountCodePrefix("1011", PostingSide.CREDIT);
+        BigDecimal debit4211 = sumAccountCodePrefix("4211", PostingSide.DEBIT);
+        BigDecimal credit4211 = sumAccountCodePrefix("4211", PostingSide.CREDIT);
+        long totalEntries = countTotalEntries();
+        long totalPostings = countTotalPostings();
+        return new TurnoverAggregates(
+                totalDebit, totalCredit, debit1011, credit1011, debit4211, credit4211,
+                totalPostings, totalEntries);
+    }
 }

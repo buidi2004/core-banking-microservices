@@ -34,6 +34,15 @@ public class CameraAttestationValidator implements CameraAttestationPort {
             Map<String, Object> cameraAttestation,
             int auxFrameCount,
             String purpose) {
+        return validateWithMedia(cameraAttestation, auxFrameCount, purpose, null);
+    }
+
+    @Override
+    public CameraAttestationResult validateWithMedia(
+            Map<String, Object> cameraAttestation,
+            int auxFrameCount,
+            String purpose,
+            String selfieSha256) {
 
         EkycProperties.Camera.Attestation cfg = properties.getCamera().getAttestation();
         if (!cfg.isEnabled()) {
@@ -60,6 +69,7 @@ public class CameraAttestationValidator implements CameraAttestationPort {
         boolean isEmulator = asBoolean(cameraAttestation.get("isEmulator"));
         boolean isDebuggerConnected = asBoolean(cameraAttestation.get("isDebuggerConnected"));
         boolean suspiciousHooksDetected = asBoolean(cameraAttestation.get("suspiciousHooksDetected"));
+        boolean virtualDisplayDetected = asBoolean(cameraAttestation.get("virtualDisplayDetected"));
         List<String> hookIndicators = asStringList(cameraAttestation.get("hookIndicators"));
 
         Map<String, Object> diagnostics = new LinkedHashMap<>();
@@ -123,6 +133,15 @@ public class CameraAttestationValidator implements CameraAttestationPort {
             return rejected(
                     "EKYC_CAMERA_DEBUGGER_DETECTED",
                     "Không cho phép xác thực camera khi đang gắn trình gỡ lỗi.",
+                    diagnostics
+            );
+        }
+
+        if ((cfg.isStrictMode() || cfg.isRejectExternalOrVirtual()) && virtualDisplayDetected) {
+            diagnostics.put("virtualDisplayDetected", true);
+            return rejected(
+                    "EKYC_SCREEN_SHARING_DETECTED",
+                    "Phát hiện màn hình ảo hoặc chia sẻ màn hình đang hoạt động.",
                     diagnostics
             );
         }
@@ -217,6 +236,27 @@ public class CameraAttestationValidator implements CameraAttestationPort {
                     "Thông số phơi sáng hoặc ISO cảm biến không hợp lệ.",
                     diagnostics
             );
+        }
+
+        if ("android".equals(platform) && cameraAttestation.containsKey("frameHashes")) {
+            List<String> frameHashes = asStringList(cameraAttestation.get("frameHashes"));
+            if (cfg.isStrictMode() && !timestamps.isEmpty() && frameHashes.size() != timestamps.size()) {
+                diagnostics.put("frameHashCount", frameHashes.size());
+                return rejected(
+                        "EKYC_CAMERA_INJECTION_SUSPECTED",
+                        "Chuỗi băm khung hình không khớp với số lượng dấu thời gian cảm biến.",
+                        diagnostics
+                );
+            }
+            if (cfg.isStrictMode() && selfieSha256 != null && !selfieSha256.isBlank()
+                    && !frameHashes.contains(selfieSha256.trim())) {
+                diagnostics.put("selfieHashMatched", false);
+                return rejected(
+                        "EKYC_CAMERA_INJECTION_SUSPECTED",
+                        "Ảnh selfie giải mã không khớp dấu vân tay khung hình từ camera phần cứng.",
+                        diagnostics
+                );
+            }
         }
 
         return new CameraAttestationResult(

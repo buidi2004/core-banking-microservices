@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +19,7 @@ import 'package:sen_hong_bank/core/utils/chat_icon_mapper.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/chat_ui_cards.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
 import '../../widgets/glass_back_button.dart';
 import '../../widgets/theme_mesh_background.dart';
@@ -249,58 +252,188 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         'content': m['text'] ?? '',
       }).toList();
 
-      final response = await dio.post(
-        ApiConstants.chat,
-        data: {
-          'question': cleanText,
-          'history': historyPayload,
-          'session_id': 'mobile-${widget.originScreen ?? "support"}',
-          'client_context': {
-            'platform': 'flutter_mobile',
-            'current_screen': widget.originScreen ?? '/support/live-chat',
-            'app_version': '3.2.0',
-            'timestamp': DateTime.now().toIso8601String(),
-          },
+      final requestPayload = {
+        'question': cleanText,
+        'history': historyPayload,
+        'session_id': 'mobile-${widget.originScreen ?? "support"}',
+        'client_context': {
+          'platform': 'flutter_mobile',
+          'current_screen': widget.originScreen ?? '/support/live-chat',
+          'app_version': '3.2.0',
+          'timestamp': DateTime.now().toIso8601String(),
         },
-      );
+      };
 
-      if (!mounted) return;
+      bool streamedOk = false;
+      try {
+        streamedOk = await _sendStreamingChatRequest(dio, requestPayload, timeStr);
+      } catch (_) {
+        streamedOk = false;
+      }
 
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data;
-        final interactionId = data['interaction_id']?.toString();
-        final answer = data['answer']?.toString() ?? 'Dạ em đã nhận được yêu cầu của quý khách.';
-        final rawSources = data['sources'];
-        final sources = rawSources is List ? rawSources.map((e) => e.toString()).toList() : <String>[];
-        final rawQuick = data['quick_replies'];
-        final newQuickReplies = rawQuick is List ? rawQuick.map((e) => e.toString()).toList() : <String>[];
-        final rawAction = data['suggested_action'];
-        final Map<String, dynamic>? suggestedAction = rawAction is Map ? Map<String, dynamic>.from(rawAction) : null;
+      if (!streamedOk) {
+        final response = await dio.post(
+          ApiConstants.chat,
+          data: requestPayload,
+        );
 
-        setState(() {
-          _isAgentTyping = false;
-          _messages.add({
-            'sender': 'agent',
-            'name': 'Trợ Lý AI Sen Hồng',
-            'text': answer,
-            'time': timeStr,
-            'interaction_id': interactionId,
-            'feedback': null,
-            'sources': sources,
-            'action': suggestedAction,
-          });
-          if (newQuickReplies.isNotEmpty) {
-            _quickReplies = newQuickReplies;
-          }
-        });
-      } else {
-        _handleChatFallback(timeStr);
+        if (!mounted) return;
+
+        if (response.statusCode == 200 && response.data != null) {
+          _applyCompletedChatPayload(Map<String, dynamic>.from(response.data as Map), timeStr);
+        } else {
+          _handleChatFallback(timeStr);
+        }
       }
     } catch (e) {
       if (!mounted) return;
       _handleChatFallback(timeStr);
     }
 
+    _scrollToBottom();
+  }
+
+  Future<bool> _sendStreamingChatRequest(
+    Dio dio,
+    Map<String, dynamic> requestPayload,
+    String timeStr,
+  ) async {
+    final response = await dio.post<ResponseBody>(
+      ApiConstants.chatStream,
+      data: requestPayload,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: {'Accept': 'text/event-stream'},
+      ),
+    );
+    if (response.statusCode != 200 || response.data == null) return false;
+
+    int? streamingMsgIndex;
+    String accumulated = '';
+    String currentEvent = 'message';
+    var lineBuffer = '';
+    var doneReceived = false;
+
+    await for (final chunk in response.data!.stream.cast<List<int>>().transform(utf8.decoder)) {
+      if (!mounted) return true;
+      lineBuffer += chunk;
+      final lines = lineBuffer.split('\n');
+      lineBuffer = lines.removeLast();
+
+      for (final rawLine in lines) {
+        final line = rawLine.trimRight();
+        if (line.isEmpty) continue;
+        if (line.startsWith('event:')) {
+          currentEvent = line.substring(6).trim();
+          continue;
+        }
+        if (!line.startsWith('data:')) continue;
+        final dataStr = line.substring(5).trim();
+        if (dataStr.isEmpty) continue;
+
+        final parsed = jsonDecode(dataStr);
+        if (parsed is! Map) continue;
+        final payload = Map<String, dynamic>.from(parsed);
+
+        if (currentEvent == 'delta') {
+          final delta = payload['text']?.toString() ?? '';
+          if (delta.isEmpty) continue;
+          accumulated += delta;
+          setState(() {
+            _isAgentTyping = false;
+            if (streamingMsgIndex == null) {
+              _messages.add({
+                'sender': 'agent',
+                'name': 'Trợ Lý AI Sen Hồng',
+                'text': accumulated,
+                'time': timeStr,
+                'feedback': null,
+              });
+              streamingMsgIndex = _messages.length - 1;
+            } else {
+              _messages[streamingMsgIndex!]['text'] = accumulated;
+            }
+          });
+          _scrollToBottom();
+        } else if (currentEvent == 'done') {
+          doneReceived = true;
+          _applyCompletedChatPayload(payload, timeStr, replaceIndex: streamingMsgIndex);
+        } else if (currentEvent == 'error') {
+          return false;
+        }
+      }
+    }
+    return doneReceived || streamingMsgIndex != null;
+  }
+
+  void _applyCompletedChatPayload(
+    Map<String, dynamic> data,
+    String timeStr, {
+    int? replaceIndex,
+  }) {
+    final interactionId = data['interaction_id']?.toString();
+    final answer = data['answer']?.toString() ?? 'Dạ em đã nhận được yêu cầu của quý khách.';
+    final rawSources = data['sources'];
+    final sources = rawSources is List ? rawSources.map((e) => e.toString()).toList() : <String>[];
+    final rawQuick = data['quick_replies'];
+    final newQuickReplies = rawQuick is List ? rawQuick.map((e) => e.toString()).toList() : <String>[];
+    final rawAction = data['suggested_action'];
+    final Map<String, dynamic>? suggestedAction =
+        rawAction is Map ? Map<String, dynamic>.from(rawAction) : null;
+    final rawCards = data['ui_cards'];
+    final uiCards = rawCards is List
+        ? rawCards.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : <Map<String, dynamic>>[];
+
+    final entry = <String, dynamic>{
+      'sender': 'agent',
+      'name': 'Trợ Lý AI Sen Hồng',
+      'text': answer,
+      'time': timeStr,
+      'interaction_id': interactionId,
+      'feedback': null,
+      'sources': sources,
+      'action': suggestedAction,
+      'ui_cards': uiCards,
+    };
+
+    setState(() {
+      _isAgentTyping = false;
+      if (replaceIndex != null && replaceIndex >= 0 && replaceIndex < _messages.length) {
+        _messages[replaceIndex] = entry;
+      } else {
+        _messages.add(entry);
+      }
+      if (newQuickReplies.isNotEmpty) {
+        _quickReplies = newQuickReplies;
+      }
+    });
+  }
+
+  void _handleInChatTransferCompleted(
+    Map<String, dynamic> originalCard,
+    Map<String, dynamic> receiptCard,
+  ) {
+    final now = DateTime.now();
+    final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    setState(() {
+      originalCard['_executed'] = true;
+      _messages.add({
+        'sender': 'agent',
+        'name': 'Trợ Lý AI Sen Hồng',
+        'text':
+            'Dạ giao dịch chuyển **${receiptCard['fmt_amount']}** tới **${receiptCard['recipient_name']}** đã hoàn tất thành công! Dưới đây là biên lai chi tiết của Quý khách ạ.',
+        'time': timeStr,
+        'feedback': null,
+        'sources': ['Hệ thống Chuyển tiền Sen Hồng'],
+        'ui_cards': [receiptCard],
+        'action': <String, dynamic>{
+          'type': 'NAVIGATE',
+          'label': 'Xem lịch sử giao dịch',
+          'route': '/history',
+        },
+      });
+    });
     _scrollToBottom();
   }
 
@@ -677,6 +810,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
           ],
         ),
         body: SafeArea(
+          bottom: false,
           child: Stack(
             children: [
               Column(
@@ -762,10 +896,15 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      // Chừa khoảng đệm đáy 136dp để tin nhắn cuối cuộn thoáng trên
+                      // Chừa khoảng đệm đáy 136dp + bottom inset để tin nhắn cuối cuộn thoáng trên
                       // dải gợi ý & thanh nhập Liquid Glass nổi, đồng thời nội dung
                       // khi cuộn đi qua phía sau thanh nhập được khúc xạ giống Bottom Bar.
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 136),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        16,
+                        16,
+                        136 + MediaQuery.paddingOf(context).bottom,
+                      ),
                       itemCount: _messages.length + (_isAgentTyping ? 1 : 0),
                       itemBuilder: (context, idx) {
                         if (idx == _messages.length) {
@@ -904,6 +1043,19 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                   ),
                                 _buildMessageContent(
                                     msg['text']!, isUser, tokens),
+                                if (!isUser &&
+                                    msg['ui_cards'] is List &&
+                                    (msg['ui_cards'] as List).isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  ChatUiCardsList(
+                                    cards: (msg['ui_cards'] as List)
+                                        .whereType<Map>()
+                                        .map((e) => Map<String, dynamic>.from(e))
+                                        .toList(),
+                                    tokens: tokens,
+                                    onTransferSuccess: _handleInChatTransferCompleted,
+                                  ),
+                                ],
                                 if (!isUser && msg['action'] != null) ...[
                                   const SizedBox(height: 10),
                                   GestureDetector(
@@ -1139,7 +1291,12 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        12 + MediaQuery.paddingOf(context).bottom,
+                      ),
                       child: AdaptiveLiquidGlassLayer(
                         quality: GlassQuality.premium,
                         settings: _composerGlassSettings,

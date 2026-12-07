@@ -402,9 +402,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            10,
+            20,
+            36 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Column(
             children: [
               // Electronic Receipt Container

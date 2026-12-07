@@ -14,6 +14,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class DepositScreen extends StatefulWidget {
   const DepositScreen({super.key});
@@ -158,13 +159,19 @@ class _DepositScreenState extends State<DepositScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: GestureDetector(
           onTap: () => FocusScope.of(context).unfocus(),
           behavior: HitTestBehavior.opaque,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 40),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              10,
+              20,
+              40 + MediaQuery.paddingOf(context).bottom,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -971,11 +978,9 @@ class _DepositScreenState extends State<DepositScreen> {
         ),
         const SizedBox(height: 10),
         if (_isLoading)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Center(
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, color: tokens.brandPrimary)),
+          const SenInlineCardSkeleton(
+            rows: 2,
+            padding: EdgeInsets.symmetric(vertical: 6),
           )
         else if (_recentDeposits.isEmpty)
           Container(

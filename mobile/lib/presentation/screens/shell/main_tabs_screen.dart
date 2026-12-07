@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/apple_hig_tokens.dart';
 import '../../../core/theme/sen_theme_tokens.dart';
+import '../../widgets/animated_scan_qr_icon.dart';
 import '../../widgets/theme_mesh_background.dart';
 
 class MainTabsScreen extends StatelessWidget {
@@ -56,19 +57,16 @@ class MainTabsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = SenThemeTokens.of(context);
-    // Pattern chuẩn của repo (demo glass_tab_bar_bottom_demo):
-    // GlassPage đăng ký ảnh nền làm nguồn khúc xạ (GlassBackgroundSource) →
-    // GlassScaffold lo z-order, edge fade và extendBody → GlassTabBar.bottom
-    // khúc xạ nội dung phía sau đúng như demo iOS 26 Liquid Glass.
-    return GlassPage(
+    // GlassScaffold tự bọc GlassPage, đăng ký nền GlassBackgroundSource, lo
+    // z-order và edgeFade — tránh lồng 2 lần GlassPage ở vỏ điều hướng chính.
+    return GlassScaffold(
       transitionCornerRadius:
           defaultTargetPlatform == TargetPlatform.iOS ? null : 0.0,
       background: const ThemeMeshBackground(),
       statusBarStyle: GlassStatusBarStyle.auto,
-      child: GlassScaffold(
-        extendBody: true,
-        body: navigationShell,
-        bottomBar: GlassTabBar.bottom(
+      extendBody: true,
+      body: navigationShell,
+      bottomBar: GlassTabBar.bottom(
           tabs: [
             GlassTab(
               icon: const Icon(LucideIcons.house),
@@ -95,7 +93,10 @@ class MainTabsScreen extends StatelessWidget {
           onTabSelected: _onTabSelected,
           // Nút hành động bên phải pill (kiểu iOS 26 toolbar): mở máy quét QR.
           extraButton: GlassTabBarExtraButton(
-            icon: const Icon(LucideIcons.scanLine),
+            icon: AnimatedScanQrIcon(
+              size: 30,
+              color: tokens.brandPrimary,
+            ),
             label: 'Quét mã QR',
             iconColor: tokens.brandPrimary,
             onTap: () => _openQrScanner(context),
@@ -109,6 +110,7 @@ class MainTabsScreen extends StatelessWidget {
           // Demo repo dùng activeBlue alpha 0.2 — indicatorColor gán vào
           // glassColor của lens nên alpha quyết định độ đục của kính.
           indicatorColor: tokens.brandPrimary.withValues(alpha: 0.2),
+          quality: GlassQuality.premium,
           maskingQuality: MaskingQuality.high,
           // Chất liệu Apple Glass.clear cho track (theo demo
           // color_fidelity_demo của repo): bodyMode clear = tint hợp trực
@@ -122,7 +124,6 @@ class MainTabsScreen extends StatelessWidget {
             glassColor: const Color(0x4DFBFBFF), // ~30% trắng thay vì 62%
           ),
         ),
-      ),
     );
   }
 }

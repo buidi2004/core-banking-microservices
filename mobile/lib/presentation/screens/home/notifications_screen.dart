@@ -19,6 +19,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_skeleton.dart';
 import '../../widgets/glass_back_button.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -723,6 +724,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         forceMaterialTransparency: true,
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             // 3 Tabs
@@ -1087,8 +1089,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
 
     if (_loadingTabs.contains(_selectedTab)) {
-      return const Center(
-        child: CircularProgressIndicator(),
+      return const SenListSkeleton(
+        itemCount: 6,
+        padding: EdgeInsets.fromLTRB(16, 12, 16, 100),
       );
     }
 
@@ -1192,7 +1195,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            10,
+            20,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           itemCount: currentList.length + (!_isLoggedIn ? 1 : 0),
           itemBuilder: (context, idx) {
             if (!_isLoggedIn && idx == 0) {
@@ -1472,7 +1480,7 @@ class _NotificationListItemState extends State<_NotificationListItem> {
           clipBehavior: Clip.none,
           settings: widget.glassSettings,
           useOwnLayer: true,
-          quality: GlassQuality.premium,
+          quality: GlassQuality.standard,
           child: Material(
           type: MaterialType.transparency,
           child: ValueListenableBuilder<bool>(

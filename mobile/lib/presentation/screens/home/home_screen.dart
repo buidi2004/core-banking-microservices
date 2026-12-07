@@ -52,7 +52,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   final ValueNotifier<_HeroHeaderData> _heroDataNotifier =
-      ValueNotifier<_HeroHeaderData>(const _HeroHeaderData());
+      ValueNotifier<_HeroHeaderData>(
+    const _HeroHeaderData(isLoadingBalance: true),
+  );
   StreamSubscription? _notifSub;
   Timer? _refreshTimer;
   Timer? _notifPrefetchTimer;
@@ -745,9 +747,15 @@ class _HomeScreenState extends State<HomeScreen>
         _heroDataNotifier.value = _heroDataNotifier.value.copyWith(
           balance: wallet.balance,
           overdraftLimit: wallet.overdraftLimit,
+          isLoadingBalance: false,
         );
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted && _heroDataNotifier.value.isLoadingBalance) {
+        _heroDataNotifier.value =
+            _heroDataNotifier.value.copyWith(isLoadingBalance: false);
+      }
+    }
   }
 
   @override
@@ -808,6 +816,7 @@ class _HomeScreenState extends State<HomeScreen>
                                     return VietnamHeroHeader(
                                       balance: hero.balance,
                                       isHidden: hero.hideBalance,
+                                      isBalanceLoading: hero.isLoadingBalance,
                                       overdraftLimit: hero.overdraftLimit,
                                       unreadCount: hero.unreadNotifCount,
                                       onToggleVisibility: () {
@@ -930,9 +939,11 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     ),
 
-                    // Đệm khoảng trống đáy (110dp) bảo toàn không bị che khuất bởi Floating Liquid Glass Bottom Bar
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: 110),
+                    // Đệm khoảng trống đáy bảo toàn không bị che khuất bởi Floating Liquid Glass Bottom Bar
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 110 + MediaQuery.paddingOf(context).bottom,
+                      ),
                     ),
                   ],
                 ),
@@ -976,7 +987,10 @@ class _HomeScreenState extends State<HomeScreen>
         // Nút scroll-to-top với hiệu ứng fade-in & Floating AI Assistant Widget
         floatingActionButton: RepaintBoundary(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 110, right: 4),
+            padding: EdgeInsets.only(
+              bottom: 110 + MediaQuery.paddingOf(context).bottom,
+              right: 4,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -1120,6 +1134,7 @@ class _HeroHeaderData {
   final String displayName;
   final String accountNumber;
   final int unreadNotifCount;
+  final bool isLoadingBalance;
 
   const _HeroHeaderData({
     this.hideBalance = false,
@@ -1128,6 +1143,7 @@ class _HeroHeaderData {
     this.displayName = '',
     this.accountNumber = '',
     this.unreadNotifCount = 0,
+    this.isLoadingBalance = false,
   });
 
   _HeroHeaderData copyWith({
@@ -1137,6 +1153,7 @@ class _HeroHeaderData {
     String? displayName,
     String? accountNumber,
     int? unreadNotifCount,
+    bool? isLoadingBalance,
   }) {
     return _HeroHeaderData(
       hideBalance: hideBalance ?? this.hideBalance,
@@ -1145,6 +1162,7 @@ class _HeroHeaderData {
       displayName: displayName ?? this.displayName,
       accountNumber: accountNumber ?? this.accountNumber,
       unreadNotifCount: unreadNotifCount ?? this.unreadNotifCount,
+      isLoadingBalance: isLoadingBalance ?? this.isLoadingBalance,
     );
   }
 
@@ -1157,7 +1175,8 @@ class _HeroHeaderData {
           overdraftLimit == other.overdraftLimit &&
           displayName == other.displayName &&
           accountNumber == other.accountNumber &&
-          unreadNotifCount == other.unreadNotifCount;
+          unreadNotifCount == other.unreadNotifCount &&
+          isLoadingBalance == other.isLoadingBalance;
 
   @override
   int get hashCode => Object.hash(
@@ -1167,5 +1186,6 @@ class _HeroHeaderData {
         displayName,
         accountNumber,
         unreadNotifCount,
+        isLoadingBalance,
       );
 }

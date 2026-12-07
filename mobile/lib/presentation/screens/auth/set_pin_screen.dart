@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sticky_bottom_dock.dart';
 import '../../widgets/glass_back_button.dart';
 
 class SetPinScreen extends StatefulWidget {
@@ -103,12 +104,17 @@ class _SetPinScreenState extends State<SetPinScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-          child: Column(
-            children: [
+        bottom: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: Column(
+                  children: [
               // Registration Steps Tracker (3 Steps: 1 Thông tin -> 2 OTP Gmail -> 3 Tạo mã PIN)
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -161,13 +167,11 @@ class _SetPinScreenState extends State<SetPinScreen> {
               ),
               const SizedBox(height: 20),
 
-              // PIN Numpad
-              CustomPinNumpad(
-                pin: _pin,
+              PinDotsIndicator(
+                length: _pin.length,
                 maxDigits: 6,
-                onPinChanged: _onPinChanged,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
 
               // Bỏ qua và vào Trang Chủ
               SizedBox(
@@ -274,9 +278,22 @@ class _SetPinScreenState extends State<SetPinScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
             ],
           ),
+        ),
+            ),
+            StickyBottomDock(
+              backgroundColor: const Color(0xFFFFFDF9),
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+              child: CustomPinNumpad(
+                pin: _pin,
+                maxDigits: 6,
+                showDots: false,
+                onPinChanged: _onPinChanged,
+              ),
+            ),
+          ],
         ),
       ),
     );

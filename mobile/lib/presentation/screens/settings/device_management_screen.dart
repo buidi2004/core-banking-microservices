@@ -9,6 +9,7 @@ import 'package:sen_hong_bank/data/datasources/remote/session_remote_datasource.
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class DeviceManagementScreen extends StatefulWidget {
   const DeviceManagementScreen({super.key});
@@ -183,6 +184,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: _buildBody(tokens),
       ),
     );
@@ -190,11 +192,10 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
 
   Widget _buildBody(SenThemeTokens tokens) {
     if (_isLoading) {
-      return Center(
-        child: CupertinoActivityIndicator(
-          color: tokens.brandPrimary,
-          radius: 15,
-        ),
+      return const SenListSkeleton(
+        itemCount: 4,
+        hasTrailing: false,
+        padding: EdgeInsets.fromLTRB(16, 14, 16, 40),
       );
     }
 

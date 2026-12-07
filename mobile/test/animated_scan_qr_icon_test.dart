@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_scan_qr_icon.dart';
+
+void main() {
+  testWidgets('AnimatedScanQrIcon hiển thị đúng kích thước 30dp và có RepaintBoundary',
+      (tester) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(412, 915)),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AnimatedScanQrIcon(
+                size: 30,
+                color: Color(0xFFA0480C),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final size = tester.getSize(find.byType(AnimatedScanQrIcon));
+    expect(size, const Size(30, 30));
+    expect(
+      find.descendant(
+        of: find.byType(AnimatedScanQrIcon),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AnimatedScanQrIcon dừng animation khi Reduce Motion hoặc TickerMode off',
+      (tester) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(412, 915), disableAnimations: true),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AnimatedScanQrIcon(size: 30, color: Color(0xFFA0480C)),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(412, 915)),
+        child: TickerMode(
+          enabled: false,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: AnimatedScanQrIcon(size: 30, color: Color(0xFFA0480C)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.takeException(), isNull);
+  });
+}

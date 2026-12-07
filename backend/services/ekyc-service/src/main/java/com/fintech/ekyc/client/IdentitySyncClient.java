@@ -80,10 +80,17 @@ public class IdentitySyncClient {
         }
     }
 
+    public record LegacyBiometricTemplate(
+            List<Double> embedding,
+            String modelVersion,
+            String sourceSessionId
+    ) {}
+
     /**
-     * Fallback đọc vector sinh trắc học legacy từ identity-service khi DB ekyc-service chưa kịp backfill.
+     * Fallback đọc vector sinh trắc học legacy kèm modelVersion từ identity-service
+     * khi DB ekyc-service chưa kịp backfill.
      */
-    public List<Double> fetchLegacyBiometricTemplate(String userId) {
+    public LegacyBiometricTemplate fetchLegacyBiometricTemplateDetail(String userId) {
         if (userId == null || userId.isBlank()) {
             return null;
         }
@@ -110,11 +117,18 @@ public class IdentitySyncClient {
             for (JsonNode val : embNode) {
                 vector.add(val.asDouble());
             }
-            return List.copyOf(vector);
+            String modelVersion = data.hasNonNull("modelVersion") ? data.get("modelVersion").asText().trim() : "";
+            String sourceSessionId = data.hasNonNull("sourceSessionId") ? data.get("sourceSessionId").asText().trim() : "";
+            return new LegacyBiometricTemplate(List.copyOf(vector), modelVersion, sourceSessionId);
         } catch (Exception e) {
             log.debug("Fallback lấy biometric template legacy thất bại cho user {}: {}", userId, e.getMessage());
             return null;
         }
+    }
+
+    public List<Double> fetchLegacyBiometricTemplate(String userId) {
+        LegacyBiometricTemplate detail = fetchLegacyBiometricTemplateDetail(userId);
+        return detail != null ? detail.embedding() : null;
     }
 
     private String extractDetail(String body) {

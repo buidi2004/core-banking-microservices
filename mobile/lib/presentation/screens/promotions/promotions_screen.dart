@@ -13,6 +13,8 @@ import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/banner_image_helper.dart';
 import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_skeleton.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 class PromotionsScreen extends StatefulWidget {
   const PromotionsScreen({super.key});
@@ -808,7 +810,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               childCount: filteredPromotions.length,
             ),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 110)),
+        SliverToBoxAdapter(
+          child: SizedBox(height: 110 + MediaQuery.paddingOf(context).bottom),
+        ),
       ],
     );
   }
@@ -818,90 +822,121 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // ===========================================================================
   Widget _buildTraGopTab() {
     final tokens = SenThemeTokens.of(context);
-    return ListView(
+    return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
           const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-      children: [
-        // Highlight Intro Banner — nội dung theo chương trình thật từ Backend
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                Colors.white.withValues(alpha: 0.96),
-                tokens.buttonSecondaryBg,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Highlight Intro Banner — nội dung theo chương trình thật từ Backend
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.white.withValues(alpha: 0.96),
+                        tokens.buttonSecondaryBg,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                        color: tokens.buttonOutlinedBorder
+                            .withValues(alpha: 0.35)),
+                    boxShadow: [
+                      BoxShadow(
+                          color: tokens.buttonShadow.withValues(alpha: 0.08),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6)),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 54,
+                        height: 54,
+                        decoration: BoxDecoration(
+                          color: tokens.brandPrimary.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(CupertinoIcons.graph_square_fill,
+                            color: tokens.brandPrimaryText, size: 28),
+                      ),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Chương Trình Tài Chính Sen Hồng',
+                              style: TextStyle(
+                                  color: AppColors.textPrimaryLight,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'Các chương trình trả góp & tín dụng sẽ được cập nhật tại đây khi có thông báo chính thức.',
+                              style: TextStyle(
+                                  color: AppColors.textSecondaryLight,
+                                  fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+                const Text('Chương Trình Đang Áp Dụng',
+                    style: TextStyle(
+                        color: AppColors.textPrimaryLight,
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
               ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-                color: tokens.buttonOutlinedBorder.withValues(alpha: 0.35)),
-            boxShadow: [
-              BoxShadow(
-                  color: tokens.buttonShadow.withValues(alpha: 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6)),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: tokens.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(CupertinoIcons.graph_square_fill,
-                    color: tokens.brandPrimaryText, size: 28),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Chương Trình Tài Chính Sen Hồng',
-                      style: TextStyle(
-                          color: AppColors.textPrimaryLight,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Các chương trình trả góp & tín dụng sẽ được cập nhật tại đây khi có thông báo chính thức.',
-                      style: TextStyle(
-                          color: AppColors.textSecondaryLight, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ),
         ),
-
-        const SizedBox(height: 20),
-        const Text('Chương Trình Đang Áp Dụng',
-            style: TextStyle(
-                color: AppColors.textPrimaryLight,
-                fontSize: 17,
-                fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-
         if (_installmentDeals.isEmpty)
-          _buildEmptyContentHint(
-            icon: CupertinoIcons.doc_text_fill,
-            message:
-                'Chưa có chương trình trả góp nào đang diễn ra.\nVui lòng quay lại sau.',
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              110 + MediaQuery.paddingOf(context).bottom,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: _buildEmptyContentHint(
+                icon: CupertinoIcons.doc_text_fill,
+                message:
+                    'Chưa có chương trình trả góp nào đang diễn ra.\nVui lòng quay lại sau.',
+              ),
+            ),
           )
         else
-          ..._installmentDeals.map((deal) => Padding(
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              110 + MediaQuery.paddingOf(context).bottom,
+            ),
+            sliver: SliverList.builder(
+              itemCount: _installmentDeals.length,
+              itemBuilder: (context, idx) => Padding(
                 padding: const EdgeInsets.only(bottom: 16),
-                child: _buildFullInstallmentCard(deal),
-              )),
+                child: _buildFullInstallmentCard(_installmentDeals[idx]),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -942,61 +977,102 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   // ===========================================================================
   Widget _buildSuKienTab() {
     final tokens = SenThemeTokens.of(context);
-    return ListView(
+    return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
           const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-      children: [
-        _buildEventBannerStrip(),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: tokens.brandPrimary.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                    color: tokens.brandPrimary.withValues(alpha: 0.25),
-                    width: 1),
-              ),
-              child: Icon(CupertinoIcons.sparkles,
-                  color: tokens.brandPrimaryText, size: 18),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildEventBannerStrip(),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: tokens.brandPrimary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: tokens.brandPrimary.withValues(alpha: 0.25),
+                            width: 1),
+                      ),
+                      child: Icon(CupertinoIcons.sparkles,
+                          color: tokens.brandPrimaryText, size: 18),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('Sự kiện đang diễn ra',
+                        style: TextStyle(
+                            color: AppColors.textPrimaryLight,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold)),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.emeraldGreen,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text('LIVE',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
             ),
-            const SizedBox(width: 8),
-            const Text('Sự kiện đang diễn ra',
-                style: TextStyle(
-                    color: AppColors.textPrimaryLight,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold)),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.emeraldGreen,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text('LIVE',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold)),
-            ),
-          ],
+          ),
         ),
-        const SizedBox(height: 14),
-        if (_events.isEmpty && !_loadingContent)
-          _buildEmptyContentHint(
-            icon: CupertinoIcons.sparkles,
-            message:
-                'Chưa có sự kiện nào đang diễn ra.\nCác chương trình mới sẽ xuất hiện tại đây.',
+        if (_loadingContent && _events.isEmpty)
+          SenSliverListSkeleton(
+            itemCount: 4,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              110 + MediaQuery.paddingOf(context).bottom,
+            ),
+          )
+        else if (_events.isEmpty && !_loadingContent)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              110 + MediaQuery.paddingOf(context).bottom,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: _buildEmptyContentHint(
+                icon: CupertinoIcons.sparkles,
+                message:
+                    'Chưa có sự kiện nào đang diễn ra.\nCác chương trình mới sẽ xuất hiện tại đây.',
+              ),
+            ),
           )
         else
-          ..._events.map((e) => Padding(
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              110 + MediaQuery.paddingOf(context).bottom,
+            ),
+            sliver: SliverList.builder(
+              itemCount: _events.length,
+              itemBuilder: (context, idx) => Padding(
                 padding: const EdgeInsets.only(bottom: 14),
-                child: _buildEventCard(e),
-              )),
+                child: _buildEventCard(_events[idx]),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -1007,129 +1083,165 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   Widget _buildVoucherTab() {
     final tokens = SenThemeTokens.of(context);
     final glowColor = Color.lerp(tokens.accentGlow, Colors.white, 0.25)!;
-    return ListView(
+    final popularItems = _buildPopularVoucherItems(tokens);
+    return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics:
           const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-      children: [
-        // Redeem Gift Code Box
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Color.lerp(
-              const Color(0xFF0C1E36),
-              tokens.balanceCardColors.first,
-              0.45,
-            )!
-                .withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.18)),
-            boxShadow: [
-              BoxShadow(
-                  color: tokens.brandPrimary.withValues(alpha: 0.18),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4)),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(CupertinoIcons.gift_fill, color: glowColor, size: 24),
-                  const SizedBox(width: 10),
-                  const Text('Nhập Mã Ưu Đãi Độc Quyền',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold)),
-                ],
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                  'Bạn có mã quà tặng từ đối tác hoặc chương trình tri ân?',
-                  style: TextStyle(color: Colors.white70, fontSize: 12)),
-              const SizedBox(height: 14),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white.withOpacity(0.2)),
-                ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                child: Row(
-                  children: [
-                    Icon(CupertinoIcons.tickets_fill,
-                        color: glowColor, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _voucherInputController,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1),
-                        decoration: const InputDecoration(
-                          hintText: 'Nhập mã: SENBANK2026...',
-                          hintStyle:
-                              TextStyle(color: Colors.white38, fontSize: 13),
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(vertical: 12),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Redeem Gift Code Box
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Color.lerp(
+                      const Color(0xFF0C1E36),
+                      tokens.balanceCardColors.first,
+                      0.45,
+                    )!
+                        .withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white.withOpacity(0.18)),
+                    boxShadow: [
+                      BoxShadow(
+                          color: tokens.brandPrimary.withValues(alpha: 0.18),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4)),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(CupertinoIcons.gift_fill,
+                              color: glowColor, size: 24),
+                          const SizedBox(width: 10),
+                          const Text('Nhập Mã Ưu Đãi Độc Quyền',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                          'Bạn có mã quà tặng từ đối tác hoặc chương trình tri ân?',
+                          style:
+                              TextStyle(color: Colors.white70, fontSize: 12)),
+                      const SizedBox(height: 14),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.3),
+                          borderRadius: BorderRadius.circular(14),
+                          border:
+                              Border.all(color: Colors.white.withOpacity(0.2)),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 4),
+                        child: Row(
+                          children: [
+                            Icon(CupertinoIcons.tickets_fill,
+                                color: glowColor, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _voucherInputController,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1),
+                                decoration: const InputDecoration(
+                                  hintText: 'Nhập mã: SENBANK2026...',
+                                  hintStyle: TextStyle(
+                                      color: Colors.white38, fontSize: 13),
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding:
+                                      EdgeInsets.symmetric(vertical: 12),
+                                ),
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed:
+                                  _isApplyingVoucher ? null : _applyVoucherCode,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: tokens.resolvedElevatedBg,
+                                foregroundColor: tokens.resolvedElevatedFg,
+                                elevation: 0,
+                                minimumSize: Size.zero,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 10),
+                              ),
+                              child: _isApplyingVoucher
+                                  ? SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: tokens.resolvedElevatedFg),
+                                    )
+                                  : const Text('Áp dụng',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13)),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    ElevatedButton(
-                      onPressed: _isApplyingVoucher ? null : _applyVoucherCode,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: tokens.resolvedElevatedBg,
-                        foregroundColor: tokens.resolvedElevatedFg,
-                        elevation: 0,
-                        minimumSize: Size.zero,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
-                      ),
-                      child: _isApplyingVoucher
-                          ? SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: tokens.resolvedElevatedFg),
-                            )
-                          : const Text('Áp dụng',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13)),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 24),
+
+                // Popular voucher codes
+                const Text('Mã phổ biến hôm nay',
+                    style: TextStyle(
+                        color: AppColors.textPrimaryLight,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 24),
-
-        // Popular voucher codes
-        const Text('Mã phổ biến hôm nay',
-            style: TextStyle(
-                color: AppColors.textPrimaryLight,
-                fontSize: 16,
-                fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        ..._buildPopularVoucherList(),
-
-        const SizedBox(height: 24),
-        const Text('Cách nhận mã ưu đãi',
-            style: TextStyle(
-                color: AppColors.textPrimaryLight,
-                fontSize: 16,
-                fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        _buildHowToGetVoucher(),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverList.builder(
+            itemCount: popularItems.length,
+            itemBuilder: (context, idx) =>
+                _buildPopularVoucherRow(popularItems[idx], tokens),
+          ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            14,
+            16,
+            110 + MediaQuery.paddingOf(context).bottom,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Cách nhận mã ưu đãi',
+                    style: TextStyle(
+                        color: AppColors.textPrimaryLight,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                _buildHowToGetVoucher(),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1220,9 +1332,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
   Widget _buildHeroBannerCarousel() {
     if (_loadingContent) {
-      return const SizedBox(
+      return const SenBannerSkeleton(
         height: 202,
-        child: Center(child: CircularProgressIndicator()),
+        margin: EdgeInsets.symmetric(horizontal: 16),
       );
     }
     if (_heroBanners.isEmpty) {
@@ -1790,6 +1902,39 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   Widget _buildFlashSaleList() {
+    if (_loadingContent && _flashDeals.isEmpty) {
+      return SizedBox(
+        height: 148,
+        child: SenSkeleton.zone(
+          enabled: true,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: 3,
+            itemBuilder: (_, __) => Container(
+              width: 155,
+              margin: const EdgeInsets.only(right: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.90),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFE5EAF0)),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Bone.text(words: 2, fontSize: 12),
+                  Bone.text(words: 3, fontSize: 15),
+                  Bone.text(words: 2, fontSize: 11),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (!_loadingContent && _flashDeals.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -2182,15 +2327,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         borderRadius: BorderRadius.circular(cornerRadius),
         boxShadow: [
           BoxShadow(
-            color: tokens.brandPrimary.withValues(alpha: 0.20),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-          BoxShadow(
-            color: (isHot ? const Color(0xFFE11D48) : tokens.accentGlow)
-                .withValues(alpha: 0.10),
-            blurRadius: 16,
-            offset: const Offset(0, 2),
+            color: tokens.brandPrimary.withValues(alpha: 0.16),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -2841,15 +2980,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     );
   }
 
-  List<Widget> _buildPopularVoucherList() {
-    final tokens = SenThemeTokens.of(context);
-    final accentLight = Color.lerp(tokens.accentGlow, Colors.white, 0.30)!;
-    final cardSurface = Color.lerp(
-      const Color(0xFF0C1E36),
-      tokens.balanceCardColors.first,
-      0.45,
-    )!
-        .withValues(alpha: 0.95);
+  List<Map<String, dynamic>> _buildPopularVoucherItems(SenThemeTokens tokens) {
     final List<Map<String, dynamic>> codes = [];
     if (_apiVouchers.isNotEmpty) {
       for (final v in _apiVouchers) {
@@ -2888,60 +3019,69 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         'color': tokens.accentGlow,
       },
     ]);
-    return codes
-        .map((c) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: cardSurface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withOpacity(0.18)),
-                  boxShadow: [
-                    BoxShadow(
-                        color: tokens.brandPrimary.withValues(alpha: 0.16),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3)),
-                  ],
-                ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                          color: _safeColor(c['color'], tokens.accentGlow),
-                          shape: BoxShape.circle),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(c['code'] as String,
-                              style: TextStyle(
-                                  color: accentLight,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1,
-                                  fontSize: 13.5)),
-                          const SizedBox(height: 2),
-                          Text(c['desc'] as String,
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 11.5)),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(CupertinoIcons.doc_on_doc_fill,
-                          size: 18, color: accentLight),
-                      onPressed: () => _copyVoucherCode(c['code'] as String),
-                    ),
-                  ],
-                ),
+    return codes;
+  }
+
+  Widget _buildPopularVoucherRow(
+      Map<String, dynamic> c, SenThemeTokens tokens) {
+    final accentLight = Color.lerp(tokens.accentGlow, Colors.white, 0.30)!;
+    final cardSurface = Color.lerp(
+      const Color(0xFF0C1E36),
+      tokens.balanceCardColors.first,
+      0.45,
+    )!
+        .withValues(alpha: 0.95);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        decoration: BoxDecoration(
+          color: cardSurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.18)),
+          boxShadow: [
+            BoxShadow(
+                color: tokens.brandPrimary.withValues(alpha: 0.16),
+                blurRadius: 10,
+                offset: const Offset(0, 3)),
+          ],
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                  color: _safeColor(c['color'], tokens.accentGlow),
+                  shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c['code'] as String,
+                      style: TextStyle(
+                          color: accentLight,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1,
+                          fontSize: 13.5)),
+                  const SizedBox(height: 2),
+                  Text(c['desc'] as String,
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                ],
               ),
-            ))
-        .toList();
+            ),
+            IconButton(
+              icon: Icon(CupertinoIcons.doc_on_doc_fill,
+                  size: 18, color: accentLight),
+              onPressed: () => _copyVoucherCode(c['code'] as String),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildHowToGetVoucher() {

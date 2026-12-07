@@ -225,6 +225,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
           ),
 
           SafeArea(
+            bottom: false,
             child: Column(
               children: [
                 _buildAppBar(tokens, darkCanvas, brightAccent),
@@ -384,26 +385,47 @@ class _LotteryScreenState extends State<LotteryScreen> {
   // ================= TAB 0: ĐẶT VÉ MỚI =================
   Widget _buildBuyTicketTab(
       SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-      children: [
-        _buildJackpotBanner(tokens),
-        const SizedBox(height: 18),
-        _buildGameSelector(tokens, darkSurface),
-        const SizedBox(height: 18),
-        _buildPickedNumbersCard(tokens, brightAccent),
-        const SizedBox(height: 22),
-        _buildNumberMatrixHeader(),
-        const SizedBox(height: 10),
-        _buildNumberMatrixGrid(tokens),
-        const SizedBox(height: 20),
-        _buildAutoRecurringCard(tokens, brightAccent),
-        const SizedBox(height: 20),
-        _buildPrizeStructureCard(brightAccent),
-        const SizedBox(height: 20),
-        _buildLegalPolicyCard(),
-        const SizedBox(height: 24),
-        _buildCheckoutSection(tokens, brightAccent),
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+              20, 10, 20, 32 + MediaQuery.paddingOf(context).bottom),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildJackpotBanner(tokens),
+                    const SizedBox(height: 18),
+                    _buildGameSelector(tokens, darkSurface),
+                    const SizedBox(height: 18),
+                    _buildPickedNumbersCard(tokens, brightAccent),
+                    const SizedBox(height: 22),
+                    _buildNumberMatrixHeader(),
+                    const SizedBox(height: 10),
+                  ],
+                ),
+              ),
+              _buildNumberMatrixGrid(tokens),
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 20),
+                    _buildAutoRecurringCard(tokens, brightAccent),
+                    const SizedBox(height: 20),
+                    _buildPrizeStructureCard(brightAccent),
+                    const SizedBox(height: 20),
+                    _buildLegalPolicyCard(),
+                    const SizedBox(height: 24),
+                    _buildCheckoutSection(tokens, brightAccent),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -733,9 +755,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
   }
 
   Widget _buildNumberMatrixGrid(SenThemeTokens tokens) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverGrid.builder(
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 7,
         mainAxisSpacing: 8,
@@ -1021,22 +1041,41 @@ class _LotteryScreenState extends State<LotteryScreen> {
       SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
     return RefreshIndicator(
       onRefresh: _loadLotteryData,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-        children: [
-          const Text(
-            'Danh sách vé đã mua & Chờ kết quả',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              20, 10, 20, 32 + MediaQuery.paddingOf(context).bottom),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                const SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Danh sách vé đã mua & Chờ kết quả',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Hệ thống tự động dò số và thông báo ngay khi có kết quả',
+                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                      ),
+                      SizedBox(height: 14),
+                    ],
+                  ),
+                ),
+                SliverList.builder(
+                  itemCount: _myTickets.length,
+                  itemBuilder: (context, idx) => _buildMyTicketCard(
+                      _myTickets[idx], tokens, darkSurface, brightAccent),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Hệ thống tự động dò số và thông báo ngay khi có kết quả',
-            style: TextStyle(color: Colors.white54, fontSize: 12),
-          ),
-          const SizedBox(height: 14),
-          ..._myTickets.map(
-              (t) => _buildMyTicketCard(t, tokens, darkSurface, brightAccent)),
         ],
       ),
     );
@@ -1147,17 +1186,36 @@ class _LotteryScreenState extends State<LotteryScreen> {
       SenThemeTokens tokens, Color darkSurface, Color brightAccent) {
     return RefreshIndicator(
       onRefresh: _loadLotteryData,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-        children: [
-          const Text(
-            'Kết quả quay thưởng gần nhất',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              20, 10, 20, 32 + MediaQuery.paddingOf(context).bottom),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 14),
+                    child: Text(
+                      'Kết quả quay thưởng gần nhất',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15),
+                    ),
+                  ),
+                ),
+                SliverList.builder(
+                  itemCount: _recentDrawResults.length,
+                  itemBuilder: (context, idx) => _buildResultCard(
+                      _recentDrawResults[idx],
+                      tokens,
+                      darkSurface,
+                      brightAccent),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 14),
-          ..._recentDrawResults.map(
-              (r) => _buildResultCard(r, tokens, darkSurface, brightAccent)),
         ],
       ),
     );

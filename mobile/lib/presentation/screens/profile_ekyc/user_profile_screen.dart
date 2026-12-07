@@ -18,6 +18,7 @@ import '../../widgets/avatar_picker_sheet.dart';
 import '../../widgets/user_avatar_widget.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final ProfileRemoteDataSource? profileDataSource;
@@ -742,9 +743,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: _loading
-            ? const Center(
-                child: CircularProgressIndicator())
+            ? const SenDetailPageSkeleton(
+                showAvatarHeader: true,
+                sectionCount: 3,
+              )
             : _error != null
                 ? Center(
                     child: Padding(
@@ -784,7 +788,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       slivers: [
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            6,
+                            16,
+                            120 + MediaQuery.paddingOf(context).bottom,
+                          ),
                           sliver: SliverList.builder(
                             itemCount: _isEditing ? 7 : 6,
                             itemBuilder: (context, index) =>

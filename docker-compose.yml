@@ -284,11 +284,11 @@ services:
     build: ./backend/services/api-gateway
     container_name: ewallet-api-gateway
     restart: unless-stopped
-    mem_limit: 320m
+    mem_limit: 384m
     ports:
       - "8080:8080"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=48m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms96m -Xmx224m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=48m -Xss256k -XX:+ExitOnOutOfMemoryError"
       MALLOC_ARENA_MAX: "2"
       SPRING_PROFILES_ACTIVE: docker
       REDIS_HOST: redis
@@ -314,11 +314,11 @@ services:
     build: ./backend/services/identity-service
     container_name: ewallet-identity-service
     restart: unless-stopped
-    mem_limit: 352m
+    mem_limit: 416m
     ports:
       - "8081:8081"
     environment:
-      JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv4Stack=true -XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv4Stack=true -XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms96m -Xmx224m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
       MALLOC_ARENA_MAX: "2"
       DB_HOST: postgres-identity
       DB_PORT: 5432
@@ -341,12 +341,12 @@ services:
     build: ./backend/services/wallet-service
     container_name: ewallet-wallet-service
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 448m
     ports:
       - "8082:8082"
       - "9090:9090"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms48m -Xmx224m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms128m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
       MALLOC_ARENA_MAX: "2"
       DB_HOST: postgres-wallet
       DB_PORT: 5432
@@ -372,11 +372,11 @@ services:
     build: ./backend/services/payment-service
     container_name: ewallet-payment-service
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 480m
     ports:
       - "8083:8083"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms48m -Xmx224m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms128m -Xmx288m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
       MALLOC_ARENA_MAX: "2"
       DB_HOST: postgres-payment
       DB_PORT: 5432
@@ -402,11 +402,11 @@ services:
     build: ./backend/services/ledger-service
     container_name: ewallet-ledger-service
     restart: unless-stopped
-    mem_limit: 352m
+    mem_limit: 416m
     ports:
       - "8084:8084"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms96m -Xmx224m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
       MALLOC_ARENA_MAX: "2"
       LEDGER_KAFKA_CONSUMER_CONCURRENCY: "${KAFKA_CONSUMER_CONCURRENCY:-1}"
       DB_HOST: postgres-ledger
@@ -423,11 +423,11 @@ services:
     build: ./backend/services/notification-service
     container_name: ewallet-notification-service
     restart: unless-stopped
-    mem_limit: 352m
+    mem_limit: 416m
     ports:
       - "8085:8085"
     environment:
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms32m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:+UseCompactObjectHeaders -XX:ActiveProcessorCount=2 -Xms96m -Xmx224m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+ExitOnOutOfMemoryError"
       MALLOC_ARENA_MAX: "2"
       KAFKA_CONSUMER_CONCURRENCY: "${KAFKA_CONSUMER_CONCURRENCY:-1}"
       DB_HOST: postgres-notification

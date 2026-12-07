@@ -141,11 +141,12 @@ class FloatingGlassBottomBar extends StatelessWidget
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return GlassAdaptiveScope(
       minQuality: GlassQuality.standard,
       maxQuality: GlassQuality.premium,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        padding: EdgeInsets.fromLTRB(14, 0, 14, 14 + bottomInset),
         child: SizedBox(
           height: 66,
           child: Row(

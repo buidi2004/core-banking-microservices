@@ -367,7 +367,13 @@ class JevSystemOneGatekeeper:
         confidence = calibrated_probs[best_choice]
 
         # Heuristic tăng cường: Từ khóa đặc thù ngành ngân hàng
-        is_transaction_keyword = any(k in q_lower or k in q_no_accent for k in [
+        is_spending_analysis_or_control = any(k in q_lower or k in q_no_accent for k in [
+            "phân tích", "phan tich", "thống kê", "thong ke", "biểu đồ", "bieu do",
+            "cơ cấu", "co cau", "tỷ trọng", "ty trong", "so với tháng trước", "so voi thang truoc",
+            "kiểm soát", "kiem soat", "ngân sách", "ngan sach", "đặt hạn mức", "dat han muc",
+            "giới hạn chi", "gioi han chi", "ăn uống", "an uong", "mua sắm", "mua sam"
+        ])
+        is_transaction_keyword = (not is_spending_analysis_or_control) and any(k in q_lower or k in q_no_accent for k in [
             "lịch sử giao dịch", "lich su giao dich", "lịch sử", "lich su",
             "giao dịch gần", "giao dich gan", "vừa chuyển", "vua chuyen",
             "ai chuyển", "ai chuyen", "biến động số dư", "bien dong so du",
@@ -432,8 +438,8 @@ class JevSystemOneGatekeeper:
 
         is_personal_cards = (not is_advisory_or_simulation) and (not is_transfer_or_dispute_context) and ((any(k in q_no_accent for k in [
             "the cua toi", "the cua minh", "the cua em", "the dang dung", "the dang mo", "the dang hoat dong",
-            "the lien ket", "ngan hang lien ket", "danh sach the"
-        ]) or (has_self_ref and is_card_word and any(k in q_no_accent for k in ["co", "nao", "gi", "xem", "danh sach", "bao nhieu"]))) and not any(k in q_lower for k in ["hướng dẫn mở", "phí phát hành", "cách mở thẻ", "làm thẻ mới", "khóa thẻ"]))
+            "the lien ket cua toi", "ngan hang lien ket cua toi", "danh sach the cua toi", "danh sach the"
+        ]) or (has_self_ref and is_card_word and any(k in q_no_accent for k in ["co", "nao", "gi", "xem", "danh sach", "bao nhieu"]))) and not any(k in q_lower for k in ["hướng dẫn mở", "phí phát hành", "cách mở thẻ", "làm thẻ mới", "khóa thẻ", "napas"]))
 
         is_personal_savings = (not is_advisory_or_simulation) and ((any(k in q_no_accent for k in [
             "so tiet kiem cua toi", "tien tiet kiem cua toi", "so tiet kiem dang gui", "tien gui cua toi",

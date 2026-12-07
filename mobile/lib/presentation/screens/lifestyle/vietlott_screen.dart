@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui' show ImageFilter;
 import 'package:sen_hong_bank/presentation/widgets/vietnam_destination_carousel.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -97,10 +96,7 @@ class _VietlottScreenState extends State<VietlottScreen> {
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: panel,
-        ),
+        child: panel,
       ),
     );
   }

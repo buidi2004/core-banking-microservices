@@ -170,4 +170,21 @@ class CameraAttestationValidatorTest {
         assertTrue(res.passed());
         assertEquals(Status.VERIFIED, res.status());
     }
+
+    @Test
+    void rejectsAndroidVirtualDisplayOrFrameBindingMismatchInStrictMode() {
+        CameraAttestationValidator strict = createValidator(true, false);
+
+        Map<String, Object> virtualDisplay = validAndroidAttestation();
+        virtualDisplay.put("virtualDisplayDetected", true);
+        CameraAttestationResult vdRes = strict.validate(virtualDisplay, 2, "EKYC_ONBOARDING");
+        assertFalse(vdRes.passed());
+        assertEquals("EKYC_SCREEN_SHARING_DETECTED", vdRes.errorCode());
+
+        Map<String, Object> mismatchedHashes = validAndroidAttestation();
+        mismatchedHashes.put("frameHashes", List.of("only-one-hash"));
+        CameraAttestationResult hashRes = strict.validate(mismatchedHashes, 2, "EKYC_ONBOARDING");
+        assertFalse(hashRes.passed());
+        assertEquals("EKYC_CAMERA_INJECTION_SUSPECTED", hashRes.errorCode());
+    }
 }

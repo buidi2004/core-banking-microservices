@@ -205,7 +205,7 @@ void main() {
 
       final layoutError = tester.takeException();
       expect(layoutError, isNull);
-      expect(find.byType(SingleChildScrollView), findsOneWidget);
+      expect(find.byType(CustomScrollView), findsOneWidget);
     });
 
     testWidgets('unmatched query offers a way back to common services',

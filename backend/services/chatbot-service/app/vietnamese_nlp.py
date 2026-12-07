@@ -1143,3 +1143,95 @@ def enrich_smart_quick_replies(
                 break
 
     return clean_replies[:max_items]
+
+
+# ==============================================================================
+# 5. TÁCH TỪ GHÉP TIẾNG VIỆT CHO FULL-TEXT SEARCH (VIETNAMESE COMPOUND TOKENIZER)
+# ==============================================================================
+# Postgres 'simple' + unaccent mặc định tách mỗi âm tiết thành 1 token ("lãi" + "suất").
+# Ghép cụm từ nghiệp vụ ngân hàng bằng "_" ("lai_suat") giúp tsvector khớp đúng từ ghép
+# và tăng độ chính xác keyword search. Nếu có `pyvi` sẽ dùng thêm ViTokenizer.
+VI_BANKING_COMPOUNDS: Tuple[str, ...] = tuple(sorted({
+    "dư nợ giảm dần", "lãi suất thực", "tiết kiệm online", "tiết kiệm tích lũy",
+    "tiền gửi không kỳ hạn", "tiết kiệm có kỳ hạn", "chuyển tiền nhanh", "chuyển tiền quốc tế",
+    "chuyển tiền định kỳ", "liên ngân hàng", "sinh trắc học", "căn cước công dân",
+    "gắn chip", "tài khoản thanh toán", "tài khoản số đẹp", "tài khoản phụ thuộc",
+    "thẻ tín dụng", "thẻ ghi nợ", "thẻ ảo", "thẻ vật lý", "phí thường niên",
+    "phí phát hành", "phí chuyển đổi", "hạn mức giao dịch", "hạn mức chuyển tiền",
+    "hạn mức rút tiền", "hạn mức vay", "hộ kinh doanh", "chứng chỉ tiền gửi",
+    "chứng chỉ quỹ", "bảo hiểm tiền gửi", "bảo hiểm nhân thọ", "bảo hiểm sức khỏe",
+    "bảo hiểm du lịch", "nộp thuế điện tử", "hóa đơn điện nước", "rút tiền không thẻ",
+    "tất toán trước hạn", "rút gốc một phần", "bảng tính trả nợ", "lịch trả nợ",
+    "điểm giao dịch", "khách hàng ưu tiên", "người chưa thành niên", "mã pin",
+    "lãi suất", "tiết kiệm", "chuyển tiền", "chuyển khoản", "tài khoản", "hạn mức",
+    "biểu phí", "miễn phí", "giải ngân", "trả góp", "tất toán", "đáo hạn",
+    "tái tục", "bảo hiểm", "thấu chi", "thế chấp", "tín chấp", "tra soát",
+    "khiếu nại", "mật khẩu", "lừa đảo", "ngoại tệ", "kiều hối", "tỷ giá",
+    "lạm phát", "điện thoại", "hóa đơn", "số dư", "sao kê", "nợ xấu",
+    "trả nợ", "tích lũy", "gửi góp", "vốn lưu động", "hồ sơ", "giấy tờ",
+    "thủ tục", "điều kiện", "hoàn tiền", "rút tiền", "nạp tiền", "mở thẻ",
+    "khóa thẻ", "liên kết", "xác thực", "đăng nhập", "đăng ký", "tài chính",
+    "chi tiêu", "định kỳ", "thụ hưởng", "giao dịch", "nội bộ", "quốc tế",
+    "tiền mặt", "tiền lãi", "tiền gốc", "chiết khấu", "ưu đãi", "khuyến mại",
+    "khuyến mãi", "biệt danh", "ngân hàng", "chi nhánh", "tổng đài", "khuôn mặt",
+    "thiết bị", "doanh nghiệp", "tiểu thương", "đầu tư", "định giá", "bất động sản",
+    "trước hạn", "không kỳ hạn", "có kỳ hạn", "phát hành lại", "thẻ hỏng", "thẻ mất",
+    "tạm khóa", "chống lừa đảo", "chiếm đoạt", "giao dịch viên", "kiểm soát viên",
+}, key=lambda s: -len(s)))
+
+_COMPOUND_PAIRS: List[Tuple[re.Pattern, str]] = [
+    (re.compile(r'\b' + re.escape(strip_vietnamese_accents(c)) + r'\b', re.IGNORECASE),
+     strip_vietnamese_accents(c).replace(" ", "_"))
+    for c in VI_BANKING_COMPOUNDS
+]
+
+try:
+    from pyvi import ViTokenizer as _PyviTokenizer  # type: ignore
+except Exception:
+    _PyviTokenizer = None
+
+
+def extract_vietnamese_compound_tokens(text: str) -> List[str]:
+    """Trích danh sách token từ ghép tiếng Việt (bỏ dấu, nối '_') xuất hiện trong text."""
+    if not text:
+        return []
+    tokens: List[str] = []
+    seen = set()
+
+    if _PyviTokenizer is not None:
+        try:
+            segmented = _PyviTokenizer.tokenize(text)
+            for tok in segmented.split():
+                if "_" in tok:
+                    clean = re.sub(r'[^a-z0-9_]', '', strip_vietnamese_accents(tok).lower())
+                    if len(clean) >= 5 and clean not in seen:
+                        seen.add(clean)
+                        tokens.append(clean)
+        except Exception:
+            pass
+
+    t_acc = strip_vietnamese_accents(text).lower()
+    for pat, joined in _COMPOUND_PAIRS:
+        if pat.search(t_acc) and joined not in seen:
+            seen.add(joined)
+            tokens.append(joined)
+    return tokens
+
+
+def build_fts_text(text: str) -> str:
+    """Tạo chuỗi bổ trợ cho tsvector chứa các từ ghép tiếng Việt nối '_' (không dấu)."""
+    if not text:
+        return ""
+    compounds = extract_vietnamese_compound_tokens(text)
+    return " ".join(compounds)
+
+
+def segment_query_for_fts(query: str) -> str:
+    """Làm giàu câu truy vấn với token từ ghép tiếng Việt khớp exact với fts_text trong DB."""
+    if not query:
+        return ""
+    compounds = extract_vietnamese_compound_tokens(query)
+    if not compounds:
+        return query
+    return f"{query} {' '.join(compounds)}"
+

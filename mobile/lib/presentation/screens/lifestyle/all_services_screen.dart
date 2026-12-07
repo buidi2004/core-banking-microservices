@@ -17,7 +17,7 @@ class AllServicesScreen extends StatefulWidget {
 
 class _AllServicesScreenState extends State<AllServicesScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  String _searchKeyword = '';
+  final ValueNotifier<String> _searchKeywordNotifier = ValueNotifier<String>('');
 
   final List<Map<String, dynamic>> _sections = [
     {
@@ -135,12 +135,87 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
 
   @override
   void dispose() {
+    _searchKeywordNotifier.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    const carouselSliver =
+        SliverToBoxAdapter(child: VietnamDestinationCarousel());
+    final searchSliver = SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+        child: TextField(
+          controller: _searchCtrl,
+          onChanged: (val) =>
+              _searchKeywordNotifier.value = val.toLowerCase().trim(),
+          style: const TextStyle(
+            fontSize: 14.5,
+            color: Color(0xFF1F2937),
+          ),
+          decoration: InputDecoration(
+            hintText: 'Tìm kiếm nhanh dịch vụ, tiện ích...',
+            hintStyle: const TextStyle(
+              fontSize: 14,
+              color: Color(0xFF94A3B8),
+            ),
+            prefixIcon: const Icon(
+              LucideIcons.search,
+              size: 19,
+              color: Color(0xFF64748B),
+            ),
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 0,
+              minHeight: 0,
+            ),
+            suffixIcon: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _searchCtrl,
+              builder: (_, val, __) => val.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(
+                        LucideIcons.circleX,
+                        size: 17,
+                        color: Color(0xFF94A3B8),
+                      ),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        _searchKeywordNotifier.value = '';
+                      },
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: Colors.black.withOpacity(0.07),
+                width: 0.5,
+              ),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: Colors.black.withOpacity(0.07),
+                width: 0.5,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: SenThemeTokens.of(context).brandPrimary,
+                width: 1.2,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
     return Scaffold(
       backgroundColor: const Color(0xFFFFFDF9),
       appBar: AppBar(
@@ -158,85 +233,21 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
           ),
         ),
       ),
-      body: CustomScrollView(
-        slivers: [
-          const SliverToBoxAdapter(child: VietnamDestinationCarousel()),
-          // Thanh tìm kiếm dịch vụ
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-              child: TextField(
-                controller: _searchCtrl,
-                onChanged: (val) =>
-                    setState(() => _searchKeyword = val.toLowerCase().trim()),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  color: Color(0xFF1F2937),
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Tìm kiếm nhanh dịch vụ, tiện ích...',
-                  hintStyle: const TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF94A3B8),
-                  ),
-                  prefixIcon: const Icon(
-                    LucideIcons.search,
-                    size: 19,
-                    color: Color(0xFF64748B),
-                  ),
-                  suffixIcon: _searchKeyword.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(
-                            LucideIcons.circleX,
-                            size: 17,
-                            color: Color(0xFF94A3B8),
-                          ),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _searchKeyword = '');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: Colors.black.withOpacity(0.07),
-                      width: 0.5,
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: Colors.black.withOpacity(0.07),
-                      width: 0.5,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: SenThemeTokens.of(context).brandPrimary,
-                      width: 1.2,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Các danh mục dịch vụ theo phong cách Tối Giản (Minimalist Grouped List)
-          ..._sections.map((section) {
-            final items =
-                (section['items'] as List<Map<String, dynamic>>).where((item) {
-              if (_searchKeyword.isEmpty) return true;
-              final name = (item['name'] as String).toLowerCase();
-              final sub = (item['sub'] as String).toLowerCase();
-              return name.contains(_searchKeyword) ||
-                  sub.contains(_searchKeyword);
-            }).toList();
+      body: ValueListenableBuilder<String>(
+        valueListenable: _searchKeywordNotifier,
+        builder: (context, keyword, _) => CustomScrollView(
+          slivers: [
+            carouselSliver,
+            searchSliver,
+            // Các danh mục dịch vụ theo phong cách Tối Giản (Minimalist Grouped List)
+            ..._sections.map((section) {
+              final items =
+                  (section['items'] as List<Map<String, dynamic>>).where((item) {
+                if (keyword.isEmpty) return true;
+                final name = (item['name'] as String).toLowerCase();
+                final sub = (item['sub'] as String).toLowerCase();
+                return name.contains(keyword) || sub.contains(keyword);
+              }).toList();
 
             if (items.isEmpty) {
               return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -345,6 +356,7 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
             child: SizedBox(height: 110),
           ),
         ],
+        ),
       ),
     );
   }

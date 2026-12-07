@@ -1006,6 +1006,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
               visible: !isScanning,
               maintainState: true,
               child: SafeArea(
+                bottom: false,
                 child: Column(
                   children: [
                     _buildAppBar(context),
@@ -1071,7 +1072,9 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
                               ),
                             ],
                           ],
-                          const SizedBox(height: 110),
+                          SizedBox(
+                            height: 110 + MediaQuery.paddingOf(context).bottom,
+                          ),
                           ],
                         ),
                       ),
@@ -2677,6 +2680,7 @@ class CccdExtractedDataCard extends StatelessWidget {
                     width: 90,
                     height: 120,
                     fit: BoxFit.cover,
+                    cacheWidth: 270,
                     errorBuilder: (_, __, ___) => Container(
                       width: 90,
                       height: 120,

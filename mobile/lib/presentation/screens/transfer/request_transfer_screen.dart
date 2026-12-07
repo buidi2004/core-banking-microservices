@@ -241,10 +241,16 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -474,7 +480,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                     side: const BorderSide(color: AppColors.borderLight),
                     onPressed: () {
                       HapticFeedback.selectionClick();
-                      setState(() => _amountCtrl.text = amt.toString());
+                      _amountCtrl.text = amt.toString();
                     },
                   );
                 }).toList(),
@@ -569,9 +575,10 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
 
               const SizedBox(height: 20),
 
-              // Router Hub Card
-              GlassCard(
-                quality: GlassQuality.standard,
+              // Router Hub Card (bọc RepaintBoundary)
+              RepaintBoundary(
+                child: GlassCard(
+                  quality: GlassQuality.standard,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -620,6 +627,7 @@ class _RequestTransferScreenState extends State<RequestTransferScreen> {
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
 

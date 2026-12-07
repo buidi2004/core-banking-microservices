@@ -12,6 +12,7 @@ import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasou
 import 'package:sen_hong_bank/data/datasources/remote/bill_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_skeleton.dart';
 
 import '../../widgets/glass_back_button.dart';
 
@@ -25,7 +26,7 @@ class BillPaymentScreen extends StatefulWidget {
 class _BillPaymentScreenState extends State<BillPaymentScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  int _selectedTabIdx = 0;
+  final ValueNotifier<int> _selectedTabNotifier = ValueNotifier<int>(0);
   bool _autoDebitEnabled = true;
   bool _isLoading = false;
 
@@ -149,6 +150,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
 
   @override
   void dispose() {
+    _selectedTabNotifier.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -269,47 +271,57 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: _loadBillData,
           color: tokens.brandPrimary,
-          child: SingleChildScrollView(
+          child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. Promo Cashback Minimalist Banner
-                _buildCashbackBanner(tokens),
-                const SizedBox(height: 22),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  110 + MediaQuery.paddingOf(context).bottom,
+                ),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    // 1. Promo Cashback Minimalist Banner
+                    SliverToBoxAdapter(child: _buildCashbackBanner(tokens)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 22)),
 
-                // 2. Saved Bill Templates with 1-Tap Pay
-                _buildSavedBillsSection(tokens),
-                const SizedBox(height: 22),
+                    // 2. Saved Bill Templates with 1-Tap Pay
+                    ..._buildSavedBillsSlivers(tokens),
+                    const SliverToBoxAdapter(child: SizedBox(height: 22)),
 
-                // 3. Auto-Debit Switch Card
-                _buildAutoDebitCard(tokens),
-                const SizedBox(height: 24),
+                    // 3. Auto-Debit Switch Card
+                    SliverToBoxAdapter(child: _buildAutoDebitCard(tokens)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
-                // 4. Categorized Service Grid with 3 Tabs
-                _buildCategoryTabsSection(tokens),
-                const SizedBox(height: 24),
+                    // 4. Categorized Service Grid with 3 Tabs
+                    SliverToBoxAdapter(child: _buildCategoryTabsSection(tokens)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
-                // 5. Monthly Bill Spending Analysis Chart
-                _buildSpendingAnalysisSection(tokens),
-                const SizedBox(height: 22),
+                    // 5. Monthly Bill Spending Analysis Chart
+                    SliverToBoxAdapter(
+                        child: _buildSpendingAnalysisSection(tokens)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 22)),
 
-                // 6. Smart Bill Reminder Calendar
-                _buildBillReminderCalendar(),
-                const SizedBox(height: 22),
+                    // 6. Smart Bill Reminder Calendar
+                    SliverToBoxAdapter(child: _buildBillReminderCalendar()),
+                    const SliverToBoxAdapter(child: SizedBox(height: 22)),
 
-                // 7. Recent Paid Bills Log
-                _buildRecentPaidBillsLog(tokens),
-                const SizedBox(height: 20),
+                    // 7. Recent Paid Bills Log
+                    ..._buildRecentPaidBillsSlivers(tokens),
+                    const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
-                // 8. Zero-Fee Commitment Footer
-                _buildZeroFeeNotice(),
-              ],
-            ),
+                    // 8. Zero-Fee Commitment Footer
+                    SliverToBoxAdapter(child: _buildZeroFeeNotice()),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -375,42 +387,42 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildSavedBillsSection(SenThemeTokens tokens) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Danh bạ hóa đơn của tôi',
-                style: TextStyle(
-                  color: Color(0xFF111827),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 17,
-                  letterSpacing: -0.3,
+  List<Widget> _buildSavedBillsSlivers(SenThemeTokens tokens) {
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Danh bạ hóa đơn của tôi',
+                  style: TextStyle(
+                    color: Color(0xFF111827),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    letterSpacing: -0.3,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${_savedBills.length} mẫu đã lưu',
-              style: const TextStyle(
-                color: AppColors.textSecondaryLight,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
+              const SizedBox(width: 8),
+              Text(
+                '${_savedBills.length} mẫu đã lưu',
+                style: const TextStyle(
+                  color: AppColors.textSecondaryLight,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _savedBills.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 4),
-          itemBuilder: (context, idx) {
-            final bill = _savedBills[idx];
+      ),
+      SliverList.separated(
+        itemCount: _savedBills.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 4),
+        itemBuilder: (context, idx) {
+          final bill = _savedBills[idx];
             return Material(
               color: Colors.transparent,
               child: InkWell(
@@ -509,9 +521,8 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
             );
           },
         ),
-      ],
-    );
-  }
+      ];
+    }
 
   Widget _buildAutoDebitCard(SenThemeTokens tokens) {
     return Container(
@@ -602,7 +613,7 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
             controller: _tabController,
             onTap: (idx) {
               HapticFeedback.selectionClick();
-              setState(() => _selectedTabIdx = idx);
+              _selectedTabNotifier.value = idx;
             },
             indicator: BoxDecoration(
               color: tokens.chipSelectedBg,
@@ -635,15 +646,18 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
           ),
         ),
         const SizedBox(height: 14),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: KeyedSubtree(
-            key: ValueKey<int>(_selectedTabIdx),
-            child: _selectedTabIdx == 0
-                ? _buildCategoryGrid(_essentialCategories)
-                : (_selectedTabIdx == 1
-                    ? _buildCategoryGrid(_financeCategories)
-                    : _buildCategoryGrid(_publicCategories)),
+        ValueListenableBuilder<int>(
+          valueListenable: _selectedTabNotifier,
+          builder: (context, selectedTabIdx, _) => AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: KeyedSubtree(
+              key: ValueKey<int>(selectedTabIdx),
+              child: selectedTabIdx == 0
+                  ? _buildCategoryGrid(_essentialCategories)
+                  : (selectedTabIdx == 1
+                      ? _buildCategoryGrid(_financeCategories)
+                      : _buildCategoryGrid(_publicCategories)),
+            ),
           ),
         ),
       ],
@@ -651,90 +665,105 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
   }
 
   Widget _buildCategoryGrid(List<Map<String, dynamic>> items) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.6,
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final cat = items[index];
-        return Material(
-          color: Colors.white,
+    Widget buildTile(Map<String, dynamic> cat) {
+      return Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            if (cat['label'] == 'Nạp ĐT') {
+              context.push('/bills/phone-recharge');
+            } else {
+              context.push('/bills/input?service=${cat['label']}');
+            }
+          },
           borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              if (cat['label'] == 'Nạp ĐT') {
-                context.push('/bills/phone-recharge');
-              } else {
-                context.push('/bills/input?service=${cat['label']}');
-              }
-            },
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: Colors.black.withOpacity(0.06),
-                  width: 0.5,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    cat['icon'] as IconData,
-                    size: 22,
-                    color: const Color(0xFF616161),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          cat['label'] as String,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF1F2937),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13.5,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          cat['ncc'] as String,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w400,
-                            color: AppColors.textSecondaryLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    LucideIcons.chevronRight,
-                    size: 14,
-                    color: Color(0xFF9E9E9E),
-                  ),
-                ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.black.withOpacity(0.06),
+                width: 0.5,
               ),
             ),
+            child: Row(
+              children: [
+                Icon(
+                  cat['icon'] as IconData,
+                  size: 22,
+                  color: const Color(0xFF616161),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        cat['label'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF1F2937),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        cat['ncc'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.textSecondaryLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  LucideIcons.chevronRight,
+                  size: 14,
+                  color: Color(0xFF9E9E9E),
+                ),
+              ],
+            ),
           ),
-        );
-      },
-    );
+        ),
+      );
+    }
+
+    final rows = <Widget>[];
+    for (int i = 0; i < items.length; i += 2) {
+      if (i > 0) rows.add(const SizedBox(height: 10));
+      rows.add(
+        Row(
+          children: [
+            Expanded(
+              child: AspectRatio(
+                aspectRatio: 1.6,
+                child: buildTile(items[i]),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: i + 1 < items.length
+                  ? AspectRatio(
+                      aspectRatio: 1.6,
+                      child: buildTile(items[i + 1]),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(children: rows);
   }
 
   Widget _buildSpendingAnalysisSection(SenThemeTokens tokens) {
@@ -936,32 +965,30 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
     );
   }
 
-  Widget _buildRecentPaidBillsLog(SenThemeTokens tokens) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Hóa đơn đã thanh toán gần đây',
-          style: TextStyle(
-            color: Color(0xFF111827),
-            fontWeight: FontWeight.w700,
-            fontSize: 17,
-            letterSpacing: -0.3,
+  List<Widget> _buildRecentPaidBillsSlivers(SenThemeTokens tokens) {
+    return [
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: Text(
+            'Hóa đơn đã thanh toán gần đây',
+            style: TextStyle(
+              color: Color(0xFF111827),
+              fontWeight: FontWeight.w700,
+              fontSize: 17,
+              letterSpacing: -0.3,
+            ),
           ),
         ),
-        const SizedBox(height: 10),
-        if (_isLoading)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Center(
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: tokens.brandPrimary,
-              ),
-            ),
-          )
-        else if (_recentPaidBills.isEmpty)
-          Container(
+      ),
+      if (_isLoading)
+        const SenSliverListSkeleton(
+          itemCount: 3,
+          padding: EdgeInsets.symmetric(vertical: 4),
+        )
+      else if (_recentPaidBills.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -974,12 +1001,17 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
             child: const Center(
               child: Text(
                 'Chưa có lịch sử thanh toán hóa đơn trong tháng này.',
-                style: TextStyle(color: AppColors.textSecondaryLight, fontSize: 12.5),
+                style: TextStyle(
+                    color: AppColors.textSecondaryLight, fontSize: 12.5),
               ),
             ),
-          )
-        else
-          ..._recentPaidBills.map((item) {
+          ),
+        )
+      else
+        SliverList.builder(
+          itemCount: _recentPaidBills.length,
+          itemBuilder: (context, idx) {
+            final item = _recentPaidBills[idx];
             return Material(
               color: Colors.transparent,
               child: Padding(
@@ -1045,9 +1077,9 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                 ),
               ),
             );
-          }),
-      ],
-    );
+          },
+        ),
+    ];
   }
 
   Widget _buildZeroFeeNotice() {

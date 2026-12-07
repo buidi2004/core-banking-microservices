@@ -44,20 +44,32 @@ class EnterAmountScreen extends StatefulWidget {
   State<EnterAmountScreen> createState() => _EnterAmountScreenState();
 }
 
+class _WalletQuotaSnapshot {
+  final double balance;
+  final double dailyLimit;
+  final double usedLimitToday;
+  final bool isLoading;
+
+  const _WalletQuotaSnapshot({
+    this.balance = 0.0,
+    this.dailyLimit = 50000000.0,
+    this.usedLimitToday = 0.0,
+    this.isLoading = true,
+  });
+
+  double get remainingLimit => (dailyLimit - usedLimitToday).clamp(0.0, dailyLimit);
+}
+
 class _EnterAmountScreenState extends State<EnterAmountScreen> {
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
   final TextEditingController _aliasController = TextEditingController();
 
-  double _balance = 0.0;
-  bool _isLoadingBalance = true;
-  int _selectedCardIdx = 0;
-  bool _saveBeneficiary = false;
-
-  // Hạn mức mặc định 50.000.000đ — luôn được ghi đè bằng dailyLimit thật
-  // của ví ngay sau khi tải số dư.
-  double _dailyLimit = 50000000;
-  double _usedLimitToday = 0;
+  late final ValueNotifier<double> _amountNotifier;
+  final ValueNotifier<_WalletQuotaSnapshot> _walletNotifier =
+      ValueNotifier<_WalletQuotaSnapshot>(const _WalletQuotaSnapshot());
+  final ValueNotifier<int> _selectedCardIdxNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<bool> _saveBeneficiaryNotifier = ValueNotifier<bool>(false);
 
   final List<_GreetingCardOption> _greetingCards = const [
     _GreetingCardOption(
@@ -103,31 +115,54 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     _noteController = TextEditingController(
       text: widget.initialNote ?? 'Chuyen tien',
     );
+    _amountNotifier =
+        ValueNotifier<double>(_parseAmount(_amountController.text));
+    _amountController.addListener(_syncAmountFromController);
     _loadBalance();
+  }
+
+  void _syncAmountFromController() {
+    final parsed = _parseAmount(_amountController.text);
+    if (_amountNotifier.value != parsed) {
+      _amountNotifier.value = parsed;
+    }
   }
 
   Future<void> _loadBalance() async {
     try {
       final wallet = await WalletRemoteDataSource().getMyWallet();
       if (mounted) {
-        setState(() {
-          // Số dư khả dụng gồm hạn mức thấu chi (tính năng 4.1): balance + overdraftLimit
-          _balance = wallet.availableBalance;
-          _dailyLimit = wallet.dailyLimit > 0 ? wallet.dailyLimit : 50000000.0;
-          _usedLimitToday = wallet.dailySpent;
-          _isLoadingBalance = false;
-        });
+        // Số dư khả dụng gồm hạn mức thấu chi (tính năng 4.1): balance + overdraftLimit
+        _walletNotifier.value = _WalletQuotaSnapshot(
+          balance: wallet.availableBalance,
+          dailyLimit: wallet.dailyLimit > 0 ? wallet.dailyLimit : 50000000.0,
+          usedLimitToday: wallet.dailySpent,
+          isLoading: false,
+        );
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoadingBalance = false);
+      if (mounted) {
+        final cur = _walletNotifier.value;
+        _walletNotifier.value = _WalletQuotaSnapshot(
+          balance: cur.balance,
+          dailyLimit: cur.dailyLimit,
+          usedLimitToday: cur.usedLimitToday,
+          isLoading: false,
+        );
+      }
     }
   }
 
   @override
   void dispose() {
+    _amountController.removeListener(_syncAmountFromController);
     _amountController.dispose();
     _noteController.dispose();
     _aliasController.dispose();
+    _amountNotifier.dispose();
+    _walletNotifier.dispose();
+    _selectedCardIdxNotifier.dispose();
+    _saveBeneficiaryNotifier.dispose();
     super.dispose();
   }
 
@@ -140,27 +175,18 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     HapticFeedback.selectionClick();
     final current = _parseAmount(_amountController.text);
     final total = current + add;
-    setState(() {
-      _amountController.text = total.toStringAsFixed(0);
-    });
+    _amountController.text = total.toStringAsFixed(0);
   }
 
   void _selectCard(int idx) {
     HapticFeedback.selectionClick();
-    setState(() {
-      _selectedCardIdx = idx;
-      _noteController.text = _greetingCards[idx].defaultNote;
-    });
+    _selectedCardIdxNotifier.value = idx;
+    _noteController.text = _greetingCards[idx].defaultNote;
   }
 
   @override
   Widget build(BuildContext context) {
-    final amountVal = _parseAmount(_amountController.text);
-    final remainingLimit =
-        (_dailyLimit - _usedLimitToday).clamp(0.0, _dailyLimit);
-    final isExceededBalance = !_isLoadingBalance && amountVal > _balance;
-    final isExceededLimit = amountVal > remainingLimit;
-
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -169,14 +195,8 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         backgroundColor: Colors.transparent,
         flexibleSpace: const AppBarSeamFade(),
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-          child: _buildSubmitButton(amountVal, remainingLimit),
-        ),
-      ),
       body: SafeArea(
+        bottom: false,
         child: GestureDetector(
           onTap: () => FocusScope.of(context).unfocus(),
           behavior: HitTestBehavior.opaque,
@@ -185,35 +205,52 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
               parent: AlwaysScrollableScrollPhysics(),
             ),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+            padding: EdgeInsets.fromLTRB(20, 10, 20, 32 + bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Recipient Badge Card
-                _buildRecipientCard(),
+                // 1. Recipient Badge Card (tĩnh, bọc RepaintBoundary)
+                RepaintBoundary(child: _buildRecipientCard()),
                 const SizedBox(height: 18),
 
-                // 2. Amount Input Card
-                _buildAmountInputCard(amountVal),
-                if (isExceededBalance) ...[
-                  const SizedBox(height: 12),
-                  InlineWarningBanner(
-                    title: 'Số dư khả dụng không đủ',
-                    message:
-                        'Số tiền chuyển (${CurrencyFormatter.formatVND(amountVal)}) vượt quá số dư ví hiện có (${CurrencyFormatter.formatVND(_balance)}).',
-                    type: AlertType.error,
-                    actionLabel: 'Nạp tiền',
-                    onAction: () => context.push('/deposit'),
-                  ),
-                ] else if (isExceededLimit) ...[
-                  const SizedBox(height: 12),
-                  InlineWarningBanner(
-                    title: 'Vượt hạn mức trong ngày',
-                    message:
-                        'Hạn mức giao dịch còn lại hôm nay là ${CurrencyFormatter.formatVND(remainingLimit)}. Vui lòng điều chỉnh số tiền.',
-                    type: AlertType.warning,
-                  ),
-                ],
+                // 2. Amount Input Card (TextField tĩnh, chi tiết bên dưới nghe ValueNotifier)
+                RepaintBoundary(child: _buildAmountInputCard()),
+                ListenableBuilder(
+                  listenable:
+                      Listenable.merge([_amountNotifier, _walletNotifier]),
+                  builder: (context, _) {
+                    final amountVal = _amountNotifier.value;
+                    final w = _walletNotifier.value;
+                    final remainingLimit = w.remainingLimit;
+                    final isExceededBalance = !w.isLoading && amountVal > w.balance;
+                    final isExceededLimit = amountVal > remainingLimit;
+                    if (isExceededBalance) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: InlineWarningBanner(
+                          title: 'Số dư khả dụng không đủ',
+                          message:
+                              'Số tiền chuyển (${CurrencyFormatter.formatVND(amountVal)}) vượt quá số dư ví hiện có (${CurrencyFormatter.formatVND(w.balance)}).',
+                          type: AlertType.error,
+                          actionLabel: 'Nạp tiền',
+                          onAction: () => context.push('/deposit'),
+                        ),
+                      );
+                    }
+                    if (isExceededLimit) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: InlineWarningBanner(
+                          title: 'Vượt hạn mức trong ngày',
+                          message:
+                              'Hạn mức giao dịch còn lại hôm nay là ${CurrencyFormatter.formatVND(remainingLimit)}. Vui lòng điều chỉnh số tiền.',
+                          type: AlertType.warning,
+                        ),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                ),
                 const SizedBox(height: 16),
 
                 // 3. Quick Amount Chips
@@ -221,16 +258,32 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                 const SizedBox(height: 22),
 
                 // 4. Greeting Card Theme Selector
-                _buildGreetingCardsSection(),
+                RepaintBoundary(child: _buildGreetingCardsSection()),
                 const SizedBox(height: 22),
 
                 // 5. Daily Limit Progress Card
-                _buildDailyLimitCard(remainingLimit),
+                RepaintBoundary(
+                  child: ValueListenableBuilder<_WalletQuotaSnapshot>(
+                    valueListenable: _walletNotifier,
+                    builder: (context, w, _) => _buildDailyLimitCard(w),
+                  ),
+                ),
                 const SizedBox(height: 22),
 
                 // 6. Note & Save Beneficiary Section
                 _buildNoteAndBeneficiarySection(),
-                const SizedBox(height: 20),
+                const SizedBox(height: 22),
+
+                // 7. Primary Submit CTA
+                ListenableBuilder(
+                  listenable:
+                      Listenable.merge([_amountNotifier, _walletNotifier]),
+                  builder: (context, _) => _buildSubmitButton(
+                    _amountNotifier.value,
+                    _walletNotifier.value,
+                  ),
+                ),
+                const SizedBox(height: 18),
 
                 // Guarantee & Security Notice
                 _buildSecurityGuaranteeNotice(),
@@ -333,8 +386,39 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     );
   }
 
-  Widget _buildAmountInputCard(double amountVal) {
+  Widget _buildAmountInputCard() {
     final tokens = SenThemeTokens.of(context);
+    final amountTextField = IntrinsicWidth(
+      child: TextField(
+        controller: _amountController,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+        ],
+        autofocus: true,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 34,
+          fontWeight: FontWeight.w900,
+          color: AppColors.textPrimaryLight,
+          fontFeatures: [
+            FontFeature.tabularFigures(),
+          ],
+        ),
+        decoration: const InputDecoration(
+          hintText: '0',
+          hintStyle: TextStyle(color: AppColors.textMutedLight),
+          suffixText: ' đ',
+          suffixStyle: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondaryLight,
+          ),
+          border: InputBorder.none,
+        ),
+      ),
+    );
+
     return GlassCard(
       quality: GlassQuality.standard,
       child: Padding(
@@ -354,185 +438,171 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IntrinsicWidth(
-                      child: TextField(
-                        controller: _amountController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        autofocus: true,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.textPrimaryLight,
-                          fontFeatures: [
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: '0',
-                          hintStyle: TextStyle(color: AppColors.textMutedLight),
-                          suffixText: ' đ',
-                          suffixStyle: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondaryLight,
+                    RepaintBoundary(child: amountTextField),
+                    ValueListenableBuilder<double>(
+                      valueListenable: _amountNotifier,
+                      builder: (context, amountVal, _) {
+                        if (amountVal <= 0) return const SizedBox.shrink();
+                        return GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _amountController.clear();
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(left: 6),
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              LucideIcons.x,
+                              size: 13,
+                              color: AppColors.textSecondaryLight,
+                            ),
                           ),
-                          border: InputBorder.none,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
+                        );
+                      },
                     ),
-                    if (amountVal > 0)
-                      GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _amountController.clear());
-                        },
-                        child: Container(
-                          margin: const EdgeInsets.only(left: 6),
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            LucideIcons.x,
-                            size: 13,
-                            color: AppColors.textSecondaryLight,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),
-              if (amountVal > 0) ...[
-                const SizedBox(height: 4),
-                Text(
-                  CurrencyFormatter.formatVND(amountVal),
-                  style: TextStyle(
-                    color: tokens.brandPrimaryText,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(amountVal)} đồng',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontStyle: FontStyle.italic,
-                      color: AppColors.textSecondaryLight,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-              if (amountVal >= 10000000) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: tokens.buttonSecondaryBg,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: tokens.brandPrimary.withValues(alpha: 0.30),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
+              ListenableBuilder(
+                listenable: Listenable.merge([_amountNotifier, _walletNotifier]),
+                builder: (context, _) {
+                  final amountVal = _amountNotifier.value;
+                  final w = _walletNotifier.value;
+                  return Column(
                     children: [
-                      Icon(
-                        LucideIcons.shieldCheck,
-                        color: tokens.brandPrimaryText,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text(
-                          'Theo QĐ 2345/QĐ-NHNN: Giao dịch từ 10.000.000 đ yêu cầu xác thực khuôn mặt sinh trắc học FaceID.',
+                      if (amountVal > 0) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          CurrencyFormatter.formatVND(amountVal),
                           style: TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textPrimaryLight,
-                            fontWeight: FontWeight.w600,
-                            height: 1.3,
+                            color: tokens.brandPrimaryText,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    _isLoadingBalance
-                        ? 'Đang tải số dư...'
-                        : 'Số dư khả dụng: ${CurrencyFormatter.formatVND(_balance)}',
-                    style: const TextStyle(
-                      color: AppColors.textSecondaryLight,
-                      fontSize: 12,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (amountVal > _balance && !_isLoadingBalance) ...[
-                    const SizedBox(width: 6),
-                    InkWell(
-                      onTap: () => context.push('/deposit'),
-                      child: Text(
-                        'Nạp thêm',
-                        style: TextStyle(
-                          color: tokens.brandPrimaryText,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(amountVal)} đồng',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontStyle: FontStyle.italic,
+                              color: AppColors.textSecondaryLight,
+                              fontSize: 12,
+                            ),
+                          ),
                         ),
+                      ],
+                      if (amountVal >= 10000000) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: tokens.buttonSecondaryBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.brandPrimary.withValues(alpha: 0.30),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                LucideIcons.shieldCheck,
+                                color: tokens.brandPrimaryText,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'Theo QĐ 2345/QĐ-NHNN: Giao dịch từ 10.000.000 đ yêu cầu xác thực khuôn mặt sinh trắc học FaceID.',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textPrimaryLight,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            w.isLoading
+                                ? 'Đang tải số dư...'
+                                : 'Số dư khả dụng: ${CurrencyFormatter.formatVND(w.balance)}',
+                            style: const TextStyle(
+                              color: AppColors.textSecondaryLight,
+                              fontSize: 12,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          if (amountVal > w.balance && !w.isLoading) ...[
+                            const SizedBox(width: 6),
+                            InkWell(
+                              onTap: () => context.push('/deposit'),
+                              child: Text(
+                                'Nạp thêm',
+                                style: TextStyle(
+                                  color: tokens.brandPrimaryText,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ],
-                ],
+                      if (amountVal > w.balance && !w.isLoading) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.errorBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.errorBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                LucideIcons.alertTriangle,
+                                color: AppColors.errorText,
+                                size: 14,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Số tiền vượt quá số dư (${CurrencyFormatter.formatVND(w.balance)})',
+                                  style: const TextStyle(
+                                    color: AppColors.errorText,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
-              if (amountVal > _balance && !_isLoadingBalance) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.errorBg,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.errorBorder),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        LucideIcons.alertTriangle,
-                        color: AppColors.errorText,
-                        size: 14,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          'Số tiền vượt quá số dư (${CurrencyFormatter.formatVND(_balance)})',
-                          style: const TextStyle(
-                            color: AppColors.errorText,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -541,27 +611,28 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
   }
 
   Widget _buildQuickAmountChips() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _buildQuickChip('+50.000', () => _addAmount(50000)),
-        _buildQuickChip('+100.000', () => _addAmount(100000)),
-        _buildQuickChip('+500.000', () => _addAmount(500000)),
-        _buildQuickChip('+1.000.000', () => _addAmount(1000000)),
-        _buildQuickChip('+2.000.000', () => _addAmount(2000000)),
-        if (_balance > 0)
-          _buildQuickChip(
-            'Tất cả số dư',
-            () {
-              HapticFeedback.selectionClick();
-              setState(
-                () => _amountController.text = _balance.toStringAsFixed(0),
-              );
-            },
-            isPrimaryAction: true,
-          ),
-      ],
+    return ValueListenableBuilder<_WalletQuotaSnapshot>(
+      valueListenable: _walletNotifier,
+      builder: (context, w, _) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _buildQuickChip('+50.000', () => _addAmount(50000)),
+          _buildQuickChip('+100.000', () => _addAmount(100000)),
+          _buildQuickChip('+500.000', () => _addAmount(500000)),
+          _buildQuickChip('+1.000.000', () => _addAmount(1000000)),
+          _buildQuickChip('+2.000.000', () => _addAmount(2000000)),
+          if (w.balance > 0)
+            _buildQuickChip(
+              'Tất cả số dư',
+              () {
+                HapticFeedback.selectionClick();
+                _amountController.text = w.balance.toStringAsFixed(0);
+              },
+              isPrimaryAction: true,
+            ),
+        ],
+      ),
     );
   }
 
@@ -598,93 +669,103 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
           style: TextStyle(color: AppColors.textSecondaryLight, fontSize: 11.5),
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 88,
-          child: ListView.builder(
+        ValueListenableBuilder<int>(
+          valueListenable: _selectedCardIdxNotifier,
+          builder: (context, selectedCardIdx, _) => SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
-            itemCount: _greetingCards.length,
-            itemBuilder: (context, idx) {
-              final card = _greetingCards[idx];
-              final isSelected = _selectedCardIdx == idx;
-              return GestureDetector(
-                onTap: () => _selectCard(idx),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  width: 104,
-                  margin: const EdgeInsets.only(right: 10),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? tokens.buttonSecondaryBg
-                        : Colors.white.withValues(alpha: 0.78),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isSelected
-                          ? tokens.brandPrimaryDark
-                          : Colors.black.withValues(alpha: 0.08),
-                      width: isSelected ? 1.4 : 0.8,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: List.generate(_greetingCards.length, (idx) {
+                  final card = _greetingCards[idx];
+                  final isSelected = selectedCardIdx == idx;
+                  return GestureDetector(
+                    onTap: () => _selectCard(idx),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      width: 104,
+                      margin: EdgeInsets.only(
+                          right: idx == _greetingCards.length - 1 ? 0 : 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? tokens.buttonSecondaryBg
+                            : Colors.white.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
                           color: isSelected
-                              ? tokens.brandPrimaryText.withValues(alpha: 0.10)
-                              : AppColors.surfaceLight,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isSelected
-                                ? tokens.brandPrimary.withValues(alpha: 0.35)
-                                : Colors.black.withValues(alpha: 0.06),
-                            width: 0.6,
+                              ? tokens.brandPrimaryDark
+                              : Colors.black.withValues(alpha: 0.08),
+                          width: isSelected ? 1.4 : 0.8,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? tokens.brandPrimaryText
+                                      .withValues(alpha: 0.10)
+                                  : AppColors.surfaceLight,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSelected
+                                    ? tokens.brandPrimary
+                                        .withValues(alpha: 0.35)
+                                    : Colors.black.withValues(alpha: 0.06),
+                                width: 0.6,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              card.icon,
+                              color: isSelected
+                                  ? tokens.brandPrimaryText
+                                  : AppColors.textSecondaryLight,
+                              size: 17,
+                            ),
                           ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          card.icon,
-                          color: isSelected
-                              ? tokens.brandPrimaryText
-                              : AppColors.textSecondaryLight,
-                          size: 17,
-                        ),
+                          const SizedBox(height: 7),
+                          Text(
+                            card.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? tokens.brandPrimaryText
+                                  : AppColors.textPrimaryLight,
+                              fontSize: 11.5,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 7),
-                      Text(
-                        card.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isSelected
-                              ? tokens.brandPrimaryText
-                              : AppColors.textPrimaryLight,
-                          fontSize: 11.5,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+                    ),
+                  );
+                }),
+              ),
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildDailyLimitCard(double remainingLimit) {
+  Widget _buildDailyLimitCard(_WalletQuotaSnapshot w) {
     final tokens = SenThemeTokens.of(context);
-    final progress = (_usedLimitToday / _dailyLimit).clamp(0.0, 1.0);
+    final progress = (w.usedLimitToday / w.dailyLimit).clamp(0.0, 1.0);
     final barColor =
         progress >= 0.9 ? AppColors.warning : tokens.brandPrimary;
+    final remainingLimit = w.remainingLimit;
 
     return GlassCard(
       quality: GlassQuality.standard,
@@ -746,7 +827,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    'Đã dùng: ${CurrencyFormatter.formatVND(_usedLimitToday)}',
+                    'Đã dùng: ${CurrencyFormatter.formatVND(w.usedLimitToday)}',
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.textSecondaryLight,
@@ -816,84 +897,90 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Save Beneficiary Switch
-        GlassCard(
-          quality: GlassQuality.standard,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        // Save Beneficiary Switch (cô lập rebuild khi bật/tắt công tắc)
+        RepaintBoundary(
+          child: GlassCard(
+            quality: GlassQuality.standard,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _saveBeneficiaryNotifier,
+                builder: (context, saveBeneficiary, _) => Column(
                   children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Icon(
-                            LucideIcons.bookmark,
-                            color: SenThemeTokens.of(context).brandPrimaryText,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Lưu vào Danh bạ Thụ hưởng',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: AppColors.textPrimaryLight,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(
+                                LucideIcons.bookmark,
+                                color:
+                                    SenThemeTokens.of(context).brandPrimaryText,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Lưu vào Danh bạ Thụ hưởng',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: AppColors.textPrimaryLight,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Giúp chuyển nhanh 1-chạm cho các lần sau',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: AppColors.textSecondaryLight,
+                                          fontSize: 11),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  'Giúp chuyển nhanh 1-chạm cho các lần sau',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      color: AppColors.textSecondaryLight,
-                                      fontSize: 11),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
+                        const SizedBox(width: 8),
+                        CupertinoSwitch(
+                          value: saveBeneficiary,
+                          activeTrackColor:
+                              SenThemeTokens.of(context).brandPrimaryDark,
+                          onChanged: (v) => _saveBeneficiaryNotifier.value = v,
+                        ),
+                      ],
+                    ),
+                    if (saveBeneficiary) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _aliasController,
+                        style: const TextStyle(
+                            color: AppColors.textPrimaryLight, fontSize: 12.5),
+                        decoration: InputDecoration(
+                          hintText:
+                              'Nhập biệt danh gợi nhớ (ví dụ: Bạn Thân, Chủ Trọ...)',
+                          hintStyle: const TextStyle(
+                              color: AppColors.textMutedLight, fontSize: 12),
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.55),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(
+                                color: Colors.black.withValues(alpha: 0.12)),
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    CupertinoSwitch(
-                      value: _saveBeneficiary,
-                      activeTrackColor:
-                          SenThemeTokens.of(context).brandPrimaryDark,
-                      onChanged: (v) => setState(() => _saveBeneficiary = v),
-                    ),
+                    ],
                   ],
                 ),
-                if (_saveBeneficiary) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _aliasController,
-                    style: const TextStyle(
-                        color: AppColors.textPrimaryLight, fontSize: 12.5),
-                    decoration: InputDecoration(
-                      hintText:
-                          'Nhập biệt danh gợi nhớ (ví dụ: Bạn Thân, Chủ Trọ...)',
-                      hintStyle: const TextStyle(
-                          color: AppColors.textMutedLight, fontSize: 12),
-                      filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.55),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(
-                            color: Colors.black.withValues(alpha: 0.12)),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -901,10 +988,11 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
     );
   }
 
-  Widget _buildSubmitButton(double amountVal, double remainingLimit) {
-    final isExceededBalance = !_isLoadingBalance && amountVal > _balance;
+  Widget _buildSubmitButton(double amountVal, _WalletQuotaSnapshot w) {
+    final remainingLimit = w.remainingLimit;
+    final isExceededBalance = !w.isLoading && amountVal > w.balance;
     final isExceededLimit = amountVal > remainingLimit;
-    final isEnabled = !_isLoadingBalance &&
+    final isEnabled = !w.isLoading &&
         amountVal > 0 &&
         !isExceededBalance &&
         !isExceededLimit;
@@ -914,19 +1002,15 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
       width: double.infinity,
       height: 52,
       child: DecoratedBox(
-        decoration: isEnabled
-            ? tokens.primaryButtonDecoration()
-            : BoxDecoration(
-                color: AppColors.cardBorderLight,
-                borderRadius: BorderRadius.circular(16),
-              ),
+        decoration: tokens.primaryButtonDecoration(enabled: isEnabled),
         child: ElevatedButton(
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
             shadowColor: Colors.transparent,
-            foregroundColor: isEnabled
-                ? tokens.primaryButtonForeground()
-                : AppColors.textMutedLight,
+            foregroundColor: tokens.primaryButtonForeground(enabled: isEnabled),
+            disabledForegroundColor:
+                tokens.primaryButtonForeground(enabled: false),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -943,7 +1027,8 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                       'phoneNumber': widget.phoneNumber!,
                     if (widget.walletId != null) 'walletId': widget.walletId!,
                     // Đồng bộ lựa chọn lưu danh bạ + biệt danh sang màn xác nhận
-                    'saveBeneficiary': _saveBeneficiary ? 'true' : 'false',
+                    'saveBeneficiary':
+                        _saveBeneficiaryNotifier.value ? 'true' : 'false',
                     if (_aliasController.text.trim().isNotEmpty)
                       'alias': _aliasController.text.trim(),
                   };
@@ -953,7 +1038,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                 }
               : () {
                   HapticFeedback.vibrate();
-                  if (_isLoadingBalance) {
+                  if (w.isLoading) {
                     AppAlerts.showWarning(
                       context,
                       'Đang kiểm tra số dư ví. Vui lòng đợi trong giây lát.',
@@ -962,7 +1047,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   } else if (isExceededBalance) {
                     AppAlerts.showError(
                       context,
-                      'Số tiền chuyển vượt quá số dư khả dụng (${CurrencyFormatter.formatVND(_balance)}). Vui lòng nạp thêm tiền.',
+                      'Số tiền chuyển vượt quá số dư khả dụng (${CurrencyFormatter.formatVND(w.balance)}). Vui lòng nạp thêm tiền.',
                       title: 'Số dư không đủ',
                       actionLabel: 'Nạp tiền',
                       onAction: () => context.push('/deposit'),
@@ -976,7 +1061,7 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
                   }
                 },
           child: Text(
-            _isLoadingBalance
+            w.isLoading
                 ? 'Đang kiểm tra số dư ví...'
                 : isExceededBalance
                     ? 'Số tiền vượt số dư khả dụng ví'

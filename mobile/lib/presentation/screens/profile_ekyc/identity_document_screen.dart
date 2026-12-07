@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ekyc_sdk/ekyc_sdk.dart';
@@ -8,6 +8,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/core/utils/background_decoder.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 
@@ -15,6 +16,7 @@ import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class IdentityDocumentScreen extends StatefulWidget {
   const IdentityDocumentScreen({super.key});
@@ -211,10 +213,8 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
 
       Uint8List? localPhoto;
       if (savedPhotoB64 != null && savedPhotoB64.isNotEmpty) {
-        try {
-          final cleanB64 = savedPhotoB64.replaceAll(RegExp(r'\s+'), '');
-          localPhoto = base64Decode(cleanB64);
-        } catch (_) {}
+        final decoded = await BackgroundDecoder.decodeBase64(savedPhotoB64);
+        localPhoto = decoded?.bytes;
       }
 
       var localMrzLines = const <String>[];
@@ -287,15 +287,15 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
       if (_chipPhotoBytes == null &&
           serverPhotoB64 != null &&
           serverPhotoB64.isNotEmpty) {
-        try {
-          final cleanB64 = serverPhotoB64.replaceAll(RegExp(r'\s+'), '');
-          serverPhoto = base64Decode(cleanB64);
+        final decoded = await BackgroundDecoder.decodeBase64(serverPhotoB64);
+        if (decoded != null) {
+          serverPhoto = decoded.bytes;
           await AppSecureStorage.safeWrite(
             storage,
             key: AppConstants.keyChipPhotoBase64,
-            value: cleanB64,
+            value: decoded.cleanB64,
           );
-        } catch (_) {}
+        }
       }
 
       if (mounted) {
@@ -479,10 +479,12 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: _loading
-            ? Center(
-                child: CircularProgressIndicator(
-                    color: SenThemeTokens.of(context).brandPrimary))
+            ? const SenDetailPageSkeleton(
+                showAvatarHeader: false,
+                sectionCount: 3,
+              )
             : _error != null
                 ? Center(
                     child: Text(_error!,
@@ -491,7 +493,12 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 110),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      10,
+                      20,
+                      110 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -875,6 +882,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                 Image.memory(
                                   _chipPhotoBytes!,
                                   fit: BoxFit.cover,
+                                  cacheWidth: 240,
                                   errorBuilder: (_, __, ___) =>
                                       _buildDefaultPhotoPlaceholder(),
                                 )

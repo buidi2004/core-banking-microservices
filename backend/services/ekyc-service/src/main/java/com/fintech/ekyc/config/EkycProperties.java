@@ -20,6 +20,10 @@ public class EkycProperties {
     private double faceMatchThreshold = 0.42;
     private double manualReviewThreshold = 0.40;
     private double autoApproveThreshold = 0.52;
+    private double transactionFaceMatchThreshold = 0.42;
+    private double dedupSimilarityThreshold = 0.68;
+    private int maxGalleryTemplatesPerUser = 5;
+    private String templateEncryptionKey = "";
     private double livenessThreshold = 0.60;
     private String identityServiceUrl = "http://localhost:8081";
     private long aiGrpcTimeoutMs = 4000;
@@ -97,6 +101,9 @@ public class EkycProperties {
             private boolean rejectExternalOrVirtual = true;
             private boolean rejectEmulator = false;
             private int minTimestampSamples = 2;
+            private boolean playIntegrityStrict = false;
+            private String androidPackageName = "";
+            private String playIntegrityDecodeEndpoint = "";
         }
     }
 }

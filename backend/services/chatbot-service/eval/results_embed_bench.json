@@ -1,0 +1,13 @@
+[
+  {
+    "model": "intfloat/multilingual-e5-small",
+    "dim": 384,
+    "questions": 44,
+    "recall_at_k": 0.553,
+    "hit_rate_at_k": 0.7045,
+    "mrr": 0.5417,
+    "load_seconds": 8.92,
+    "corpus_encode_seconds": 163.11,
+    "avg_query_embed_ms": 10.02
+  }
+]

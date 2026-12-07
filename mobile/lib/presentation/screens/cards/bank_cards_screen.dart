@@ -13,6 +13,7 @@ import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_dataso
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_skeleton.dart';
 import '../../widgets/glass_back_button.dart';
 
 class BankCardsScreen extends StatefulWidget {
@@ -488,14 +489,19 @@ class _BankCardsScreenState extends State<BankCardsScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: _isLoading
-            ? Center(
-                child: CircularProgressIndicator(color: tokens.brandPrimary))
+            ? const SenCardsSkeleton(cardCount: 3)
             : RefreshIndicator(
                 onRefresh: _initData,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    16,
+                    20,
+                    32 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   children: [
                     Text('Tài khoản ngân hàng liên kết',
                         style: AppTypography.titleLarge(

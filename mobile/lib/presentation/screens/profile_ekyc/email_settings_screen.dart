@@ -227,10 +227,16 @@ class _EmailSettingsScreenState extends State<EmailSettingsScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             // Email Input & Verification Status
             Text('Địa chỉ email nhận thông báo',

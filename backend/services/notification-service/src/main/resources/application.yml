@@ -6,7 +6,7 @@ server:
   port: 8085
   tomcat:
     threads:
-      min-spare: 2
+      min-spare: 8
       max: 32
     accept-count: 50
 

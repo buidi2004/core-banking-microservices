@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +7,7 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sticky_bottom_dock.dart';
 import '../../widgets/glass_back_button.dart';
 
 class TermsOfServiceScreen extends StatefulWidget {
@@ -187,15 +186,21 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
           ),
         ],
       ),
+      extendBody: widget.isRegistrationGate,
       bottomNavigationBar:
           widget.isRegistrationGate ? _buildStickyBottomBar() : null,
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
           padding: EdgeInsets.fromLTRB(
-              20, 12, 20, widget.isRegistrationGate ? 32 : 110),
+              20,
+              12,
+              20,
+              (widget.isRegistrationGate ? 104 : 32) +
+                  MediaQuery.paddingOf(context).bottom),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -643,61 +648,45 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
     // Tối ưu: bỏ gate "cuộn xuống cuối để mở khóa" + progress %.
     // Nút luôn sẵn sàng — chỉ cần người dùng tích ô xác nhận phía trên
     // (_proceedToRegister tự nhắc nếu chưa tích).
-    return RepaintBoundary(
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: EdgeInsets.fromLTRB(
-                20, 12, 20, MediaQuery.paddingOf(context).bottom + 12),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.88),
-              border: Border(
-                top: BorderSide(
-                  color: Colors.black.withOpacity(0.08),
-                  width: 0.5,
-                ),
-              ),
+    return StickyBottomDock(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      backgroundAlpha: 0.88,
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: ElevatedButton.icon(
+          onPressed: _proceedToRegister,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _isAgreed
+                ? SenThemeTokens.of(context).resolvedElevatedBg
+                : AppColors.surfaceLight,
+            foregroundColor: _isAgreed
+                ? SenThemeTokens.of(context).resolvedElevatedFg
+                : AppColors.textSecondaryLight,
+            elevation: 0,
+            side: _isAgreed
+                ? BorderSide.none
+                : BorderSide(
+                    color: Colors.black.withOpacity(0.1),
+                    width: 0.8,
+                  ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton.icon(
-                onPressed: _proceedToRegister,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _isAgreed
-                      ? SenThemeTokens.of(context).resolvedElevatedBg
-                      : AppColors.surfaceLight,
-                  foregroundColor: _isAgreed
-                      ? SenThemeTokens.of(context).resolvedElevatedFg
-                      : AppColors.textSecondaryLight,
-                  elevation: 0,
-                  side: _isAgreed
-                      ? BorderSide.none
-                      : BorderSide(
-                          color: Colors.black.withOpacity(0.1),
-                          width: 0.8,
-                        ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: Icon(
-                  _isAgreed
-                      ? CupertinoIcons.checkmark_seal_fill
-                      : CupertinoIcons.checkmark_circle,
-                  size: 18,
-                ),
-                label: Text(
-                  _isAgreed
-                      ? 'Chấp Nhận Điều Khoản & Mở Tài Khoản'
-                      : 'Vui lòng đánh dấu đồng ý ở trên',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5,
-                  ),
-                ),
-              ),
+          ),
+          icon: Icon(
+            _isAgreed
+                ? CupertinoIcons.checkmark_seal_fill
+                : CupertinoIcons.checkmark_circle,
+            size: 18,
+          ),
+          label: Text(
+            _isAgreed
+                ? 'Chấp Nhận Điều Khoản & Mở Tài Khoản'
+                : 'Vui lòng đánh dấu đồng ý ở trên',
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
             ),
           ),
         ),

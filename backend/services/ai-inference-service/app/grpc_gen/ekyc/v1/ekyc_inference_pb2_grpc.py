@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from ekyc.v1 import ekyc_inference_pb2 as ekyc_dot_v1_dot_ekyc__inference__pb2
+from . import ekyc_inference_pb2 as ekyc_dot_v1_dot_ekyc__inference__pb2
 
 GRPC_GENERATED_VERSION = '1.81.2'
 GRPC_VERSION = grpc.__version__

@@ -286,592 +286,665 @@ class _PhoneRechargeScreenState extends State<PhoneRechargeScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
+        bottom: false,
+        child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Segmented Tab: Nạp trực tiếp / Mua mã thẻ / Gói Data
-              Row(
-                children: [
-                  _buildTabButton(idx: 0, label: 'Nạp trực tiếp', tokens: tokens),
-                  const SizedBox(width: 8),
-                  _buildTabButton(idx: 1, label: 'Mua mã thẻ', tokens: tokens),
-                  const SizedBox(width: 8),
-                  _buildTabButton(idx: 2, label: 'Gói cước Data', tokens: tokens),
-                ],
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                32 + MediaQuery.paddingOf(context).bottom,
               ),
-              const SizedBox(height: 20),
-
-              if (_mode != 1) ...[
-                Text('Số điện thoại nạp',
-                    style: AppTypography.titleMedium(
-                        color: AppColors.textPrimaryLight)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  style: const TextStyle(
-                      color: AppColors.textPrimaryLight,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold),
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    prefixIcon: Icon(CupertinoIcons.phone_fill,
-                        color: tokens.brandPrimaryText),
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (_phoneCtrl.text.isNotEmpty)
-                          IconButton(
-                            icon: const Icon(CupertinoIcons.clear_circled_solid,
-                                color: AppColors.textMutedLight, size: 18),
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _phoneCtrl.clear());
-                            },
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Icon(
-                              CupertinoIcons.person_crop_circle_fill_badge_plus,
-                              color: tokens.brandPrimaryText),
-                        ),
-                      ],
-                    ),
-                    hintText: 'Nhập số điện thoại cần nạp',
-                    hintStyle: const TextStyle(color: AppColors.textMutedLight),
-                    filled: true,
-                    fillColor: Colors.white.withOpacity(0.9),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide:
-                            const BorderSide(color: AppColors.borderLight)),
-                    enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide:
-                            const BorderSide(color: AppColors.borderLight)),
-                  ),
-                ),
-                if (_phoneCtrl.text.isNotEmpty &&
-                    _phoneCtrl.text.replaceAll(RegExp(r'\D'), '').length <
-                        10) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(CupertinoIcons.info_circle_fill,
-                          color: AppColors.warningText, size: 14),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Số điện thoại cần 10 số (hiện có ${_phoneCtrl.text.replaceAll(RegExp(r'\D'), '').length}/10)',
-                        style: const TextStyle(
-                            color: AppColors.warningText,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 12),
-
-                // Quick Contacts Chips
-                Text('Danh bạ nạp gần đây',
-                    style: AppTypography.bodySmall(
-                        color: AppColors.textSecondaryLight)),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: _recentContacts.map((c) {
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ActionChip(
-                          avatar: CircleAvatar(
-                            backgroundColor:
-                                tokens.brandPrimary.withValues(alpha: 0.15),
-                            child: Text(
-                              (c['name'] as String).substring(0, 1),
-                              style: TextStyle(
-                                  color: tokens.brandPrimaryText,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          label: Text('${c['name']} (${c['phone']})'),
-                          backgroundColor: Colors.white.withOpacity(0.85),
-                          labelStyle: const TextStyle(
-                              color: AppColors.textPrimaryLight,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600),
-                          side: const BorderSide(color: AppColors.borderLight),
-                          onPressed: () {
-                            setState(() {
-                              _phoneCtrl.text = c['phone'] as String;
-                              final tIdx =
-                                  _telcos.indexOf(c['telco'] as String);
-                              if (tIdx != -1) _selectedTelcoIdx = tIdx;
-                            });
-                          },
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
-
-              Text('Chọn nhà mạng',
-                  style: AppTypography.titleMedium(
-                      color: AppColors.textPrimaryLight)),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: List.generate(_telcos.length, (idx) {
-                    final t = _telcos[idx];
-                    final isSelected = _selectedTelcoIdx == idx;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: InkWell(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _selectedTelcoIdx = idx);
-                        },
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? tokens.chipSelectedBg
-                                : Colors.white.withValues(alpha: 0.9),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: isSelected
-                                  ? tokens.chipSelectedBorder
-                                  : AppColors.borderLight,
-                              width: isSelected ? 1.5 : 1,
-                            ),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: tokens.buttonShadow
-                                          .withValues(alpha: 0.25),
-                                      blurRadius: 8,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Text(
-                            t,
-                            style: TextStyle(
-                              color: isSelected
-                                  ? tokens.chipSelectedFg
-                                  : AppColors.textPrimaryLight,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              if (_mode != 2) ...[
-                Text('Chọn mệnh giá',
-                    style: AppTypography.titleMedium(
-                        color: AppColors.textPrimaryLight)),
-                const SizedBox(height: 12),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 1.4,
-                  ),
-                  itemCount: _amounts.length,
-                  itemBuilder: (context, idx) {
-                    final amt = _amounts[idx];
-                    final isSelected = _selectedAmountIdx == idx;
-                    return InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedAmountIdx = idx);
-                      },
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? tokens.brandPrimary.withValues(alpha: 0.12)
-                              : Colors.white.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isSelected
-                                ? tokens.brandPrimaryDark
-                                : AppColors.borderLight,
-                            width: isSelected ? 1.8 : 1,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        // Segmented Tab: Nạp trực tiếp / Mua mã thẻ / Gói Data
+                        Row(
                           children: [
-                            Text(
-                              CurrencyFormatter.formatVND(amt),
-                              style: TextStyle(
-                                color: isSelected
-                                    ? tokens.brandPrimaryText
-                                    : AppColors.textPrimaryLight,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              'Chiết khấu 3%',
-                              style: TextStyle(
-                                  color: AppColors.successTextLight,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600),
-                            ),
+                            _buildTabButton(
+                                idx: 0, label: 'Nạp trực tiếp', tokens: tokens),
+                            const SizedBox(width: 8),
+                            _buildTabButton(
+                                idx: 1, label: 'Mua mã thẻ', tokens: tokens),
+                            const SizedBox(width: 8),
+                            _buildTabButton(
+                                idx: 2, label: 'Gói cước Data', tokens: tokens),
                           ],
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ] else ...[
-                Text('Chọn gói cước Data tốc độ cao',
-                    style: AppTypography.titleMedium(
-                        color: AppColors.textPrimaryLight)),
-                const SizedBox(height: 12),
-                ...List.generate(_dataPackages.length, (idx) {
-                  final pkg = _dataPackages[idx];
-                  final isSelected = _selectedDataPkgIdx == idx;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedDataPkgIdx = idx);
-                      },
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? tokens.brandPrimary.withValues(alpha: 0.10)
-                              : Colors.white.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isSelected
-                                ? tokens.brandPrimaryDark
-                                : AppColors.borderLight,
-                            width: isSelected ? 1.8 : 1,
+                        const SizedBox(height: 20),
+
+                        if (_mode != 1) ...[
+                          Text('Số điện thoại nạp',
+                              style: AppTypography.titleMedium(
+                                  color: AppColors.textPrimaryLight)),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _phoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            style: const TextStyle(
+                                color: AppColors.textPrimaryLight,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold),
+                            decoration: InputDecoration(
+                              prefixIcon: Icon(CupertinoIcons.phone_fill,
+                                  color: tokens.brandPrimaryText),
+                              suffixIconConstraints: const BoxConstraints(
+                                minWidth: 0,
+                                minHeight: 0,
+                              ),
+                              suffixIcon: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _phoneCtrl,
+                                    builder: (_, val, __) => val.text.isNotEmpty
+                                        ? IconButton(
+                                            icon: const Icon(
+                                                CupertinoIcons
+                                                    .clear_circled_solid,
+                                                color: AppColors.textMutedLight,
+                                                size: 18),
+                                            onPressed: () {
+                                              HapticFeedback.selectionClick();
+                                              _phoneCtrl.clear();
+                                            },
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 12),
+                                    child: Icon(
+                                        CupertinoIcons
+                                            .person_crop_circle_fill_badge_plus,
+                                        color: tokens.brandPrimaryText),
+                                  ),
+                                ],
+                              ),
+                              hintText: 'Nhập số điện thoại cần nạp',
+                              hintStyle: const TextStyle(
+                                  color: AppColors.textMutedLight),
+                              filled: true,
+                              fillColor: Colors.white.withOpacity(0.9),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: const BorderSide(
+                                      color: AppColors.borderLight)),
+                              enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: const BorderSide(
+                                      color: AppColors.borderLight)),
+                            ),
+                          ),
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _phoneCtrl,
+                            builder: (_, val, __) {
+                              final clean =
+                                  val.text.replaceAll(RegExp(r'\D'), '');
+                              if (val.text.isEmpty || clean.length >= 10) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Row(
+                                  children: [
+                                    const Icon(CupertinoIcons.info_circle_fill,
+                                        color: AppColors.warningText, size: 14),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'Số điện thoại cần 10 số (hiện có ${clean.length}/10)',
+                                        style: const TextStyle(
+                                            color: AppColors.warningText,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w500),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 12),
+
+                          // Quick Contacts Chips
+                          Text('Danh bạ nạp gần đây',
+                              style: AppTypography.bodySmall(
+                                  color: AppColors.textSecondaryLight)),
+                          const SizedBox(height: 8),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: _recentContacts.map((c) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ActionChip(
+                                    avatar: CircleAvatar(
+                                      backgroundColor: tokens.brandPrimary
+                                          .withValues(alpha: 0.15),
+                                      child: Text(
+                                        (c['name'] as String).substring(0, 1),
+                                        style: TextStyle(
+                                            color: tokens.brandPrimaryText,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                    label: Text('${c['name']} (${c['phone']})'),
+                                    backgroundColor:
+                                        Colors.white.withOpacity(0.85),
+                                    labelStyle: const TextStyle(
+                                        color: AppColors.textPrimaryLight,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600),
+                                    side: const BorderSide(
+                                        color: AppColors.borderLight),
+                                    onPressed: () {
+                                      setState(() {
+                                        _phoneCtrl.text = c['phone'] as String;
+                                        final tIdx = _telcos
+                                            .indexOf(c['telco'] as String);
+                                        if (tIdx != -1) _selectedTelcoIdx = tIdx;
+                                      });
+                                    },
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+
+                        Text('Chọn nhà mạng',
+                            style: AppTypography.titleMedium(
+                                color: AppColors.textPrimaryLight)),
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: List.generate(_telcos.length, (idx) {
+                              final t = _telcos[idx];
+                              final isSelected = _selectedTelcoIdx == idx;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: InkWell(
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _selectedTelcoIdx = idx);
+                                  },
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? tokens.chipSelectedBg
+                                          : Colors.white.withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? tokens.chipSelectedBorder
+                                            : AppColors.borderLight,
+                                        width: isSelected ? 1.5 : 1,
+                                      ),
+                                      boxShadow: isSelected
+                                          ? [
+                                              BoxShadow(
+                                                color: tokens.buttonShadow
+                                                    .withValues(alpha: 0.25),
+                                                blurRadius: 8,
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: Text(
+                                      t,
+                                      style: TextStyle(
+                                        color: isSelected
+                                            ? tokens.chipSelectedFg
+                                            : AppColors.textPrimaryLight,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
+                        const SizedBox(height: 24),
+                        Text(
+                            _mode != 2
+                                ? 'Chọn mệnh giá'
+                                : 'Chọn gói cước Data tốc độ cao',
+                            style: AppTypography.titleMedium(
+                                color: AppColors.textPrimaryLight)),
+                        const SizedBox(height: 12),
+                      ],
+                    ),
+                  ),
+                  if (_mode != 2)
+                    SliverGrid.builder(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 1.4,
+                      ),
+                      itemCount: _amounts.length,
+                      itemBuilder: (context, idx) {
+                        final amt = _amounts[idx];
+                        final isSelected = _selectedAmountIdx == idx;
+                        return InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selectedAmountIdx = idx);
+                          },
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? tokens.brandPrimary.withValues(alpha: 0.12)
+                                  : Colors.white.withValues(alpha: 0.9),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
                                 color: isSelected
-                                    ? tokens.chipSelectedBg
-                                    : AppColors.surfaceLight,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                pkg['code'] as String,
-                                style: TextStyle(
-                                  color: isSelected
-                                      ? tokens.chipSelectedFg
-                                      : tokens.brandPrimaryText,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
+                                    ? tokens.brandPrimaryDark
+                                    : AppColors.borderLight,
+                                width: isSelected ? 1.8 : 1,
                               ),
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  CurrencyFormatter.formatVND(amt),
+                                  style: TextStyle(
+                                    color: isSelected
+                                        ? tokens.brandPrimaryText
+                                        : AppColors.textPrimaryLight,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Chiết khấu 3%',
+                                  style: TextStyle(
+                                      color: AppColors.successTextLight,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  else
+                    SliverList.builder(
+                      itemCount: _dataPackages.length,
+                      itemBuilder: (context, idx) {
+                        final pkg = _dataPackages[idx];
+                        final isSelected = _selectedDataPkgIdx == idx;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: InkWell(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _selectedDataPkgIdx = idx);
+                            },
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? tokens.brandPrimary.withValues(alpha: 0.10)
+                                    : Colors.white.withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? tokens.brandPrimaryDark
+                                      : AppColors.borderLight,
+                                  width: isSelected ? 1.8 : 1,
+                                ),
+                              ),
+                              child: Row(
                                 children: [
-                                  Text(pkg['name'] as String,
-                                      style: AppTypography.titleSmall(
-                                              color: AppColors.textPrimaryLight)
-                                          .copyWith(
-                                              fontWeight: FontWeight.bold)),
-                                  const SizedBox(height: 2),
-                                  Text(pkg['desc'] as String,
-                                      style: AppTypography.bodySmall(
-                                              color:
-                                                  AppColors.textSecondaryLight)
-                                          .copyWith(fontSize: 11)),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? tokens.chipSelectedBg
+                                          : AppColors.surfaceLight,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      pkg['code'] as String,
+                                      style: TextStyle(
+                                        color: isSelected
+                                            ? tokens.chipSelectedFg
+                                            : tokens.brandPrimaryText,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(pkg['name'] as String,
+                                            style: AppTypography.titleSmall(
+                                                    color: AppColors
+                                                        .textPrimaryLight)
+                                                .copyWith(
+                                                    fontWeight:
+                                                        FontWeight.bold)),
+                                        const SizedBox(height: 2),
+                                        Text(pkg['desc'] as String,
+                                            style: AppTypography.bodySmall(
+                                                    color: AppColors
+                                                        .textSecondaryLight)
+                                                .copyWith(fontSize: 11)),
+                                      ],
+                                    ),
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        CurrencyFormatter.formatVND(
+                                            pkg['price'] as double),
+                                        style: AppTypography.titleMedium(
+                                                color:
+                                                    AppColors.successTextLight)
+                                            .copyWith(
+                                                fontWeight: FontWeight.bold),
+                                      ),
+                                      Text(pkg['duration'] as String,
+                                          style: const TextStyle(
+                                              color: AppColors.textMutedLight,
+                                              fontSize: 11)),
+                                    ],
+                                  ),
                                 ],
                               ),
                             ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  CurrencyFormatter.formatVND(
-                                      pkg['price'] as double),
-                                  style: AppTypography.titleMedium(
-                                          color: AppColors.successTextLight)
-                                      .copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                Text(pkg['duration'] as String,
-                                    style: const TextStyle(
-                                        color: AppColors.textMutedLight,
-                                        fontSize: 11)),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                }),
-              ],
-
-              const SizedBox(height: 24),
-
-              // Summary Box
-              GlassCard(
-                quality: GlassQuality.standard,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 24),
+                        // Summary Box
+                        GlassCard(
+                          quality: GlassQuality.standard,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Giá thanh toán (Đã trừ 3%):',
-                                    style: AppTypography.bodySmall(
-                                        color: AppColors.textSecondaryLight)),
-                                const SizedBox(height: 2),
-                                FittedBox(
-                                  alignment: Alignment.centerLeft,
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    CurrencyFormatter.formatVND(_finalAmount),
-                                    style: AppTypography.titleLarge(
-                                            color: AppColors.successTextLight)
-                                        .copyWith(fontWeight: FontWeight.bold),
-                                  ),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text('Giá thanh toán (Đã trừ 3%):',
+                                              style: AppTypography.bodySmall(
+                                                  color: AppColors
+                                                      .textSecondaryLight)),
+                                          const SizedBox(height: 2),
+                                          FittedBox(
+                                            alignment: Alignment.centerLeft,
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              CurrencyFormatter.formatVND(
+                                                  _finalAmount),
+                                              style: AppTypography.titleLarge(
+                                                      color: AppColors
+                                                          .successTextLight)
+                                                  .copyWith(
+                                                      fontWeight:
+                                                          FontWeight.bold),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: tokens.buttonSecondaryBg,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        'Tiết kiệm ${CurrencyFormatter.formatVND(_selectedAmount * _discountRate)}',
+                                        style: TextStyle(
+                                            color: tokens.buttonSecondaryFg,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                                if (CurrencyFormatter.toVietnameseWords(
+                                        _finalAmount)
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(_finalAmount)} đồng',
+                                    style: AppTypography.bodySmall(
+                                            color: tokens.brandPrimaryText)
+                                        .copyWith(
+                                      fontStyle: FontStyle.italic,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: tokens.buttonSecondaryBg,
-                              borderRadius: BorderRadius.circular(10),
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: tokens.resolvedElevatedBg,
+                              foregroundColor: tokens.resolvedElevatedFg,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16)),
                             ),
-                            child: Text(
-                              'Tiết kiệm ${CurrencyFormatter.formatVND(_selectedAmount * _discountRate)}',
-                              style: TextStyle(
-                                  color: tokens.buttonSecondaryFg,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (CurrencyFormatter.toVietnameseWords(_finalAmount)
-                          .isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Bằng chữ: ${CurrencyFormatter.toVietnameseWords(_finalAmount)} đồng',
-                          style: AppTypography.bodySmall(
-                                  color: tokens.brandPrimaryText)
-                              .copyWith(
-                            fontStyle: FontStyle.italic,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 11,
+                            onPressed: _isSubmitting ? null : _handlePay,
+                            child: _isSubmitting
+                                ? SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                        color: tokens.resolvedElevatedFg,
+                                        strokeWidth: 2))
+                                : Text(_mode == 0
+                                    ? 'Nạp tiền ngay'
+                                    : (_mode == 1
+                                        ? 'Mua mã thẻ cào'
+                                        : 'Đăng ký gói Data ngay')),
                           ),
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: tokens.resolvedElevatedBg,
-                    foregroundColor: tokens.resolvedElevatedFg,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
-                  ),
-                  onPressed: _isSubmitting ? null : _handlePay,
-                  child: _isSubmitting
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              color: tokens.resolvedElevatedFg, strokeWidth: 2))
-                      : Text(_mode == 0
-                          ? 'Nạp tiền ngay'
-                          : (_mode == 1
-                              ? 'Mua mã thẻ cào'
-                              : 'Đăng ký gói Data ngay')),
-                ),
-              ),
-              const SizedBox(height: 28),
-
-              // Promotion Banner
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      tokens.balanceCardColors[0],
-                      tokens.balanceCardColors[1],
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                        color: tokens.buttonShadow.withValues(alpha: 0.25),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3)),
-                  ],
-                ),
-                child: const Row(
-                  children: [
-                    Icon(CupertinoIcons.gift_fill,
-                        color: Colors.white, size: 28),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('HOÀN TIỀN 3% - KHÔNG GIỚI HẠN',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13)),
-                          SizedBox(height: 2),
-                          Text(
-                              'Áp dụng tự động cho mọi lần nạp tiền và gói data trên app Sen Hồng.',
-                              style: TextStyle(
-                                  color: Colors.white70, fontSize: 11)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Recent Recharges History
-              Text('Lịch sử nạp tiền gần nhất',
-                  style: AppTypography.titleLarge(
-                      color: AppColors.textPrimaryLight)),
-              const SizedBox(height: 12),
-
-              if (_recentRecharges.isEmpty)
-                GlassCard(
-                  quality: GlassQuality.standard,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 24, horizontal: 16),
-                    child: Center(
-                      child: Text(
-                        'Chưa có giao dịch nạp tiền gần đây',
-                        style: AppTypography.bodyMedium(
-                            color: AppColors.textSecondaryLight),
-                      ),
-                    ),
-                  ),
-                )
-              else
-                ..._recentRecharges.map((r) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: GlassCard(
-                      quality: GlassQuality.standard,
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: tokens.brandPrimary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                  CupertinoIcons.device_phone_portrait,
-                                  color: tokens.brandPrimaryText,
-                                  size: 20),
+                        const SizedBox(height: 28),
+                        // Promotion Banner
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                tokens.balanceCardColors[0],
+                                tokens.balanceCardColors[1],
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: tokens.buttonShadow
+                                      .withValues(alpha: 0.25),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3)),
+                            ],
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(CupertinoIcons.gift_fill,
+                                  color: Colors.white, size: 28),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('HOÀN TIỀN 3% - KHÔNG GIỚI HẠN',
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13)),
+                                    SizedBox(height: 2),
+                                    Text(
+                                        'Áp dụng tự động cho mọi lần nạp tiền và gói data trên app Sen Hồng.',
+                                        style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Text('Lịch sử nạp tiền gần nhất',
+                            style: AppTypography.titleLarge(
+                                color: AppColors.textPrimaryLight)),
+                        const SizedBox(height: 12),
+                      ],
+                    ),
+                  ),
+                  if (_recentRecharges.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: GlassCard(
+                          quality: GlassQuality.standard,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 24, horizontal: 16),
+                            child: Center(
+                              child: Text(
+                                'Chưa có giao dịch nạp tiền gần đây',
+                                style: AppTypography.bodyMedium(
+                                    color: AppColors.textSecondaryLight),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverList.builder(
+                      itemCount: _recentRecharges.length,
+                      itemBuilder: (context, idx) {
+                        final r = _recentRecharges[idx];
+                        return Padding(
+                          padding: EdgeInsets.only(
+                              bottom: idx == _recentRecharges.length - 1
+                                  ? 20
+                                  : 10),
+                          child: GlassCard(
+                            quality: GlassQuality.standard,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
                                 children: [
-                                  Text('${r['telco']} - ${r['phone']}',
-                                      style: AppTypography.titleSmall(
-                                              color: AppColors.textPrimaryLight)
-                                          .copyWith(fontSize: 13)),
-                                  const SizedBox(height: 2),
-                                  Text('${r['date']}',
-                                      style: AppTypography.bodySmall(
-                                              color:
-                                                  AppColors.textSecondaryLight)
-                                          .copyWith(fontSize: 11)),
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: tokens.brandPrimary
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(
+                                        CupertinoIcons.device_phone_portrait,
+                                        color: tokens.brandPrimaryText,
+                                        size: 20),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text('${r['telco']} - ${r['phone']}',
+                                            style: AppTypography.titleSmall(
+                                                    color: AppColors
+                                                        .textPrimaryLight)
+                                                .copyWith(fontSize: 13)),
+                                        const SizedBox(height: 2),
+                                        Text('${r['date']}',
+                                            style: AppTypography.bodySmall(
+                                                    color: AppColors
+                                                        .textSecondaryLight)
+                                                .copyWith(fontSize: 11)),
+                                      ],
+                                    ),
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                          CurrencyFormatter.formatVND(
+                                              r['amount'] as double),
+                                          style: AppTypography.titleSmall(
+                                                  color: AppColors
+                                                      .textPrimaryLight)
+                                              .copyWith(
+                                                  fontWeight: FontWeight.bold)),
+                                      Text(r['status'] as String,
+                                          style: const TextStyle(
+                                              color: AppColors.successTextLight,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold)),
+                                    ],
+                                  ),
                                 ],
                               ),
                             ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                    CurrencyFormatter.formatVND(
-                                        r['amount'] as double),
-                                    style: AppTypography.titleSmall(
-                                            color: AppColors.textPrimaryLight)
-                                        .copyWith(fontWeight: FontWeight.bold)),
-                                Text(r['status'] as String,
-                                    style: const TextStyle(
-                                        color: AppColors.successTextLight,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                }),
-
-              const SizedBox(height: 20),
-            ],
-          ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

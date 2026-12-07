@@ -19,14 +19,14 @@ if str(SERVICE_ROOT) not in sys.path:
 from app import rate_config  # noqa: E402
 
 DATA_DIR = SERVICE_ROOT / "data"
-SAVINGS_FILE = DATA_DIR / "lai_suat_tiet_kiem.md"
+SAVINGS_FILE = DATA_DIR / "05_tiet_kiem_online_core_savings.md"
 LOAN_FILE = DATA_DIR / "04_vay_tieu_dung_quick_loan.md"
 
 
 class TestRateConfigSSOT(unittest.TestCase):
     """rate_config.py PHẢI khớp với biểu lãi suất trong file kiến thức RAG."""
 
-    @unittest.skipUnless(SAVINGS_FILE.exists(), "Thiếu data/lai_suat_tiet_kiem.md")
+    @unittest.skipUnless(SAVINGS_FILE.exists(), "Thiếu data/05_tiet_kiem_online_core_savings.md")
     def test_savings_rates_match_knowledge_file(self):
         content = SAVINGS_FILE.read_text(encoding="utf-8")
         # Dạng 1: "- Kỳ hạn 12 tháng: 5.6%/năm."
@@ -52,7 +52,7 @@ class TestRateConfigSSOT(unittest.TestCase):
                 f"{rate_config.SAVINGS_RATES[term]}%/năm. Hãy cập nhật app/rate_config.py hoặc file .md."
             )
 
-    @unittest.skipUnless(SAVINGS_FILE.exists(), "Thiếu data/lai_suat_tiet_kiem.md")
+    @unittest.skipUnless(SAVINGS_FILE.exists(), "Thiếu data/05_tiet_kiem_online_core_savings.md")
     def test_casa_rate_matches_knowledge_file(self):
         content = SAVINGS_FILE.read_text(encoding="utf-8")
         m = re.search(r"không kỳ hạn là\s*([\d.]+)\s*%/năm", content)

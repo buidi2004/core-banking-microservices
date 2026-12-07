@@ -92,6 +92,7 @@ class LearningStore:
 
     def __init__(self, get_conn_fn: Callable[[], Any]):
         self._get_conn = get_conn_fn
+        self._spending_controls_mem: Dict[str, Dict[str, Any]] = {}
 
     def init_schema(self) -> None:
         """Khởi tạo các bảng chat_logs, user_memories, rag_runtime_config, weakness_reports."""
@@ -176,7 +177,19 @@ class LearningStore:
                     ADD COLUMN IF NOT EXISTS approved_by VARCHAR(128),
                     ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ;
                 """)
-            logger.info("LearningStore schema (chat_logs, user_memories, rag_runtime_config, weakness_reports) ready.")
+
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS user_spending_controls (
+                        user_id_hash VARCHAR(64) PRIMARY KEY,
+                        monthly_budget_vnd BIGINT NOT NULL DEFAULT 0,
+                        daily_transfer_warn_vnd BIGINT NOT NULL DEFAULT 0,
+                        category_limits_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                        require_confirm_above_vnd BIGINT NOT NULL DEFAULT 0,
+                        is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    );
+                """)
+            logger.info("LearningStore schema (chat_logs, user_memories, rag_runtime_config, weakness_reports, user_spending_controls) ready.")
         except Exception as e:
             logger.warning("LearningStore init_schema notice: %s", e)
 
@@ -790,3 +803,115 @@ class LearningStore:
         except Exception as e:
             logger.warning("Could not delete semantic_cache %s: %s", cache_id, e)
             return False
+
+    # ------------------------------------------------------------------
+    # Kiểm soát chi tiêu do người dùng giám sát (AI Budget Guardrails)
+    # ------------------------------------------------------------------
+
+    def get_spending_control(self, user_id: str) -> Dict[str, Any]:
+        """Lấy cấu hình ngân sách & ngưỡng cảnh báo chi tiêu của người dùng."""
+        default_ctrl: Dict[str, Any] = {
+            "monthly_budget_vnd": 0,
+            "daily_transfer_warn_vnd": 0,
+            "category_limits": {},
+            "require_confirm_above_vnd": 0,
+            "is_enabled": False,
+            "updated_at": None,
+        }
+        if not user_id:
+            return default_ctrl
+        u_hash = hash_user_id(user_id)
+        try:
+            conn = self._get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT monthly_budget_vnd, daily_transfer_warn_vnd,
+                           category_limits_json, require_confirm_above_vnd,
+                           is_enabled, updated_at::text
+                    FROM user_spending_controls
+                    WHERE user_id_hash = %s;
+                    """,
+                    (u_hash,),
+                )
+                row = cur.fetchone()
+            if not row:
+                return dict(self._spending_controls_mem.get(u_hash, default_ctrl))
+            cats = row[2] if isinstance(row[2], dict) else json.loads(row[2] or "{}")
+            return {
+                "monthly_budget_vnd": int(row[0] or 0),
+                "daily_transfer_warn_vnd": int(row[1] or 0),
+                "category_limits": {str(k): int(v) for k, v in cats.items()},
+                "require_confirm_above_vnd": int(row[3] or 0),
+                "is_enabled": bool(row[4]),
+                "updated_at": row[5],
+            }
+        except Exception as e:
+            logger.warning("Could not read user_spending_controls (%s), using memory fallback.", e)
+            return dict(self._spending_controls_mem.get(u_hash, default_ctrl))
+
+    def upsert_spending_control(
+        self,
+        user_id: str,
+        *,
+        monthly_budget_vnd: Optional[int] = None,
+        daily_transfer_warn_vnd: Optional[int] = None,
+        category_limits: Optional[Dict[str, int]] = None,
+        require_confirm_above_vnd: Optional[int] = None,
+        is_enabled: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """Cập nhật cấu hình giám sát chi tiêu (chỉ áp dụng khi user yêu cầu)."""
+        if not user_id:
+            return {"error": "Chưa đăng nhập"}
+        current = self.get_spending_control(user_id)
+        merged_cats = dict(current.get("category_limits") or {})
+        if category_limits:
+            for k, v in category_limits.items():
+                if v is not None:
+                    merged_cats[str(k)] = max(0, int(v))
+
+        next_monthly = int(monthly_budget_vnd) if monthly_budget_vnd is not None else int(current.get("monthly_budget_vnd", 0))
+        next_daily = int(daily_transfer_warn_vnd) if daily_transfer_warn_vnd is not None else int(current.get("daily_transfer_warn_vnd", 0))
+        next_confirm = int(require_confirm_above_vnd) if require_confirm_above_vnd is not None else int(current.get("require_confirm_above_vnd", 0))
+        next_enabled = bool(is_enabled) if is_enabled is not None else True
+
+        result = {
+            "monthly_budget_vnd": max(0, next_monthly),
+            "daily_transfer_warn_vnd": max(0, next_daily),
+            "category_limits": merged_cats,
+            "require_confirm_above_vnd": max(0, next_confirm),
+            "is_enabled": next_enabled,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        u_hash = hash_user_id(user_id)
+        self._spending_controls_mem[u_hash] = result
+        try:
+            conn = self._get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO user_spending_controls (
+                        user_id_hash, monthly_budget_vnd, daily_transfer_warn_vnd,
+                        category_limits_json, require_confirm_above_vnd, is_enabled, updated_at
+                    )
+                    VALUES (%s, %s, %s, %s::jsonb, %s, %s, NOW())
+                    ON CONFLICT (user_id_hash) DO UPDATE SET
+                        monthly_budget_vnd = EXCLUDED.monthly_budget_vnd,
+                        daily_transfer_warn_vnd = EXCLUDED.daily_transfer_warn_vnd,
+                        category_limits_json = EXCLUDED.category_limits_json,
+                        require_confirm_above_vnd = EXCLUDED.require_confirm_above_vnd,
+                        is_enabled = EXCLUDED.is_enabled,
+                        updated_at = NOW();
+                    """,
+                    (
+                        u_hash,
+                        result["monthly_budget_vnd"],
+                        result["daily_transfer_warn_vnd"],
+                        json.dumps(result["category_limits"], ensure_ascii=False),
+                        result["require_confirm_above_vnd"],
+                        result["is_enabled"],
+                    ),
+                )
+        except Exception as e:
+            logger.warning("Could not persist user_spending_controls (%s), kept in memory.", e)
+        return result

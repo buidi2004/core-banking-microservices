@@ -33,8 +33,9 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
   bool _activated = false;
   bool _smartOtpEnabled = true;
   bool _biometricBindingEnabled = true;
-  String _currentOtpCode = '--- ---';
-  int _secondsRemaining = 30;
+  final ValueNotifier<String> _currentOtpCodeNotifier =
+      ValueNotifier<String>('--- ---');
+  final ValueNotifier<int> _secondsRemainingNotifier = ValueNotifier<int>(30);
   int _serverOffsetMs = 0;
   String _signerName = '';
   String _signerId = '';
@@ -57,6 +58,8 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _currentOtpCodeNotifier.dispose();
+    _secondsRemainingNotifier.dispose();
     super.dispose();
   }
 
@@ -67,16 +70,14 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
       final nowEpochSec =
           (DateTime.now().millisecondsSinceEpoch + _serverOffsetMs) ~/ 1000;
       final rem = 30 - (nowEpochSec % 30);
-      setState(() {
-        _secondsRemaining = rem;
-        if (rem == 30 &&
-            _activated &&
-            _smartOtpEnabled &&
-            !_biometricBindingEnabled &&
-            _currentOtpCode != '--- ---') {
-          _currentOtpCode = '--- ---';
-        }
-      });
+      _secondsRemainingNotifier.value = rem;
+      if (rem == 30 &&
+          _activated &&
+          _smartOtpEnabled &&
+          !_biometricBindingEnabled &&
+          _currentOtpCodeNotifier.value != '--- ---') {
+        _currentOtpCodeNotifier.value = '--- ---';
+      }
       if (rem == 30 && _activated && _smartOtpEnabled && _biometricBindingEnabled) {
         _refreshOtpCode(silent: true);
       }
@@ -163,7 +164,8 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
         _activated = activated;
         _smartOtpEnabled = status['smartOtpEnabled'] == true;
         _biometricBindingEnabled = status['biometricBinding'] == true;
-        _secondsRemaining = (status['remainingSeconds'] as num?)?.toInt() ?? 30;
+        _secondsRemainingNotifier.value =
+            (status['remainingSeconds'] as num?)?.toInt() ?? 30;
         if (activated) {
           _deviceName =
               status['deviceName'] as String? ?? 'Thiết bị đang kích hoạt';
@@ -201,10 +203,10 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
         _serverOffsetMs =
             serverEpochMs - DateTime.now().millisecondsSinceEpoch;
       }
-      setState(() {
-        _currentOtpCode = _formatOtpDisplay(res['otpCode']?.toString() ?? '');
-        _secondsRemaining = (res['remainingSeconds'] as num?)?.toInt() ?? 30;
-      });
+      _currentOtpCodeNotifier.value =
+          _formatOtpDisplay(res['otpCode']?.toString() ?? '');
+      _secondsRemainingNotifier.value =
+          (res['remainingSeconds'] as num?)?.toInt() ?? 30;
     } catch (e) {
       if (!silent && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -800,9 +802,15 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             // Smart OTP Token Card
             GlassCard(
@@ -871,14 +879,17 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                         style: AppTypography.bodySmall(
                             color: AppColors.textSecondaryLight)),
                     const SizedBox(height: 6),
-                    Text(
-                      _currentOtpCode,
-                      style: TextStyle(
-                        color: tokens.brandPrimaryText,
-                        fontSize: 38,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 6,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    ValueListenableBuilder<String>(
+                      valueListenable: _currentOtpCodeNotifier,
+                      builder: (_, otpCode, __) => Text(
+                        otpCode,
+                        style: TextStyle(
+                          color: tokens.brandPrimaryText,
+                          fontSize: 38,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 6,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -890,14 +901,20 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                           Icon(CupertinoIcons.stopwatch,
                               color: tokens.brandPrimaryText, size: 16),
                           const SizedBox(width: 6),
-                          Text('Mã tự động đổi sau ${_secondsRemaining}s',
+                          ValueListenableBuilder<int>(
+                            valueListenable: _secondsRemainingNotifier,
+                            builder: (_, secsRemaining, __) => Text(
+                              'Mã tự động đổi sau ${secsRemaining}s',
                               style: TextStyle(
-                                  color: tokens.brandPrimaryText,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures()
-                                  ])),
+                                color: tokens.brandPrimaryText,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),

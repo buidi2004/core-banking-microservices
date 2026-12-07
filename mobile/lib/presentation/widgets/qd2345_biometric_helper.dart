@@ -80,18 +80,21 @@ class Qd2345BiometricHelper {
             body: SafeArea(
               child: EkycCameraView(
                 title: 'Xác Thực QĐ 2345',
+                ekycSessionId: session.sessionId,
                 challenges: session.challenges.isNotEmpty
                     ? session.challenges
                     : const [LivenessChallenge.blink],
-                onCompletedWithAttestation: (bestFrame, auxFrames,
-                    completedChallenges, cameraAttestation) async {
+                onCompletedWithBundle: (bundle) async {
                   if (closed) return;
-                  final bytes = await bestFrame.readAsBytes();
+                  final bytes = bundle.bestFrameJpegBytes.isNotEmpty
+                      ? bundle.bestFrameJpegBytes
+                      : await XFile(bundle.bestFramePath ?? '').readAsBytes();
                   close({
                     'selfie': bytes,
-                    'auxFrames': auxFrames,
-                    'challenges': completedChallenges,
-                    'cameraAttestation': cameraAttestation,
+                    'auxFrames': bundle.auxFramesJpegBytes,
+                    'burstFrames': bundle.burstFramesJpegBytes,
+                    'challenges': bundle.completedChallenges,
+                    'cameraAttestation': bundle.cameraAttestation,
                   });
                 },
                 onCancel: close,
@@ -110,6 +113,7 @@ class Qd2345BiometricHelper {
       session: session,
       selfieBytes: captureResult['selfie'] as Uint8List,
       auxFrames: captureResult['auxFrames'] as List<Uint8List>?,
+      burstFrames: captureResult['burstFrames'] as List<Uint8List>?,
       challengesCompleted: captureResult['challenges'] as List<String>?,
       cameraAttestation:
           captureResult['cameraAttestation'] as Map<String, dynamic>?,

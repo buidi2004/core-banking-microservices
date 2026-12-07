@@ -56,6 +56,8 @@ Widget buildBannerImage(
       fit: fit,
       alignment: alignment,
       height: height,
+      cacheWidth: cacheWidth,
+      gaplessPlayback: true,
       headers: const {
         'ngrok-skip-browser-warning': 'true',
         'X-Tunnel-Skip-AntiPhishing-Page': 'true',

@@ -4,6 +4,7 @@ import time
 import json
 import hashlib
 import logging
+import concurrent.futures
 from pathlib import Path
 from typing import List, Dict, Any, Tuple, Optional
 import requests
@@ -26,6 +27,7 @@ from app.jev_system_one import (
     JevDecision
 )
 from app.schemas import MessageItem, ChatResponse, IngestResponse, ActionItem
+from app.nlu_analyzer import StructuredNLUAnalyzer, NLUResult
 from app.vietnamese_nlp import (
     normalize_vietnamese_query,
     enrich_smart_quick_replies,
@@ -33,7 +35,9 @@ from app.vietnamese_nlp import (
     detect_query_topic,
     generate_query_variants,
     lexical_matched,
-    lexical_signals
+    lexical_signals,
+    build_fts_text,
+    segment_query_for_fts,
 )
 from app.financial_calculator import (
     generate_comprehensive_financial_analysis,
@@ -113,7 +117,6 @@ DOCUMENT_TITLE_MAP = {
     "41_phan_tich_chi_tieu_sinh_hoat_va_quan_ly_tai_chinh_ca_nhan_pfm.md": "Phân tích chi tiêu sinh hoạt & Quản lý tài chính PFM",
     "42_ca_nhan_hoa_tai_chinh_va_he_thong_nhac_nho_thong_minh.md": "Cá nhân hóa chi tiêu & Hệ thống nhắc nhở thông minh",
     "43_cac_phuong_an_tai_chinh_toan_dien_va_ra_quyet_dinh_thong_minh.md": "Các phương án tài chính toàn diện & Ra quyết định",
-    "44_bieu_phi_han_muc_the_va_giao_dich_chi_tiet.md": "Biểu phí & Hạn mức chi tiết",
     "45_chuong_trinh_senpoint_doi_diem_hang_thanh_vien.md": "Chương trình SenPoint & Hạng thành viên",
     "46_bao_hiem_nhan_tho_suc_khoe_du_lich_lien_ket.md": "Bảo hiểm nhân thọ, sức khỏe & du lịch",
     "47_ngan_hang_so_doanh_nghiep_sme_payroll_viqr_pro.md": "Ngân hàng số Doanh nghiệp SME",
@@ -126,10 +129,7 @@ DOCUMENT_TITLE_MAP = {
     "54_the_mat_the_hong_dong_bang_phat_hanh_lai.md": "Thẻ mất, thẻ hỏng & phát hành lại",
     "55_quy_dinh_nap_rut_tien_mat_cdm_atm_han_muc.md": "Nạp/rút tiền mặt CDM/ATM & Hạn mức",
     "56_tu_dien_thuat_ngu_ngan_hang_cho_nguoi_moi.md": "Từ điển thuật ngữ ngân hàng",
-    "bieu_phi_dich_vu.md": "Biểu phí dịch vụ",
     "huong_dan_the_visa.md": "Hướng dẫn thẻ Visa",
-    "lai_suat_tiet_kiem.md": "Biểu lãi suất tiết kiệm",
-    "quy_dinh_qd2345.md": "Quy định QĐ 2345",
     "tai_khoan_va_ekyc.md": "Tài khoản & eKYC",
 }
 
@@ -142,7 +142,6 @@ FILE_DOMAIN_MAP = {
     "02a_rut_tien_atm_khong_the.md": "TRANSFER",
     "03_thanh_toan_hoa_don_tien_ich.md": "BILLS_TOPUP",
     "04_vay_tieu_dung_quick_loan.md": "LOANS",
-    "04a_vay_tieu_dung_tin_chap_quick_loan.md": "LOANS",
     "05_tiet_kiem_online_core_savings.md": "SAVINGS",
     "06_quan_ly_the_va_tai_khoan.md": "CARDS",
     "07_quy_dinh_sinh_trac_hoc_qd2345.md": "BIOMETRICS",
@@ -195,10 +194,7 @@ FILE_DOMAIN_MAP = {
     "54_the_mat_the_hong_dong_bang_phat_hanh_lai.md": "CARDS",
     "55_quy_dinh_nap_rut_tien_mat_cdm_atm_han_muc.md": "TRANSFER",
     "56_tu_dien_thuat_ngu_ngan_hang_cho_nguoi_moi.md": "GENERAL_ACCOUNT",
-    "bieu_phi_dich_vu.md": "PHI_HAN_MUC",
     "huong_dan_the_visa.md": "CARDS",
-    "lai_suat_tiet_kiem.md": "SAVINGS",
-    "quy_dinh_qd2345.md": "BIOMETRICS",
     "tai_khoan_va_ekyc.md": "ACCOUNT_OPENING_DOCS",
 }
 
@@ -262,10 +258,13 @@ class AdvancedRAGEngine:
         # Lexicon tần suất tín hiệu lexical của corpus (token/bigram → tỉ lệ parent chứa),
         # xây lazy lần đầu query và xây lại sau mỗi lần ingest (CRAG grading).
         self._signal_freq: Optional[Dict[str, float]] = None
+        self._last_llm_claims: List[Dict[str, Any]] = []
+        self._domain_docs_cache: Dict[str, Tuple[str, List[str]]] = {}
 
         self.learning_store = LearningStore(self._get_db_connection)
         self._init_db_schema()
         self._init_llm_clients()
+        self.nlu_analyzer = StructuredNLUAnalyzer()
         self.banking_agent = BankingReActAgent(self)
         self.guided_flow = GuidedFlowHandler(self)
 
@@ -289,7 +288,11 @@ class AdvancedRAGEngine:
             except Exception:
                 pass
             self._conn = psycopg.connect(self.db_url, autocommit=True)
-            register_vector(self._conn)
+            try:
+                register_vector(self._conn)
+            except Exception:
+                # Database mới chưa chạy CREATE EXTENSION vector sẽ được register sau trong _init_db_schema
+                pass
         return self._conn
 
     def _init_db_schema(self):
@@ -299,6 +302,8 @@ class AdvancedRAGEngine:
             with conn.cursor() as cur:
                 cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
                 cur.execute("CREATE EXTENSION IF NOT EXISTS unaccent;")
+            register_vector(conn)
+            with conn.cursor() as cur:
                 cur.execute("""
                     CREATE OR REPLACE FUNCTION immutable_unaccent(text) RETURNS text AS $$
                         SELECT public.unaccent('public.unaccent', $1);
@@ -316,17 +321,35 @@ class AdvancedRAGEngine:
                     );
                 """)
 
-                # Bảng 2: Lưu các đoạn con (Child Chunks) gắn vector và Full-Text tsvector song ngữ dấu/không dấu
+                # Bảng 2: Lưu các đoạn con (Child Chunks) gắn vector và Full-Text tsvector song ngữ dấu/không dấu + từ ghép
                 cur.execute("""
                     CREATE TABLE IF NOT EXISTS knowledge_chunks (
                         id SERIAL PRIMARY KEY,
                         parent_id INT REFERENCES parent_documents(id) ON DELETE CASCADE,
                         source_file VARCHAR(255) NOT NULL,
                         chunk_content TEXT NOT NULL,
+                        fts_text TEXT DEFAULT '',
                         embedding vector(384),
-                        tsv_content tsvector GENERATED ALWAYS AS (to_tsvector('simple', chunk_content || ' ' || immutable_unaccent(chunk_content))) STORED
+                        tsv_content tsvector GENERATED ALWAYS AS (
+                            to_tsvector('simple', chunk_content || ' ' || immutable_unaccent(chunk_content) || ' ' || COALESCE(fts_text, ''))
+                        ) STORED
                     );
                 """)
+
+                # Migration idempotent cho DB đã có sẵn knowledge_chunks chưa có fts_text
+                cur.execute("""
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_name = 'knowledge_chunks' AND column_name = 'fts_text';
+                """)
+                if cur.fetchone() is None:
+                    cur.execute("ALTER TABLE knowledge_chunks ADD COLUMN fts_text TEXT DEFAULT '';")
+                    cur.execute("ALTER TABLE knowledge_chunks DROP COLUMN IF EXISTS tsv_content;")
+                    cur.execute("""
+                        ALTER TABLE knowledge_chunks
+                        ADD COLUMN tsv_content tsvector GENERATED ALWAYS AS (
+                            to_tsvector('simple', chunk_content || ' ' || immutable_unaccent(chunk_content) || ' ' || COALESCE(fts_text, ''))
+                        ) STORED;
+                    """)
 
                 cur.execute("""
                     CREATE INDEX IF NOT EXISTS idx_knowledge_embedding 
@@ -343,7 +366,8 @@ class AdvancedRAGEngine:
                 cur.execute("""
                     ALTER TABLE parent_documents
                     ADD COLUMN IF NOT EXISTS domain VARCHAR(50),
-                    ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);
+                    ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64),
+                    ADD COLUMN IF NOT EXISTS parent_embedding vector(384);
                 """)
                 cur.execute("""
                     ALTER TABLE knowledge_chunks
@@ -446,23 +470,54 @@ class AdvancedRAGEngine:
         if not settings.RERANK_ENABLED:
             return None
         if self._reranker is None:
+            model_name = settings.RERANK_MODEL
+            # Ưu tiên ONNX CrossEncoder khi chạy môi trường slim không có PyTorch/sentence-transformers
+            backend = os.getenv("RERANK_BACKEND", "auto").strip().lower()
+            if backend in ("auto", "onnx") or "onnx" in model_name.lower():
+                try:
+                    from app.onnx_embedder import OnnxCrossEncoder
+                    onnx_repo = model_name
+                    if model_name == "BAAI/bge-reranker-v2-m3":
+                        onnx_repo = "ashraq/bge-reranker-v2-m3-onnx-int8"
+                    if "onnx" in onnx_repo.lower() or backend == "onnx":
+                        self._reranker = OnnxCrossEncoder(onnx_repo, max_length=512)
+                        return self._reranker
+                except Exception as exc:
+                    if backend == "onnx":
+                        logger.warning("ONNX reranker failed: %s", exc)
+                        return None
+                    logger.warning("ONNX reranker unavailable (%s), trying CrossEncoder...", exc)
             try:
                 from sentence_transformers import CrossEncoder
                 device = self._resolve_device(settings.RERANK_DEVICE)
-                logger.info("Loading reranker model (%s) on device=%s...", settings.RERANK_MODEL, device)
-                self._reranker = CrossEncoder(settings.RERANK_MODEL, max_length=512, device=device)
+                logger.info("Loading reranker model (%s) on device=%s...", model_name, device)
+                self._reranker = CrossEncoder(model_name, max_length=512, device=device)
                 logger.info("Reranker model loaded successfully.")
             except ImportError as exc:
-                logger.warning("Reranker enabled but sentence-transformers/torch not installed in slim image: %s", exc)
-                return None
+                # Fallback tự động sang ONNX bge-reranker-v2-m3 nếu sentence-transformers không có
+                try:
+                    from app.onnx_embedder import OnnxCrossEncoder
+                    self._reranker = OnnxCrossEncoder("ashraq/bge-reranker-v2-m3-onnx-int8", max_length=512)
+                    return self._reranker
+                except Exception:
+                    logger.warning("Reranker enabled but sentence-transformers/torch not installed in slim image: %s", exc)
+                    return None
         return self._reranker
+
+    def _should_rerank(self, rows: List[Dict[str, Any]]) -> bool:
+        """Chỉ rerank khi chênh lệch điểm top-1 và top-2 nhỏ để giữ độ trễ thấp."""
+        if not rows or not getattr(settings, "RERANK_ENABLED", False):
+            return False
+        gap_thresh = float(getattr(settings, "RERANK_SCORE_GAP_THRESHOLD", 0.0))
+        if gap_thresh <= 0.0 or len(rows) < 2:
+            return True
+        gap = float(rows[0].get("score", 0.0)) - float(rows[1].get("score", 0.0))
+        return gap < gap_thresh
 
     def _rerank_parent_rows(self, query: str, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
         Rerank cross-encoder trên danh sách parent rows (điểm RRF chỉ là tín hiệu xếp thô).
-        - Chấm điểm trên PREVIEW rút gọn (RERANK_PREVIEW_CHARS) thay vì toàn bộ parent_content:
-          cross-encoder max_length=512 token nên phần vượt preview gần như bị truncate sẵn,
-          cắt preview giảm mạnh chi phí CPU (nguyên nhân +6.7s làm tắt rerank trước đây).
+        - Gắn đầy đủ breadcrumb [Tài liệu > Mục] vào đoạn văn bản trước khi chấm điểm.
         - Nếu điểm cao nhất < settings.RERANK_MIN_SCORE → trả danh sách rỗng để pipeline
           trả lời trung thực "chưa có thông tin" thay vì ép LLM suy đoán.
         - Lỗi rerank (model/VRAM) → giữ nguyên thứ hạng RRF, không làm hỏng luồng chính.
@@ -473,7 +528,14 @@ class AdvancedRAGEngine:
         try:
             start = time.time()
             preview_chars = max(settings.RERANK_PREVIEW_CHARS, 200)
-            pairs = [(query, r["parent_content"][:preview_chars]) for r in rows]
+            pairs = [
+                (
+                    query,
+                    f"[Tài liệu: {clean_source_title(r['source_file'])} > Mục: {r.get('heading', '')}]\n"
+                    f"{r['parent_content'][:preview_chars]}"
+                )
+                for r in rows
+            ]
             # GPU cho phép batch lớn hơn (16); CPU giữ 8 để tránh swap
             rerank_batch = 16 if getattr(reranker, "device", None) is not None and "cuda" in str(getattr(reranker, "device", "")) else 8
             scores = reranker.predict(pairs, batch_size=rerank_batch)
@@ -508,11 +570,24 @@ class AdvancedRAGEngine:
             return 0
 
     # ==================== PHA INGEST (NẠP TÀI LIỆU) ====================
+    def _load_enrichment_cache(self) -> Dict[str, Dict[str, Any]]:
+        """Tải cache làm giàu offline (Contextual Chunk + Doc2Query) nếu có."""
+        cache_path = Path(settings.DATA_DIR) / ".kb_enrichment_cache.json"
+        if not cache_path.exists():
+            return {}
+        try:
+            data = json.loads(cache_path.read_text(encoding="utf-8"))
+            return data.get("sections", {}) if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
     def ingest_markdown_file(self, file_path: str, source_name: str) -> int:
         """
         Cắt tài liệu theo tiêu đề Markdown (Parent-Child) và nạp vào Postgres
         - Parent: toàn bộ section (# hoặc ##) chứa đầy đủ bảng biểu & điều kiện
         - Child: chia theo bullets, nhánh word-window 120 từ có overlap (kỹ thuật #3)
+        - Contextual Chunk + Doc2Query (offline): ghép bối cảnh trước nội dung & index
+          thêm các câu hỏi giả định gắn cùng parent_id
         - Gắn bánh mì dẫn đường (Contextual Breadcrumbs) trước khi embed
         - Embed BATCH toàn bộ child chunk trong 1 lượt encode
         - Gán domain (FILE_DOMAIN_MAP) để lọc metadata trước khi tìm kiếm
@@ -523,6 +598,7 @@ class AdvancedRAGEngine:
         content = path_obj.read_text(encoding="utf-8")
         content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
         file_domain = FILE_DOMAIN_MAP.get(source_name, "GENERAL_ACCOUNT")
+        enrichment_cache = self._load_enrichment_cache()
 
         # Tách tiêu đề tài liệu H1
         lines = content.split("\n")
@@ -536,7 +612,8 @@ class AdvancedRAGEngine:
         raw_sections = re.split(r'(^#{1,3}\s+.+)', content, flags=re.MULTILINE)
 
         chunks_created = 0
-        pending_children: List[Tuple[int, str, str, str]] = []  # (parent_id, chunk, clean_heading, sub_title)
+        # (parent_id, chunk_for_db, clean_heading, sub_title, context_prefix, is_doc2query)
+        pending_children: List[Tuple[int, str, str, str, str, bool]] = []
         conn = self._get_db_connection()
         with conn.cursor() as cur:
             # Xóa dữ liệu cũ của file này nếu nạp lại (ON DELETE CASCADE xóa luôn child chunks)
@@ -553,6 +630,10 @@ class AdvancedRAGEngine:
                     continue
 
                 clean_heading = heading_raw.lstrip('#').strip()
+                sec_hash = hashlib.sha256(full_parent_content.encode("utf-8")).hexdigest()[:16]
+                enrich_entry = enrichment_cache.get(sec_hash, {})
+                ctx_summary = str(enrich_entry.get("context") or "").strip()
+                doc2queries = [str(q).strip() for q in (enrich_entry.get("questions") or []) if str(q).strip()]
 
                 # 1. Lưu Parent Document (kèm domain phục vụ lọc metadata khi tìm kiếm)
                 cur.execute(
@@ -562,9 +643,6 @@ class AdvancedRAGEngine:
                 parent_id = cur.fetchone()[0]
 
                 # 2. Cắt nhỏ thành các Child Chunks
-                # Ưu tiên tách theo bullet '-'; nhánh word-window dùng cửa sổ 120 từ có
-                # OVERLAP (kỹ thuật #3, khuyến nghị 10-20%) để cụm bị cắt giữa ranh giới
-                # window vẫn được tìm thấy ở chunk kế tiếp.
                 bullet_blocks = re.split(r'\n(?=- [A-ZÀ-Ỹ0-9])', body)
                 section_child_texts: List[str] = []
 
@@ -580,33 +658,51 @@ class AdvancedRAGEngine:
                     step = max(1, chunk_size - overlap)
                     for j in range(0, len(words), step):
                         piece = " ".join(words[j:j+chunk_size])
-                        # Bỏ qua đuôi cửa sổ quá ngắn (trùng gần hết cửa sổ trước) trừ khi là chunk duy nhất
                         if j == 0 or len(piece.split()) >= 8:
                             section_child_texts.append(piece)
 
                 for chunk in section_child_texts:
-                    # Gắn bánh mì dẫn đường (Contextual Breadcrumbs) — build sau ở bước batch embed
                     first_line = chunk.split('\n')[0].lstrip('- *').strip()
                     sub_title = first_line.split(':')[0] if ':' in first_line else first_line[:35]
-                    pending_children.append((parent_id, chunk, clean_heading, sub_title))
+                    pending_children.append((parent_id, chunk, clean_heading, sub_title, ctx_summary, False))
+
+                # Doc2Query: index thêm câu hỏi khách hàng hay hỏi gắn cùng parent_id
+                for d2q in doc2queries:
+                    pending_children.append((parent_id, d2q, clean_heading, "FAQ khách hàng", ctx_summary, True))
 
                 i += 2
 
             # 3. Embed BATCH toàn bộ child chunk của file trong MỘT lượt encode
-            #    (encode từng chunk bên trong vòng lặp chậm hơn nhiều lần trên CPU)
             if pending_children:
-                enriched_texts = [
-                    f"passage: [Tài liệu: {source_name} > Mục: {h1} > Hạng mục: {ch} > {st}]\n{ck}"
-                    for _, ck, ch, st in pending_children
-                ]
-                vectors = model.encode(enriched_texts, normalize_embeddings=True, batch_size=32).tolist()
-                for (parent_id, chunk, _heading, _st), vector in zip(pending_children, vectors):
-                    cur.execute(
-                        """INSERT INTO knowledge_chunks (parent_id, source_file, chunk_content, embedding, domain)
-                           VALUES (%s, %s, %s, %s, %s)""",
-                        (parent_id, source_name, chunk, vector, file_domain)
+                import numpy as np
+                enriched_texts = []
+                for _, ck, ch, st, ctx_s, is_d2q in pending_children:
+                    ctx_part = f" Bối cảnh: {ctx_s}" if (ctx_s and not is_d2q) else ""
+                    enriched_texts.append(
+                        f"passage: [Tài liệu: {source_name} > Mục: {h1} > Hạng mục: {ch} > {st}]{ctx_part}\n{ck}"
                     )
+                vectors = model.encode(enriched_texts, normalize_embeddings=True, batch_size=8).tolist()
+                vecs_by_parent: Dict[int, List[Any]] = {}
+                for (parent_id, chunk, _heading, _st, ctx_s, is_d2q), vector in zip(pending_children, vectors):
+                    fts_extra = build_fts_text(f"{chunk} {ctx_s}" if ctx_s else chunk)
+                    cur.execute(
+                        """INSERT INTO knowledge_chunks (parent_id, source_file, chunk_content, fts_text, embedding, domain)
+                           VALUES (%s, %s, %s, %s, %s, %s)""",
+                        (parent_id, source_name, chunk, fts_extra, vector, file_domain)
+                    )
+                    if not is_d2q:
+                        vecs_by_parent.setdefault(parent_id, []).append(vector)
                     chunks_created += 1
+                # Lưu parent_embedding = trung bình chuẩn hóa L2 của các child vectors nội dung gốc
+                for pid, pvecs in vecs_by_parent.items():
+                    mean_vec = np.mean(np.asarray(pvecs, dtype=np.float32), axis=0)
+                    norm = float(np.linalg.norm(mean_vec))
+                    if norm > 1e-9:
+                        mean_vec = mean_vec / norm
+                    cur.execute(
+                        "UPDATE parent_documents SET parent_embedding = %s WHERE id = %s;",
+                        (mean_vec.tolist(), pid),
+                    )
 
             # Ghi nhận trạng thái nạp (content_hash) để lần ingest sau bỏ qua file không đổi
             cur.execute(
@@ -672,6 +768,21 @@ class AdvancedRAGEngine:
             else:
                 changed_files.append(f)
 
+        # Xóa dữ liệu của các file đã bị xóa khỏi data/ (tránh chunk mồ côi)
+        current_names = {f.name for f in files}
+        removed_names = [name for name in state_hashes if name not in current_names]
+        if removed_names:
+            try:
+                conn = self._get_db_connection()
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM parent_documents WHERE source_file = ANY(%s);", (removed_names,))
+                    cur.execute("DELETE FROM ingest_state WHERE source_file = ANY(%s);", (removed_names,))
+                    cur.execute("TRUNCATE TABLE semantic_cache;")
+                self._signal_freq = None
+                logger.info("Đã dọn %d file đã xóa khỏi KB: %s", len(removed_names), removed_names)
+            except Exception as e:
+                logger.warning("Could not clean removed files: %s", e)
+
         if not changed_files:
             logger.info("Ingest tăng dần: cả %d file không đổi, bỏ qua re-embed.", len(files))
             return IngestResponse(
@@ -683,9 +794,9 @@ class AdvancedRAGEngine:
 
         # Làm mới Semantic Cache CHỈ khi có tài liệu thay đổi
         try:
-            with self._get_db_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("TRUNCATE TABLE semantic_cache;")
+            conn = self._get_db_connection()
+            with conn.cursor() as cur:
+                cur.execute("TRUNCATE TABLE semantic_cache;")
             logger.info("Semantic cache truncated (%d/%d file changed).", len(changed_files), len(files))
             # Lexicon tần suất corpus cho CRAG grading cần xây lại sau khi tài liệu đổi
             self._signal_freq = None
@@ -857,16 +968,30 @@ class AdvancedRAGEngine:
         user_question: str,
         query_vec: List[float],
         candidate_limit: int,
-        domain: Optional[str] = None
+        domain: Optional[str] = None,
+        vec_weight: Optional[float] = None,
+        kw_weight: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """
         Hybrid Search RRF (Vector + Full-Text) trả về danh sách parent rows có điểm.
         - domain: lọc metadata CHÍNH XÁC TRƯỚC khi tìm (thu hẹp không gian tìm kiếm).
-          KHÔNG mồi thêm domain 'GENERAL_ACCOUNT' vào filter: file tổng hợp khổng lồ
-          (20/22/23) sẽ áp đảo kết quả trên câu hỏi đàm thoại. File đa chủ đề chỉ được
-          tìm khi câu hỏi mơ hồ (không truyền domain) hoặc qua luồng retry không lọc.
+        - vec_weight, kw_weight: trọng số RRF theo domain (từ settings.DOMAIN_RRF_WEIGHTS).
         - Tăng hnsw.ef_search để cân bằng recall khi dữ liệu lớn.
         """
+        domain_weights = getattr(settings, "DOMAIN_RRF_WEIGHTS", {})
+        default_w = domain_weights.get("DEFAULT", (1.0, 1.0))
+        eff_vec_w, eff_kw_w = domain_weights.get(domain or "DEFAULT", default_w)
+        if vec_weight is not None:
+            eff_vec_w = float(vec_weight)
+        if kw_weight is not None:
+            eff_kw_w = float(kw_weight)
+
+        fts_query = (
+            segment_query_for_fts(user_question)
+            if getattr(settings, "VIETNAMESE_COMPOUND_FTS_ENABLED", True)
+            else user_question
+        )
+
         hybrid_query = """
         WITH vector_search AS (
             SELECT id, (embedding <=> %s::vector) AS vec_dist,
@@ -885,17 +1010,18 @@ class AdvancedRAGEngine:
         ),
         combined AS (
             SELECT COALESCE(v.id, k.id) AS chunk_id,
-                   COALESCE(1.0 / (60 + v.vec_rank), 0.0) + COALESCE(1.0 / (60 + k.kw_rank), 0.0) AS rrf_score
+                   COALESCE(%s / (60.0 + v.vec_rank), 0.0) + COALESCE(%s / (60.0 + k.kw_rank), 0.0) AS rrf_score
             FROM vector_search v
             FULL OUTER JOIN keyword_search k ON v.id = k.id
         )
         SELECT pd.id AS parent_id, pd.source_file, pd.heading, pd.parent_content,
-               MAX(c.rrf_score) AS score, MIN(v.vec_dist) AS best_vec_dist
+               MAX(c.rrf_score) AS score, MIN(v.vec_dist) AS best_vec_dist,
+               pd.parent_embedding
         FROM combined c
         JOIN knowledge_chunks kc ON kc.id = c.chunk_id
         JOIN parent_documents pd ON pd.id = kc.parent_id
         LEFT JOIN vector_search v ON v.id = c.chunk_id
-        GROUP BY pd.id, pd.source_file, pd.heading, pd.parent_content
+        GROUP BY pd.id
         ORDER BY score DESC
         LIMIT %s;
         """
@@ -906,7 +1032,8 @@ class AdvancedRAGEngine:
                 cur.execute(
                     hybrid_query,
                     (query_vec, query_vec, domain, domain, query_vec, candidate_limit,
-                     user_question, user_question, domain, domain, candidate_limit,
+                     fts_query, fts_query, domain, domain, candidate_limit,
+                     eff_vec_w, eff_kw_w,
                      candidate_limit)
                 )
                 rows = cur.fetchall()
@@ -919,6 +1046,10 @@ class AdvancedRAGEngine:
                     "parent_content": row[3],
                     "score": float(row[4]),
                     "best_vec_distance": float(row[5]) if row[5] is not None else None,
+                    "parent_embedding": (
+                        row[6].to_list() if hasattr(row[6], "to_list")
+                        else (row[6].tolist() if hasattr(row[6], "tolist") else row[6])
+                    ),
                 }
                 for row in rows
             ]
@@ -1085,6 +1216,92 @@ class AdvancedRAGEngine:
             return "WEAK"
         return "GOOD"
 
+    def _deduplicate_and_mmr_rows(
+        self,
+        rows: List[Dict[str, Any]],
+        top_k: int,
+        dedup_threshold: Optional[float] = None,
+        mmr_lambda: Optional[float] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Khử trùng lặp kết quả truy xuất (cosine > 0.95) + MMR nhẹ để tránh nhiều đoạn
+        gần giống nhau chiếm hết slot top-K và làm giảm Recall@K.
+        """
+        if not rows or top_k <= 0:
+            return []
+        if len(rows) <= 1:
+            return rows[:top_k]
+
+        import numpy as np
+        thresh = settings.DEDUP_COSINE_THRESHOLD if dedup_threshold is None else dedup_threshold
+        lam = settings.MMR_LAMBDA if mmr_lambda is None else mmr_lambda
+
+        # Chuẩn hóa điểm relevance về [0, 1] để MMR cân bằng bất kể thang điểm RRF hay Reranker
+        raw_scores = [
+            float(r.get("rerank_score") if r.get("rerank_score") is not None else r.get("score", 0.0))
+            for r in rows
+        ]
+        max_s = max(raw_scores)
+        min_s = min(raw_scores)
+        span = (max_s - min_s) if (max_s - min_s) > 1e-9 else 1.0
+        norm_scores = [(s - min_s) / span for s in raw_scores]
+
+        def _row_vec(row: Dict[str, Any]) -> Optional[Any]:
+            emb = row.get("parent_embedding")
+            if emb is None:
+                return None
+            if hasattr(emb, "to_numpy"):
+                arr = np.asarray(emb.to_numpy(), dtype=np.float32)
+            elif hasattr(emb, "to_list"):
+                arr = np.asarray(emb.to_list(), dtype=np.float32)
+            elif isinstance(emb, str):
+                arr = np.asarray(json.loads(emb), dtype=np.float32)
+            else:
+                arr = np.asarray(emb, dtype=np.float32)
+            n = float(np.linalg.norm(arr))
+            return arr / n if n > 1e-9 else None
+
+        def _row_tokens(row: Dict[str, Any]) -> set:
+            return set(re.findall(r'[a-z0-9]+', strip_vietnamese_accents(row.get("parent_content", "")).lower()))
+
+        vecs = [_row_vec(r) for r in rows]
+        toks = [None if v is not None else _row_tokens(r) for v, r in zip(vecs, rows)]
+
+        def _pair_sim(i: int, j: int) -> float:
+            vi, vj = vecs[i], vecs[j]
+            if vi is not None and vj is not None and vi.shape == vj.shape:
+                return float(np.dot(vi, vj))
+            ti = toks[i] if toks[i] is not None else _row_tokens(rows[i])
+            tj = toks[j] if toks[j] is not None else _row_tokens(rows[j])
+            if not ti or not tj:
+                return 0.0
+            return len(ti & tj) / len(ti | tj)
+
+        selected_idx: List[int] = [0]
+        remaining = list(range(1, len(rows)))
+
+        while remaining and len(selected_idx) < top_k:
+            best_idx = None
+            best_mmr = -1e9
+            to_drop: List[int] = []
+            for idx in remaining:
+                max_sim = max(_pair_sim(idx, s_idx) for s_idx in selected_idx)
+                if max_sim >= thresh:
+                    to_drop.append(idx)
+                    continue
+                mmr_val = lam * norm_scores[idx] - (1.0 - lam) * max_sim
+                if mmr_val > best_mmr:
+                    best_mmr = mmr_val
+                    best_idx = idx
+            for d in to_drop:
+                remaining.remove(d)
+            if best_idx is None:
+                break
+            selected_idx.append(best_idx)
+            remaining.remove(best_idx)
+
+        return [rows[i] for i in selected_idx]
+
     def _hybrid_search_rrf(
         self,
         user_question: str,
@@ -1109,21 +1326,29 @@ class AdvancedRAGEngine:
             candidate_limit = settings.RERANK_CANDIDATES if settings.RERANK_ENABLED else max(top_k * 4, 15)
             rows = self._search_parent_rows(user_question, query_vec, candidate_limit, domain=domain)
 
-            extra_pools: List[List[Dict[str, Any]]] = []
-            if settings.CRAG_ENABLED and domain is not None:
-                # Cross-check mở rộng: chỉ tốn thêm 1 truy vấn SQL (~7ms) khi có filter
-                extra_pools.append(
-                    self._search_parent_rows(user_question, query_vec, candidate_limit, domain=None)
-                )
             query_variants = query_variants or []
             variant_vecs = variant_vecs or []
+            # Chạy song song tìm kiếm pool không-lọc (CRAG-lite) và từng variant/sub-question
+            pool_tasks: List[Tuple[str, List[float], Optional[str]]] = []
+            if settings.CRAG_ENABLED and domain is not None:
+                pool_tasks.append((user_question, query_vec, None))
             for variant, variant_vec in zip(query_variants, variant_vecs):
-                extra_pools.append(
-                    self._search_parent_rows(variant, variant_vec, candidate_limit, domain=domain)
-                )
+                pool_tasks.append((variant, variant_vec, domain))
+
+            extra_pools: List[List[Dict[str, Any]]] = []
+            if len(pool_tasks) > 1:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(pool_tasks), 4)) as pool:
+                    futures = [
+                        pool.submit(self._search_parent_rows, q_txt, q_v, candidate_limit, dom)
+                        for (q_txt, q_v, dom) in pool_tasks
+                    ]
+                    extra_pools = [f.result() for f in futures]
+            elif len(pool_tasks) == 1:
+                q_txt, q_v, dom = pool_tasks[0]
+                extra_pools = [self._search_parent_rows(q_txt, q_v, candidate_limit, domain=dom)]
             rows = self._merge_candidate_rows(rows, extra_pools)
 
-            if settings.RERANK_ENABLED and rows:
+            if rows and (self._should_rerank(rows) if hasattr(self, "_should_rerank") else settings.RERANK_ENABLED):
                 rows = self._rerank_parent_rows(user_question, rows)
 
             if not rows:
@@ -1149,13 +1374,21 @@ class AdvancedRAGEngine:
                 )
                 return "Không tìm thấy tài liệu chính thống liên quan.", []
 
-            rows = rows[:top_k]
-            self._last_retrieved_chunk_ids = [int(r["id"]) for r in rows if r.get("id") is not None]
+            rows = self._deduplicate_and_mmr_rows(rows, top_k=top_k)
+            self._last_retrieved_chunk_ids = [
+                int(r["parent_id"] if r.get("parent_id") is not None else r["id"])
+                for r in rows
+                if r.get("parent_id") is not None or r.get("id") is not None
+            ]
             self._last_retrieval_scores = [
                 float(
-                    r.get("rerank_score")
+                    r["rerank_score"]
                     if r.get("rerank_score") is not None
-                    else (r.get("rrf_score") if r.get("rrf_score") is not None else (1.0 - float(r.get("best_vec_distance", 1.0))))
+                    else (
+                        r["score"]
+                        if r.get("score") is not None
+                        else (1.0 - float(r["best_vec_distance"]) if r.get("best_vec_distance") is not None else 0.0)
+                    )
                 )
                 for r in rows
             ]
@@ -2395,19 +2628,61 @@ class AdvancedRAGEngine:
             "suggested_action": suggested_action
         }
 
+    def _load_full_domain_context(self, domain: Optional[str]) -> Tuple[str, List[str]]:
+        """Leo thang long-context (Bước 5D): nạp toàn bộ file .md của domain yếu khi CRAG=WEAK/BAD."""
+        if not domain:
+            return "", []
+        if domain in self._domain_docs_cache:
+            return self._domain_docs_cache[domain]
+        data_dir = Path(settings.DATA_DIR)
+        if not data_dir.exists():
+            return "", []
+        matching_files = [fname for fname, dom in sorted(FILE_DOMAIN_MAP.items()) if dom == domain]
+        if not matching_files:
+            return "", []
+
+        max_chars = int(getattr(settings, "MAX_LONG_CONTEXT_CHARS", 45000))
+        blocks: List[str] = []
+        sources: List[str] = []
+        total_len = 0
+        for fname in matching_files:
+            fpath = data_dir / fname
+            if not fpath.exists():
+                continue
+            try:
+                content = fpath.read_text(encoding="utf-8").strip()
+            except Exception:
+                continue
+            if not content:
+                continue
+            room = max_chars - total_len
+            if room <= 300:
+                break
+            excerpt = content[:room]
+            blocks.append(f"--- Tài liệu đầy đủ ({domain}): {fname} ---\n{excerpt}")
+            sources.append(fname)
+            total_len += len(excerpt)
+        result = ("\n\n".join(blocks), sources)
+        self._domain_docs_cache[domain] = result
+        return result
+
     def _call_llm_with_failover(
-        self, 
-        messages: List[Dict[str, str]], 
-        fallback_context: Optional[str] = None, 
+        self,
+        messages: List[Dict[str, str]],
+        fallback_context: Optional[str] = None,
         user_question: str = "",
-        history: Optional[List[MessageItem]] = None
+        history: Optional[List[MessageItem]] = None,
+        preferred_model: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], bool]:
-        """Gọi LLM (Gemini) hỗ trợ xoay vòng tải ngẫu nhiên giữa 3 API Keys và đa tầng fallback model"""
+        """Gọi LLM (Gemini) hỗ trợ xoay vòng tải ngẫu nhiên giữa API Keys và model cascade."""
         import random
         last_error = None
         start_call = time.time()
-        # Luôn sử dụng gemini-3.5-flash-lite làm model chính có SLA cao nhất và quota ổn định nhất
-        models_to_try = ["gemini-3.5-flash-lite"]
+        models_to_try: List[str] = []
+        if preferred_model and getattr(settings, "MODEL_CASCADE_ENABLED", True):
+            models_to_try.append(preferred_model)
+        if "gemini-3.5-flash-lite" not in models_to_try:
+            models_to_try.append("gemini-3.5-flash-lite")
         if self.llm_model and self.llm_model not in models_to_try and "2.5" not in self.llm_model and "1.5" not in self.llm_model:
             models_to_try.append(self.llm_model)
 
@@ -2445,52 +2720,108 @@ class AdvancedRAGEngine:
         )
         return self._extractive_fallback_answer(fallback_context, user_question, history=history), True
 
-    def query(self, user_question: str, history: Optional[List[MessageItem]] = None, user_id: Optional[str] = None) -> Dict[str, Any]:
+    def query(
+        self,
+        user_question: str,
+        history: Optional[List[MessageItem]] = None,
+        user_id: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
-        Xử lý câu hỏi với Semantic Cache, Hybrid Search RRF và Grounded LLM
-        (API chuẩn tương thích hoàn toàn với đoạn code mẫu)
+        Xử lý câu hỏi với NLU có cấu trúc song song Embed, Rolling Conversation Memory,
+        Hybrid Search RRF, Long-Context Escalation, Model Cascade và Claim-Level Verification.
         """
         start_time = time.time()
+        self._last_llm_claims = []
         model = self._get_embed_model()
 
-        # Nếu là câu hỏi đa lượt có đại từ thay thế ("nó", "thẻ này", "gói này"), bổ sung ngữ cảnh lượt trước
-        search_query = user_question
-        search_query = normalize_vietnamese_query(user_question)
-        if history and any(p in user_question.lower() for p in ["nó", "đó", "thẻ này", "gói này", "kỳ hạn này", "của nó", "thế còn"]):
-            last_user_q = next((h.content for h in reversed(history) if h.role == "user"), "")
-            if last_user_q:
-                search_query = f"{last_user_q} {user_question}"
+        # Bước 4A: Chạy song song Structured NLU với embedding ban đầu để không cộng độ trễ
+        norm_q = normalize_vietnamese_query(user_question.strip())
+        init_variants: List[str] = (
+            generate_query_variants(norm_q, settings.MULTI_QUERY_MAX_VARIANTS)
+            if settings.MULTI_QUERY_ENABLED else []
+        )
+        init_embed_texts = [f"query: {norm_q}"] + [f"query: {v}" for v in init_variants]
 
-        # 1. Gắn tiền tố query theo chuẩn của multilingual-e5; embed GỘP BATCH query gốc
-        #    + variant Multi-Query (kỹ thuật #4) trong MỘT lượt encode
-        query_variants: List[str] = []
-        if settings.MULTI_QUERY_ENABLED:
-            query_variants = generate_query_variants(search_query, settings.MULTI_QUERY_MAX_VARIANTS)
-        embed_texts = [f"query: {search_query}"] + [f"query: {v}" for v in query_variants]
-        embedded = model.encode(embed_texts, normalize_embeddings=True).tolist()
-        query_vec = embedded[0]
-        variant_vecs = embedded[1:]
+        nlu_clients = self.llm_clients if getattr(settings, "STRUCTURED_NLU_ENABLED", True) else None
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            nlu_future = pool.submit(
+                self.nlu_analyzer.analyze,
+                user_question,
+                history=history,
+                session_id=session_id,
+                user_id=user_id,
+                llm_clients=nlu_clients,
+                llm_model=self.llm_model,
+            )
+            emb_future = pool.submit(
+                lambda texts: model.encode(texts, normalize_embeddings=True).tolist(),
+                init_embed_texts,
+            )
+            nlu_result: NLUResult = nlu_future.result()
+            embedded = emb_future.result()
 
-        # 2. Kiểm tra Semantic Cache (Tương đồng >= 0.980 + Anti-Collision Filter) - Chỉ áp dụng khi không có history phụ thuộc
-        if not history:
+        search_query = nlu_result.standalone_question or norm_q
+        sub_questions = [sq for sq in (nlu_result.sub_questions or []) if sq and sq != search_query]
+
+        if search_query != norm_q or sub_questions:
+            # Gộp sub-questions (tách câu đa ý/so sánh) + variant vào 1 batch encode
+            extra_variants = (
+                generate_query_variants(search_query, settings.MULTI_QUERY_MAX_VARIANTS)
+                if settings.MULTI_QUERY_ENABLED else []
+            )
+            query_variants = list(dict.fromkeys(sub_questions + extra_variants))[:4]
+            re_texts = [f"query: {search_query}"] + [f"query: {v}" for v in query_variants]
+            re_embedded = model.encode(re_texts, normalize_embeddings=True).tolist()
+            query_vec = re_embedded[0]
+            variant_vecs = re_embedded[1:]
+        else:
+            query_variants = init_variants
+            query_vec = embedded[0]
+            variant_vecs = embedded[1:]
+
+        # 2. Kiểm tra Semantic Cache (bỏ qua nếu có history/summary ngữ cảnh hoặc câu đa ý)
+        if not history and not nlu_result.rolling_summary and not nlu_result.is_compound:
             cached_result = self._check_semantic_cache(user_question, query_vec)
             if cached_result:
                 latency = (time.time() - start_time) * 1000
                 cached_result["latency_ms"] = round(latency, 2)
                 return cached_result
 
-        # 3. Hybrid Search + CRAG-lite lấy Top Parent Documents
-        # Thu hẹp không gian tìm kiếm trước, rồi mới tìm: suy domain từ câu hỏi
-        # (hàm thuần detect_query_topic, <1ms) rồi lọc metadata trong SQL.
-        # Topic GENERAL_ACCOUNT (câu hỏi mơ hồ/đa chủ đề) → không lọc để tránh mất kết quả.
-        # CRAG-lite corrective: pool không-lọc + pool variant được gộp bên trong
-        # _merge_candidate_rows (giữ top-3 pool có-lọc) nên không cần retry "nếu rỗng" như cũ.
-        rag_domain = detect_query_topic(search_query)
+        # 3. Hybrid Search + CRAG-lite (ưu tiên domain từ NLU có cấu trúc, fallback rule)
+        rule_domain = detect_query_topic(search_query)
+        rag_domain = nlu_result.domain if (nlu_result.used_llm and nlu_result.domain != "GENERAL_ACCOUNT") else rule_domain
         effective_domain = rag_domain if rag_domain != "GENERAL_ACCOUNT" else None
         combined_context, sources = self._hybrid_search_rrf(
             search_query, query_vec, top_k=settings.TOP_K, domain=effective_domain,
             query_variants=query_variants, variant_vecs=variant_vecs
         )
+
+        # Bước 5D: Leo thang Long-Context khi CRAG chấm WEAK (hoặc BAD với domain cụ thể hợp lệ)
+        escalated_long_context = False
+        if (
+            getattr(settings, "LONG_CONTEXT_ESCALATION_ENABLED", True)
+            and effective_domain is not None
+            and (
+                self._last_retrieval_grade == "WEAK"
+                or (self._last_retrieval_grade == "BAD" and nlu_result.intent != "SMALL_TALK")
+            )
+        ):
+            full_ctx, full_srcs = self._load_full_domain_context(effective_domain)
+            if full_ctx:
+                escalated_long_context = True
+                combined_context = (
+                    f"{full_ctx}\n\n{combined_context}"
+                    if combined_context and "Không tìm thấy tài liệu" not in combined_context
+                    else full_ctx
+                )
+                for fs in full_srcs:
+                    if fs not in sources:
+                        sources.append(fs)
+                logger.info(
+                    "Long-Context Escalation activated for domain=%s (%d files, %d chars)",
+                    effective_domain, len(full_srcs), len(full_ctx),
+                )
 
         # 3b. Tự động tích hợp dữ liệu Live Promotions & Vouchers từ notification-service khi khách hỏi về ưu đãi/mã giảm giá
         q_lower_check = search_query.lower()
@@ -2648,10 +2979,11 @@ NGHIỆP VỤ & NGUYÊN TẮC BẢO MẬT:
    - Thẻ Visa -> {{"label": "Quản lý thẻ", "route": "/cards"}}
    - Khiếu nại, tra soát -> {{"label": "Hỗ trợ tra soát", "route": "/support/help-center"}}
 
-7. ĐỊNH DẠNG ĐẦU RA: Trả về JSON thuần túy (không bọc mã markdown codeblock) gồm đúng 3 trường:
+7. ĐỊNH DẠNG ĐẦU RA: Trả về JSON thuần túy (không bọc mã markdown codeblock) gồm các trường:
    - "answer": Nội dung trả lời chi tiết, súc tích, lịch sự bằng tiếng Việt.
    - "quick_replies": Mảng gồm 2-3 câu hỏi gợi ý tự nhiên người dùng rất có thể muốn hỏi tiếp, viết bằng tiếng Việt chuẩn ngữ pháp, có dấu đầy đủ, súc tích (10-45 ký tự), liên quan mật thiết đến nội dung vừa giải đáp (Ví dụ: ["Lãi suất kỳ hạn 12 tháng", "Rút trước hạn có mất lãi không?", "Cách mở sổ online"]). Tuyệt đối không sinh câu hỏi cộc lốc hay lặp lại câu hỏi gốc.
    - "suggested_action": Object điều hướng như mô tả ở trên hoặc null nếu không cần thiết.
+   - "claims": (Tùy chọn) Mảng tối đa 5 mệnh đề chính [{{"text": "...", "chunk_id": "tên tài liệu"}}] trích từ ngữ cảnh nguồn để kiểm chứng độ bám nguồn.
 
 NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
 {combined_context}
@@ -2659,22 +2991,35 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
 {rate_config.rate_table_text()}
 """
         messages = [{"role": "system", "content": system_prompt}]
+        if nlu_result.rolling_summary or nlu_result.entity_memory:
+            mem_ctx = (
+                f"BỘ NHỚ HỘI THOẠI (Rolling Summary & Entity Memory): "
+                f"Tóm tắt='{nlu_result.rolling_summary}'; Thực thể={json.dumps(nlu_result.entity_memory, ensure_ascii=False)}"
+            )
+            messages.append({"role": "system", "content": mem_ctx})
         if history:
             for item in history[-4:]:
                 messages.append({"role": item.role, "content": item.content})
         messages.append({"role": "user", "content": user_question})
 
+        cascade_model = (
+            settings.ESCALATION_LLM_MODEL
+            if getattr(settings, "MODEL_CASCADE_ENABLED", True) and (escalated_long_context or nlu_result.is_compound)
+            else None
+        )
         result_json, is_extractive = self._call_llm_with_failover(
-            messages, 
-            fallback_context=combined_context, 
+            messages,
+            fallback_context=combined_context,
             user_question=user_question,
-            history=history
+            history=history,
+            preferred_model=cascade_model,
         )
         if not isinstance(result_json, dict):
             if isinstance(result_json, list) and len(result_json) > 0 and isinstance(result_json[0], dict):
                 result_json = result_json[0]
             else:
                 result_json = {"answer": str(result_json)}
+        self._last_llm_claims = result_json.get("claims") if isinstance(result_json.get("claims"), list) else []
         clean_sources = []
         for s in sources:
             if not s or any(bad in str(s).lower() for bad in ["chao_mung", "internal_api", "service", "jev", "typesafe", ".py"]):
@@ -2967,6 +3312,49 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         except Exception as e:
             logger.warning("Error resolving counterparty for wallet %s: %s", wallet_id, e)
             return None
+
+    def _fetch_user_beneficiaries(self, user_id: str) -> List[Dict[str, Any]]:
+        """Lấy danh bạ người thụ hưởng đã lưu từ payment-service (Zero-LLM leak)"""
+        if not user_id:
+            return []
+        try:
+            url = f"{settings.PAYMENT_SERVICE_URL}/api/v1/beneficiaries"
+            resp = requests.get(url, headers=self._internal_headers(user_id), timeout=3.0)
+            if resp.status_code == 200:
+                data = resp.json().get("data")
+                return data if isinstance(data, list) else []
+        except Exception as e:
+            logger.warning("Error fetching beneficiaries from payment-service: %s", e)
+        return []
+
+    def _lookup_wallet_recipient(self, query_value: str) -> Optional[Dict[str, Any]]:
+        """Tra cứu thông tin ví/chủ ví nhận tiền theo SĐT, walletId UUID hoặc alias"""
+        raw = (query_value or "").strip()
+        if not raw:
+            return None
+        try:
+            clean_digits = re.sub(r"[\s.\-]", "", raw)
+            if re.match(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", raw):
+                params = {"walletId": raw}
+            elif re.match(r"^(?:\+?84|0)?\d{8,11}$", clean_digits):
+                if clean_digits.startswith("+84"):
+                    phone = "0" + clean_digits[3:]
+                elif clean_digits.startswith("84") and len(clean_digits) >= 10:
+                    phone = "0" + clean_digits[2:]
+                else:
+                    phone = clean_digits
+                params = {"phoneNumber": phone}
+            else:
+                params = {"alias": raw.upper()}
+
+            url = f"{settings.WALLET_SERVICE_URL}/api/v1/wallets/recipient-info"
+            resp = requests.get(url, params=params, headers=self._internal_headers(None), timeout=3.0)
+            if resp.status_code == 200:
+                data = resp.json().get("data")
+                return data if isinstance(data, dict) else None
+        except Exception as e:
+            logger.warning("Error looking up recipient '%s': %s", raw, e)
+        return None
 
     def _format_transaction_type(self, tx_type: str, is_in: bool) -> Tuple[str, str]:
         """Format loại giao dịch tiếng Việt và ký hiệu +/-"""
@@ -3373,7 +3761,8 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
                 answer_text=resp.answer,
                 sources=resp.sources,
                 base_latency_ms=calc_latency,
-                retrieved_context=self._last_rag_context
+                retrieved_context=self._last_rag_context,
+                provided_claims=self._last_llm_claims,
             )
             resp.thought_process = thought_data.get("thought_process")
             resp.reasoning_steps = thought_data.get("reasoning_steps", [])
@@ -3412,6 +3801,7 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         self._last_retrieval_grade = "GOOD"
         self._last_retrieved_chunk_ids = []
         self._last_retrieval_scores = []
+        self._last_llm_claims = []
 
         # Đính kèm bộ nhớ người dùng an toàn (nếu có) vào client_context cho lớp RAG
         eff_client_context = dict(client_context or {})
@@ -3425,8 +3815,11 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
             history=history,
             user_id=user_id,
             client_context=eff_client_context or None,
-            start_time=start_time
+            start_time=start_time,
+            session_id=session_id,
         )
+        if not resp.route_branch:
+            resp.route_branch = "rule_fast_path"
         # Tối ưu hóa gợi ý câu hỏi (Quick Replies) dựa trên câu hỏi hiện tại và ngữ cảnh lịch sử trước đó
         resp.quick_replies = enrich_smart_quick_replies(
             query=question,
@@ -3435,6 +3828,16 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
             history=history
         )
         enriched = self._enrich_with_deep_thinking(resp, question, start_time)
+        try:
+            self.nlu_analyzer.memory.update_from_turn(
+                session_id=session_id,
+                user_id=user_id,
+                user_question=question,
+                answer=enriched.answer,
+                detected_domain=detect_query_topic(question),
+            )
+        except Exception:
+            pass
         enriched.interaction_id = self.learning_store.log_interaction(
             question=question,
             answer=enriched.answer,
@@ -3448,12 +3851,13 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
         return enriched
 
     def _dispatch_answer_query(
-        self, 
-        question: str, 
+        self,
+        question: str,
         history: Optional[List[MessageItem]] = None,
         user_id: Optional[str] = None,
         client_context: Optional[Dict[str, Any]] = None,
-        start_time: Optional[float] = None
+        start_time: Optional[float] = None,
+        session_id: Optional[str] = None,
     ) -> ChatResponse:
         """
         Thực thi pipeline phân luồng và xử lý truy vấn của Chatbot.
@@ -3861,13 +4265,14 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
                 user_id=user_id
             )
             if agent_response and agent_response.answer and len(agent_response.answer) > 20:
+                agent_response.route_branch = "react_agent"
                 logger.info("[REACT AGENT COMPLETE] Answer generated via autonomous tool loop in %.2fms", agent_response.latency_ms)
                 return agent_response
         except Exception as e:
             logger.warning("ReAct Agent encountered exception: %s. Falling back to single-pass RAG.", e)
 
         masked_q, token_map = tokenize_pii(q_clean)
-        res_dict = self.query(masked_q, history=history, user_id=user_id)
+        res_dict = self.query(masked_q, history=history, user_id=user_id, session_id=session_id)
 
         raw_ans = res_dict.get("answer") or res_dict.get("Answer") or res_dict.get("response") or ""
         answer_final = detokenize_pii(str(raw_ans), token_map)
@@ -4026,7 +4431,8 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
             sources=sources_final,
             quick_replies=quick_replies,
             suggested_action=suggested_action,
-            latency_ms=round(latency, 2)
+            latency_ms=round(latency, 2),
+            route_branch="rag",
         )
 
 

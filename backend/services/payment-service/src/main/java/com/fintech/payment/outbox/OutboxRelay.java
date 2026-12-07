@@ -12,7 +12,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Outbox Relay: quét bảng outbox_events status='PENDING' và publish sự kiện
@@ -49,14 +55,42 @@ public class OutboxRelay {
     @Value("${saga.outbox.max-retry:5}")
     private int maxRetry;
 
-    @Scheduled(fixedDelayString = "${saga.outbox.poll-interval-ms:2000}")
-    public void relayPendingEvents() {
+    private final AtomicBoolean asyncTriggerPending = new AtomicBoolean(false);
+    private final ExecutorService asyncRelayExecutor = new ThreadPoolExecutor(
+            1, 1, 30L, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(4),
+            r -> {
+                Thread t = new Thread(r, "outbox-relay-wakeup");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.DiscardPolicy());
+
+    /**
+     * Đánh thức OutboxRelay chạy bất đồng bộ ngay sau khi giao dịch commit,
+     * tránh phải đợi đến chu kỳ poll tiếp theo.
+     */
+    public void triggerAsync() {
+        if (asyncTriggerPending.compareAndSet(false, true)) {
+            asyncRelayExecutor.execute(() -> {
+                try {
+                    relayPendingEvents();
+                } finally {
+                    asyncTriggerPending.set(false);
+                }
+            });
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${saga.outbox.poll-interval-ms:1500}")
+    public synchronized void relayPendingEvents() {
         int limit = batchSize > 0 ? batchSize : 50;
         List<OutboxEvent> pending = outboxEventRepository.findPendingRetryable(maxRetry, PageRequest.of(0, limit));
         if (pending.isEmpty()) {
             return;
         }
 
+        List<OutboxEvent> updatedEvents = new ArrayList<>(pending.size());
         for (OutboxEvent event : pending) {
             try {
                 // Payload lưu trong outbox là JSON string (jsonb). Phải parse thành object node
@@ -86,7 +120,7 @@ public class OutboxRelay {
                         payloadNode);
 
                 event.markPublished();
-                outboxEventRepository.save(event);
+                updatedEvents.add(event);
                 log.debug("Outbox published (RabbitMQ + Kafka): id={} eventType={} routingKey={} key={}",
                         event.getId(), event.getEventType(), routingKey, event.getAggregateId());
             } catch (Exception e) {
@@ -98,8 +132,11 @@ public class OutboxRelay {
                 } else {
                     log.warn("Outbox publish retry {} for id={}: {}", event.getRetryCount(), event.getId(), e.getMessage());
                 }
-                outboxEventRepository.save(event);
+                updatedEvents.add(event);
             }
+        }
+        if (!updatedEvents.isEmpty()) {
+            outboxEventRepository.saveAll(updatedEvents);
         }
     }
 

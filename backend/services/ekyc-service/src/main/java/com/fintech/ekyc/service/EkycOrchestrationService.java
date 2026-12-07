@@ -11,11 +11,13 @@ import com.fintech.ekyc.domain.entity.BiometricTemplateEntity;
 import com.fintech.ekyc.domain.entity.EkycApplicationEntity;
 import com.fintech.ekyc.domain.entity.EkycAuditLogEntity;
 import com.fintech.ekyc.domain.entity.EkycOutboxEventEntity;
+import com.fintech.ekyc.domain.entity.EkycReviewLabelEntity;
 import com.fintech.ekyc.domain.entity.EkycStepResultEntity;
 import com.fintech.ekyc.domain.repository.BiometricTemplateRepository;
 import com.fintech.ekyc.domain.repository.EkycApplicationRepository;
 import com.fintech.ekyc.domain.repository.EkycAuditLogRepository;
 import com.fintech.ekyc.domain.repository.EkycOutboxEventRepository;
+import com.fintech.ekyc.domain.repository.EkycReviewLabelRepository;
 import com.fintech.ekyc.domain.repository.EkycStepResultRepository;
 import com.fintech.ekyc.dto.HybridPayloadRequest;
 import com.fintech.ekyc.dto.KycResponse;
@@ -28,21 +30,26 @@ import com.fintech.ekyc.grpc.AiInferencePort.ImageSource;
 import com.fintech.ekyc.grpc.AiInferencePort.ModelVersionMeta;
 import com.fintech.ekyc.port.CameraAttestationPort;
 import com.fintech.ekyc.port.PassiveAuthenticationPort;
+import com.fintech.ekyc.port.PlayIntegrityPort;
+import com.fintech.ekyc.attestation.CameraAttestationValidator;
+import com.fintech.ekyc.attestation.DefaultPlayIntegrityVerifier;
 import com.fintech.ekyc.session.EkycSessionService;
 import com.fintech.ekyc.storage.MediaStoragePort;
 import com.fintech.wallet.kafka.KafkaTopicConstants;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +65,6 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class EkycOrchestrationService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -73,6 +79,7 @@ public class EkycOrchestrationService {
     private final MediaStoragePort storagePort;
     private final PassiveAuthenticationPort passiveAuthenticationPort;
     private final CameraAttestationPort cameraAttestationPort;
+    private final PlayIntegrityPort playIntegrityPort;
     private final EkycDecisionEngine decisionEngine;
     private final IdentitySyncClient identitySyncClient;
     private final EkycMetricsRecorder metricsRecorder;
@@ -83,6 +90,81 @@ public class EkycOrchestrationService {
     private final EkycOutboxEventRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
+    private final FaceDeduplicationService faceDeduplicationService;
+    private final EkycReviewLabelRepository reviewLabelRepository;
+
+    public EkycOrchestrationService(
+            EkycProperties properties,
+            EkycSessionService sessionService,
+            HybridPayloadDecryptor decryptor,
+            BiometricProofSigner proofSigner,
+            AiInferencePort aiInference,
+            MediaStoragePort storagePort,
+            PassiveAuthenticationPort passiveAuthenticationPort,
+            CameraAttestationPort cameraAttestationPort,
+            EkycDecisionEngine decisionEngine,
+            IdentitySyncClient identitySyncClient,
+            EkycMetricsRecorder metricsRecorder,
+            EkycApplicationRepository applicationRepository,
+            EkycStepResultRepository stepResultRepository,
+            BiometricTemplateRepository templateRepository,
+            EkycAuditLogRepository auditLogRepository,
+            EkycOutboxEventRepository outboxRepository,
+            RabbitTemplate rabbitTemplate,
+            ObjectMapper objectMapper) {
+        this(properties, sessionService, decryptor, proofSigner, aiInference, storagePort,
+                passiveAuthenticationPort, cameraAttestationPort,
+                new DefaultPlayIntegrityVerifier(properties, objectMapper),
+                decisionEngine, identitySyncClient, metricsRecorder,
+                applicationRepository, stepResultRepository, templateRepository,
+                auditLogRepository, outboxRepository, rabbitTemplate, objectMapper, null, null);
+    }
+
+    @Autowired
+    public EkycOrchestrationService(
+            EkycProperties properties,
+            EkycSessionService sessionService,
+            HybridPayloadDecryptor decryptor,
+            BiometricProofSigner proofSigner,
+            AiInferencePort aiInference,
+            MediaStoragePort storagePort,
+            PassiveAuthenticationPort passiveAuthenticationPort,
+            CameraAttestationPort cameraAttestationPort,
+            PlayIntegrityPort playIntegrityPort,
+            EkycDecisionEngine decisionEngine,
+            IdentitySyncClient identitySyncClient,
+            EkycMetricsRecorder metricsRecorder,
+            EkycApplicationRepository applicationRepository,
+            EkycStepResultRepository stepResultRepository,
+            BiometricTemplateRepository templateRepository,
+            EkycAuditLogRepository auditLogRepository,
+            EkycOutboxEventRepository outboxRepository,
+            RabbitTemplate rabbitTemplate,
+            ObjectMapper objectMapper,
+            FaceDeduplicationService faceDeduplicationService,
+            EkycReviewLabelRepository reviewLabelRepository) {
+        this.properties = properties;
+        this.sessionService = sessionService;
+        this.decryptor = decryptor;
+        this.proofSigner = proofSigner;
+        this.aiInference = aiInference;
+        this.storagePort = storagePort;
+        this.passiveAuthenticationPort = passiveAuthenticationPort;
+        this.cameraAttestationPort = cameraAttestationPort;
+        this.playIntegrityPort = playIntegrityPort;
+        this.decisionEngine = decisionEngine;
+        this.identitySyncClient = identitySyncClient;
+        this.metricsRecorder = metricsRecorder;
+        this.applicationRepository = applicationRepository;
+        this.stepResultRepository = stepResultRepository;
+        this.templateRepository = templateRepository;
+        this.auditLogRepository = auditLogRepository;
+        this.outboxRepository = outboxRepository;
+        this.rabbitTemplate = rabbitTemplate;
+        this.objectMapper = objectMapper;
+        this.faceDeduplicationService = faceDeduplicationService;
+        this.reviewLabelRepository = reviewLabelRepository;
+    }
 
     public SessionResponse createSession(SessionRequest request, String xUserId, String deviceId, String ipAddress) {
         String userId = resolveUserId(request != null ? request.getUserId() : null, xUserId);
@@ -106,11 +188,25 @@ public class EkycOrchestrationService {
         recordAudit(created.sessionId(), null, userId, userId, "ROLE_USER", "SESSION_CREATED",
                 Map.of("purpose", purpose, "challenges", challenges), List.of(), ipAddress);
 
+        List<String> flashSeq = new ArrayList<>(List.of("RED", "GREEN", "BLUE"));
+        java.util.Collections.shuffle(flashSeq, RANDOM);
+        Map<String, Object> qualityCfg = Map.of(
+                "minSharpnessScore", 14.0,
+                "minBrightness", 40.0,
+                "maxBrightness", 228.0,
+                "maxHighlightRatio", 0.30,
+                "maxShadowRatio", 0.42,
+                "maxSymmetryDiff", 0.48,
+                "requiredStableFrames", 5
+        );
+
         return SessionResponse.builder()
                 .sessionId(created.sessionId())
                 .nonce(created.nonce())
                 .ttlSeconds(properties.getSessionTtlSeconds())
                 .challenges(challenges)
+                .qualityConfig(qualityCfg)
+                .flashSequence(List.copyOf(flashSeq))
                 .build();
     }
 
@@ -139,6 +235,8 @@ public class EkycOrchestrationService {
         byte[] frontBytes = decodeOptionalImage(inner.get("frontImage"));
         byte[] backBytes = decodeOptionalImage(inner.get("backImage"));
         List<byte[]> auxBytes = decodeAuxFrames(inner.get("auxFrames"));
+        List<byte[]> burstBytes = decodeAuxFrames(inner.get("burstFrames"));
+        String selfieSha256 = sha256Hex(selfieBytes);
 
         @SuppressWarnings("unchecked")
         Map<String, Object> nfcData = inner.get("nfcData") instanceof Map<?, ?> m
@@ -154,7 +252,7 @@ public class EkycOrchestrationService {
                 : null;
 
         CameraAttestationPort.CameraAttestationResult camRes =
-                cameraAttestationPort.validate(cameraAttestation, auxBytes.size(), "EKYC_ONBOARDING");
+                validateCameraAttestation(cameraAttestation, auxBytes.size(), "EKYC_ONBOARDING", selfieSha256);
         if (camRes.status() != CameraAttestationPort.Status.SKIPPED) {
             saveStepResult(body.getSessionId(), null, "CAMERA_ATTESTATION",
                     camRes.passed() ? "PASSED" : "FAILED",
@@ -162,6 +260,18 @@ public class EkycOrchestrationService {
                     camRes.diagnostics(),
                     List.of(),
                     camRes.errorCode());
+        }
+
+        String camPlatform = cameraAttestation != null ? asString(cameraAttestation.get("platform")) : null;
+        String piToken = cameraAttestation != null ? asString(cameraAttestation.get("playIntegrityToken")) : null;
+        PlayIntegrityPort.PlayIntegrityResult piRes = playIntegrityPort.verify(camPlatform, piToken, body.getSessionId());
+        if (piRes.status() != PlayIntegrityPort.Status.SKIPPED) {
+            saveStepResult(body.getSessionId(), null, "PLAY_INTEGRITY",
+                    piRes.passed() ? "PASSED" : "FAILED",
+                    0,
+                    piRes.diagnostics(),
+                    List.of(),
+                    piRes.errorCode());
         }
 
         PassiveAuthenticationPort.PassiveAuthResult paRes =
@@ -175,7 +285,13 @@ public class EkycOrchestrationService {
                     paRes.errorCode());
         }
 
-        EkycDecisionEngine.DecisionOutcome preOutcome = decisionEngine.evaluatePreChecks(paRes, camRes);
+        EkycDecisionEngine.DecisionOutcome preOutcome = !piRes.passed()
+                ? new EkycDecisionEngine.DecisionOutcome(
+                        "REJECTED",
+                        piRes.errorCode() != null ? piRes.errorCode() : "EKYC_PLAY_INTEGRITY_FAILED",
+                        piRes.errorMessage(),
+                        "SELFIE")
+                : decisionEngine.evaluatePreChecks(paRes, camRes);
         if (preOutcome != null) {
             sessionService.recordFailure(userId);
             sessionService.updateSessionOutcome(body.getSessionId(), "FAILED", preOutcome.errorCode());
@@ -197,6 +313,7 @@ public class EkycOrchestrationService {
         }
 
         List<ImageSource> auxSources = auxBytes.stream().map(ImageSource::fromBytes).toList();
+        List<ImageSource> burstSources = burstBytes.stream().map(ImageSource::fromBytes).toList();
         AiInferencePort.LivenessResult livenessRes = aiInference.checkLiveness(
                 body.getSessionId() + ":liv",
                 ImageSource.fromBytes(selfieBytes),
@@ -204,13 +321,20 @@ public class EkycOrchestrationService {
                 consumed.challenges(),
                 true
         );
-        AiInferencePort.FaceMatchResult matchRes = aiInference.matchFaceWithReferenceImage(
-                body.getSessionId() + ":match",
-                ImageSource.fromBytes(selfieBytes),
-                ImageSource.fromBytes(chipBytes),
-                auxSources,
-                true
-        );
+        AiInferencePort.FaceMatchResult matchRes = burstSources.isEmpty()
+                ? aiInference.matchFaceWithReferenceImage(
+                        body.getSessionId() + ":match",
+                        ImageSource.fromBytes(selfieBytes),
+                        ImageSource.fromBytes(chipBytes),
+                        auxSources,
+                        true)
+                : aiInference.matchFaceWithReferenceImage(
+                        body.getSessionId() + ":match",
+                        ImageSource.fromBytes(selfieBytes),
+                        ImageSource.fromBytes(chipBytes),
+                        auxSources,
+                        burstSources,
+                        true);
 
         List<ModelVersionMeta> combinedModels = new ArrayList<>();
         combinedModels.addAll(livenessRes.modelVersions());
@@ -262,16 +386,42 @@ public class EkycOrchestrationService {
                 String frontKey = frontBytes != null ? storeMedia(userId, body.getSessionId(), "front", frontBytes) : null;
                 String backKey = backBytes != null ? storeMedia(userId, body.getSessionId(), "back", backBytes) : null;
 
+                if ("APPROVED".equals(decision) && faceDeduplicationService != null) {
+                    List<Double> dedupEmb = !matchRes.selfieEmbedding().isEmpty()
+                            ? matchRes.selfieEmbedding()
+                            : matchRes.fusedEmbedding();
+                    String recogVer = matchRes.modelVersions().stream()
+                            .filter(m -> "face_recognizer".equals(m.capability()))
+                            .map(ModelVersionMeta::modelVersion)
+                            .findFirst()
+                            .orElse("arcface-w600k-r50@1.0.0");
+                    var dupOpt = faceDeduplicationService.findDuplicate(userId, dedupEmb, recogVer);
+                    if (dupOpt.isPresent()) {
+                        decision = "MANUAL_REVIEW";
+                        errorCode = "EKYC_DUPLICATE_FACE_SUSPECTED";
+                        errorMessage = "Phát hiện khuôn mặt tương đồng cao với hồ sơ khác — chuyển chuyên viên hậu kiểm.";
+                        retryStep = "NONE";
+                        recordAudit(body.getSessionId(), null, userId, userId, "ROLE_USER", "DUPLICATE_FACE_DETECTED",
+                                Map.of("matchedUserId", dupOpt.get().matchedUserId(),
+                                        "similarity", dupOpt.get().similarity()),
+                                combinedModels, ipAddress);
+                    }
+                }
+
                 EkycApplicationEntity app = persistOnboardingApplication(
                         userId, body.getSessionId(), decision, realDocNum, nfcData, paRes,
                         livenessRes.livenessScore(), matchRes.similarity(),
                         errorMessage, chipKey, frontKey, backKey, selfieKey);
 
-                saveFusedBiometricTemplate(userId, body.getSessionId(), matchRes);
+                if ("APPROVED".equals(decision)) {
+                    saveFusedBiometricTemplate(userId, body.getSessionId(), matchRes);
+                }
 
-                String targetTier = "APPROVED".equals(decision) ? "VERIFIED" : "UNVERIFIED";
+                String outboxTier = "APPROVED".equals(decision) ? "VERIFIED" : "UNVERIFIED";
+                // Không truyền "UNVERIFIED" khi MANUAL_REVIEW để tránh hạ hạng user đã VERIFIED trước khi hậu kiểm.
+                String syncTier = "APPROVED".equals(decision) ? "VERIFIED" : null;
                 try {
-                    identitySyncClient.syncKycOutcome(userId, targetTier, realDocNum, nfcData);
+                    identitySyncClient.syncKycOutcome(userId, syncTier, realDocNum, nfcData);
                 } catch (IdentitySyncClient.IdentitySyncException syncEx) {
                     if (syncEx.getStatusCode() == 409) {
                         decision = "REJECTED";
@@ -298,8 +448,8 @@ public class EkycOrchestrationService {
                             Map.of("livenessScore", livenessRes.livenessScore(),
                                     "similarity", matchRes.similarity() != null ? matchRes.similarity() : 0.0),
                             combinedModels, ipAddress);
-                    enqueueVerificationOutbox(app, targetTier, combinedModels);
-                    enqueueAsyncJobs(body.getSessionId(), app, frontKey, backKey, targetTier);
+                    enqueueVerificationOutbox(app, outboxTier, combinedModels);
+                    enqueueAsyncJobs(body.getSessionId(), app, frontKey, backKey, outboxTier);
                 }
             }
         }
@@ -341,13 +491,15 @@ public class EkycOrchestrationService {
 
         byte[] selfieBytes = decodeRequiredImage(inner.get("selfie"), "selfie");
         List<byte[]> auxBytes = decodeAuxFrames(inner.get("auxFrames"));
+        List<byte[]> burstBytes = decodeAuxFrames(inner.get("burstFrames"));
+        String selfieSha256 = sha256Hex(selfieBytes);
 
         @SuppressWarnings("unchecked")
         Map<String, Object> cameraAttestation = inner.get("cameraAttestation") instanceof Map<?, ?> m
                 ? (Map<String, Object>) m
                 : null;
         CameraAttestationPort.CameraAttestationResult camRes =
-                cameraAttestationPort.validate(cameraAttestation, auxBytes.size(), "TRANSACTION_QD2345");
+                validateCameraAttestation(cameraAttestation, auxBytes.size(), "TRANSACTION_QD2345", selfieSha256);
         if (camRes.status() != CameraAttestationPort.Status.SKIPPED) {
             saveStepResult(body.getSessionId(), null, "CAMERA_ATTESTATION",
                     camRes.passed() ? "PASSED" : "FAILED",
@@ -356,7 +508,24 @@ public class EkycOrchestrationService {
                     List.of(),
                     camRes.errorCode());
         }
-        EkycDecisionEngine.DecisionOutcome preOutcome = decisionEngine.evaluatePreChecks(null, camRes);
+        String camPlatform = cameraAttestation != null ? asString(cameraAttestation.get("platform")) : null;
+        String piToken = cameraAttestation != null ? asString(cameraAttestation.get("playIntegrityToken")) : null;
+        PlayIntegrityPort.PlayIntegrityResult piRes = playIntegrityPort.verify(camPlatform, piToken, body.getSessionId());
+        if (piRes.status() != PlayIntegrityPort.Status.SKIPPED) {
+            saveStepResult(body.getSessionId(), null, "PLAY_INTEGRITY",
+                    piRes.passed() ? "PASSED" : "FAILED",
+                    0,
+                    piRes.diagnostics(),
+                    List.of(),
+                    piRes.errorCode());
+        }
+        EkycDecisionEngine.DecisionOutcome preOutcome = !piRes.passed()
+                ? new EkycDecisionEngine.DecisionOutcome(
+                        "REJECTED",
+                        piRes.errorCode() != null ? piRes.errorCode() : "EKYC_PLAY_INTEGRITY_FAILED",
+                        piRes.errorMessage(),
+                        "SELFIE")
+                : decisionEngine.evaluatePreChecks(null, camRes);
         if (preOutcome != null) {
             sessionService.recordFailure(userId);
             sessionService.updateSessionOutcome(body.getSessionId(), "FAILED", "QD2345_REJECTED");
@@ -394,6 +563,7 @@ public class EkycOrchestrationService {
         }
 
         List<ImageSource> auxSources = auxBytes.stream().map(ImageSource::fromBytes).toList();
+        List<ImageSource> burstSources = burstBytes.stream().map(ImageSource::fromBytes).toList();
         AiInferencePort.LivenessResult livenessRes = aiInference.checkLiveness(
                 body.getSessionId() + ":qd-liv",
                 ImageSource.fromBytes(selfieBytes),
@@ -401,12 +571,18 @@ public class EkycOrchestrationService {
                 consumed.challenges(),
                 true
         );
-        AiInferencePort.FaceMatchResult matchRes = aiInference.matchFaceWithEmbedding(
-                body.getSessionId() + ":qd-match",
-                ImageSource.fromBytes(selfieBytes),
-                storedEmbedding,
-                auxSources
-        );
+        AiInferencePort.FaceMatchResult matchRes = burstSources.isEmpty()
+                ? aiInference.matchFaceWithEmbedding(
+                        body.getSessionId() + ":qd-match",
+                        ImageSource.fromBytes(selfieBytes),
+                        storedEmbedding,
+                        auxSources)
+                : aiInference.matchFaceWithEmbedding(
+                        body.getSessionId() + ":qd-match",
+                        ImageSource.fromBytes(selfieBytes),
+                        storedEmbedding,
+                        auxSources,
+                        burstSources);
 
         List<ModelVersionMeta> combinedModels = new ArrayList<>();
         combinedModels.addAll(livenessRes.modelVersions());
@@ -477,6 +653,8 @@ public class EkycOrchestrationService {
             byte[] frontBytes,
             byte[] backBytes,
             String ipAddress) {
+        sessionService.validateSessionOwnership(sessionId, userId);
+        sessionService.checkRateLimit(userId);
         String frontKey = frontBytes != null ? storeMedia(userId, sessionId, "front", frontBytes) : null;
         String backKey = backBytes != null ? storeMedia(userId, sessionId, "back", backBytes) : null;
         ImageSource frontSrc = frontBytes != null ? ImageSource.fromBytes(frontBytes) : null;
@@ -540,22 +718,40 @@ public class EkycOrchestrationService {
                 throw new IllegalStateException("Không thể đọc vector sinh trắc học đã lưu", e);
             }
         }
-        List<Double> legacyEmb = identitySyncClient.fetchLegacyBiometricTemplate(userId);
-        if (legacyEmb == null || legacyEmb.isEmpty()) {
+        IdentitySyncClient.LegacyBiometricTemplate legacy =
+                identitySyncClient.fetchLegacyBiometricTemplateDetail(userId);
+        if (legacy == null || legacy.embedding() == null || legacy.embedding().isEmpty()) {
             return null;
         }
+        if (!isCompatibleRecognizerModelVersion(legacy.modelVersion())) {
+            log.warn("Từ chối backfill biometric template legacy cho user {} vì modelVersion không tương thích hoặc không rõ nguồn: '{}'",
+                    userId, legacy.modelVersion());
+            return null;
+        }
+        String resolvedModelVersion = legacy.modelVersion().trim();
+        String resolvedSessionId = legacy.sourceSessionId() != null && !legacy.sourceSessionId().isBlank()
+                ? legacy.sourceSessionId().trim()
+                : sessionId;
         try {
             templateRepository.save(BiometricTemplateEntity.builder()
                     .userId(userId)
-                    .embeddingJson(objectMapper.writeValueAsString(legacyEmb))
+                    .embeddingJson(objectMapper.writeValueAsString(legacy.embedding()))
                     .modelName("w600k_r50.onnx")
-                    .modelVersion("arcface-w600k-r50@legacy-sync")
-                    .sourceSessionId(sessionId)
+                    .modelVersion(resolvedModelVersion)
+                    .sourceSessionId(resolvedSessionId)
                     .build());
         } catch (Exception e) {
             log.warn("Không thể lưu backfill biometric template cho user {}: {}", userId, e.getMessage());
         }
-        return legacyEmb;
+        return legacy.embedding();
+    }
+
+    private static boolean isCompatibleRecognizerModelVersion(String modelVersion) {
+        if (modelVersion == null || modelVersion.isBlank()) {
+            return false;
+        }
+        String normalized = modelVersion.trim().toLowerCase(java.util.Locale.ROOT);
+        return normalized.contains("w600k-r50") || normalized.contains("w600k_r50");
     }
 
     @Transactional(readOnly = true)
@@ -627,12 +823,32 @@ public class EkycOrchestrationService {
                     "Điểm liveness dưới ngưỡng tối thiểu (" + MIN_REVIEW_APPROVAL_LIVENESS + "), không thể phê duyệt"
             );
         }
+        String previousDecision = app.getDecision();
         app.setVerificationStatus(status.toUpperCase());
         app.setDecision(status.toUpperCase());
         app.setRejectReason(reason);
         app.setVerifiedBy(adminId);
         app.setVerifiedAt(Instant.now());
         applicationRepository.save(app);
+
+        if (reviewLabelRepository != null) {
+            try {
+                reviewLabelRepository.save(EkycReviewLabelEntity.builder()
+                        .id(UUID.randomUUID().toString())
+                        .applicationId(app.getId())
+                        .sessionId(app.getSessionId())
+                        .userId(app.getUserId())
+                        .aiDecision(previousDecision)
+                        .reviewerDecision(status.toUpperCase())
+                        .reviewerId(adminId != null && !adminId.isBlank() ? adminId : "MANAGER")
+                        .reason(reason)
+                        .livenessScore(app.getLivenessScore())
+                        .faceSimilarity(app.getFaceSimilarity())
+                        .build());
+            } catch (Exception e) {
+                log.warn("Không thể lưu review label cho {}: {}", app.getId(), e.getMessage());
+            }
+        }
 
         String targetTier = "APPROVED".equalsIgnoreCase(status) ? "VERIFIED" : "UNVERIFIED";
         if ("APPROVED".equalsIgnoreCase(status)) {
@@ -763,6 +979,20 @@ public class EkycOrchestrationService {
             entity.setModelSha256(recogMeta.modelSha256());
             entity.setSourceSessionId(sessionId);
             templateRepository.save(entity);
+            if (faceDeduplicationService != null) {
+                List<Double> galleryEmb = !matchRes.selfieEmbedding().isEmpty()
+                        ? matchRes.selfieEmbedding()
+                        : emb;
+                faceDeduplicationService.enrollTemplate(
+                        userId,
+                        "ONBOARDING_SELFIE",
+                        galleryEmb,
+                        1.0,
+                        recogMeta.modelName(),
+                        recogMeta.modelVersion(),
+                        recogMeta.modelSha256(),
+                        sessionId);
+            }
         } catch (Exception e) {
             throw new IllegalStateException("Không thể lưu biometric template", e);
         }
@@ -988,15 +1218,42 @@ public class EkycOrchestrationService {
         return "*".repeat(docNum.length() - 4) + docNum.substring(docNum.length() - 4);
     }
 
+    private CameraAttestationPort.CameraAttestationResult validateCameraAttestation(
+            Map<String, Object> cameraAttestation,
+            int auxFrameCount,
+            String purpose,
+            String selfieSha256) {
+        if (cameraAttestationPort instanceof CameraAttestationValidator validator) {
+            return validator.validateWithMedia(cameraAttestation, auxFrameCount, purpose, selfieSha256);
+        }
+        return cameraAttestationPort.validate(cameraAttestation, auxFrameCount, purpose);
+    }
+
     private static String asString(Object o) {
         if (o == null) return null;
         String s = String.valueOf(o).trim();
         return s.isEmpty() ? null : s;
     }
 
+    private static String sha256Hex(byte[] bytes) {
+        if (bytes == null) return "";
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(bytes);
+            return HexFormat.of().formatHex(hash);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private static Map<String, Object> buildLivenessMap(AiInferencePort.LivenessResult l) {
         Map<String, Object> map = new LinkedHashMap<>();
-        map.put("engine", "MiniFASNetV2+PAD-L2");
+        String engine = l.modelVersions() == null ? "MiniFASNetV2+PAD-L2" : l.modelVersions().stream()
+                .filter(m -> "liveness".equals(m.capability()))
+                .map(ModelVersionMeta::modelVersion)
+                .filter(v -> v != null && !v.isBlank())
+                .findFirst()
+                .orElse("MiniFASNetV2+PAD-L2");
+        map.put("engine", engine);
         map.put("is_live", l.isLive());
         map.put("score", l.livenessScore());
         map.put("threshold", l.threshold());

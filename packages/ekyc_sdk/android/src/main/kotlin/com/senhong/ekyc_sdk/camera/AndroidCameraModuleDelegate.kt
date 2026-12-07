@@ -8,21 +8,26 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Size
 import android.view.Surface
 import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -46,15 +51,19 @@ import io.flutter.view.TextureRegistry
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 private data class VerificationBundle(
     val bestFrameJpegBytes: ByteArray,
     val bestFramePath: String,
     val auxFramesJpegBytes: List<ByteArray>,
+    val burstFramesJpegBytes: List<ByteArray>,
     val completedChallenges: List<String>,
     val cameraAttestation: Map<String, Any>,
+    val qualityTelemetry: Map<String, Any>,
 )
 
 /**
@@ -91,15 +100,39 @@ class AndroidCameraModuleDelegate :
     private var attestationCollector: CameraAttestationCollector? = null
     private var fallbackLifecycleOwner: InternalLifecycleOwner? = null
 
-    private var livenessAnalyzer = LivenessAnalyzer(ChallengeType.defaultChallenges())
+    private var qualityConfig = FaceQualityConfig()
+    private var livenessAnalyzer = LivenessAnalyzer(ChallengeType.defaultChallenges(), requiredStableNeutralFrames = 1)
+    private val burstSelector = BurstFrameSelector()
     private var targetBestMaxWidth = DEFAULT_BEST_MAX_WIDTH
     private var targetAuxMaxWidth = DEFAULT_AUX_MAX_WIDTH
     private var preferredLensDirection = CameraSelector.LENS_FACING_FRONT
+
+    @Volatile
+    private var ekycSessionId: String? = null
+
+    @Volatile
+    private var playIntegrityToken: String? = null
+
+    @Volatile
+    private var lastMeteringAtMs = 0L
+
+    @Volatile
+    private var lastMeteringCenterX = -1f
+
+    @Volatile
+    private var lastMeteringCenterY = -1f
+
+    @Volatile
+    private var aeLockedForBurst = false
+
+    @Volatile
+    private var latestQualityTelemetry: Map<String, Any> = emptyMap()
 
     private val streamActive = AtomicBoolean(false)
     private val processingFrame = AtomicBoolean(false)
     private val capturingBest = AtomicBoolean(false)
     private val sessionGeneration = AtomicLong(0L)
+    private val brightnessSession = ScreenBrightnessSession()
     private var imageHelperExecutor: ExecutorService = SafeTaskExecutor.newDaemonSingleThreadExecutor("ekyc-face-helper")
 
     @Volatile
@@ -155,6 +188,7 @@ class AndroidCameraModuleDelegate :
     }
 
     override fun onDetachedFromActivity() {
+        restoreWindowBrightness()
         fallbackLifecycleOwner?.markDestroyed()
         fallbackLifecycleOwner = null
         activity = null
@@ -183,6 +217,7 @@ class AndroidCameraModuleDelegate :
             "startLivenessStream" -> handleStartLivenessStream(call, result)
             "stopStream" -> {
                 streamActive.set(false)
+                restoreWindowBrightness()
                 result.success(true)
             }
             "captureVerificationBundle" -> handleCaptureVerificationBundle(result)
@@ -292,8 +327,17 @@ class AndroidCameraModuleDelegate :
             .coerceIn(480, 1920)
         targetAuxMaxWidth = (call.argument<Number>("auxMaxWidth")?.toInt() ?: DEFAULT_AUX_MAX_WIDTH)
             .coerceIn(240, 720)
+        qualityConfig = FaceQualityConfig.fromMap(call.argument<Map<*, *>>("qualityConfig"))
+        ekycSessionId = call.argument<String>("ekycSessionId")?.takeIf { it.isNotBlank() }
+        playIntegrityToken = call.argument<String>("playIntegrityToken")?.takeIf { it.isNotBlank() }
         val challenges = parseChallenges(call.argument<List<*>>("challenges"))
-        livenessAnalyzer = LivenessAnalyzer(challenges)
+        livenessAnalyzer = LivenessAnalyzer(challenges, requiredStableNeutralFrames = qualityConfig.requiredStableFrames)
+        burstSelector.clear()
+        latestQualityTelemetry = emptyMap()
+        lastMeteringAtMs = 0L
+        lastMeteringCenterX = -1f
+        lastMeteringCenterY = -1f
+        aeLockedForBurst = false
         synchronized(auxFramesJpeg) { auxFramesJpeg.clear() }
         pendingBundle = null
         pendingBundleCallback = null
@@ -348,7 +392,10 @@ class AndroidCameraModuleDelegate :
                     val previewBuilder = Preview.Builder()
                         .setResolutionSelector(analysisResSelector)
 
-                    Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(
+                    val previewExtender = Camera2Interop.Extender(previewBuilder)
+                    previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                    previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_EFFECT_MODE, CaptureRequest.CONTROL_EFFECT_MODE_OFF)
+                    previewExtender.setSessionCaptureCallback(
                         object : CameraCaptureSession.CaptureCallback() {
                             override fun onCaptureCompleted(
                                 session: CameraCaptureSession,
@@ -474,7 +521,19 @@ class AndroidCameraModuleDelegate :
         } else {
             livenessAnalyzer.challenges
         }
-        livenessAnalyzer = LivenessAnalyzer(challenges)
+        call.argument<Map<*, *>>("qualityConfig")?.let {
+            qualityConfig = FaceQualityConfig.fromMap(it)
+        }
+        call.argument<String>("ekycSessionId")?.takeIf { it.isNotBlank() }?.let { ekycSessionId = it }
+        call.argument<String>("playIntegrityToken")?.takeIf { it.isNotBlank() }?.let { playIntegrityToken = it }
+        livenessAnalyzer = LivenessAnalyzer(
+            challengesInput = challenges,
+            requiredStableNeutralFrames = qualityConfig.requiredStableFrames,
+            minChallengeStableFrames = qualityConfig.minChallengeStableFrames,
+        )
+        burstSelector.clear()
+        latestQualityTelemetry = emptyMap()
+        setAeLock(false)
         synchronized(auxFramesJpeg) { auxFramesJpeg.clear() }
         pendingBundle = null
         capturingBest.set(false)
@@ -482,6 +541,7 @@ class AndroidCameraModuleDelegate :
         attestationCollector?.resetSession()
         val camId = runCatching { camera?.let { Camera2CameraInfo.from(it.cameraInfo).cameraId } }.getOrNull()
         attestationCollector?.inspectSelectedCamera(camId)
+        boostWindowBrightnessForStream()
         streamActive.set(true)
         result.success(true)
     }
@@ -575,10 +635,50 @@ class AndroidCameraModuleDelegate :
                         val metrics = primary?.let {
                             LivenessAnalyzer.toMetrics(it, previewW, previewH, System.currentTimeMillis())
                         }
-                        val evaluation = livenessAnalyzer.evaluate(metrics, hasCompetingFace = hasCompeting)
+                        val quality = if (primary != null && metrics != null) {
+                            val leftOpen = metrics.leftEyeOpen ?: 1.0f
+                            val rightOpen = metrics.rightEyeOpen ?: 1.0f
+                            val eyeAvg = (leftOpen + rightOpen) / 2.0f
+                            val q = FaceFrameQualityAnalyzer.analyzeImageProxy(
+                                image = imageProxy,
+                                faceBox = primary.boundingBox,
+                                yaw = metrics.yaw,
+                                pitch = metrics.pitch,
+                                roll = metrics.roll,
+                                eyeOpenAvg = eyeAvg,
+                                config = qualityConfig,
+                            )
+                            latestQualityTelemetry = linkedMapOf(
+                                "sharpnessScore" to q.sharpnessScore,
+                                "meanBrightness" to q.meanBrightness,
+                                "symmetryDiff" to q.symmetryDiff,
+                                "highlightRatio" to q.highlightRatio,
+                                "shadowRatio" to q.shadowRatio,
+                                "compositeScore" to q.compositeScore,
+                                "deviceModel" to Build.MODEL.orEmpty(),
+                            )
+                            triggerFaceMeteringIfNeeded(metrics, previewW, previewH, nowMs)
+                            q
+                        } else {
+                            null
+                        }
+
+                        val evaluation = livenessAnalyzer.evaluate(
+                            metrics = metrics,
+                            hasCompetingFace = hasCompeting,
+                            quality = quality,
+                        )
+                        maybeBoostWindowBrightnessForHint(evaluation.hintCode)
 
                         if (evaluation.stepJustPassed) {
                             captureAuxFrameIfNeeded(imageProxy)
+                        }
+
+                        if ((evaluation.hintCode == "HOLD_NEUTRAL" || evaluation.shouldCaptureBestFrame) &&
+                            quality != null && quality.passed
+                        ) {
+                            setAeLock(true)
+                            collectBurstCandidate(imageProxy, quality.compositeScore)
                         }
 
                         if (evaluation.shouldCaptureBestFrame && capturingBest.compareAndSet(false, true)) {
@@ -588,9 +688,12 @@ class AndroidCameraModuleDelegate :
                             } else {
                                 false
                             }
-                            emitEvaluationEvent(evaluation)
-                            val fallbackSnapshot = runCatching {
-                                YuvToJpegConverter.imageProxyToJpeg(imageProxy, maxWidth = targetBestMaxWidth, quality = 92)
+                            emitEvaluationEvent(evaluation, quality?.meanBrightness)
+                            val burstSelected = burstSelector.selectBestAndBurst(maxBurstExtras = 2)
+                            val fallbackSnapshot = burstSelected?.best?.let {
+                                EncodedJpegResult(it.jpegBytes, it.width, it.height)
+                            } ?: runCatching {
+                                YuvToJpegConverter.imageProxyToJpeg(imageProxy, maxWidth = targetBestMaxWidth, quality = 93)
                             }.getOrNull()
                             releaseProxyOnce()
                             triggerBestFrameCapture(
@@ -601,7 +704,7 @@ class AndroidCameraModuleDelegate :
                             return@addOnSuccessListener
                         }
 
-                        emitEvaluationEvent(evaluation)
+                        emitEvaluationEvent(evaluation, quality?.meanBrightness)
                     } finally {
                         releaseProxyOnce()
                     }
@@ -628,11 +731,75 @@ class AndroidCameraModuleDelegate :
         synchronized(auxFramesJpeg) {
             if (auxFramesJpeg.size < 3) {
                 auxFramesJpeg.add(encoded.jpegBytes)
-                attestationCollector?.recordCapturedFrame(encoded.width, encoded.height)
+                attestationCollector?.recordCapturedFrame(
+                    width = encoded.width,
+                    height = encoded.height,
+                    frameSha256 = CameraAttestationCollector.sha256Hex(encoded.jpegBytes),
+                )
                 return true
             }
         }
         return false
+    }
+
+    private fun collectBurstCandidate(imageProxy: ImageProxy, qualityScore: Double) {
+        val encoded = runCatching {
+            YuvToJpegConverter.imageProxyToJpeg(imageProxy, maxWidth = targetBestMaxWidth, quality = 93)
+        }.getOrNull() ?: return
+        val meta = attestationCollector?.latestSensorMetadata()
+        burstSelector.add(
+            BurstCandidate(
+                jpegBytes = encoded.jpegBytes,
+                width = encoded.width,
+                height = encoded.height,
+                qualityScore = qualityScore,
+                sensorTimestampNs = meta?.first,
+                exposureTimeNs = meta?.second,
+                iso = meta?.third,
+            ),
+        )
+    }
+
+    private fun triggerFaceMeteringIfNeeded(
+        metrics: FaceFrameMetrics,
+        previewW: Int,
+        previewH: Int,
+        nowMs: Long,
+    ) {
+        val cam = camera ?: return
+        if (previewW <= 0 || previewH <= 0) return
+        val nx = (metrics.centerX / previewW.toFloat()).coerceIn(0.1f, 0.9f)
+        val ny = (metrics.centerY / previewH.toFloat()).coerceIn(0.1f, 0.9f)
+        val moved = lastMeteringCenterX < 0f ||
+            abs(nx - lastMeteringCenterX) > 0.08f ||
+            abs(ny - lastMeteringCenterY) > 0.08f
+        if (!moved || (nowMs - lastMeteringAtMs) < 800L) return
+
+        lastMeteringAtMs = nowMs
+        lastMeteringCenterX = nx
+        lastMeteringCenterY = ny
+        runCatching {
+            val factory = SurfaceOrientedMeteringPointFactory(1.0f, 1.0f)
+            val point = factory.createPoint(nx, ny)
+            val action = FocusMeteringAction.Builder(
+                point,
+                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE,
+            ).setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+            cam.cameraControl.startFocusAndMetering(action)
+        }
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun setAeLock(locked: Boolean) {
+        if (aeLockedForBurst == locked) return
+        val cam = camera ?: return
+        aeLockedForBurst = locked
+        runCatching {
+            val opts = CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, locked)
+                .build()
+            Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(opts)
+        }
     }
 
     private fun triggerBestFrameCapture(
@@ -683,7 +850,23 @@ class AndroidCameraModuleDelegate :
                         image.close()
                     }
                     if (encoded != null) {
-                        finalizeBundle(encoded, generation = generation, skipDuplicateTimestamp = false)
+                        val meta = attestationCollector?.latestSensorMetadata()
+                        burstSelector.add(
+                            BurstCandidate(
+                                jpegBytes = encoded.jpegBytes,
+                                width = encoded.width,
+                                height = encoded.height,
+                                qualityScore = 0.95,
+                                sensorTimestampNs = meta?.first,
+                                exposureTimeNs = meta?.second,
+                                iso = meta?.third,
+                            ),
+                        )
+                        val selected = burstSelector.selectBestAndBurst(maxBurstExtras = 2)
+                        val bestToUse = selected?.best?.let {
+                            EncodedJpegResult(it.jpegBytes, it.width, it.height)
+                        } ?: encoded
+                        finalizeBundle(bestToUse, generation = generation, skipDuplicateTimestamp = false)
                     } else if (fallbackImageProxy != null) {
                         finalizeBundle(
                             fallbackImageProxy,
@@ -726,11 +909,26 @@ class AndroidCameraModuleDelegate :
         }
         val collector = attestationCollector
         if (!skipDuplicateTimestamp) {
-            collector?.recordCapturedFrame(bestEncoded.width, bestEncoded.height)
+            collector?.recordCapturedFrame(
+                width = bestEncoded.width,
+                height = bestEncoded.height,
+                frameSha256 = CameraAttestationCollector.sha256Hex(bestEncoded.jpegBytes),
+            )
         }
-        val attestation = collector?.buildAttestationPayload(captureMode = "CAMERA2_CAMERAX") ?: emptyMap()
+        setAeLock(false)
+        val attestation = collector?.buildAttestationPayload(
+            captureMode = "CAMERA2_CAMERAX",
+            sessionId = ekycSessionId ?: currentSessionId,
+            playIntegrityToken = playIntegrityToken,
+        ) ?: emptyMap()
 
         val auxCopy = synchronized(auxFramesJpeg) { auxFramesJpeg.toList() }
+        val burstSelection = burstSelector.selectBestAndBurst(maxBurstExtras = 2)
+        val burstExtras = burstSelection?.burstExtras?.map { it.jpegBytes } ?: emptyList()
+        val telemetry = LinkedHashMap(latestQualityTelemetry).apply {
+            put("burstCandidatesCount", burstSelection?.totalCandidatesSeen ?: 0)
+            put("burstExtrasCount", burstExtras.size)
+        }
         val completed = livenessAnalyzer.completedChallengeWireNames()
         livenessAnalyzer.markCaptureCompleted()
 
@@ -738,8 +936,10 @@ class AndroidCameraModuleDelegate :
             bestFrameJpegBytes = bestEncoded.jpegBytes,
             bestFramePath = bestFile?.absolutePath.orEmpty(),
             auxFramesJpegBytes = auxCopy,
+            burstFramesJpegBytes = burstExtras,
             completedChallenges = completed,
             cameraAttestation = attestation,
+            qualityTelemetry = telemetry,
         )
         pendingBundle = bundle
         capturingBest.set(false)
@@ -769,6 +969,7 @@ class AndroidCameraModuleDelegate :
 
     private fun handleBestCaptureFailure() {
         capturingBest.set(false)
+        setAeLock(false)
         livenessAnalyzer.revertCaptureFailure(System.currentTimeMillis())
         streamActive.set(true)
         mainHandler.post {
@@ -793,7 +994,7 @@ class AndroidCameraModuleDelegate :
         }
     }
 
-    private fun emitEvaluationEvent(ev: FrameEvaluation) {
+    private fun emitEvaluationEvent(ev: FrameEvaluation, meanBrightness: Double? = null) {
         mainHandler.post {
             eventSink?.success(
                 linkedMapOf<String, Any?>(
@@ -809,6 +1010,7 @@ class AndroidCameraModuleDelegate :
                     "pitch" to ev.pitch,
                     "roll" to ev.roll,
                     "yaw" to ev.yaw,
+                    "meanBrightness" to meanBrightness,
                     "stepJustPassed" to ev.stepJustPassed,
                     "isCompleted" to ev.isCompleted,
                 ),
@@ -820,8 +1022,10 @@ class AndroidCameraModuleDelegate :
         "bestFrameJpegBytes" to bundle.bestFrameJpegBytes,
         "bestFramePath" to bundle.bestFramePath,
         "auxFramesJpegBytes" to bundle.auxFramesJpegBytes,
+        "burstFramesJpegBytes" to bundle.burstFramesJpegBytes,
         "completedChallenges" to bundle.completedChallenges,
         "cameraAttestation" to bundle.cameraAttestation,
+        "qualityTelemetry" to bundle.qualityTelemetry,
     )
 
     private fun parseChallenges(raw: List<*>?): List<ChallengeType> {
@@ -830,7 +1034,63 @@ class AndroidCameraModuleDelegate :
         return if (parsed.isNotEmpty()) parsed else listOf(ChallengeType.BLINK)
     }
 
+    private fun boostWindowBrightnessForStream() {
+        val act = activity ?: return
+        val apply = Runnable {
+            val win = act.window ?: return@Runnable
+            val lp = win.attributes
+            val target = synchronized(brightnessSession) {
+                brightnessSession.onStreamStarted(lp.screenBrightness)
+            }
+            if (lp.screenBrightness != target) {
+                lp.screenBrightness = target
+                win.attributes = lp
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            apply.run()
+        } else {
+            mainHandler.post(apply)
+        }
+    }
+
+    private fun maybeBoostWindowBrightnessForHint(hintCode: String?) {
+        val target = synchronized(brightnessSession) {
+            brightnessSession.onFrameHint(hintCode)
+        } ?: return
+        val act = activity ?: return
+        mainHandler.post {
+            val win = act.window ?: return@post
+            val lp = win.attributes
+            if (lp.screenBrightness != target) {
+                lp.screenBrightness = target
+                win.attributes = lp
+            }
+        }
+    }
+
+    private fun restoreWindowBrightness() {
+        val restore = synchronized(brightnessSession) {
+            brightnessSession.onRestoreRequested()
+        } ?: return
+        val act = activity ?: return
+        val apply = Runnable {
+            val win = act.window ?: return@Runnable
+            val lp = win.attributes
+            if (lp.screenBrightness != restore) {
+                lp.screenBrightness = restore
+                win.attributes = lp
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            apply.run()
+        } else {
+            mainHandler.post(apply)
+        }
+    }
+
     private fun releaseCameraResources() {
+        restoreWindowBrightness()
         sessionGeneration.incrementAndGet()
         currentSessionId = null
         streamActive.set(false)

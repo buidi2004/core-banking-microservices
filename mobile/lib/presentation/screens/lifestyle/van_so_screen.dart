@@ -390,7 +390,7 @@ class _VanSoScreenState extends State<VanSoScreen>
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
                   child: SoftFrostedGlassPanel(
-                    blurSigma: 14,
+                    blurSigma: 0,
                     tintColor: const Color(0xEBFFFFFF),
                     borderColor: const Color(0xCCFFFFFF),
                     child: Column(
@@ -856,7 +856,7 @@ class _VanSoScreenState extends State<VanSoScreen>
                     children: [
                       SoftFrostedGlassPanel(
                         borderRadius: 18,
-                        blurSigma: 12,
+                        blurSigma: 0,
                         tintColor: SenThemeTokens.of(context)
                             .buttonSecondaryBg
                             .withValues(alpha: 0.92),

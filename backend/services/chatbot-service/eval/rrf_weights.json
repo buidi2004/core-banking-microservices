@@ -1,0 +1,292 @@
+{
+  "default_weights": [
+    0.8,
+    1.4
+  ],
+  "default_dev_recall_mrr": [
+    0.7904,
+    0.8219
+  ],
+  "per_domain": {
+    "ACCOUNT_OPENING_DOCS": {
+      "n": 4,
+      "base_recall_mrr": [
+        0.625,
+        0.8125
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.625,
+        0.8125
+      ]
+    },
+    "BCA_VNEID_EKYC": {
+      "n": 3,
+      "base_recall_mrr": [
+        1.0,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        1.0,
+        1.0
+      ]
+    },
+    "BILLS_TOPUP": {
+      "n": 5,
+      "base_recall_mrr": [
+        0.85,
+        0.6167
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.85,
+        0.6167
+      ]
+    },
+    "BIOMETRICS": {
+      "n": 2,
+      "base_recall_mrr": [
+        1.0,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        1.0,
+        1.0
+      ]
+    },
+    "CARDS": {
+      "n": 7,
+      "base_recall_mrr": [
+        0.7381,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.7381,
+        1.0
+      ]
+    },
+    "DISPUTE": {
+      "n": 4,
+      "base_recall_mrr": [
+        0.875,
+        0.6458
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.875,
+        0.6458
+      ]
+    },
+    "FINANCIAL_ADVISORY": {
+      "n": 3,
+      "base_recall_mrr": [
+        0.8333,
+        0.6667
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.8333,
+        0.6667
+      ]
+    },
+    "GENERAL_ACCOUNT": {
+      "n": 11,
+      "base_recall_mrr": [
+        0.7424,
+        0.6061
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.7424,
+        0.6061
+      ]
+    },
+    "INSURANCE": {
+      "n": 3,
+      "base_recall_mrr": [
+        1.0,
+        0.8333
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        1.0,
+        0.8333
+      ]
+    },
+    "LOANS": {
+      "n": 9,
+      "base_recall_mrr": [
+        0.9259,
+        0.8333
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.9259,
+        0.8333
+      ]
+    },
+    "MACRO_ECONOMICS": {
+      "n": 3,
+      "base_recall_mrr": [
+        0.6667,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.6667,
+        1.0
+      ]
+    },
+    "PHI_HAN_MUC": {
+      "n": 4,
+      "base_recall_mrr": [
+        0.625,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.625,
+        1.0
+      ]
+    },
+    "PROMOTIONS": {
+      "n": 4,
+      "base_recall_mrr": [
+        0.75,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.75,
+        1.0
+      ]
+    },
+    "SAVINGS": {
+      "n": 8,
+      "base_recall_mrr": [
+        0.7917,
+        0.9167
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.7917,
+        0.9167
+      ]
+    },
+    "SECURITY": {
+      "n": 7,
+      "base_recall_mrr": [
+        0.619,
+        0.5952
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.619,
+        0.5952
+      ]
+    },
+    "SME_BUSINESS": {
+      "n": 2,
+      "base_recall_mrr": [
+        1.0,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        1.0,
+        1.0
+      ]
+    },
+    "TERMS_OF_SERVICE": {
+      "n": 3,
+      "base_recall_mrr": [
+        0.8333,
+        1.0
+      ],
+      "chosen_weights": [
+        0.8,
+        1.4
+      ],
+      "chosen_recall_mrr": [
+        0.8333,
+        1.0
+      ]
+    },
+    "TRANSFER": {
+      "n": 13,
+      "base_recall_mrr": [
+        0.7692,
+        0.8462
+      ],
+      "chosen_weights": [
+        1.0,
+        1.0
+      ],
+      "chosen_recall_mrr": [
+        0.7692,
+        0.8846
+      ]
+    }
+  },
+  "weights_map": {
+    "DEFAULT": [
+      0.8,
+      1.4
+    ],
+    "TRANSFER": [
+      1.0,
+      1.0
+    ]
+  }
+}

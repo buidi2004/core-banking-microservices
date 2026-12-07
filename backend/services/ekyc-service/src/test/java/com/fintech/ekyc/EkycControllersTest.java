@@ -274,4 +274,13 @@ class EkycControllersTest {
         verify(orchestrationService).getKycStatus("user-fast", false);
         verify(orchestrationService, never()).getKycStatus("user-fast");
     }
+
+    @Test
+    void ocrStepRequiresGatewayKeyWhenAuthHeaderRequired() throws Exception {
+        mockMvc.perform(post("/api/v1/ekyc/sessions/sess-ocr-1/ocr")
+                        .header("X-User-Id", "user-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"frontImageBase64\":\"ZmFrZQ==\"}"))
+                .andExpect(status().isUnauthorized());
+    }
 }

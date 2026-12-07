@@ -111,9 +111,89 @@ class OnnxEmbeddingModel:
             return np.empty((0, self._dim), dtype=np.float32)
 
         step = max(1, int(batch_size or 32))
-        chunks = [
-            self._encode_batch(texts[i : i + step], normalize_embeddings=normalize_embeddings)
-            for i in range(0, len(texts), step)
-        ]
-        result = np.vstack(chunks) if len(chunks) > 1 else chunks[0]
+        if len(texts) <= step:
+            result = self._encode_batch(texts, normalize_embeddings=normalize_embeddings)
+        else:
+            # Sắp xếp theo độ dài chuỗi trước khi gom batch để giảm padding 512 token thừa trên CPU
+            indexed = sorted(enumerate(texts), key=lambda pair: len(pair[1]))
+            out_arr = np.empty((len(texts), self._dim), dtype=np.float32)
+            for i in range(0, len(indexed), step):
+                batch_pairs = indexed[i : i + step]
+                batch_vecs = self._encode_batch(
+                    [t for _, t in batch_pairs],
+                    normalize_embeddings=normalize_embeddings,
+                )
+                for (orig_idx, _), vec in zip(batch_pairs, batch_vecs):
+                    out_arr[orig_idx] = vec
+            result = out_arr
         return result[0] if single else result
+
+
+class OnnxCrossEncoder:
+    """Drop-in replacement for CrossEncoder.predict() backed by ONNX Runtime (e.g. bge-reranker-v2-m3-onnx-int8)."""
+
+    def __init__(self, model_name: str = "ashraq/bge-reranker-v2-m3-onnx-int8", max_length: int = 512) -> None:
+        self.model_name = model_name
+        self.max_length = max_length
+        self.device = "cpu"
+
+        onnx_candidates = [
+            "model_quantized.onnx",
+            "onnx/model_quantized.onnx",
+            "onnx/model_qint8_avx512_vnni.onnx",
+            "onnx/model.onnx",
+            "model.onnx",
+        ]
+        model_path = OnnxEmbeddingModel._download_first(model_name, onnx_candidates)
+        tok_path = OnnxEmbeddingModel._download_first(model_name, ["tokenizer.json", "onnx/tokenizer.json"])
+
+        self._tokenizer = Tokenizer.from_file(tok_path)
+        self._tokenizer.enable_truncation(max_length=max_length)
+        pad_id = self._tokenizer.token_to_id("<pad>")
+        if pad_id is None:
+            pad_id = 1 if self._tokenizer.token_to_id("<s>") is not None else 0
+        pad_tok = "<pad>" if self._tokenizer.token_to_id("<pad>") is not None else "[PAD]"
+        self._tokenizer.enable_padding(pad_id=pad_id, pad_token=pad_tok)
+
+        sess_opts = ort.SessionOptions()
+        sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+        sess_opts.intra_op_num_threads = max(1, int(os.getenv("EMBED_THREADS", "2")))
+        sess_opts.inter_op_num_threads = 1
+        sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        sess_opts.enable_mem_pattern = False
+        sess_opts.enable_cpu_mem_arena = False
+
+        self._session = ort.InferenceSession(
+            model_path,
+            sess_options=sess_opts,
+            providers=["CPUExecutionProvider"],
+        )
+        self._input_names = {inp.name for inp in self._session.get_inputs()}
+        self._output_name = self._session.get_outputs()[0].name
+        logger.info("Loaded ONNX CrossEncoder %s (%s, threads=%d)", model_name, os.path.basename(model_path), sess_opts.intra_op_num_threads)
+
+    def predict(self, pairs: list[tuple[str, str]], batch_size: int = 8, **_kwargs) -> np.ndarray:
+        if not pairs:
+            return np.empty((0,), dtype=np.float32)
+        step = max(1, int(batch_size or 8))
+        scores_out: list[float] = []
+        for i in range(0, len(pairs), step):
+            chunk = pairs[i : i + step]
+            encodings = self._tokenizer.encode_batch([(str(q), str(d)) for q, d in chunk])
+            input_ids = np.array([enc.ids for enc in encodings], dtype=np.int64)
+            attention_mask = np.array([enc.attention_mask for enc in encodings], dtype=np.int64)
+            feeds: dict[str, np.ndarray] = {
+                "input_ids": input_ids,
+                "attention_mask": attention_mask,
+            }
+            if "token_type_ids" in self._input_names:
+                feeds["token_type_ids"] = np.array([enc.type_ids for enc in encodings], dtype=np.int64)
+            logits = self._session.run([self._output_name], feeds)[0]
+            logits_arr = np.asarray(logits, dtype=np.float32)
+            if logits_arr.ndim == 2 and logits_arr.shape[1] >= 1:
+                batch_scores = logits_arr[:, 0]
+            else:
+                batch_scores = logits_arr.reshape(-1)
+            scores_out.extend(float(x) for x in batch_scores)
+        return np.asarray(scores_out, dtype=np.float32)
+

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_theme_notifier.dart';
-import 'package:sen_hong_bank/presentation/widgets/theme_mesh_background.dart';
 
 /// Bộ chuyển trang chuẩn Apple Fintech (Apple Fluid Deceleration + Spatial Parallax):
 /// - Màn hình mới trượt vào mượt mà trên nền ảnh kính đồng nhất, không đè chữ/glass 2 màn lúc trượt
@@ -62,27 +61,25 @@ class _TransitionGlassBacking extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Dùng gradient tĩnh cực nhẹ thay vì dựng shader ThemeMeshBackground hoặc giải mã
+    // lại ảnh nền lớn trong lúc trượt route — tránh vẽ chồng 2 lớp nặng trên nền gốc.
     return ValueListenableBuilder<AppThemeState>(
       valueListenable: AppThemeNotifier.themeNotifier,
       builder: (context, themeState, _) {
-        if (themeState.useMeshBackground) {
-          return RepaintBoundary(
-            child: ThemeMeshBackground(
-              forceMesh: true,
-              colorsOverride: themeState.tokens.meshColors,
-              animate: false,
-            ),
-          );
-        }
+        final mesh = themeState.tokens.meshColors;
+        final top = Color.lerp(const Color(0xFFF6F7F8), mesh.first, 0.22)!;
+        final mid = Color.lerp(const Color(0xFFF4F6F9), mesh[1 % mesh.length], 0.18)!;
+        final bottom =
+            Color.lerp(const Color(0xFFF1F4F7), mesh[2 % mesh.length], 0.16)!;
         return RepaintBoundary(
-          child: Image.asset(
-            'assets/images/glass_background_pattern.png',
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
-            cacheWidth: 720,
-            errorBuilder: (_, __, ___) =>
-                const ColoredBox(color: Color(0xFFE0E2E1)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [top, mid, bottom],
+              ),
+            ),
           ),
         );
       },

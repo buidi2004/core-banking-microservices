@@ -14,6 +14,7 @@ import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasou
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_skeleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class TransactionHistoryScreen extends StatefulWidget {
@@ -492,6 +493,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             // Filter Pills
@@ -560,9 +562,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   key:
                       ValueKey('filter_${_selectedFilter}_loading_$_isLoading'),
                   child: _isLoading
-                      ? Center(
-                          child: CircularProgressIndicator(
-                              color: tokens.brandPrimary))
+                      ? const SenListSkeleton(itemCount: 7)
                       : _allTransactions.isEmpty
                           ? RefreshIndicator(
                               onRefresh: () => _loadTransactions(refresh: true),
@@ -606,25 +606,21 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                 controller: _scrollController,
                                 cacheExtent: 420,
                                 physics: const AlwaysScrollableScrollPhysics(),
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                                padding: EdgeInsets.fromLTRB(
+                                  20,
+                                  8,
+                                  20,
+                                  120 + MediaQuery.paddingOf(context).bottom,
+                                ),
                                 itemCount: _allTransactions.length +
                                     (_isLoadingMore || _isLastPage ? 1 : 0),
                                 itemBuilder: (context, index) {
                                   if (index == _allTransactions.length) {
                                     if (_isLoadingMore) {
-                                      return Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 16),
-                                        child: Center(
-                                          child: SizedBox(
-                                            width: 24,
-                                            height: 24,
-                                            child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: tokens.brandPrimary),
-                                          ),
-                                        ),
+                                      return const SenInlineCardSkeleton(
+                                        rows: 1,
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 8),
                                       );
                                     }
                                     return Padding(

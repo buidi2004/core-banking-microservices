@@ -27,6 +27,9 @@ class _FakeNativeCameraClient implements NativeCameraClient {
     int auxMaxWidth = 480,
     List<LivenessChallenge>? challenges,
     String? sessionId,
+    String? ekycSessionId,
+    Map<String, dynamic>? qualityConfig,
+    String? playIntegrityToken,
   }) async {
     initCount++;
     if (shouldThrowOnInit) {

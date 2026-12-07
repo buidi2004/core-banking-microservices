@@ -1,11 +1,16 @@
 package com.senhong.ekyc_sdk.camera
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Debug
+import android.view.Display
+import android.view.accessibility.AccessibilityManager
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 
 internal data class FrameSensorSample(
@@ -14,6 +19,7 @@ internal data class FrameSensorSample(
     val iso: Int?,
     val width: Int,
     val height: Int,
+    val frameSha256: String? = null,
 )
 
 internal data class CameraHardwareProfile(
@@ -122,7 +128,15 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
         }
     }
 
-    fun recordCapturedFrame(width: Int, height: Int, fallbackClockNs: Long = System.nanoTime()): FrameSensorSample {
+    fun latestSensorMetadata(): Triple<Long?, Long?, Int?> =
+        Triple(latestSensorTimestampNs, latestExposureTimeNs, latestIso)
+
+    fun recordCapturedFrame(
+        width: Int,
+        height: Int,
+        fallbackClockNs: Long = System.nanoTime(),
+        frameSha256: String? = null,
+    ): FrameSensorSample {
         val ts = latestSensorTimestampNs ?: fallbackClockNs
         val lastTs = recordedFrames.lastOrNull()?.timestampNs
         // Avoid pushing duplicate identical timestamps when fallback uses the same sensor frame.
@@ -137,6 +151,7 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
             iso = latestIso,
             width = width,
             height = height,
+            frameSha256 = frameSha256,
         )
         if (lastTs == null || resolvedTs > lastTs) {
             recordedFrames.add(sample)
@@ -147,6 +162,8 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
     fun buildAttestationPayload(
         captureMode: String = "CAMERA2_CAMERAX",
         nowEpochMs: Long = System.currentTimeMillis(),
+        sessionId: String? = null,
+        playIntegrityToken: String? = null,
     ): Map<String, Any> {
         val hookIndicators = detectHookIndicators()
         val frames = recordedFrames.toList()
@@ -158,7 +175,41 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
             hookIndicators = hookIndicators,
             captureMode = captureMode,
             capturedAtEpochMs = nowEpochMs,
+            sessionId = sessionId,
+            virtualDisplayDetected = detectVirtualDisplay(),
+            suspiciousAccessibilityServices = detectSuspiciousAccessibilityServices(),
+            playIntegrityToken = playIntegrityToken,
         )
+    }
+
+    private fun detectVirtualDisplay(): Boolean {
+        val ctx = context ?: return false
+        return runCatching {
+            val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return false
+            dm.displays.any { d ->
+                d.displayId != Display.DEFAULT_DISPLAY &&
+                    ((d.flags and Display.FLAG_PRESENTATION) != 0 ||
+                        d.name.lowercase().let { n ->
+                            n.contains("virtual") || n.contains("scrcpy") || n.contains("projection") || n.contains("mirror")
+                        })
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun detectSuspiciousAccessibilityServices(): List<String> {
+        val ctx = context ?: return emptyList()
+        return runCatching {
+            val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return emptyList()
+            val enabled = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            enabled.mapNotNull { info ->
+                val id = info.id ?: return@mapNotNull null
+                val lower = id.lowercase()
+                val isTrustedSystem = lower.startsWith("com.google.android.marvin.talkback") ||
+                    lower.startsWith("com.android.talkback") ||
+                    lower.startsWith("com.samsung.android.accessibility")
+                if (isTrustedSystem) null else id
+            }.take(5)
+        }.getOrDefault(emptyList())
     }
 
     private fun isDebuggerAttached(): Boolean =
@@ -175,6 +226,9 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
                         "xposed",
                         "lsposed",
                         "substrate",
+                        "magisk",
+                        "zygisk",
+                        "riru",
                         "libvcam",
                         "/vcam",
                         "vcam.",
@@ -275,6 +329,26 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
                 hw.contains("ranchu")
         }
 
+        fun sha256Hex(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+
+        fun computeFrameBindingDigest(
+            sessionId: String?,
+            timestampsNs: List<Long>,
+            frameHashes: List<String>,
+        ): String {
+            val canonical = buildString {
+                append(sessionId.orEmpty())
+                append('|')
+                append(timestampsNs.joinToString(","))
+                append('|')
+                append(frameHashes.joinToString(","))
+            }
+            return sha256Hex(canonical.toByteArray(Charsets.UTF_8))
+        }
+
         internal fun buildAttestationPayloadFromInputs(
             profile: CameraHardwareProfile,
             frames: List<FrameSensorSample>,
@@ -283,14 +357,19 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
             hookIndicators: List<String>,
             captureMode: String,
             capturedAtEpochMs: Long,
+            sessionId: String? = null,
+            virtualDisplayDetected: Boolean = false,
+            suspiciousAccessibilityServices: List<String> = emptyList(),
+            playIntegrityToken: String? = null,
         ): Map<String, Any> {
             val timestamps = frames.mapNotNull { it.timestampNs }
             val exposures = frames.mapNotNull { it.exposureTimeNs }
             val isos = frames.mapNotNull { it.iso }
             val widths = frames.map { it.width }
             val heights = frames.map { it.height }
+            val frameHashes = frames.mapNotNull { it.frameSha256 }
 
-            return linkedMapOf<String, Any>(
+            val out = linkedMapOf<String, Any>(
                 "schemaVersion" to 1,
                 "platform" to "android",
                 "cameraId" to profile.cameraId,
@@ -302,6 +381,8 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
                 "isDebuggerConnected" to isDebuggerConnected,
                 "suspiciousHooksDetected" to hookIndicators.isNotEmpty(),
                 "hookIndicators" to hookIndicators,
+                "virtualDisplayDetected" to virtualDisplayDetected,
+                "suspiciousAccessibilityServices" to suspiciousAccessibilityServices,
                 "availableCameraCount" to profile.availableCameraCount,
                 "hasExternalCamera" to profile.hasExternalCamera,
                 "captureMode" to captureMode,
@@ -313,6 +394,17 @@ internal class CameraAttestationCollector(private val context: Context? = null) 
                 "frameWidths" to widths,
                 "frameHeights" to heights,
             )
+            if (!sessionId.isNullOrBlank()) {
+                out["sessionId"] = sessionId
+            }
+            if (frameHashes.isNotEmpty()) {
+                out["frameHashes"] = frameHashes
+                out["frameBindingDigest"] = computeFrameBindingDigest(sessionId, timestamps, frameHashes)
+            }
+            if (!playIntegrityToken.isNullOrBlank()) {
+                out["playIntegrityToken"] = playIntegrityToken
+            }
+            return out
         }
     }
 }

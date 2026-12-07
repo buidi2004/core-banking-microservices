@@ -74,11 +74,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: AdaptiveLiquidGlassLayer(
-            quality: GlassQuality.premium,
+            quality: GlassQuality.standard,
             settings: kGlassGroupedFormMaterial,
             blendAmount: 0.0,
             child: Column(

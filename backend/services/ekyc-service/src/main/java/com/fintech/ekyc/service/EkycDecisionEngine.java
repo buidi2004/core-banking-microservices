@@ -91,8 +91,11 @@ public class EkycDecisionEngine {
     }
 
     public boolean challengesSatisfied(List<String> issued, Object completedObj) {
-        if (issued == null || issued.isEmpty() || completedObj == null) {
+        if (issued == null || issued.isEmpty()) {
             return true;
+        }
+        if (completedObj == null) {
+            return false;
         }
         if (!(completedObj instanceof Collection<?> col)) {
             return false;
@@ -323,7 +326,10 @@ public class EkycDecisionEngine {
                     "SELFIE"
             );
         }
-        if (match == null || !match.matched()) {
+        double txThresh = properties.getTransactionFaceMatchThreshold() > 0
+                ? properties.getTransactionFaceMatchThreshold()
+                : properties.getFaceMatchThreshold();
+        if (match == null || match.similarity() == null || !match.matched() || match.similarity() < txThresh) {
             if (match != null && match.auxFrames().stream().anyMatch(a -> !a.matched())) {
                 return new DecisionOutcome(
                         "REJECTED",

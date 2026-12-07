@@ -213,6 +213,60 @@ public class EkycSessionService {
         return new ConsumedSession(uid, challenges);
     }
 
+    /**
+     * Kiểm tra phiên tồn tại, chưa hết hạn, chưa bị tiêu thụ và thuộc đúng `expectedUserId`
+     * nhưng KHÔNG đánh dấu `used=1` (dùng cho các bước trung gian như OCR trước khi `/verify`).
+     */
+    public void validateSessionOwnership(String sessionId, String expectedUserId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new EkycSessionException("Thiếu sessionId");
+        }
+        if (expectedUserId == null || expectedUserId.isBlank()) {
+            throw new EkycSessionException("Thiếu định danh người dùng cho phiên eKYC");
+        }
+
+        boolean checkedInRedis = false;
+        try {
+            String key = sessionKey(sessionId);
+            Object usedObj = redisTemplate.opsForHash().get(key, "used");
+            if (usedObj != null) {
+                checkedInRedis = true;
+                if ("1".equals(String.valueOf(usedObj))) {
+                    throw new EkycSessionException("Phiên đã sử dụng — từ chối thao tác bổ sung");
+                }
+                Object uidObj = redisTemplate.opsForHash().get(key, "userId");
+                String uid = uidObj != null ? String.valueOf(uidObj) : "";
+                if (!expectedUserId.equals(uid)) {
+                    throw new EkycSessionException("Phiên eKYC không thuộc người dùng hiện tại");
+                }
+            } else if (!properties.isAllowInmemorySessionFallback()) {
+                throw new EkycSessionException("Phiên hết hạn hoặc không tồn tại");
+            }
+        } catch (EkycSessionException e) {
+            throw e;
+        } catch (Exception e) {
+            if (!properties.isAllowInmemorySessionFallback()) {
+                throw new EkycSessionException("Dịch vụ lưu phiên bảo mật (Redis) hiện không khả dụng");
+            }
+        }
+
+        if (!checkedInRedis) {
+            MemSession sess = memSessions.get(sessionId);
+            if (sess == null || sess.expiresAt.isBefore(Instant.now())) {
+                memSessions.remove(sessionId);
+                throw new EkycSessionException("Phiên hết hạn hoặc không tồn tại");
+            }
+            synchronized (sess) {
+                if (sess.used) {
+                    throw new EkycSessionException("Phiên đã sử dụng — từ chối thao tác bổ sung");
+                }
+                if (!sess.userId.equals(expectedUserId)) {
+                    throw new EkycSessionException("Phiên eKYC không thuộc người dùng hiện tại");
+                }
+            }
+        }
+    }
+
     public void checkRateLimit(String userId) {
         if (userId == null || userId.isBlank()) {
             return;

@@ -16,6 +16,7 @@ import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
+import 'package:sen_hong_bank/presentation/widgets/sticky_bottom_dock.dart';
 import '../../widgets/glass_back_button.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
@@ -210,12 +211,17 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          child: Column(
-            children: [
+        bottom: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: Column(
+                  children: [
               if (_isRegistration) ...[
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -350,12 +356,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   color: AppColors.textSecondaryLight,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
 
-              CustomPinNumpad(
-                pin: _otp,
+              PinDotsIndicator(
+                length: _otp.length,
                 maxDigits: 6,
-                onPinChanged: _onOtpChanged,
               ),
               if (_isVerifying) ...[
                 const SizedBox(height: 12),
@@ -391,6 +396,19 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               ),
             ],
           ),
+        ),
+            ),
+            StickyBottomDock(
+              backgroundColor: const Color(0xFFFFFDF9),
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+              child: CustomPinNumpad(
+                pin: _otp,
+                maxDigits: 6,
+                showDots: false,
+                onPinChanged: _onOtpChanged,
+              ),
+            ),
+          ],
         ),
       ),
     );

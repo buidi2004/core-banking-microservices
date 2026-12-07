@@ -9,6 +9,7 @@ import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/remote/bank_account_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_skeleton.dart';
 import '../../widgets/glass_back_button.dart';
 
 class PaymentMethodsScreen extends StatefulWidget {
@@ -80,12 +81,18 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: _loadData,
           color: tokens.brandPrimary,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              40 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               // Apple Cupertino Segmented Control
               Container(
@@ -320,10 +327,10 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
         const SizedBox(height: 6),
 
         if (_loading) ...[
-          Center(
-              child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: CircularProgressIndicator(color: tokens.brandPrimary))),
+          const SenInlineCardSkeleton(
+            rows: 2,
+            padding: EdgeInsets.symmetric(vertical: 8),
+          ),
         ] else if (_bankAccounts.isEmpty) ...[
           // Dữ liệu thật từ Backend — trạng thái rỗng trung thực, mời liên kết thẻ
           Container(

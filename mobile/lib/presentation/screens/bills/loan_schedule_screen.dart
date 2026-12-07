@@ -714,6 +714,7 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
           ),
 
           SafeArea(
+            bottom: false,
             child: Column(
               children: [
                 _buildAppBar(tokens),
@@ -745,7 +746,9 @@ class _LoanScheduleScreenState extends State<LoanScheduleScreen> {
                         _buildPrepaymentTermsCard(tokens),
                         const SizedBox(height: 28),
                         _buildBottomActions(tokens),
-                        const SizedBox(height: 40),
+                        SizedBox(
+                          height: 40 + MediaQuery.paddingOf(context).bottom,
+                        ),
                       ],
                     ),
                   ),

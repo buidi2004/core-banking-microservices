@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/utils/background_decoder.dart';
 import '../../../core/utils/notification_parser.dart';
 import 'api_response.dart';
 
@@ -156,12 +157,12 @@ class NotificationRemoteDataSource {
     );
   }
 
-  Map<String, dynamic> _parseNotificationsPageResponse(
+  Future<Map<String, dynamic>> _parseNotificationsPageResponse(
     dynamic rawResponse, {
     required String defaultType,
     required int page,
     required int size,
-  }) {
+  }) async {
     final json = rawResponse is Map<String, dynamic>
         ? rawResponse
         : Map<String, dynamic>.from(rawResponse as Map);
@@ -186,77 +187,109 @@ class NotificationRemoteDataSource {
       throw apiException(json);
     }
 
-    final items = rawList.map((item) {
-      final value = item is Map<String, dynamic>
-          ? item
-          : Map<String, dynamic>.from(item as Map);
+    final normalizedRows = rawList
+        .map((item) => item is Map<String, dynamic>
+            ? item
+            : Map<String, dynamic>.from(item as Map))
+        .toList(growable: false);
 
-      // BE trả `dataPayload` (jsonb -> String JSON). Giữ tương thích với các key cũ
-      // (`metadata`, `data`) để không vỡ dữ liệu lịch sử.
-      Map<String, dynamic> metadata = const <String, dynamic>{};
-      final rawPayload = value['dataPayload'] ?? value['metadata'];
-      if (rawPayload is String && rawPayload.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(rawPayload);
-          if (decoded is Map<String, dynamic>) {
-            metadata = decoded;
-          } else if (decoded is Map) {
-            metadata = Map<String, dynamic>.from(decoded);
-          }
-        } catch (_) {}
-      } else if (rawPayload is Map<String, dynamic>) {
-        metadata = rawPayload;
-      } else if (rawPayload is Map) {
-        metadata = Map<String, dynamic>.from(rawPayload);
-      } else if (value['data'] is Map<String, dynamic>) {
-        metadata = value['data'] as Map<String, dynamic>;
-      } else if (value['data'] is Map) {
-        metadata = Map<String, dynamic>.from(value['data'] as Map);
+    final rawPayloads = <String>[];
+    var totalPayloadChars = 0;
+    for (final row in normalizedRows) {
+      final raw = row['dataPayload'] ?? row['metadata'];
+      if (raw is String && raw.isNotEmpty) {
+        rawPayloads.add(raw);
+        totalPayloadChars += raw.length;
+      } else {
+        rawPayloads.add('');
       }
+    }
 
-      final content = (value['content'] ?? value['body'] ?? value['message'] ?? '').toString();
-      final isRead = (value['isRead'] ?? value['read'] ?? false) == true;
-      final payloadType = (metadata['type'] ?? value['type'] ?? '').toString().toUpperCase();
+    final List<Map<String, dynamic>>? offThreadDecoded =
+        totalPayloadChars > 0
+            ? await BackgroundDecoder.decodeJsonMapBatch(
+                rawPayloads,
+                totalChars: totalPayloadChars,
+              )
+            : null;
 
-      // M-02, M-03: Chuẩn hóa parse qua NotificationParser
-      final amount = NotificationParser.parseAmount(
-        metadata: metadata,
-        body: content,
-        type: payloadType,
-      );
-      final balanceRaw = NotificationParser.parseEndingBalance(
-        metadata: metadata,
-        body: content,
-      );
-      final accountNumber = NotificationParser.parseAccountNumber(
-        metadata: metadata,
-        body: content,
-      );
-      final note = NotificationParser.parseNote(
-        metadata: metadata,
-        body: content,
-      );
+    final items = List<Map<String, dynamic>>.generate(
+      normalizedRows.length,
+      (index) {
+        final value = normalizedRows[index];
 
-      return <String, dynamic>{
-        'id': value['id']?.toString() ?? '',
-        'userId': value['userId']?.toString() ?? '',
-        'title': value['title']?.toString() ?? '',
-        'body': content,
-        'content': content,
-        'message': content,
-        'type': payloadType.isNotEmpty ? payloadType : defaultType,
-        'time': value['createdAt']?.toString() ?? value['timestamp']?.toString() ?? metadata['timestamp']?.toString() ?? '',
-        'isRead': isRead,
-        'read': isRead,
-        'txId': (metadata['transactionId'] ?? value['transactionId'])?.toString() ?? '',
-        'amount': amount,
-        'accountNumber': accountNumber,
-        'endingBalance': balanceRaw,
-        'transactionTime': metadata['timestamp']?.toString() ?? value['createdAt']?.toString(),
-        'note': note,
-        'metadata': metadata,
-      };
-    }).toList(growable: false);
+        // BE trả `dataPayload` (jsonb -> String JSON). Giữ tương thích với các key cũ
+        // (`metadata`, `data`) để không vỡ dữ liệu lịch sử.
+        Map<String, dynamic> metadata = const <String, dynamic>{};
+        final rawPayload = value['dataPayload'] ?? value['metadata'];
+        if (rawPayload is String && rawPayload.isNotEmpty) {
+          if (offThreadDecoded != null) {
+            metadata = offThreadDecoded[index];
+          } else {
+            try {
+              final decoded = jsonDecode(rawPayload);
+              if (decoded is Map<String, dynamic>) {
+                metadata = decoded;
+              } else if (decoded is Map) {
+                metadata = Map<String, dynamic>.from(decoded);
+              }
+            } catch (_) {}
+          }
+        } else if (rawPayload is Map<String, dynamic>) {
+          metadata = rawPayload;
+        } else if (rawPayload is Map) {
+          metadata = Map<String, dynamic>.from(rawPayload);
+        } else if (value['data'] is Map<String, dynamic>) {
+          metadata = value['data'] as Map<String, dynamic>;
+        } else if (value['data'] is Map) {
+          metadata = Map<String, dynamic>.from(value['data'] as Map);
+        }
+
+        final content = (value['content'] ?? value['body'] ?? value['message'] ?? '').toString();
+        final isRead = (value['isRead'] ?? value['read'] ?? false) == true;
+        final payloadType = (metadata['type'] ?? value['type'] ?? '').toString().toUpperCase();
+
+        // M-02, M-03: Chuẩn hóa parse qua NotificationParser
+        final amount = NotificationParser.parseAmount(
+          metadata: metadata,
+          body: content,
+          type: payloadType,
+        );
+        final balanceRaw = NotificationParser.parseEndingBalance(
+          metadata: metadata,
+          body: content,
+        );
+        final accountNumber = NotificationParser.parseAccountNumber(
+          metadata: metadata,
+          body: content,
+        );
+        final note = NotificationParser.parseNote(
+          metadata: metadata,
+          body: content,
+        );
+
+        return <String, dynamic>{
+          'id': value['id']?.toString() ?? '',
+          'userId': value['userId']?.toString() ?? '',
+          'title': value['title']?.toString() ?? '',
+          'body': content,
+          'content': content,
+          'message': content,
+          'type': payloadType.isNotEmpty ? payloadType : defaultType,
+          'time': value['createdAt']?.toString() ?? value['timestamp']?.toString() ?? metadata['timestamp']?.toString() ?? '',
+          'isRead': isRead,
+          'read': isRead,
+          'txId': (metadata['transactionId'] ?? value['transactionId'])?.toString() ?? '',
+          'amount': amount,
+          'accountNumber': accountNumber,
+          'endingBalance': balanceRaw,
+          'transactionTime': metadata['timestamp']?.toString() ?? value['createdAt']?.toString(),
+          'note': note,
+          'metadata': metadata,
+        };
+      },
+      growable: false,
+    );
 
     return {
       'items': items,

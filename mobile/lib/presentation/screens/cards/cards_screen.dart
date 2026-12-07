@@ -24,7 +24,8 @@ class CardsScreen extends StatefulWidget {
 
 class _CardsScreenState extends State<CardsScreen> {
   final PageController _cardPageCtrl = PageController(viewportFraction: 0.88);
-  int _currentCardIdx = 0;
+  final ValueNotifier<int> _currentCardIdxNotifier = ValueNotifier<int>(0);
+  int get _currentCardIdx => _currentCardIdxNotifier.value;
   bool _isExpanded = false;
 
   bool _showDetails = false;
@@ -118,6 +119,7 @@ class _CardsScreenState extends State<CardsScreen> {
   @override
   void dispose() {
     _cardPageCtrl.dispose();
+    _currentCardIdxNotifier.dispose();
     super.dispose();
   }
 
@@ -1233,9 +1235,11 @@ class _CardsScreenState extends State<CardsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: const Color(0xFFFAF8F5),
       body: SafeArea(
+        bottom: false,
         child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -1263,7 +1267,7 @@ class _CardsScreenState extends State<CardsScreen> {
               13 => _buildCardPromotionsSection(),
               14 => const SizedBox(height: 22),
               15 => _buildFeaturedCardsSection(),
-              _ => const SizedBox(height: 120),
+              _ => SizedBox(height: 110 + bottomInset),
             };
           },
         ),
@@ -1484,14 +1488,15 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Widget _buildCardCarousel() {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
     return SizedBox(
-      height: 130,
+      height: 130 * textScale,
       child: PageView.builder(
         controller: _cardPageCtrl,
         itemCount: _cards.length,
         onPageChanged: (idx) {
           HapticFeedback.selectionClick();
-          setState(() => _currentCardIdx = idx);
+          _currentCardIdxNotifier.value = idx;
         },
         itemBuilder: (context, idx) {
           final card = _cards[idx];
@@ -1848,44 +1853,54 @@ class _CardsScreenState extends State<CardsScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              _buildQuickToggleChip(
-                icon: LucideIcons.shoppingBag,
-                label: 'Online',
-                isActive: _onlinePayment,
-                onTap: _toggleOnlinePayment,
-              ),
-              const SizedBox(width: 8),
-              _buildQuickToggleChip(
-                icon: LucideIcons.globe,
-                label: 'Quốc tế',
-                isActive: _intlPayment,
-                onTap: _toggleIntlPayment,
-              ),
-              const SizedBox(width: 8),
-              _buildQuickToggleChip(
-                icon: LucideIcons.banknote,
-                label: 'Rút ATM',
-                isActive: _atmWithdraw,
-                onTap: _toggleAtmWithdraw,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _buildCardOption(
-            icon: _isLocked ? LucideIcons.lock : LucideIcons.triangleAlert,
-            gradient: _isLocked
-                ? const [Color(0xFFEF4444), Color(0xFFDC2626)]
-                : const [Color(0xFFF59E0B), Color(0xFFD97706)],
-            title: _isLocked ? 'Mở khóa thẻ' : 'Khóa thẻ tạm thời khẩn cấp',
-            subtitle: _isLocked
-                ? 'Thẻ đang bị tạm khóa giao dịch'
-                : 'Bảo vệ an toàn khi nghi ngờ lộ thông tin',
-            trailing: CupertinoSwitch(
-              value: _isLocked,
-              activeColor: AppColors.error,
-              onChanged: (val) => _confirmToggleLockCard(val),
+          ValueListenableBuilder<int>(
+            valueListenable: _currentCardIdxNotifier,
+            builder: (context, _, __) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    _buildQuickToggleChip(
+                      icon: LucideIcons.shoppingBag,
+                      label: 'Online',
+                      isActive: _onlinePayment,
+                      onTap: _toggleOnlinePayment,
+                    ),
+                    const SizedBox(width: 8),
+                    _buildQuickToggleChip(
+                      icon: LucideIcons.globe,
+                      label: 'Quốc tế',
+                      isActive: _intlPayment,
+                      onTap: _toggleIntlPayment,
+                    ),
+                    const SizedBox(width: 8),
+                    _buildQuickToggleChip(
+                      icon: LucideIcons.banknote,
+                      label: 'Rút ATM',
+                      isActive: _atmWithdraw,
+                      onTap: _toggleAtmWithdraw,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _buildCardOption(
+                  icon: _isLocked ? LucideIcons.lock : LucideIcons.triangleAlert,
+                  gradient: _isLocked
+                      ? const [Color(0xFFEF4444), Color(0xFFDC2626)]
+                      : const [Color(0xFFF59E0B), Color(0xFFD97706)],
+                  title: _isLocked
+                      ? 'Mở khóa thẻ'
+                      : 'Khóa thẻ tạm thời khẩn cấp',
+                  subtitle: _isLocked
+                      ? 'Thẻ đang bị tạm khóa giao dịch'
+                      : 'Bảo vệ an toàn khi nghi ngờ lộ thông tin',
+                  trailing: CupertinoSwitch(
+                    value: _isLocked,
+                    activeColor: AppColors.error,
+                    onChanged: (val) => _confirmToggleLockCard(val),
+                  ),
+                ),
+              ],
             ),
           ),
           _buildCardOption(
@@ -2420,17 +2435,23 @@ class _CardsScreenState extends State<CardsScreen> {
         const SizedBox(height: 12),
         SizedBox(
           height: 128,
-          child: ListView(
+          child: ListView.separated(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              // Banner 1: Thái Lan
-              RepaintBoundary(
+            itemCount: 2,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, idx) {
+              final asset = idx == 0
+                  ? 'assets/images/banners/clean_thailand_banner.png'
+                  : 'assets/images/banners/vietnam_halong_bay.jpg';
+              final width = idx == 0 ? 320.0 : 240.0;
+              final cacheW = idx == 0 ? 960 : 720;
+              return RepaintBoundary(
                 child: GestureDetector(
                   onTap: () => context.push('/promotions'),
                   child: Container(
-                    width: 320,
+                    width: width,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
@@ -2449,48 +2470,15 @@ class _CardsScreenState extends State<CardsScreen> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
                       child: Image.asset(
-                        'assets/images/banners/clean_thailand_banner.png',
+                        asset,
                         fit: BoxFit.cover,
-                        cacheWidth: 960,
+                        cacheWidth: cacheW,
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              // Banner 2: Visa du lịch
-              RepaintBoundary(
-                child: GestureDetector(
-                  onTap: () => context.push('/promotions'),
-                  child: Container(
-                    width: 240,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color:
-                            tokens.buttonOutlinedBorder.withValues(alpha: 0.18),
-                        width: 0.8,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: tokens.buttonShadow.withValues(alpha: 0.08),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.asset(
-                        'assets/images/banners/vietnam_halong_bay.jpg',
-                        fit: BoxFit.cover,
-                        cacheWidth: 720,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ],
@@ -2534,26 +2522,21 @@ class _CardsScreenState extends State<CardsScreen> {
         const SizedBox(height: 12),
         SizedBox(
           height: 195,
-          child: ListView(
+          child: ListView.separated(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              // Thẻ 1: JCB Ultimate Cổng Torii
-              _buildFeaturedCardItem(
-                imagePath: 'assets/images/banners/clean_jcb_banner.png',
-                title:
-                    'Thẻ tín dụng cao cấp cho mọi\nchi tiêu gia đình JCB Ultimate',
-                onTap: _showPhysicalCardModal,
-              ),
-              const SizedBox(width: 14),
-              // Thẻ 2: Visa Signature Hoàn tiền
-              _buildFeaturedCardItem(
-                imagePath: 'assets/images/banners/clean_visa_banner.png',
-                title: 'Thẻ tín dụng Visa Signature\nHoàn tiền mọi lĩnh vực',
-                onTap: _showPhysicalCardModal,
-              ),
-            ],
+            itemCount: 2,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: (context, idx) => _buildFeaturedCardItem(
+              imagePath: idx == 0
+                  ? 'assets/images/banners/clean_jcb_banner.png'
+                  : 'assets/images/banners/clean_visa_banner.png',
+              title: idx == 0
+                  ? 'Thẻ tín dụng cao cấp cho mọi\nchi tiêu gia đình JCB Ultimate'
+                  : 'Thẻ tín dụng Visa Signature\nHoàn tiền mọi lĩnh vực',
+              onTap: _showPhysicalCardModal,
+            ),
           ),
         ),
       ],

@@ -19,8 +19,9 @@ class VuaXoSoScreen extends StatefulWidget {
 class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
   int _selectedRegion = 0; // 0: Miền Bắc, 1: Miền Nam, 2: Miền Trung
   final TextEditingController _ticketCodeCtrl = TextEditingController();
-  bool _isSimulating = false;
-  String _simulatedNumber = '------';
+  final ValueNotifier<bool> _isSimulatingNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String> _simulatedNumberNotifier =
+      ValueNotifier<String>('------');
   Timer? _simTimer;
   static final Random _random = Random();
 
@@ -199,10 +200,10 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
   }
 
   void _runSimulation() {
-    if (_isSimulating) return;
+    if (_isSimulatingNotifier.value) return;
     _simTimer?.cancel();
     HapticFeedback.mediumImpact();
-    setState(() => _isSimulating = true);
+    _isSimulatingNotifier.value = true;
 
     int count = 0;
     _simTimer = Timer.periodic(const Duration(milliseconds: 70), (timer) {
@@ -212,12 +213,12 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
       }
       count++;
       final num = List.generate(6, (_) => _random.nextInt(10)).join();
-      setState(() => _simulatedNumber = num);
+      _simulatedNumberNotifier.value = num;
 
       if (count > 25) {
         timer.cancel();
         _simTimer = null;
-        setState(() => _isSimulating = false);
+        _isSimulatingNotifier.value = false;
         HapticFeedback.heavyImpact();
       }
     });
@@ -226,6 +227,8 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
   @override
   void dispose() {
     _simTimer?.cancel();
+    _isSimulatingNotifier.dispose();
+    _simulatedNumberNotifier.dispose();
     _ticketCodeCtrl.dispose();
     super.dispose();
   }
@@ -558,8 +561,11 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12)),
                           ),
-                          child:
-                              Text(_isSimulating ? 'Đang quay...' : 'Quay thử'),
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: _isSimulatingNotifier,
+                            builder: (_, isSimulating, __) => Text(
+                                isSimulating ? 'Đang quay...' : 'Quay thử'),
+                          ),
                         ),
                       ],
                     ),
@@ -571,15 +577,18 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Center(
-                        child: Text(
-                          _simulatedNumber,
-                          style: const TextStyle(
-                            fontFamily: 'Be Vietnam Pro',
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            fontSize: 32,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 8,
-                            color: Color(0xFF1E293B),
+                        child: ValueListenableBuilder<String>(
+                          valueListenable: _simulatedNumberNotifier,
+                          builder: (_, simulatedNumber, __) => Text(
+                            simulatedNumber,
+                            style: const TextStyle(
+                              fontFamily: 'Be Vietnam Pro',
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              fontSize: 32,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 8,
+                              color: Color(0xFF1E293B),
+                            ),
                           ),
                         ),
                       ),

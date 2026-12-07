@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,6 +15,8 @@ import java.util.UUID;
 public interface SpringLedgerPostingRepository extends JpaRepository<LedgerPostingJpaEntity, UUID> {
 
     List<LedgerPostingJpaEntity> findByJournalEntryIdOrderByCreatedAtAsc(UUID journalEntryId);
+
+    List<LedgerPostingJpaEntity> findByJournalEntryIdInOrderByCreatedAtAsc(Collection<UUID> journalEntryIds);
 
     List<LedgerPostingJpaEntity> findByAccountIdOrderByCreatedAtAsc(UUID accountId);
 
@@ -43,4 +46,19 @@ public interface SpringLedgerPostingRepository extends JpaRepository<LedgerPosti
             WHERE p.accountId = a.id AND a.code LIKE CONCAT(:codePrefix, '%') AND p.side = :side
             """)
     BigDecimal sumAmountByAccountCodePrefixAndSide(@Param("codePrefix") String codePrefix, @Param("side") String side);
+
+    @Query(value = """
+            SELECT
+                COALESCE(SUM(CASE WHEN p.side = 'DEBIT' THEN p.amount ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN p.side = 'CREDIT' THEN p.amount ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN a.code LIKE '1011%' AND p.side = 'DEBIT' THEN p.amount ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN a.code LIKE '1011%' AND p.side = 'CREDIT' THEN p.amount ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN a.code LIKE '4211%' AND p.side = 'DEBIT' THEN p.amount ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN a.code LIKE '4211%' AND p.side = 'CREDIT' THEN p.amount ELSE 0 END), 0),
+                COUNT(p.id),
+                (SELECT COUNT(*) FROM journal_entries)
+            FROM ledger_postings p
+            JOIN ledger_accounts a ON a.id = p.account_id
+            """, nativeQuery = true)
+    List<Object[]> fetchTurnoverAggregatesRaw();
 }

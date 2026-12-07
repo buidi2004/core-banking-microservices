@@ -103,12 +103,31 @@ public interface AiInferencePort {
             boolean returnFusedEmbedding
     );
 
+    default FaceMatchResult matchFaceWithReferenceImage(
+            String requestId,
+            ImageSource selfie,
+            ImageSource referenceImage,
+            List<ImageSource> auxFrames,
+            List<ImageSource> burstFrames,
+            boolean returnFusedEmbedding) {
+        return matchFaceWithReferenceImage(requestId, selfie, referenceImage, auxFrames, returnFusedEmbedding);
+    }
+
     FaceMatchResult matchFaceWithEmbedding(
             String requestId,
             ImageSource selfie,
             List<Double> referenceEmbedding,
             List<ImageSource> auxFrames
     );
+
+    default FaceMatchResult matchFaceWithEmbedding(
+            String requestId,
+            ImageSource selfie,
+            List<Double> referenceEmbedding,
+            List<ImageSource> auxFrames,
+            List<ImageSource> burstFrames) {
+        return matchFaceWithEmbedding(requestId, selfie, referenceEmbedding, auxFrames);
+    }
 
     OcrResult ocrDocument(
             String requestId,

@@ -174,6 +174,7 @@ class InferenceEngine:
         reference_src: ImageSourceInput | None = None,
         reference_embedding: list[float] | None = None,
         aux_srcs: list[ImageSourceInput] | None = None,
+        burst_srcs: list[ImageSourceInput] | None = None,
         return_selfie_embedding: bool = False,
         return_fused_embedding: bool = False,
     ) -> dict:
@@ -181,30 +182,47 @@ class InferenceEngine:
         selfie_img: np.ndarray | None = None
         ref_img: np.ndarray | None = None
         aux_imgs: list[np.ndarray] = []
+        burst_imgs: list[np.ndarray] = []
         try:
             selfie_img = load_image_source(selfie_src.raw_bytes, selfie_src.presigned_url, selfie_src.sha256)
+            for src in (burst_srcs or [])[:3]:
+                burst_imgs.append(load_image_source(src.raw_bytes, src.presigned_url, src.sha256))
             for src in (aux_srcs or [])[:3]:
                 aux_imgs.append(load_image_source(src.raw_bytes, src.presigned_url, src.sha256))
 
-            if aux_imgs:
-                analyses = self.face_pipeline.analyze_many([selfie_img, *aux_imgs])
+            if burst_imgs or aux_imgs:
+                analyses = self.face_pipeline.analyze_many([selfie_img, *burst_imgs, *aux_imgs])
                 selfie_analysis: FaceAnalysis = analyses[0]
-                aux_analyses: list[FaceAnalysis] | None = analyses[1:]
+                b_end = 1 + len(burst_imgs)
+                burst_analyses: list[FaceAnalysis] | None = analyses[1:b_end] if burst_imgs else None
+                aux_analyses: list[FaceAnalysis] | None = analyses[b_end:] if aux_imgs else None
             else:
                 selfie_analysis = self.face_pipeline.analyze(selfie_img)
+                burst_analyses = None
                 aux_analyses = None
 
             ref_analysis: FaceAnalysis | None = None
             has_ref_embedding = bool(reference_embedding)
             if has_ref_embedding:
                 stored_emb = np.asarray(reference_embedding, dtype=np.float32)
-                raw_res = self.face_pipeline.match_embedding(
-                    selfie_img,
-                    stored_emb,
-                    aux_imgs,
-                    selfie_analysis=selfie_analysis,
-                    aux_analyses=aux_analyses,
-                )
+                if burst_analyses:
+                    raw_res = self.face_pipeline.match_embedding(
+                        selfie_img,
+                        stored_emb,
+                        aux_imgs,
+                        selfie_analysis=selfie_analysis,
+                        aux_analyses=aux_analyses,
+                        burst_frames=burst_imgs,
+                        burst_analyses=burst_analyses,
+                    )
+                else:
+                    raw_res = self.face_pipeline.match_embedding(
+                        selfie_img,
+                        stored_emb,
+                        aux_imgs,
+                        selfie_analysis=selfie_analysis,
+                        aux_analyses=aux_analyses,
+                    )
                 ref_face_detected = True
             else:
                 if reference_src is None or (not reference_src.raw_bytes and not reference_src.presigned_url):
@@ -213,32 +231,50 @@ class InferenceEngine:
                     reference_src.raw_bytes, reference_src.presigned_url, reference_src.sha256
                 )
                 ref_analysis = self.face_pipeline.analyze(ref_img)
-                raw_res = self.face_pipeline.match_multi(
-                    selfie_img,
-                    ref_img,
-                    aux_imgs,
-                    selfie_analysis=selfie_analysis,
-                    ref_analysis=ref_analysis,
-                    aux_analyses=aux_analyses,
-                )
+                if burst_analyses:
+                    raw_res = self.face_pipeline.match_multi(
+                        selfie_img,
+                        ref_img,
+                        aux_imgs,
+                        selfie_analysis=selfie_analysis,
+                        ref_analysis=ref_analysis,
+                        aux_analyses=aux_analyses,
+                        burst_frames=burst_imgs,
+                        burst_analyses=burst_analyses,
+                    )
+                else:
+                    raw_res = self.face_pipeline.match_multi(
+                        selfie_img,
+                        ref_img,
+                        aux_imgs,
+                        selfie_analysis=selfie_analysis,
+                        ref_analysis=ref_analysis,
+                        aux_analyses=aux_analyses,
+                    )
                 ref_face_detected = ref_analysis.face is not None
 
-            has_competing = selfie_analysis.has_competing_face or any(
-                a.has_competing_face for a in (aux_analyses or [])
+            has_competing = (
+                selfie_analysis.has_competing_face
+                or any(b.has_competing_face for b in (burst_analyses or []))
+                or any(a.has_competing_face for a in (aux_analyses or []))
             )
 
+            eff_selfie_emb = raw_res.get("effectiveSelfieEmbedding")
+            if eff_selfie_emb is None:
+                eff_selfie_emb = selfie_analysis.embedding
+
             selfie_emb_out: list[float] = []
-            if return_selfie_embedding and selfie_analysis.embedding is not None:
-                selfie_emb_out = [round(float(x), 6) for x in selfie_analysis.embedding.tolist()]
+            if return_selfie_embedding and eff_selfie_emb is not None:
+                selfie_emb_out = [round(float(x), 6) for x in eff_selfie_emb.tolist()]
 
             fused_emb_out: list[float] = []
             if return_fused_embedding:
-                if selfie_analysis.embedding is not None and ref_analysis is not None and ref_analysis.embedding is not None:
-                    fused = 0.70 * selfie_analysis.embedding + 0.30 * ref_analysis.embedding
+                if eff_selfie_emb is not None and ref_analysis is not None and ref_analysis.embedding is not None:
+                    fused = 0.70 * eff_selfie_emb + 0.30 * ref_analysis.embedding
                     fused = fused / max(float(np.linalg.norm(fused)), 1e-9)
                     fused_emb_out = [round(float(x), 6) for x in fused.tolist()]
-                elif selfie_analysis.embedding is not None:
-                    fused_emb_out = [round(float(x), 6) for x in selfie_analysis.embedding.tolist()]
+                elif eff_selfie_emb is not None:
+                    fused_emb_out = [round(float(x), 6) for x in eff_selfie_emb.tolist()]
                 elif ref_analysis is not None and ref_analysis.embedding is not None:
                     fused_emb_out = [round(float(x), 6) for x in ref_analysis.embedding.tolist()]
 
@@ -282,6 +318,7 @@ class InferenceEngine:
             raise
         finally:
             del selfie_img, ref_img
+            burst_imgs.clear()
             aux_imgs.clear()
 
     def ocr_document(

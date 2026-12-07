@@ -18,6 +18,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class SavingsScreen extends StatefulWidget {
   const SavingsScreen({super.key});
@@ -642,6 +643,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             Padding(
@@ -714,7 +716,12 @@ class _SavingsScreenState extends State<SavingsScreen> {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        10,
+        20,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1435,11 +1442,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
   Widget _buildMyPassbooksTab() {
     final tokens = SenThemeTokens.of(context);
     if (_isLoadingPassbooks) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(40),
-          child: CircularProgressIndicator(),
-        ),
+      return const SenCardsSkeleton(
+        cardCount: 3,
+        heroCardHeight: 132,
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 80),
       );
     }
 
@@ -1494,7 +1500,12 @@ class _SavingsScreenState extends State<SavingsScreen> {
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        10,
+        20,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       itemCount: _myPassbooks.length,
       itemBuilder: (context, idx) {
         final pb = _myPassbooks[idx];

@@ -39,12 +39,16 @@ from app.config import settings as rag_engine_settings  # noqa: E402
 GENERAL_DOMAIN = "GENERAL_ACCOUNT"
 
 
-def load_golden(path: Path) -> list:
+def load_golden(path: Path, split: str = "all") -> list:
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     questions = data.get("questions", [])
     if not questions:
         raise SystemExit(f"Golden set rỗng: {path}")
+    if split and split != "all":
+        questions = [q for q in questions if q.get("split", "dev") == split]
+        if not questions:
+            raise SystemExit(f"Không có câu hỏi nào trong split='{split}': {path}")
     return questions
 
 
@@ -57,9 +61,10 @@ def evaluate_mode(
     candidate_limit: int,
     apply_threshold: bool = False,
     apply_rerank: bool = False,
-    apply_crag: bool = True
+    apply_crag: bool = True,
+    apply_dedup: bool = True
 ) -> dict:
-    """Chạy 1 lượt đánh giá với cấu hình domain-filter/ngưỡng/rerank/crag cố định."""
+    """Chạy 1 lượt đánh giá với cấu hình domain-filter/ngưỡng/rerank/crag/dedup cố định."""
     recall_items = []
     mrr_items = []
     latencies = []
@@ -75,6 +80,7 @@ def evaluate_mode(
     graded_sourced_total = 0
     graded_sourced_passed = 0
     corrective_merges = 0
+    missed_questions = []
 
     for item in golden:
         question = normalize_vietnamese_query(item["question"])
@@ -115,9 +121,13 @@ def evaluate_mode(
             if best_dist is not None and best_dist > rag_engine_settings.MAX_DISTANCE:
                 rows = []
 
-        # Mô phỏng rerank cross-encoder của production (nếu bật)
+        # Mô phỏng rerank cross-encoder của production (nếu bật, có gap-gating)
         if apply_rerank and rows and getattr(rag_engine_settings, "RERANK_ENABLED", False):
-            rows = rag_engine._rerank_parent_rows(question, rows)
+            if getattr(rag_engine, "_should_rerank", None) is None or rag_engine._should_rerank(rows):
+                rows = rag_engine._rerank_parent_rows(question, rows)
+
+        if apply_dedup and rows and hasattr(rag_engine, "_deduplicate_and_mmr_rows"):
+            rows = rag_engine._deduplicate_and_mmr_rows(rows, top_k=k)
 
         if apply_threshold and not rows and rag_engine._search_parent_rows(
             question, vec, candidate_limit=candidate_limit, domain=domain
@@ -134,9 +144,6 @@ def evaluate_mode(
         if detected == expected_domain:
             domain_correct += 1
 
-        d_stat = per_domain.setdefault(expected_domain, {"n": 0, "hit": 0})
-        d_stat["n"] += 1
-
         if item.get("expect_no_info"):
             noinfo_total += 1
             graded_noinfo_total += 1
@@ -146,6 +153,11 @@ def evaluate_mode(
                 graded_noinfo_refused += 1
             continue
 
+        # Chỉ thống kê hit rate theo domain cho các câu CÓ nguồn (tránh câu adversarial
+        # GENERAL_ACCOUNT kéo tụt giả tạo hit rate của domain GENERAL_ACCOUNT).
+        d_stat = per_domain.setdefault(expected_domain, {"n": 0, "hit": 0})
+        d_stat["n"] += 1
+
         graded_sourced_total += 1
         if top_files:
             graded_sourced_passed += 1
@@ -154,6 +166,15 @@ def evaluate_mode(
             empty_results += 1
             recall_items.append(0.0)
             mrr_items.append(0.0)
+            missed_questions.append({
+                "id": item.get("id"),
+                "question": item["question"],
+                "expected_domain": expected_domain,
+                "detected_domain": detected,
+                "expected_source_files": expected,
+                "got_files": [],
+                "reason": "empty_or_crag_bad",
+            })
             continue
 
         hits = [f for f in top_files if f in expected]
@@ -169,6 +190,16 @@ def evaluate_mode(
 
         if first_rank:
             d_stat["hit"] += 1
+        else:
+            missed_questions.append({
+                "id": item.get("id"),
+                "question": item["question"],
+                "expected_domain": expected_domain,
+                "detected_domain": detected,
+                "expected_source_files": expected,
+                "got_files": top_files,
+                "reason": "miss_top_k",
+            })
 
     def _mean(values):
         return round(statistics.mean(values), 4) if values else 0.0
@@ -192,6 +223,7 @@ def evaluate_mode(
             d: {"n": s["n"], "hit_rate": round(s["hit"] / s["n"], 4)}
             for d, s in sorted(per_domain.items())
         },
+        "missed_questions": missed_questions[:40],
     }
 
 
@@ -200,13 +232,19 @@ def main():
     parser.add_argument("--k", type=int, default=4, help="K cho Recall@K (mặc định 4 = settings.TOP_K)")
     parser.add_argument("--domain", choices=["on", "off", "both"], default="both",
                         help="So sánh domain filter on/off (mặc định both)")
+    parser.add_argument("--split", choices=["all", "dev", "heldout"], default="all",
+                        help="Chọn tập câu hỏi đánh giá: all, dev (70%), hoặc heldout (30%)")
     parser.add_argument("--candidates", type=int, default=20, help="Số ứng viên parent tối đa cho mỗi câu")
     parser.add_argument("--threshold", choices=["on", "off"], default="on",
                         help="Mô phỏng ngưỡng MAX_DISTANCE của production (mặc định on)")
     parser.add_argument("--rerank", action="store_true",
                         help="Mô phỏng rerank cross-encoder (chỉ chạy khi RERANK_ENABLED=true)")
+    parser.add_argument("--rerank-always", action="store_true",
+                        help="Ép rerank mọi câu (bỏ qua RERANK_SCORE_GAP_THRESHOLD để benchmark)")
     parser.add_argument("--crag", choices=["on", "off"], default="on",
                         help="Mô phỏng CRAG-lite corrective merge + grading của production (mặc định on)")
+    parser.add_argument("--dedup", choices=["on", "off"], default="on",
+                        help="Bật/tắt khử trùng lặp cosine > 0.95 + MMR (mặc định on)")
     parser.add_argument("--limit", type=int, default=0, help="Chạy N câu đầu tiên (0 = toàn bộ, để debug nhanh)")
     parser.add_argument("--json", dest="json_path", default="", help="Ghi kết quả ra file JSON")
     parser.add_argument("--compare", dest="compare_path", default="", help="So sánh với baseline JSON; exit code 2 nếu suy giảm")
@@ -214,28 +252,33 @@ def main():
 
     from app.rag_engine import rag_engine  # noqa: E402  (import sau sys.path)
 
-    golden = load_golden(EVAL_DIR / "golden_questions.json")
+    golden = load_golden(EVAL_DIR / "golden_questions.json", split=args.split)
     if args.limit > 0:
         golden = golden[: args.limit]
 
     model = rag_engine._get_embed_model()
-    print(f"Golden set: {len(golden)} câu | K={args.k} | candidates={args.candidates}")
+    print(f"Golden set ({args.split}): {len(golden)} câu | K={args.k} | candidates={args.candidates}")
     cfg = __import__('app.config', fromlist=['settings']).settings
+    if args.rerank_always:
+        cfg.RERANK_SCORE_GAP_THRESHOLD = 0.0
     print(f"RERANK_ENABLED={getattr(cfg, 'RERANK_ENABLED', False)} | CRAG={args.crag} | "
-          f"MULTI_QUERY_ENABLED={getattr(cfg, 'MULTI_QUERY_ENABLED', False)}\n")
+          f"DEDUP={args.dedup} | MULTI_QUERY_ENABLED={getattr(cfg, 'MULTI_QUERY_ENABLED', False)}\n")
 
     apply_threshold = args.threshold == "on"
     apply_crag = args.crag == "on"
+    apply_dedup = args.dedup == "on"
     modes = {"on": True, "off": False} if args.domain == "both" else {"on": True} if args.domain == "on" else {"off": False}
     results = []
     for use_filter in modes.values():
         suffix = (f" | threshold={'ON' if apply_threshold else 'OFF'}"
-                  f" | rerank={'ON' if args.rerank else 'OFF'} | crag={'ON' if apply_crag else 'OFF'}")
+                  f" | rerank={'ON' if args.rerank else 'OFF'} | crag={'ON' if apply_crag else 'OFF'} | dedup={'ON' if apply_dedup else 'OFF'}")
         print(f"--- Đang chạy mode domain_filter={'ON' if use_filter else 'OFF'}{suffix} ---")
         res = evaluate_mode(
             rag_engine, model, golden, args.k, use_filter, args.candidates,
-            apply_threshold=apply_threshold, apply_rerank=args.rerank, apply_crag=apply_crag
+            apply_threshold=apply_threshold, apply_rerank=args.rerank,
+            apply_crag=apply_crag, apply_dedup=apply_dedup
         )
+        res["split"] = args.split
         results.append(res)
 
     for res in results:

@@ -13,6 +13,7 @@ import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class BeneficiariesScreen extends StatefulWidget {
   const BeneficiariesScreen({super.key});
@@ -23,10 +24,11 @@ class BeneficiariesScreen extends StatefulWidget {
 
 class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  String _keyword = '';
+  final ValueNotifier<String> _keywordNotifier = ValueNotifier<String>('');
 
   @override
   void dispose() {
+    _keywordNotifier.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -70,13 +72,14 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
     }
   }
 
-  List<Map<String, String>> get _filtered {
-    if (_keyword.isEmpty) return _beneficiaries;
+  List<Map<String, String>> _filterByKeyword(String keyword) {
+    if (keyword.isEmpty) return _beneficiaries;
+    final lower = keyword.toLowerCase();
     return _beneficiaries.where((b) {
-      return b['name']!.toLowerCase().contains(_keyword.toLowerCase()) ||
-          b['nickname']!.toLowerCase().contains(_keyword.toLowerCase()) ||
-          b['acc']!.contains(_keyword) ||
-          b['phone']!.contains(_keyword);
+      return b['name']!.toLowerCase().contains(lower) ||
+          b['nickname']!.toLowerCase().contains(lower) ||
+          b['acc']!.contains(keyword) ||
+          b['phone']!.contains(keyword);
     }).toList();
   }
 
@@ -441,6 +444,7 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             Padding(
@@ -449,21 +453,28 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                 children: [
                   TextField(
                     controller: _searchCtrl,
-                    onChanged: (val) => setState(() => _keyword = val),
+                    onChanged: (val) => _keywordNotifier.value = val,
                     style: const TextStyle(color: AppColors.textPrimaryLight),
                     decoration: InputDecoration(
                       prefixIcon: Icon(CupertinoIcons.search,
                           color: tokens.brandPrimaryText),
-                      suffixIcon: _keyword.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(CupertinoIcons.xmark_circle_fill,
-                                  color: AppColors.textMutedLight, size: 18),
-                              onPressed: () => setState(() {
-                                _searchCtrl.clear();
-                                _keyword = '';
-                              }),
-                            )
-                          : null,
+                      suffixIconConstraints: const BoxConstraints(
+                        minWidth: 0,
+                        minHeight: 0,
+                      ),
+                      suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _searchCtrl,
+                        builder: (_, val, __) => val.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(CupertinoIcons.xmark_circle_fill,
+                                    color: AppColors.textMutedLight, size: 18),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  _keywordNotifier.value = '';
+                                },
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       hintText: 'Tìm theo tên, SĐT, số tài khoản...',
                       hintStyle:
                           const TextStyle(color: AppColors.textMutedLight),
@@ -502,31 +513,44 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
             ),
             Expanded(
               child: _loading
-                  ? Center(
-                      child:
-                          CircularProgressIndicator(color: tokens.brandPrimary))
+                  ? const SenListSkeleton(
+                      itemCount: 6,
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 80),
+                      hasTrailing: false,
+                    )
                   : _error != null
                       ? Center(
                           child: Text(_error!,
                               style: const TextStyle(color: AppColors.error)))
-                      : _filtered.isEmpty
-                          ? Center(
-                              child: Text(
-                                  'Không tìm thấy người thụ hưởng phù hợp',
-                                  style: AppTypography.bodyMedium(
-                                      color: AppColors.textMutedLight)),
-                            )
-                          : ListView.builder(
+                      : ValueListenableBuilder<String>(
+                          valueListenable: _keywordNotifier,
+                          builder: (context, keyword, _) {
+                            final filtered = _filterByKeyword(keyword);
+                            if (filtered.isEmpty) {
+                              return Center(
+                                child: Text(
+                                    'Không tìm thấy người thụ hưởng phù hợp',
+                                    style: AppTypography.bodyMedium(
+                                        color: AppColors.textMutedLight)),
+                              );
+                            }
+                            return ListView.builder(
                               physics: const AlwaysScrollableScrollPhysics(),
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.onDrag,
-                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                              itemCount: _filtered.length,
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                0,
+                                20,
+                                32 + MediaQuery.paddingOf(context).bottom,
+                              ),
+                              itemCount: filtered.length,
                               itemBuilder: (context, idx) {
-                                final b = _filtered[idx];
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: GlassCard(
+                                final b = filtered[idx];
+                                return RepaintBoundary(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: GlassCard(
                                     quality: GlassQuality.standard,
                                     child: Material(
                                       type: MaterialType.transparency,
@@ -658,9 +682,12 @@ class _BeneficiariesScreenState extends State<BeneficiariesScreen> {
                                       ),
                                     ),
                                   ),
-                                );
+                                ),
+                              );
                               },
-                            ),
+                            );
+                          },
+                        ),
             ),
           ],
         ),

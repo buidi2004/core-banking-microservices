@@ -54,6 +54,40 @@ public class CashDepositController {
     @org.springframework.beans.factory.annotation.Value("${identity.service.url:http://identity-service:8081}")
     private String identityServiceUrl;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.fintech.payment.outbox.OutboxRelay outboxRelay;
+
+    private volatile org.springframework.web.client.RestClient sharedIdentityClient;
+
+    private org.springframework.web.client.RestClient getIdentityClient() {
+        if (sharedIdentityClient == null) {
+            synchronized (this) {
+                if (sharedIdentityClient == null) {
+                    var httpClient = java.net.http.HttpClient.newBuilder()
+                            .connectTimeout(java.time.Duration.ofSeconds(2))
+                            .build();
+                    var factory = new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
+                    factory.setReadTimeout(java.time.Duration.ofSeconds(5));
+                    sharedIdentityClient = org.springframework.web.client.RestClient.builder()
+                            .baseUrl(identityServiceUrl != null ? identityServiceUrl : "http://identity-service:8081")
+                            .requestFactory(factory)
+                            .build();
+                }
+            }
+        }
+        return sharedIdentityClient;
+    }
+
+    private <T> T inTx(java.util.function.Supplier<T> action) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> action.get());
+        }
+        return action.get();
+    }
+
     private String resolveUserIdByAccount(String account) {
         if (account == null || account.isBlank()) return null;
         String clean = account.trim();
@@ -61,10 +95,7 @@ public class CashDepositController {
             return clean;
         }
         try {
-            var client = org.springframework.web.client.RestClient.builder()
-                    .baseUrl(identityServiceUrl != null ? identityServiceUrl : "http://identity-service:8081")
-                    .build();
-            java.util.Map<?, ?> identity = client.get()
+            java.util.Map<?, ?> identity = getIdentityClient().get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/api/v1/internal/users/by-phone")
                             .queryParam("phoneNumber", clean)
@@ -88,7 +119,6 @@ public class CashDepositController {
      * - Bảo vệ Idempotency chống nạp đúp giao dịch.
      */
     @PostMapping("/deposits")
-    @Transactional
     public ResponseEntity<ApiResponse<CashDepositResponse>> createDeposit(
             @Valid @RequestBody CashDepositRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String headerMakerId,
@@ -153,7 +183,7 @@ public class CashDepositController {
         if (requiresApproval) {
             // Vượt hạn mức 50M -> Chuyển sang trạng thái PENDING_APPROVAL
             depositBuilder.status(CashDeposit.STATUS_PENDING_APPROVAL);
-            CashDeposit deposit = cashDepositRepository.save(depositBuilder.build());
+            CashDeposit deposit = inTx(() -> cashDepositRepository.save(depositBuilder.build()));
             return ResponseEntity.ok(ApiResponse.success("Lệnh nạp tiền đã tạo, chờ Kiểm soát viên phê duyệt", CashDepositResponse.from(deposit)));
         } else {
             // Trong hạn mức <= 50M -> Tự động duyệt hoàn tất (COMPLETED)
@@ -167,23 +197,32 @@ public class CashDepositController {
             if (!creditRes.success() && walletGrpcClient != null) {
                 log.error("Tự động duyệt nạp tiền thất bại do không thể cộng tiền ví: {}", deposit.getDepositCode());
                 depositBuilder.status(CashDeposit.STATUS_FAILED);
-                cashDepositRepository.save(depositBuilder.build());
+                inTx(() -> cashDepositRepository.save(depositBuilder.build()));
                 return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
                         .body(ApiResponse.error("Không thể cộng tiền vào ví người nhận. Vui lòng kiểm tra lại tài khoản ví."));
             }
 
-            deposit = cashDepositRepository.save(deposit);
+            CashDeposit savedDeposit = inTx(() -> {
+                CashDeposit d = cashDepositRepository.save(deposit);
+                if (creditRes.success() && walletGrpcClient != null) {
+                    recordDepositTransactionAndOutbox(d, creditRes.targetWalletId(), creditRes.targetUserId(), creditRes.balanceAfter());
+                }
+                return d;
+            });
+            if (outboxRelay != null) {
+                outboxRelay.triggerAsync();
+            }
             paymentKafkaProducer.sendCashDepositCompleted(
-                    deposit.getDepositCode(),
-                    deposit.getAccountNumber(),
-                    deposit.getCustomerName(),
-                    deposit.getAmount(),
-                    deposit.getBranchId(),
+                    savedDeposit.getDepositCode(),
+                    savedDeposit.getAccountNumber(),
+                    savedDeposit.getCustomerName(),
+                    savedDeposit.getAmount(),
+                    savedDeposit.getBranchId(),
                     creditRes.balanceAfter(),
                     creditRes.targetWalletId(),
                     creditRes.targetUserId()
             );
-            return ResponseEntity.ok(ApiResponse.success("Nạp tiền thành công (Tự động duyệt do số tiền <= 50,000,000 VND)", CashDepositResponse.from(deposit)));
+            return ResponseEntity.ok(ApiResponse.success("Nạp tiền thành công (Tự động duyệt do số tiền <= 50,000,000 VND)", CashDepositResponse.from(savedDeposit)));
         }
     }
 
@@ -195,7 +234,6 @@ public class CashDepositController {
      *  2. CHẶN ĐỨNG vi phạm Maker-Checker: maker_id != checker_id.
      */
     @PostMapping("/deposits/{id}/approve")
-    @Transactional
     public ResponseEntity<ApiResponse<CashDepositResponse>> approveDeposit(
             @PathVariable String id,
             @RequestHeader(value = "X-User-Id", required = false) String headerCheckerId,
@@ -244,25 +282,34 @@ public class CashDepositController {
                     .body(ApiResponse.error("Không thể cộng tiền vào ví người nhận. Vui lòng kiểm tra lại tài khoản ví hoặc hệ thống lõi ví."));
         }
 
-        // 7. Thực hiện phê duyệt & hoàn tất
-        makerCheckerRule.approveDeposit(deposit, checkerId);
-        deposit.complete();
-        deposit = cashDepositRepository.save(deposit);
+        // 7. Thực hiện phê duyệt & hoàn tất trong transaction ngắn
+        CashDeposit savedDeposit = inTx(() -> {
+            makerCheckerRule.approveDeposit(deposit, checkerId);
+            deposit.complete();
+            CashDeposit d = cashDepositRepository.save(deposit);
+            if (creditRes.success() && walletGrpcClient != null) {
+                recordDepositTransactionAndOutbox(d, creditRes.targetWalletId(), creditRes.targetUserId(), creditRes.balanceAfter());
+            }
+            return d;
+        });
+        if (outboxRelay != null) {
+            outboxRelay.triggerAsync();
+        }
 
         // 8. Gửi sự kiện Kafka hoàn tất sang Ledger Service hạch toán Sổ cái kép
         paymentKafkaProducer.sendCashDepositCompleted(
-                deposit.getDepositCode(),
-                deposit.getAccountNumber(),
-                deposit.getCustomerName(),
-                deposit.getAmount(),
-                deposit.getBranchId(),
+                savedDeposit.getDepositCode(),
+                savedDeposit.getAccountNumber(),
+                savedDeposit.getCustomerName(),
+                savedDeposit.getAmount(),
+                savedDeposit.getBranchId(),
                 creditRes.balanceAfter(),
                 creditRes.targetWalletId(),
                 creditRes.targetUserId()
         );
 
-        log.info("Deposit approved and completed: code={} checker={}", deposit.getDepositCode(), checkerId);
-        return ResponseEntity.ok(ApiResponse.success("Phê duyệt lệnh nạp tiền thành công", CashDepositResponse.from(deposit)));
+        log.info("Deposit approved and completed: code={} checker={}", savedDeposit.getDepositCode(), checkerId);
+        return ResponseEntity.ok(ApiResponse.success("Phê duyệt lệnh nạp tiền thành công", CashDepositResponse.from(savedDeposit)));
     }
 
     /**
@@ -524,8 +571,6 @@ public class CashDepositController {
                 log.info("Cộng tiền vào ví thành công: walletId={} userId={} amount={} balanceAfter={}",
                         targetWalletId, targetUserId, deposit.getAmount(), balanceAfter);
 
-                // Ghi nhận Transaction và OutboxEvent để OutboxRelay đẩy sang Notification Service & Mobile
-                recordDepositTransactionAndOutbox(deposit, targetWalletId, targetUserId, balanceAfter);
                 return new CreditWalletResult(true, balanceAfter, targetWalletId, targetUserId);
             } else {
                 String err = creditRes != null ? creditRes.getErrorMessage() : "Unknown gRPC error";

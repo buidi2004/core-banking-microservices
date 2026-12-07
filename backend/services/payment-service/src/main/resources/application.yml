@@ -6,7 +6,7 @@ server:
   port: 8083
   tomcat:
     threads:
-      min-spare: 2
+      min-spare: 8
       max: 32
     accept-count: 50
 
@@ -125,8 +125,8 @@ saga:
   p2p:
     timeout-seconds: 30
   outbox:
-    # 500ms để thông báo realtime tới mobile nhanh (trước đây 2s).
-    poll-interval-ms: 500
+    # OutboxRelay được đánh thức ngay sau commit qua triggerAsync(), poll 1500ms chỉ làm fallback giảm tải DB.
+    poll-interval-ms: 1500
     batch-size: 50
     max-retry: 5
 

@@ -73,7 +73,11 @@ internal data class FrameEvaluation(
  * Pure Kotlin state machine for Active Liveness & geometric quality checks.
  * Matches `ActiveLivenessDetector` + `EkycCameraView` thresholds so UX stays identical.
  */
-internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
+internal class LivenessAnalyzer(
+    challengesInput: List<ChallengeType>,
+    private val requiredStableNeutralFrames: Int = 1,
+    private val minChallengeStableFrames: Int = 1,
+) {
     val challenges: List<ChallengeType> =
         if (challengesInput.isNotEmpty()) challengesInput else ChallengeType.defaultChallenges()
 
@@ -81,12 +85,18 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
     private var livenessStepsDone = false
     private var finalized = false
     private var neutralWaitStartedAtMs: Long? = null
+    private var neutralStableStreak = 0
+    private var challengeStableStreak = 0
+    private var sawEyesOpenBeforeBlink = false
 
     fun reset() {
         currentStepIndex = 0
         livenessStepsDone = false
         finalized = false
         neutralWaitStartedAtMs = null
+        neutralStableStreak = 0
+        challengeStableStreak = 0
+        sawEyesOpenBeforeBlink = false
     }
 
     fun markCaptureCompleted() {
@@ -97,6 +107,7 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         finalized = false
         livenessStepsDone = true
         neutralWaitStartedAtMs = nowMs
+        neutralStableStreak = 0
     }
 
     fun completedChallengeWireNames(): List<String> {
@@ -104,9 +115,16 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         return challenges.take(count).map { it.wireName }
     }
 
-    fun evaluate(metrics: FaceFrameMetrics?, hasCompetingFace: Boolean = false): FrameEvaluation {
+    fun evaluate(
+        metrics: FaceFrameMetrics?,
+        hasCompetingFace: Boolean = false,
+        quality: FaceQualityResult? = null,
+    ): FrameEvaluation {
         val total = challenges.size
         if (metrics == null) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
+            sawEyesOpenBeforeBlink = false
             return buildState(
                 faceDetected = false,
                 inOval = false,
@@ -119,6 +137,9 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         }
 
         if (hasCompetingFace) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
+            sawEyesOpenBeforeBlink = false
             return buildState(
                 faceDetected = true,
                 inOval = false,
@@ -132,6 +153,9 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
 
         val inOval = isFaceInsideOval(metrics)
         if (!inOval) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
+            sawEyesOpenBeforeBlink = false
             return buildState(
                 faceDetected = true,
                 inOval = false,
@@ -144,6 +168,8 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         }
 
         if (abs(metrics.pitch) > 16.0f) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
             val msg = if (metrics.pitch > 0f) {
                 "Vui lòng hạ cằm xuống, nhìn thẳng vào camera"
             } else {
@@ -161,6 +187,8 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         }
 
         if (abs(metrics.roll) > 16.0f) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
             return buildState(
                 faceDetected = true,
                 inOval = true,
@@ -173,6 +201,8 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         }
 
         if (!metrics.hasRequiredLandmarks) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
             return buildState(
                 faceDetected = true,
                 inOval = true,
@@ -186,6 +216,8 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
 
         val faceRatio = if (metrics.previewWidth > 0) metrics.width / metrics.previewWidth else 0f
         if (faceRatio < 0.30f) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
             return buildState(
                 faceDetected = true,
                 inOval = true,
@@ -197,11 +229,36 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
             )
         }
         if (faceRatio > 0.75f) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
             return buildState(
                 faceDetected = true,
                 inOval = true,
                 hintCode = "TOO_CLOSE",
                 hintMessage = "Vui lòng đưa điện thoại ra xa một chút",
+                stepJustPassed = false,
+                shouldCaptureBestFrame = false,
+                metrics = metrics,
+            )
+        }
+
+        val activeChallenge = if (!livenessStepsDone && currentStepIndex < total) challenges[currentStepIndex] else null
+        val isTurnChallenge = activeChallenge == ChallengeType.TURN_LEFT || activeChallenge == ChallengeType.TURN_RIGHT
+        val allowMildTurnAsymmetry = isTurnChallenge &&
+            quality != null &&
+            !quality.passed &&
+            quality.hintCode == "BACKLIGHT_UNEVEN" &&
+            abs(metrics.yaw) >= 12.0f &&
+            quality.symmetryDiff <= 0.62
+
+        if (quality != null && !quality.passed && !allowMildTurnAsymmetry) {
+            neutralStableStreak = 0
+            challengeStableStreak = 0
+            return buildState(
+                faceDetected = true,
+                inOval = true,
+                hintCode = quality.hintCode,
+                hintMessage = quality.hintMessage,
                 stepJustPassed = false,
                 shouldCaptureBestFrame = false,
                 metrics = metrics,
@@ -220,8 +277,15 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
                     rightOpen >= 0.50f &&
                     smile <= 0.50f
             val waitStart = neutralWaitStartedAtMs ?: metrics.timestampMs.also { neutralWaitStartedAtMs = it }
-            val timedOut = (metrics.timestampMs - waitStart) >= 1500L
-            if (isFrontalNeutral || timedOut) {
+            val timedOut = (metrics.timestampMs - waitStart) >= 2500L
+            if (isFrontalNeutral) {
+                neutralStableStreak++
+            } else {
+                neutralStableStreak = 0
+            }
+            val streakThreshold = requiredStableNeutralFrames.coerceAtLeast(1)
+            val eyesReopened = leftOpen >= 0.35f && rightOpen >= 0.35f
+            if (neutralStableStreak >= streakThreshold || (timedOut && quality?.passed != false && eyesReopened)) {
                 return buildState(
                     faceDetected = true,
                     inOval = true,
@@ -244,39 +308,82 @@ internal class LivenessAnalyzer(challengesInput: List<ChallengeType>) {
         }
 
         var passedStep = false
+        var overrideHintCode: String? = null
+        var overrideHintMessage: String? = null
         if (!livenessStepsDone && currentStepIndex < total) {
             val current = challenges[currentStepIndex]
-            val satisfied = when (current) {
+            var satisfiedNow = false
+            var requiredStreak = minChallengeStableFrames.coerceAtLeast(1)
+            when (current) {
                 ChallengeType.BLINK -> {
-                    val l = metrics.leftEyeOpen ?: 1.0f
-                    val r = metrics.rightEyeOpen ?: 1.0f
-                    l < 0.25f && r < 0.25f
+                    val l = metrics.leftEyeOpen
+                    val r = metrics.rightEyeOpen
+                    if (l != null && r != null) {
+                        if (l >= 0.45f && r >= 0.45f) {
+                            sawEyesOpenBeforeBlink = true
+                        } else if (l < 0.28f && r < 0.28f) {
+                            if (sawEyesOpenBeforeBlink) {
+                                // Nhay mat chi can 1 frame chop mi sau khi da thay mat mo truoc do
+                                satisfiedNow = true
+                                requiredStreak = 1
+                            } else {
+                                overrideHintCode = "BLINK_OPEN_EYES_FIRST"
+                                overrideHintMessage = "Vui lòng mở mắt tự nhiên trước khi nháy mắt"
+                            }
+                        }
+                    }
                 }
                 // ML Kit on un-mirrored front camera reports +Y when user turns physically left
                 // (nose moves toward image +X) and -Y when user turns physically right.
-                ChallengeType.TURN_LEFT -> metrics.yaw > 18.0f
-                ChallengeType.TURN_RIGHT -> metrics.yaw < -18.0f
-                ChallengeType.SMILE -> (metrics.smiling ?: 0.0f) > 0.65f
-            }
-            if (satisfied) {
-                passedStep = true
-                currentStepIndex++
-                if (currentStepIndex >= total) {
-                    livenessStepsDone = true
-                    neutralWaitStartedAtMs = metrics.timestampMs
+                ChallengeType.TURN_LEFT -> {
+                    if (metrics.yaw < -14.0f) {
+                        overrideHintCode = "WRONG_TURN_DIRECTION"
+                        overrideHintMessage = "Bạn đang quay nhầm chiều — vui lòng nghiêng đầu sang trái"
+                    } else if (metrics.yaw > 18.0f) {
+                        satisfiedNow = true
+                    }
                 }
+                ChallengeType.TURN_RIGHT -> {
+                    if (metrics.yaw > 14.0f) {
+                        overrideHintCode = "WRONG_TURN_DIRECTION"
+                        overrideHintMessage = "Bạn đang quay nhầm chiều — vui lòng nghiêng đầu sang phải"
+                    } else if (metrics.yaw < -18.0f) {
+                        satisfiedNow = true
+                    }
+                }
+                ChallengeType.SMILE -> {
+                    if ((metrics.smiling ?: 0.0f) > 0.65f) {
+                        satisfiedNow = true
+                    }
+                }
+            }
+            if (satisfiedNow) {
+                challengeStableStreak++
+                if (challengeStableStreak >= requiredStreak) {
+                    passedStep = true
+                    challengeStableStreak = 0
+                    sawEyesOpenBeforeBlink = false
+                    currentStepIndex++
+                    if (currentStepIndex >= total) {
+                        livenessStepsDone = true
+                        neutralWaitStartedAtMs = metrics.timestampMs
+                    }
+                }
+            } else {
+                challengeStableStreak = 0
             }
         }
 
-        val nextMessage = if (livenessStepsDone) {
+        val nextMessage = overrideHintMessage ?: if (livenessStepsDone) {
             "Tuyệt vời! Nhìn thẳng tự nhiên để chụp ảnh..."
         } else {
             challenges[currentStepIndex].instruction
         }
+        val nextHintCode = overrideHintCode ?: if (livenessStepsDone) "HOLD_NEUTRAL" else "CHALLENGE"
         return buildState(
             faceDetected = true,
             inOval = true,
-            hintCode = if (livenessStepsDone) "HOLD_NEUTRAL" else "CHALLENGE",
+            hintCode = nextHintCode,
             hintMessage = nextMessage,
             stepJustPassed = passedStep,
             shouldCaptureBestFrame = false,

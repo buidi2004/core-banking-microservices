@@ -80,6 +80,7 @@ message MatchFaceRequest {
   repeated ImageInput aux_frames = 5;
   bool return_selfie_embedding = 6;
   bool return_fused_embedding = 7;
+  repeated ImageInput burst_frames = 8;
 }
 
 message MatchFaceResponse {

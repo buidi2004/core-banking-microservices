@@ -158,12 +158,18 @@ class _BillInputScreenState extends State<BillInputScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: AdaptiveLiquidGlassLayer(
-            quality: GlassQuality.premium,
+            quality: GlassQuality.standard,
             settings: kGlassGroupedFormMaterial,
             blendAmount: 0.0,
             child: Column(

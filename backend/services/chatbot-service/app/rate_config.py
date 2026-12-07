@@ -7,7 +7,7 @@ deep-thinking, disambiguation, guided-flow) PHẢI đọc từ module này — t
 hardcode số trực tiếp trong logic nghiệp vụ nữa.
 
 Quy tắc đồng bộ:
-- Giá trị ở đây PHẢI khớp biểu lãi suất chính thức trong data/lai_suat_tiet_kiem.md
+- Giá trị ở đây PHẢI khớp biểu lãi suất chính thức trong data/05_tiet_kiem_online_core_savings.md
   và data/04_vay_tieu_dung_quick_loan.md (nguồn RAG).
 - tests/test_rate_config.py tự động parse file .md và so khớp với bảng dưới —
   nếu file kiến thức đổi mà quên cập nhật đây, test sẽ đỏ ngay.

@@ -47,7 +47,7 @@ class OutboxRelayKafkaTest {
     void shouldPublishKafkaLifecycleEventWhenRelayingCompletedEvent() {
         OutboxEvent event = OutboxEvent.pending("Transaction", TX_ID, "TransactionCompletedEvent", "{\"amount\":100000}");
         when(outboxEventRepository.findPendingRetryable(anyInt(), any())).thenReturn(Collections.singletonList(event));
-        when(outboxEventRepository.save(any(OutboxEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(outboxEventRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
         relay.relayPendingEvents();
 
@@ -85,7 +85,7 @@ class OutboxRelayKafkaTest {
     void shouldStreamReversedEventToKafka() {
         OutboxEvent event = OutboxEvent.pending("Transaction", TX_ID, "TransactionReversedEvent", "{\"reason\":\"credit failed\"}");
         when(outboxEventRepository.findPendingRetryable(anyInt(), any())).thenReturn(Collections.singletonList(event));
-        when(outboxEventRepository.save(any(OutboxEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(outboxEventRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
         relay.relayPendingEvents();
 

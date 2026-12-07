@@ -523,7 +523,6 @@ class _InternationalTransferScreenState
                         child: TextField(
                           controller: _amountForeignCtrl,
                           keyboardType: TextInputType.number,
-                          onChanged: (_) => setState(() {}),
                           style: const TextStyle(
                             fontSize: 26,
                             fontWeight: FontWeight.w800,
@@ -552,18 +551,30 @@ class _InternationalTransferScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Tổng quy đổi (tỷ giá ước tính):',
-                        style:
-                            TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      const Expanded(
+                        child: Text(
+                          'Tổng quy đổi (tỷ giá ước tính):',
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        ),
                       ),
-                      Text(
-                        CurrencyFormatter.formatVND(_vndTotal),
-                        style: TextStyle(
-                          color: tokens.brandPrimaryText,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _amountForeignCtrl,
+                          builder: (context, _, __) => Text(
+                            CurrencyFormatter.formatVND(_vndTotal),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: tokens.brandPrimaryText,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],

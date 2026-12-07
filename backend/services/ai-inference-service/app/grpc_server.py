@@ -124,15 +124,19 @@ class EkycInferenceServicer(pb2_grpc.EkycInferenceServiceServicer):
                 raise MediaValidationError("Thiếu ảnh selfie")
             ref_src = _to_source_input(request.reference_image)
             aux_srcs = [s for s in (_to_source_input(f) for f in request.aux_frames) if s is not None]
-            res = self._engine.match_face(
-                request_id=request.request_id,
-                selfie_src=selfie_src,
-                reference_src=ref_src,
-                reference_embedding=list(request.reference_embedding) or None,
-                aux_srcs=aux_srcs,
-                return_selfie_embedding=bool(request.return_selfie_embedding),
-                return_fused_embedding=bool(request.return_fused_embedding),
-            )
+            burst_srcs = [s for s in (_to_source_input(f) for f in request.burst_frames) if s is not None]
+            kwargs = {
+                "request_id": request.request_id,
+                "selfie_src": selfie_src,
+                "reference_src": ref_src,
+                "reference_embedding": list(request.reference_embedding) or None,
+                "aux_srcs": aux_srcs,
+                "return_selfie_embedding": bool(request.return_selfie_embedding),
+                "return_fused_embedding": bool(request.return_fused_embedding),
+            }
+            if burst_srcs:
+                kwargs["burst_srcs"] = burst_srcs
+            res = self._engine.match_face(**kwargs)
             return pb2.MatchFaceResponse(
                 matched=res["matched"],
                 has_similarity=res["has_similarity"],

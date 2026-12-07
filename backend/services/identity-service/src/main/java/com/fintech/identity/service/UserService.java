@@ -20,16 +20,36 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
+    private final java.util.Map<String, CachedProfile> profileCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record CachedProfile(UserProfileResponse response, long expiresAtMs) {}
+
+    public void evictProfileCache(String userId) {
+        if (userId != null) {
+            profileCache.remove(userId);
+        }
+    }
 
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(String userId) {
+        long now = System.currentTimeMillis();
+        CachedProfile cached = profileCache.get(userId);
+        if (cached != null && cached.expiresAtMs() > now) {
+            return cached.response();
+        }
+
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng với ID: " + userId));
 
         UserProfileEntity profile = userProfileRepository.findByUserId(userId)
                 .orElse(null);
 
-        return mapToResponse(user, profile);
+        UserProfileResponse response = mapToResponse(user, profile);
+        if (profileCache.size() >= 10_000) {
+            profileCache.clear();
+        }
+        profileCache.put(userId, new CachedProfile(response, now + 30_000L));
+        return response;
     }
 
     @Transactional
@@ -61,6 +81,7 @@ public class UserService {
         if (request.getGender() != null) profile.setGender(request.getGender());
 
         userProfileRepository.save(profile);
+        evictProfileCache(userId);
         log.info("Cập nhật thông tin thành công cho userId={}", userId);
 
         return mapToResponse(user, profile);
@@ -87,6 +108,7 @@ public class UserService {
         }
         user.setAccountAlias(alias);
         userRepository.save(user);
+        evictProfileCache(userId);
         log.info("Set account alias {} for userId={}", alias, userId);
     }
 

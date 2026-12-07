@@ -2,6 +2,7 @@ package com.fintech.gateway;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
@@ -106,14 +107,26 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     );
 
     private final SecretKey secretKey;
+    private final JwtParser jwtParser;
     private final ReactiveStringRedisTemplate redisTemplate;
-    // L1 Cache: lưu tạm kết quả kiểm tra token hợp lệ trong 10 giây để giảm tải Redis
-    private final java.util.Map<String, Long> validTokenL1Cache = new java.util.concurrent.ConcurrentHashMap<>();
+    // L1 Cache: lưu tạm kết quả xác thực JWT + blacklist check trong 10 giây (không vượt quá exp của token)
+    private final java.util.Map<String, CachedTokenAuth> validTokenL1Cache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record CachedTokenAuth(
+            String userId,
+            String phone,
+            String kycTier,
+            String role,
+            String userRoles,
+            String branchId,
+            String blacklistKey,
+            long cacheExpiresAtMs) {}
 
     public JwtAuthenticationFilter(
             @Value("${wallet.jwt.secret:}") String secret,
             ReactiveStringRedisTemplate redisTemplate) {
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.jwtParser = Jwts.parser().verifyWith(this.secretKey).build();
         this.redisTemplate = redisTemplate;
     }
 
@@ -142,6 +155,12 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         }
 
         if (isPublicRequest(request, path)) {
+            if ("/api/v1/auth/logout".equals(path)) {
+                String logoutToken = extractBearerToken(sanitizedRequest);
+                if (logoutToken != null) {
+                    validTokenL1Cache.remove(logoutToken);
+                }
+            }
             return chain.filter(exchange.mutate().request(sanitizedRequest).build());
         }
 
@@ -154,14 +173,20 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             return unauthorized(exchange, "Missing Authorization: Bearer <JWT>");
         }
 
-        // Bước 1: Kiểm tra chữ ký + hạn sử dụng + type = ACCESS
+        // Fast path L1 Cache: tránh parse/verify HMAC + tra Redis lặp lại trong cửa sổ 10s
+        long now = System.currentTimeMillis();
+        CachedTokenAuth cachedAuth = validTokenL1Cache.get(bearerToken);
+        if (cachedAuth != null && cachedAuth.cacheExpiresAtMs() > now) {
+            return forwardAuthenticatedRequest(
+                    exchange, chain, sanitizedRequest,
+                    cachedAuth.userId(), cachedAuth.phone(), cachedAuth.kycTier(),
+                    cachedAuth.role(), cachedAuth.userRoles(), cachedAuth.branchId(), path);
+        }
+
+        // Bước 1: Kiểm tra chữ ký + hạn sử dụng + type = ACCESS (dùng JwtParser tái sử dụng)
         Claims claims;
         try {
-            claims = Jwts.parser()
-                    .verifyWith(secretKey)
-                    .build()
-                    .parseSignedClaims(bearerToken)
-                    .getPayload();
+            claims = jwtParser.parseSignedClaims(bearerToken).getPayload();
         } catch (JwtException | IllegalArgumentException e) {
             if (isAnonymousChatPath(path)) {
                 log.info("Gateway JWT invalid on chat path -> allowing as guest: {}", e.getMessage());
@@ -209,13 +234,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         String finalRole = role;
         String finalBranchIdClaim = branchIdClaim;
         String finalUserRoles = userRoles;
-
-        // L1 Cache: Kiểm tra nhanh trong bộ nhớ RAM Gateway trước khi gọi Redis
-        Long cachedExpiry = validTokenL1Cache.get(blacklistKey);
-        long now = System.currentTimeMillis();
-        if (cachedExpiry != null && cachedExpiry > now) {
-            return forwardAuthenticatedRequest(exchange, chain, sanitizedRequest, userId, phone, kycTier, finalRole, finalUserRoles, finalBranchIdClaim, path);
-        }
+        long tokenExpMs = claims.getExpiration() != null ? claims.getExpiration().getTime() : (now + 10_000L);
+        long cacheUntilMs = Math.min(now + 10_000L, tokenExpMs);
 
         // Bước 2: Kiểm tra Redis blacklist (token vừa logout) - fail-closed nếu Redis lỗi
         return redisTemplate.hasKey(blacklistKey)
@@ -226,15 +246,19 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 })
                 .flatMap(isBlacklisted -> {
                     if (Boolean.TRUE.equals(isBlacklisted)) {
-                        validTokenL1Cache.remove(blacklistKey);
+                        validTokenL1Cache.remove(bearerToken);
                         log.warn("Gateway rejected blacklisted token for user {}", userId);
                         return unauthorized(exchange, "Token has been revoked (logout)");
                     }
 
-                    // Lưu L1 cache 10 giây cho token hợp lệ
-                    validTokenL1Cache.put(blacklistKey, now + 10_000L);
-                    if (validTokenL1Cache.size() > 10_000) {
-                        validTokenL1Cache.entrySet().removeIf(entry -> entry.getValue() < now);
+                    // Lưu L1 cache tối đa 10 giây (và không quá thời hạn token) cho token hợp lệ
+                    if (cacheUntilMs > now) {
+                        if (validTokenL1Cache.size() >= 10_000) {
+                            validTokenL1Cache.clear();
+                        }
+                        validTokenL1Cache.put(bearerToken, new CachedTokenAuth(
+                                userId, phone, kycTier, finalRole, finalUserRoles, finalBranchIdClaim,
+                                blacklistKey, cacheUntilMs));
                     }
 
                     // Bước 3: Inject header tin cậy xuống downstream microservices

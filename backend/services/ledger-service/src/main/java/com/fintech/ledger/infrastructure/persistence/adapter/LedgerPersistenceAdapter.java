@@ -96,17 +96,30 @@ public class LedgerPersistenceAdapter implements LedgerPersistencePort {
 
     @Override
     public List<JournalEntry> findEntriesByTransactionId(String transactionId) {
-        return journalEntryRepository.findByTransactionIdOrderByEntryNumberAsc(transactionId).stream()
-                .map(entity -> LedgerDomainMapper.toDomain(entity,
-                        postingRepository.findByJournalEntryIdOrderByCreatedAtAsc(UUID.fromString(entity.getId()))))
-                .toList();
+        return mapEntriesWithPostingsBatch(journalEntryRepository.findByTransactionIdOrderByEntryNumberAsc(transactionId));
     }
 
     @Override
     public List<JournalEntry> findAllEntries() {
-        return journalEntryRepository.findAll().stream()
-                .map(entity -> LedgerDomainMapper.toDomain(entity,
-                        postingRepository.findByJournalEntryIdOrderByCreatedAtAsc(UUID.fromString(entity.getId()))))
+        return mapEntriesWithPostingsBatch(journalEntryRepository.findAll());
+    }
+
+    private List<JournalEntry> mapEntriesWithPostingsBatch(List<JournalEntryJpaEntity> entries) {
+        if (entries.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> entryIds = entries.stream()
+                .map(e -> UUID.fromString(e.getId()))
+                .toList();
+        java.util.Map<String, List<LedgerPostingJpaEntity>> postingsByEntryId = postingRepository
+                .findByJournalEntryIdInOrderByCreatedAtAsc(entryIds)
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(LedgerPostingJpaEntity::getJournalEntryId));
+
+        return entries.stream()
+                .map(entity -> LedgerDomainMapper.toDomain(
+                        entity,
+                        postingsByEntryId.getOrDefault(entity.getId(), List.of())))
                 .toList();
     }
 
@@ -157,5 +170,41 @@ public class LedgerPersistenceAdapter implements LedgerPersistencePort {
     @Override
     public BigDecimal sumAccountCodePrefix(String codePrefix, PostingSide side) {
         return postingRepository.sumAmountByAccountCodePrefixAndSide(codePrefix, side.name());
+    }
+
+    @Override
+    public TurnoverAggregates getTurnoverAggregates() {
+        List<Object[]> rows = postingRepository.fetchTurnoverAggregatesRaw();
+        if (rows == null || rows.isEmpty()) {
+            return new TurnoverAggregates(
+                    BigDecimal.ZERO, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO,
+                    0L, journalEntryRepository.count());
+        }
+        Object[] row = rows.get(0);
+        return new TurnoverAggregates(
+                toBigDecimal(row[0]),
+                toBigDecimal(row[1]),
+                toBigDecimal(row[2]),
+                toBigDecimal(row[3]),
+                toBigDecimal(row[4]),
+                toBigDecimal(row[5]),
+                toLong(row[6]),
+                toLong(row[7])
+        );
+    }
+
+    private static BigDecimal toBigDecimal(Object val) {
+        if (val == null) return BigDecimal.ZERO;
+        if (val instanceof BigDecimal bd) return bd;
+        if (val instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
+        return new BigDecimal(val.toString());
+    }
+
+    private static long toLong(Object val) {
+        if (val == null) return 0L;
+        if (val instanceof Number n) return n.longValue();
+        return Long.parseLong(val.toString());
     }
 }

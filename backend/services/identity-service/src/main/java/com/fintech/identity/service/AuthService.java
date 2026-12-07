@@ -244,7 +244,7 @@ public class AuthService {
             }
             keysToDelete.add(ATTEMPTS_PREFIX + user.getId());
             keysToDelete.add(LOCK_PREFIX + user.getId());
-            redisTemplate.delete(keysToDelete);
+            redisTemplate.unlink(keysToDelete);
         } catch (Exception e) {
             log.warn("Không thể dọn dẹp Redis attempt keys cho {}: {}", user.getPhoneNumber(), e.getMessage());
         }

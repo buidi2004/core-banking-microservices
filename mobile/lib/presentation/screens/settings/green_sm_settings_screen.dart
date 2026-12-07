@@ -352,7 +352,7 @@ class GreenSmGlassBottomBar extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(33),
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: Container(
                     decoration: BoxDecoration(
                       // Nền trắng mờ 85% giữ độ tương phản chuẩn WCAG AA

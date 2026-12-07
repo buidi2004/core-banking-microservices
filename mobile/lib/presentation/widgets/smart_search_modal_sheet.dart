@@ -1041,14 +1041,24 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
                 ),
               ),
 
-            // 3. Thân cuộn độc lập (Expanded)
+            // 3. Thân cuộn độc lập (Expanded) - lazy CustomScrollView
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: CustomScrollView(
                 physics: const BouncingScrollPhysics(),
-                child: _query.isNotEmpty
-                    ? _buildSearchResultsList()
-                    : _buildInitialSuggestionsBody(),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    sliver: SliverMainAxisGroup(
+                      slivers: _query.isNotEmpty
+                          ? _buildSearchResultsSlivers()
+                          : [
+                              SliverToBoxAdapter(
+                                child: _buildInitialSuggestionsBody(),
+                              ),
+                            ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1079,8 +1089,8 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
         const SizedBox(height: 14),
 
         // 3. Danh sách 5 Pill Stadium viền nâu mảnh chuẩn 100% ảnh mẫu 1
-        ..._suggestions.map(
-            (s) => _buildSuggestionPill(s['title']!, s['route']!)),
+        ..._suggestions
+            .map((s) => _buildSuggestionPill(s['title']!, s['route']!)),
         const SizedBox(height: 24),
       ],
     );
@@ -1374,7 +1384,7 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
   }
 
   /// Danh sách kết quả tìm kiếm: chỉ gợi ý tài khoản / danh bạ / SĐT khi người dùng bắt đầu tìm kiếm
-  Widget _buildSearchResultsList() {
+  List<Widget> _buildSearchResultsSlivers() {
     final cleanDigits = _query.replaceAll(RegExp(r'[\s\.\-]'), '');
     final isPureDigits = RegExp(r'^\d+$').hasMatch(cleanDigits);
     final isPotentialAccount = isPureDigits && cleanDigits.length >= 8;
@@ -1389,46 +1399,49 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
         isPotentialAccount;
 
     if (!hasAnyResult) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(0, 22, 0, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(CupertinoIcons.search,
-                size: 28, color: Color(0xFFA59E92)),
-            const SizedBox(height: 10),
-            Text(
-              'Chưa tìm thấy “$_query”',
-              style: const TextStyle(
-                color: Color(0xFF3D2B1F),
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-              textAlign: TextAlign.start,
-            ),
-            const SizedBox(height: 5),
-            const Text(
-              'Thử từ khóa khác hoặc chọn dịch vụ phổ biến:',
-              style: TextStyle(color: Color(0xFF6F6A62), fontSize: 13),
-            ),
-            const SizedBox(height: 14),
-            ..._suggestions.take(3).map(
-                  (suggestion) => _buildSuggestionPill(
-                    suggestion['title']!,
-                    suggestion['route']!,
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 22, 0, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(CupertinoIcons.search,
+                    size: 28, color: Color(0xFFA59E92)),
+                const SizedBox(height: 10),
+                Text(
+                  'Chưa tìm thấy “$_query”',
+                  style: const TextStyle(
+                    color: Color(0xFF3D2B1F),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
+                  textAlign: TextAlign.start,
                 ),
-          ],
+                const SizedBox(height: 5),
+                const Text(
+                  'Thử từ khóa khác hoặc chọn dịch vụ phổ biến:',
+                  style: TextStyle(color: Color(0xFF6F6A62), fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                ..._suggestions.take(3).map(
+                      (suggestion) => _buildSuggestionPill(
+                        suggestion['title']!,
+                        suggestion['route']!,
+                      ),
+                    ),
+              ],
+            ),
+          ),
         ),
-      );
+      ];
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 1. Khung đang tra cứu tài khoản thời gian thực
-        if (_isLookingUpAccount)
-          Container(
+    return [
+      // 1. Khung đang tra cứu tài khoản thời gian thực
+      if (_isLookingUpAccount)
+        SliverToBoxAdapter(
+          child: Container(
             margin: const EdgeInsets.only(top: 4, bottom: 12),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
@@ -1460,16 +1473,21 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
               ],
             ),
           ),
+        ),
 
-        // 2. Thẻ tài khoản tìm thấy từ Backend (Realtime Lookup)
-        if (_lookedUpAccount != null) ...[
-          _buildLookedUpAccountCard(_lookedUpAccount!, cleanDigits),
-          const SizedBox(height: 14),
-        ],
+      // 2. Thẻ tài khoản tìm thấy từ Backend (Realtime Lookup)
+      if (_lookedUpAccount != null)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: _buildLookedUpAccountCard(_lookedUpAccount!, cleanDigits),
+          ),
+        ),
 
-        // 3. Danh sách người thụ hưởng trong danh bạ khớp từ khóa (Tên hoặc SĐT)
-        if (matchingBeneficiaries.isNotEmpty) ...[
-          Padding(
+      // 3. Danh sách người thụ hưởng trong danh bạ khớp từ khóa (Tên hoặc SĐT)
+      if (matchingBeneficiaries.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Row(
               children: [
@@ -1487,141 +1505,144 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
               ],
             ),
           ),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: matchingBeneficiaries.length,
-            separatorBuilder: (_, __) =>
-                const Divider(color: Color(0xFFE8E2D8), height: 1),
-            itemBuilder: (context, index) {
-              final b = matchingBeneficiaries[index];
-              final name = (b['name'] ?? 'Người nhận').toString();
-              final acc = (b['account'] ?? b['phone'] ?? '').toString();
-              final bank = (b['bank'] ?? 'Ví Sen Hồng').toString();
-              final walletId = b['walletId']?.toString();
+        ),
+        SliverList.separated(
+          itemCount: matchingBeneficiaries.length,
+          separatorBuilder: (_, __) =>
+              const Divider(color: Color(0xFFE8E2D8), height: 1),
+          itemBuilder: (context, index) {
+            final b = matchingBeneficiaries[index];
+            final name = (b['name'] ?? 'Người nhận').toString();
+            final acc = (b['account'] ?? b['phone'] ?? '').toString();
+            final bank = (b['bank'] ?? 'Ví Sen Hồng').toString();
+            final walletId = b['walletId']?.toString();
 
-              return Material(
-                color: Colors.transparent,
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                  leading:
-                      _buildBankOrContactAvatar(name: name, bank: bank, size: 40),
-                  title: Text(
-                    name,
-                    style: const TextStyle(
-                      color: Color(0xFF3D2B1F),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '$acc • $bank',
-                    style: const TextStyle(
-                      color: Color(0xFF8B6B43),
-                      fontSize: 12,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  trailing: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF14B885),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 6),
-                      minimumSize: const Size(0, 34),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    onPressed: () {
-                      _transferToAccount(
-                        recipientName: name,
-                        accountNumber: acc,
-                        bankName: bank,
-                        walletId: walletId,
-                      );
-                    },
-                    child: const Text(
-                      'Chuyển',
-                      style:
-                          TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                    ),
+            return Material(
+              color: Colors.transparent,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                leading:
+                    _buildBankOrContactAvatar(name: name, bank: bank, size: 40),
+                title: Text(
+                  name,
+                  style: const TextStyle(
+                    color: Color(0xFF3D2B1F),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
                   ),
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 4. Nếu nhập dãy số thuần túy (>= 8 số) nhưng chưa có trong danh bạ -> Gợi ý chuyển tiền liên ngân hàng Napas 24/7
-        if (isPotentialAccount &&
-            _lookedUpAccount == null &&
-            !_isLookingUpAccount &&
-            matchingBeneficiaries.isEmpty) ...[
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => _transferToUnknownAccount(cleanDigits),
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF6EFE6),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                      color: const Color(0xFF14B885).withOpacity(0.5)),
+                subtitle: Text(
+                  '$acc • $bank',
+                  style: const TextStyle(
+                    color: Color(0xFF8B6B43),
+                    fontSize: 12,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF14B885).withOpacity(0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(CupertinoIcons.paperplane_fill,
-                          color: Color(0xFF14B885), size: 18),
+                trailing: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF14B885),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    minimumSize: const Size(0, 34),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Chuyển tiền tới STK: $cleanDigits',
-                            style: const TextStyle(
-                              color: Color(0xFF3D2B1F),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          const Text(
-                            'Chuyển khoản liên ngân hàng 24/7 qua Napas',
-                            style: TextStyle(
-                              color: Color(0xFF6F6A62),
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
+                  ),
+                  onPressed: () {
+                    _transferToAccount(
+                      recipientName: name,
+                      accountNumber: acc,
+                      bankName: bank,
+                      walletId: walletId,
+                    );
+                  },
+                  child: const Text(
+                    'Chuyển',
+                    style:
+                        TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 14)),
+      ],
+
+      // 4. Nếu nhập dãy số thuần túy (>= 8 số) nhưng chưa có trong danh bạ -> Gợi ý chuyển tiền liên ngân hàng Napas 24/7
+      if (isPotentialAccount &&
+          _lookedUpAccount == null &&
+          !_isLookingUpAccount &&
+          matchingBeneficiaries.isEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => _transferToUnknownAccount(cleanDigits),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6EFE6),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                        color: const Color(0xFF14B885).withOpacity(0.5)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF14B885).withOpacity(0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(CupertinoIcons.paperplane_fill,
+                            color: Color(0xFF14B885), size: 18),
                       ),
-                    ),
-                    const Icon(CupertinoIcons.chevron_right,
-                        size: 14, color: Color(0xFF8B6B43)),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Chuyển tiền tới STK: $cleanDigits',
+                              style: const TextStyle(
+                                color: Color(0xFF3D2B1F),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'Chuyển khoản liên ngân hàng 24/7 qua Napas',
+                              style: TextStyle(
+                                color: Color(0xFF6F6A62),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(CupertinoIcons.chevron_right,
+                          size: 14, color: Color(0xFF8B6B43)),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 14),
-        ],
+        ),
 
-        // 5. Kết quả tìm kiếm Dịch vụ & Tính năng
-        if (results.isNotEmpty) ...[
-          Padding(
+      // 5. Kết quả tìm kiếm Dịch vụ & Tính năng
+      if (results.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Text(
               '${results.length} dịch vụ phù hợp',
@@ -1632,56 +1653,54 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
               ),
             ),
           ),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: results.length,
-            separatorBuilder: (_, __) =>
-                const Divider(color: Color(0xFFE8E2D8), height: 1),
-            itemBuilder: (context, index) {
-              final item = results[index];
-              return Material(
-                color: Colors.transparent,
-                child: ListTile(
-                  minTileHeight: 60,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF6EFE6),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(item['icon'] as IconData,
-                        color: const Color(0xFF3D2B1F), size: 18),
+        ),
+        SliverList.separated(
+          itemCount: results.length,
+          separatorBuilder: (_, __) =>
+              const Divider(color: Color(0xFFE8E2D8), height: 1),
+          itemBuilder: (context, index) {
+            final item = results[index];
+            return Material(
+              color: Colors.transparent,
+              child: ListTile(
+                minTileHeight: 60,
+                contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6EFE6),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  title: Text(
-                    item['title'] as String,
-                    style: const TextStyle(
-                      color: Color(0xFF3D2B1F),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14.5,
-                    ),
-                  ),
-                  subtitle: Text(
-                    item['sub'] as String,
-                    style:
-                        const TextStyle(color: Color(0xFF6F6A62), fontSize: 12),
-                  ),
-                  trailing: const Icon(CupertinoIcons.chevron_right,
-                      size: 14, color: Color(0xFFA59E92)),
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    Navigator.pop(context);
-                    context.push(item['route'] as String);
-                  },
+                  child: Icon(item['icon'] as IconData,
+                      color: const Color(0xFF3D2B1F), size: 18),
                 ),
-              );
-            },
-          ),
-        ],
+                title: Text(
+                  item['title'] as String,
+                  style: const TextStyle(
+                    color: Color(0xFF3D2B1F),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14.5,
+                  ),
+                ),
+                subtitle: Text(
+                  item['sub'] as String,
+                  style:
+                      const TextStyle(color: Color(0xFF6F6A62), fontSize: 12),
+                ),
+                trailing: const Icon(CupertinoIcons.chevron_right,
+                    size: 14, color: Color(0xFFA59E92)),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.pop(context);
+                  context.push(item['route'] as String);
+                },
+              ),
+            );
+          },
+        ),
       ],
-    );
+    ];
   }
 
   /// Thẻ tài khoản đã xác thực tra cứu từ backend

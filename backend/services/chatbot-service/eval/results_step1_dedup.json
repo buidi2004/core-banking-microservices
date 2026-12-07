@@ -1,0 +1,145 @@
+[
+  {
+    "mode": "domain_on",
+    "k": 4,
+    "recall_at_k": 0.7896,
+    "hit_rate_at_k": 0.9784,
+    "mrr": 0.8106,
+    "avg_latency_ms": 38.8,
+    "p95_latency_ms": 55.8,
+    "domain_route_accuracy": 0.7516,
+    "no_info_false_positive_rate": 1.0,
+    "graded_noinfo_refusal_rate": 0.0,
+    "graded_sourced_pass_rate": 1.0,
+    "corrective_merges": 124,
+    "empty_results": 0,
+    "threshold_rejects": 0,
+    "per_domain_hit_rate": {
+      "ACCOUNT_OPENING_DOCS": {
+        "n": 6,
+        "hit_rate": 1.0
+      },
+      "BCA_VNEID_EKYC": {
+        "n": 4,
+        "hit_rate": 1.0
+      },
+      "BILLS_TOPUP": {
+        "n": 7,
+        "hit_rate": 1.0
+      },
+      "BIOMETRICS": {
+        "n": 3,
+        "hit_rate": 1.0
+      },
+      "CARDS": {
+        "n": 10,
+        "hit_rate": 1.0
+      },
+      "DISPUTE": {
+        "n": 6,
+        "hit_rate": 1.0
+      },
+      "FINANCIAL_ADVISORY": {
+        "n": 5,
+        "hit_rate": 1.0
+      },
+      "GENERAL_ACCOUNT": {
+        "n": 15,
+        "hit_rate": 0.9333
+      },
+      "INSURANCE": {
+        "n": 4,
+        "hit_rate": 1.0
+      },
+      "LOANS": {
+        "n": 13,
+        "hit_rate": 0.9231
+      },
+      "MACRO_ECONOMICS": {
+        "n": 5,
+        "hit_rate": 1.0
+      },
+      "PHI_HAN_MUC": {
+        "n": 6,
+        "hit_rate": 1.0
+      },
+      "PROMOTIONS": {
+        "n": 6,
+        "hit_rate": 1.0
+      },
+      "SAVINGS": {
+        "n": 12,
+        "hit_rate": 1.0
+      },
+      "SECURITY": {
+        "n": 10,
+        "hit_rate": 0.9
+      },
+      "SME_BUSINESS": {
+        "n": 3,
+        "hit_rate": 1.0
+      },
+      "TERMS_OF_SERVICE": {
+        "n": 5,
+        "hit_rate": 1.0
+      },
+      "TRANSFER": {
+        "n": 19,
+        "hit_rate": 1.0
+      }
+    },
+    "missed_questions": [
+      {
+        "id": 24,
+        "question": "du no vay toi da bao nhieu",
+        "expected_domain": "LOANS",
+        "detected_domain": "LOANS",
+        "expected_source_files": [
+          "04_vay_tieu_dung_quick_loan.md"
+        ],
+        "got_files": [
+          "33_vay_the_chap_bat_dong_san_o_to_va_tham_dinh_cic.md",
+          "30_bo_cong_an_de_an_06_vneid_va_xac_thuc_dan_cu.md",
+          "33_vay_the_chap_bat_dong_san_o_to_va_tham_dinh_cic.md",
+          "38_cam_nang_nhan_dien_15_thu_doan_lua_dao_va_xu_ly_khan_cap.md"
+        ],
+        "reason": "miss_top_k"
+      },
+      {
+        "id": 93,
+        "question": "hướng dẫn dùng app cho người mới bắt đầu",
+        "expected_domain": "GENERAL_ACCOUNT",
+        "detected_domain": "GENERAL_ACCOUNT",
+        "expected_source_files": [
+          "20_cam_nang_toan_dien_cac_man_hinh_va_tinh_nang_app.md"
+        ],
+        "got_files": [
+          "22_cam_nang_chuyen_sau_tinh_nang_mobile_va_tien_ich_so.md",
+          "31_dieu_khoan_dich_vu_app_sen_hong_va_chinh_sach_bao_ve_du_lieu.md",
+          "15_danh_ba_thu_huong_va_danh_sach_ngan_hang_napas.md",
+          "41_phan_tich_chi_tieu_sinh_hoat_va_quan_ly_tai_chinh_ca_nhan_pfm.md"
+        ],
+        "reason": "miss_top_k"
+      },
+      {
+        "id": 135,
+        "question": "bi khoa tai khoan thi lam the nao",
+        "expected_domain": "SECURITY",
+        "detected_domain": "SECURITY",
+        "expected_source_files": [
+          "10_an_toan_bao_mat_va_canh_bao_lua_dao.md",
+          "31_dieu_khoan_dich_vu_app_sen_hong_va_chinh_sach_bao_ve_du_lieu.md",
+          "18_quan_ly_thiet_bi_va_bao_mat_phien.md"
+        ],
+        "got_files": [
+          "38_cam_nang_nhan_dien_15_thu_doan_lua_dao_va_xu_ly_khan_cap.md",
+          "12_tong_hop_cau_hoi_thuong_gap_faq.md",
+          "07_quy_dinh_sinh_trac_hoc_qd2345.md",
+          "23_tong_hop_toan_bo_tinh_nang_mobile_va_backend_huong_dan_khach_hang.md"
+        ],
+        "reason": "miss_top_k"
+      }
+    ],
+    "split": "all"
+  }
+]

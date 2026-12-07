@@ -39,4 +39,12 @@ public interface CameraAttestationPort {
             int auxFrameCount,
             String purpose
     );
+
+    default CameraAttestationResult validateWithMedia(
+            Map<String, Object> cameraAttestation,
+            int auxFrameCount,
+            String purpose,
+            String selfieSha256) {
+        return validate(cameraAttestation, auxFrameCount, purpose);
+    }
 }

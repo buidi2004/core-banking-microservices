@@ -30,6 +30,8 @@ class ChatResponse(BaseModel):
     thinking_duration_ms: Optional[float] = Field(default=None, description="Thời gian suy nghĩ và đối soát logic (ms)")
     confidence_score: Optional[float] = Field(default=0.99, description="Độ tin cậy sau khi kiểm chứng số học và chính sách")
     grounding_warnings: Optional[List[str]] = Field(default=[], description="Các con số trong câu trả lời không truy vết được trong ngữ cảnh nguồn (mobile hiển thị cảnh báo 'cần kiểm chứng')")
+    route_branch: Optional[str] = Field(default=None, description="Nhánh xử lý thực tế: rule_fast_path | react_agent | rag")
+    ui_cards: Optional[List[Dict[str, Any]]] = Field(default=[], description="Thẻ dữ liệu/biểu đồ tương tác cho Mobile Flutter (pie chi tiêu, bảng trả góp, mục tiêu, so sánh)")
 
     @field_validator("answer")
     @classmethod

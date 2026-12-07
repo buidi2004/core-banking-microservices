@@ -97,9 +97,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16,
+            24,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: GlassBackdropGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

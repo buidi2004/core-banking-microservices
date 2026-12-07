@@ -10,6 +10,7 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/referral_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class ReferralScreen extends StatefulWidget {
   const ReferralScreen({super.key});
@@ -181,16 +182,24 @@ class _ReferralScreenState extends State<ReferralScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: _isLoading
-            ? Center(
-                child: CircularProgressIndicator(color: tokens.brandPrimary))
+            ? const SenDetailPageSkeleton(
+                showAvatarHeader: true,
+                sectionCount: 2,
+              )
             : RefreshIndicator(
                 onRefresh: _loadData,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    16,
+                    20,
+                    32 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   child: AdaptiveLiquidGlassLayer(
-                    quality: GlassQuality.premium,
+                    quality: GlassQuality.standard,
                     settings: kGlassGroupedFormMaterial,
                     blendAmount: 0.0,
                     child: Column(

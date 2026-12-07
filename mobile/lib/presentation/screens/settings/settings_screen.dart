@@ -411,6 +411,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: CustomScrollView(
           cacheExtent: 240,
           physics: const BouncingScrollPhysics(

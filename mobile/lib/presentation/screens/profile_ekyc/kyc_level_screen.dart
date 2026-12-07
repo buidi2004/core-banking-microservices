@@ -11,6 +11,7 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class KycLevelScreen extends StatefulWidget {
   const KycLevelScreen({super.key});
@@ -107,15 +108,21 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SenCardsSkeleton(cardCount: 3, heroCardHeight: 150)
             : _error != null
                 ? Center(
                     child: Text(_error!,
                         style: const TextStyle(color: AppColors.error)))
                 : ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      10,
+                      20,
+                      32 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     children: [
                       // Current Utilization Gauge Card
                       _buildLimitUtilizationCard(usagePercent, remainingToday),

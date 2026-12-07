@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lottie/lottie.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/network/dio_client.dart';
@@ -17,6 +18,7 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
 import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
+import 'package:sen_hong_bank/core/utils/background_decoder.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/notification_remote_datasource.dart';
@@ -26,24 +28,41 @@ import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.d
 import 'package:sen_hong_bank/presentation/routes/smooth_page_transitions_builder.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/forgot_password_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/login_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/auth/reset_password_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/bills/bill_confirm_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/bills/bill_payment_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/bills/lottery_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/bills/phone_recharge_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/bills/quick_loan_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/history/transaction_history_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/home/home_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/home/notifications_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/lifestyle/all_services_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/lifestyle/vua_xo_so_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/more/more_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/profile_ekyc/digital_signature_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/profile_ekyc/user_profile_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/promotions/promotion_category_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/promotions/promotions_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/shell/main_tabs_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/transfer/beneficiaries_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/transfer/choose_recipient_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/transfer/confirm_transfer_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/transfer/enter_amount_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/transfer/international_transfer_screen.dart';
+import 'package:sen_hong_bank/presentation/screens/transfer/transfer_result_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/animated_hint_ticker.dart';
 import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
+import 'package:sen_hong_bank/presentation/widgets/banner_image_helper.dart';
 import 'package:sen_hong_bank/presentation/widgets/chatbot_lottie_avatar.dart';
+import 'package:sen_hong_bank/presentation/widgets/custom_pin_numpad.dart';
 import 'package:sen_hong_bank/presentation/widgets/glass_back_button.dart';
 import 'package:sen_hong_bank/presentation/widgets/glass_over_image.dart';
 import 'package:sen_hong_bank/presentation/widgets/sen_hong_smart_sliver_app_bar.dart';
 import 'package:sen_hong_bank/presentation/widgets/shader_background.dart';
+import 'package:sen_hong_bank/presentation/widgets/smart_search_modal_sheet.dart';
 import 'package:sen_hong_bank/presentation/widgets/user_avatar_widget.dart';
 
 class _CountingFakeAdapter implements HttpClientAdapter {
@@ -419,7 +438,7 @@ void main() {
   });
 
   testWidgets(
-      'Populated NotificationsScreen preserves premium Liquid Glass inside GlassBackdropGroup',
+      'Populated NotificationsScreen uses GlassQuality.standard Liquid Glass inside GlassBackdropGroup',
       (WidgetTester tester) async {
     NotificationsScreen.resetCacheForTest();
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -458,7 +477,7 @@ void main() {
     expect(listContainers, isNotEmpty);
     for (final card in listContainers) {
       expect(card.useOwnLayer, isTrue);
-      expect(card.quality, GlassQuality.premium);
+      expect(card.quality, GlassQuality.standard);
       expect(card.clipBehavior, Clip.none);
       expect(card.settings, equals(kGlassCardClearMaterial));
     }
@@ -496,7 +515,7 @@ void main() {
       ),
     )) {
       expect(card.useOwnLayer, isTrue);
-      expect(card.quality, GlassQuality.premium);
+      expect(card.quality, GlassQuality.standard);
       expect(card.settings, equals(kGlassCardClearMaterial));
     }
 
@@ -1261,6 +1280,447 @@ void main() {
     expect(UserAvatarNotifier.avatarNotifier.value, isNotNull);
     expect(UserAvatarNotifier.avatarNotifier.value, isNotEmpty);
     expect(find.textContaining('VERIFIED'), findsOneWidget);
+  });
+
+  testWidgets(
+      'MainTabsScreen avoids nested GlassPage and preserves MaskingQuality.high with GlassQuality.premium',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = GoRouter(
+      initialLocation: '/cards',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, shell) =>
+              MainTabsScreen(navigationShell: shell),
+          branches: [
+            StatefulShellBranch(routes: [
+              GoRoute(path: '/home', builder: (_, __) => const Text('Tab0')),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(path: '/cards', builder: (_, __) => const Text('Tab1')),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(path: '/promo', builder: (_, __) => const Text('Tab2')),
+            ]),
+            StatefulShellBranch(routes: [
+              GoRoute(path: '/more', builder: (_, __) => const Text('Tab3')),
+            ]),
+          ],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      LiquidGlassWidgets.wrap(
+        adaptiveQuality: false,
+        theme: AppTheme.glassTheme,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byType(GlassPage), findsOneWidget);
+    final tabBar = tester.widget<GlassTabBar>(find.byType(GlassTabBar));
+    expect(tabBar.quality, GlassQuality.premium);
+    expect(tabBar.maskingQuality, MaskingQuality.high);
+    // Đảm bảo chạy nhánh _buildHighQualityMode (có JellyClipper ClipPath) và
+    // KHÔNG bọc nhãn tab vào FractionallySizedBox của _buildSimpleMode (nguyên
+    // nhân dồn/phóng to chữ "Trang chủ / Thẻ" đè nhau).
+    expect(
+      find.descendant(
+        of: find.byType(GlassTabBar),
+        matching: find.byType(ClipPath),
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: find.descendant(
+          of: find.byType(GlassTabBar),
+          matching: find.byType(FractionallySizedBox),
+        ),
+        matching: find.text('Trang chủ'),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+      'MoreScreen uses lazy CustomScrollView without shrinkWrap GridView/ListView',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: MoreScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(GridView), findsNothing);
+    expect(find.byType(ListView), findsNothing);
+  });
+
+  test('BackgroundDecoder decodes large JSON and Base64 payloads cleanly',
+      () async {
+    final bigMap = {
+      'items': List.generate(200, (i) => {'id': i, 'label': 'Item $i'})
+    };
+    final encoded = jsonEncode(bigMap);
+    expect(encoded.length, greaterThan(BackgroundDecoder.offloadThresholdChars));
+
+    final decoded = await BackgroundDecoder.decodeJson(encoded);
+    expect(decoded['items'], hasLength(200));
+
+    final batch =
+        await BackgroundDecoder.decodeJsonMapBatch([encoded, '{"a":1}', 'bad']);
+    expect(batch, hasLength(3));
+    expect(batch[0]['items'], hasLength(200));
+    expect(batch[1]['a'], equals(1));
+    expect(batch[2], isEmpty);
+
+    const rawB64 = 'SGVsbG8gU2VuIEhvbmc= \n';
+    final b64Res = await BackgroundDecoder.decodeBase64(rawB64);
+    expect(b64Res, isNotNull);
+    expect(utf8.decode(b64Res!.bytes), equals('Hello Sen Hong'));
+  });
+
+  testWidgets(
+      'buildBannerImage passes cacheWidth (ResizeImage) and gaplessPlayback to Image.network',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            height: 180,
+            child: buildBannerImage(
+              'https://example.com/banner.png',
+              fallbackAsset: 'assets/images/senbank_hero_banner.jpg',
+              cacheWidth: 640,
+              height: 180,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(image.gaplessPlayback, isTrue);
+    expect(image.image, isA<ResizeImage>());
+    expect((image.image as ResizeImage).width, equals(640));
+  });
+
+  testWidgets(
+      'PromotionCategoryScreen updates carousel indicator via ValueListenableBuilder without timer leak',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PromotionCategoryScreen(categoryKey: 'car'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(PageView), findsOneWidget);
+
+    await tester.drag(find.byType(PageView), const Offset(-260, 0));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PageView), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'BillPaymentScreen uses CustomScrollView and zero shrinkWrap ListView/GridView',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: BillPaymentScreen()));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(ListView), findsNothing);
+    expect(find.byType(GridView), findsNothing);
+
+    final financeTab = find.text('Tài chính & Thẻ');
+    await tester.ensureVisible(financeTab);
+    await tester.tap(financeTab);
+    await tester.pumpAndSettle();
+    expect(find.text('Vay tiêu dùng'), findsOneWidget);
+    expect(find.byType(GridView), findsNothing);
+  });
+
+  testWidgets(
+      'LotteryScreen uses CustomScrollView and lazy slivers across all 3 tabs',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: LotteryScreen()));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(GridView), findsNothing);
+    expect(find.byType(ListView), findsNothing);
+
+    await tester.tap(find.text('Vé Của Tôi (2)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(ListView), findsNothing);
+
+    await tester.tap(find.text('Kết Quả'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(ListView), findsNothing);
+  });
+
+  testWidgets(
+      'PhoneRechargeScreen uses CustomScrollView with lazy slivers and scoped validation',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: PhoneRechargeScreen()));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(GridView), findsNothing);
+    expect(find.byType(ListView), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '09');
+    await tester.pump();
+    expect(
+        find.text('Số điện thoại cần 10 số (hiện có 2/10)'), findsOneWidget);
+
+    await tester.tap(find.text('Gói cước Data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn gói cước Data tốc độ cao'), findsOneWidget);
+    expect(find.byType(CustomScrollView), findsOneWidget);
+  });
+
+  testWidgets(
+      'AllServicesScreen and SmartSearchModalSheet render lazy CustomScrollViews without shrinkWrap lists',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: AllServicesScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'tiền điện');
+    await tester.pump();
+    expect(find.text('Tiền điện EVN'), findsOneWidget);
+    expect(find.text('Vua Xổ Số'), findsNothing);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SmartSearchModalSheet())),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'EVN');
+    await tester.pumpAndSettle();
+    expect(find.text('Thanh toán tiền điện EVN'), findsOneWidget);
+    expect(find.byType(ListView), findsNothing);
+  });
+
+  testWidgets(
+      'ResetPasswordScreen and DigitalSignatureScreen scope 1s timers with ValueNotifier and dispose cleanly',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: ResetPasswordScreen(phone: '0987654321')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Gửi lại mã sau 58s'), findsOneWidget);
+
+    await tester.pumpWidget(const MaterialApp(home: DigitalSignatureScreen()));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Mã tự động đổi sau'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'ChooseRecipientScreen uses lazy CustomScrollView, consolidated glass layers, and scoped mode switching',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: ChooseRecipientScreen()));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    final layers = tester
+        .widgetList<AdaptiveLiquidGlassLayer>(
+          find.byType(AdaptiveLiquidGlassLayer),
+        )
+        .toList();
+    expect(layers.length, 2);
+    expect(layers.every((l) => l.quality == GlassQuality.minimal), isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(
+        of: find.byType(TextField),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsWidgets,
+    );
+    final ownLayerContainers = tester.widgetList<GlassContainer>(
+      find.byType(GlassContainer),
+    );
+    expect(ownLayerContainers.every((c) => !c.useOwnLayer), isTrue);
+
+    await tester.tap(find.text('Số\nđiện thoại'));
+    await tester.pump();
+    expect(find.text('Nhập số điện thoại ví Sen Hồng'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets(
+      'EnterAmountScreen scopes amount typing rebuilds with ListenableBuilder and RepaintBoundary',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1290, 2796);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: EnterAmountScreen(
+          recipient: 'NGUYEN VAN A',
+          phoneNumber: '0901234567',
+          walletId: 'wallet-a',
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final amountField = find.byType(TextField).first;
+    await tester.enterText(amountField, '250000');
+    await tester.pump();
+
+    expect(find.textContaining('Hai trăm năm mươi nghìn đồng'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: amountField,
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsWidgets,
+    );
+
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets(
+      'ConfirmTransferScreen isolates PIN keypad updates with ValueNotifier and RepaintBoundary',
+      (WidgetTester tester) async {
+    final prevAdapter = DioClient.sharedDio.httpClientAdapter;
+    DioClient.sharedDio.httpClientAdapter = _CountingFakeAdapter();
+    addTearDown(() {
+      DioClient.sharedDio.httpClientAdapter = prevAdapter;
+    });
+
+    tester.view.physicalSize = const Size(1290, 2796);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ConfirmTransferScreen(
+          recipient: 'NGUYEN VAN A',
+          phoneNumber: '0901234567',
+          walletId: 'wallet-a',
+          amount: 50000,
+          note: 'Chuyen tien',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final pinBtn = find.text('Xác nhận & Ký mã PIN');
+    await tester.ensureVisible(pinBtn);
+    await tester.tap(pinBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(CustomPinNumpad), findsOneWidget);
+    expect(find.byType(ValueListenableBuilder<String>), findsWidgets);
+
+    await tester.tap(find.text('1'));
+    await tester.tap(find.text('2'));
+    await tester.pump();
+    expect(find.byType(CustomPinNumpad), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets(
+      'TransferResultScreen isolates QR receipt repaint and BeneficiariesScreen/InternationalTransfer scope input',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1290, 2796);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TransferResultScreen(
+          recipient: 'BOB TRAN',
+          phoneNumber: '0909876543',
+          amount: 500000,
+          note: 'Test',
+          transactionId: 'TX-PERF-1',
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(
+      find.ancestor(
+        of: find.byType(QrImageView),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsWidgets,
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: BeneficiariesScreen()));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.pumpWidget(
+        const MaterialApp(home: InternationalTransferScreen()));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(ValueListenableBuilder<TextEditingValue>),
+        findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
   });
 }
 

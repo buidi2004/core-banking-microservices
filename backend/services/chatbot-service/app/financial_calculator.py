@@ -13,7 +13,7 @@ from typing import Dict, Any, List, Optional, Tuple
 
 from app import rate_config
 
-# Biểu lãi suất chuẩn — SSOT nằm ở app/rate_config.py (khớp data/lai_suat_tiet_kiem.md).
+# Biểu lãi suất chuẩn — SSOT nằm ở app/rate_config.py (khớp data/05_tiet_kiem_online_core_savings.md).
 # Alias giữ tương thích với mọi call-site nội bộ của module này.
 SAVINGS_RATES = rate_config.SAVINGS_RATES
 DEFAULT_LOAN_MONTHLY_RATE = rate_config.DEFAULT_LOAN_MONTHLY_RATE

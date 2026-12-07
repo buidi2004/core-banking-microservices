@@ -73,6 +73,7 @@ class EkycAiRemoteDataSource {
     String? documentNumber,
     String? expiryDate,
     List<Uint8List>? auxFrames,
+    List<Uint8List>? burstFrames,
     List<String>? challengesCompleted,
     Map<String, dynamic>? nfcData,
     Map<String, dynamic>? paEvidence,
@@ -94,6 +95,8 @@ class EkycAiRemoteDataSource {
         'expiryDate': expiryDate,
       if (auxFrames != null && auxFrames.isNotEmpty)
         'auxFrames': auxFrames.take(3).map(base64Encode).toList(),
+      if (burstFrames != null && burstFrames.isNotEmpty)
+        'burstFrames': burstFrames.take(3).map(base64Encode).toList(),
       if (challengesCompleted != null && challengesCompleted.isNotEmpty)
         'challengesCompleted': challengesCompleted,
       if (nfcData != null && nfcData.isNotEmpty) 'nfcData': nfcData,
@@ -114,6 +117,7 @@ class EkycAiRemoteDataSource {
     required EkycSession session,
     required Uint8List selfieBytes,
     List<Uint8List>? auxFrames,
+    List<Uint8List>? burstFrames,
     List<String>? challengesCompleted,
     Map<String, dynamic>? cameraAttestation,
   }) async {
@@ -122,6 +126,8 @@ class EkycAiRemoteDataSource {
       'selfie': base64Encode(safeSelfie),
       if (auxFrames != null && auxFrames.isNotEmpty)
         'auxFrames': auxFrames.take(3).map(base64Encode).toList(),
+      if (burstFrames != null && burstFrames.isNotEmpty)
+        'burstFrames': burstFrames.take(3).map(base64Encode).toList(),
       if (challengesCompleted != null && challengesCompleted.isNotEmpty)
         'challengesCompleted': challengesCompleted,
       if (cameraAttestation != null && cameraAttestation.isNotEmpty)

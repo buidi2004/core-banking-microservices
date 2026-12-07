@@ -1,0 +1,112 @@
+[
+  {
+    "mode": "domain_on",
+    "k": 4,
+    "recall_at_k": 0.7917,
+    "hit_rate_at_k": 0.9773,
+    "mrr": 0.822,
+    "avg_latency_ms": 32.8,
+    "p95_latency_ms": 37.8,
+    "domain_route_accuracy": 0.7708,
+    "no_info_false_positive_rate": 1.0,
+    "graded_noinfo_refusal_rate": 0.0,
+    "graded_sourced_pass_rate": 1.0,
+    "corrective_merges": 40,
+    "empty_results": 0,
+    "threshold_rejects": 0,
+    "per_domain_hit_rate": {
+      "ACCOUNT_OPENING_DOCS": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "BCA_VNEID_EKYC": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "BILLS_TOPUP": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "BIOMETRICS": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "CARDS": {
+        "n": 3,
+        "hit_rate": 1.0
+      },
+      "DISPUTE": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "FINANCIAL_ADVISORY": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "GENERAL_ACCOUNT": {
+        "n": 4,
+        "hit_rate": 1.0
+      },
+      "INSURANCE": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "LOANS": {
+        "n": 4,
+        "hit_rate": 0.75
+      },
+      "MACRO_ECONOMICS": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "PHI_HAN_MUC": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "PROMOTIONS": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "SAVINGS": {
+        "n": 4,
+        "hit_rate": 1.0
+      },
+      "SECURITY": {
+        "n": 3,
+        "hit_rate": 1.0
+      },
+      "SME_BUSINESS": {
+        "n": 1,
+        "hit_rate": 1.0
+      },
+      "TERMS_OF_SERVICE": {
+        "n": 2,
+        "hit_rate": 1.0
+      },
+      "TRANSFER": {
+        "n": 6,
+        "hit_rate": 1.0
+      }
+    },
+    "missed_questions": [
+      {
+        "id": 23,
+        "question": "trả góp hàng tháng vay 10 triệu tính thế nào",
+        "expected_domain": "LOANS",
+        "detected_domain": "LOANS",
+        "expected_source_files": [
+          "04_vay_tieu_dung_quick_loan.md",
+          "43_cac_phuong_an_tai_chinh_toan_dien_va_ra_quyet_dinh_thong_minh.md"
+        ],
+        "got_files": [
+          "33_vay_the_chap_bat_dong_san_o_to_va_tham_dinh_cic.md",
+          "29_ngu_canh_kinh_te_tai_chinh_ngan_hang_va_quan_tri_tai_san.md",
+          "33_vay_the_chap_bat_dong_san_o_to_va_tham_dinh_cic.md",
+          "22_cam_nang_chuyen_sau_tinh_nang_mobile_va_tien_ich_so.md"
+        ],
+        "reason": "miss_top_k"
+      }
+    ],
+    "split": "heldout"
+  }
+]

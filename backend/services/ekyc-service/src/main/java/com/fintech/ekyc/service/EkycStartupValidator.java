@@ -31,5 +31,11 @@ public class EkycStartupValidator {
         if (weakProofKey) {
             throw new IllegalStateException("EKYC_PROOF_SIGNING_KEY phải có tối thiểu 32 ký tự khi bật xác thực gateway");
         }
+        if (!properties.getCamera().getAttestation().isStrictMode()
+                || !properties.getNfc().getCsca().isStrictMode()) {
+            log.warn("[SECURITY WARNING] Đang bật REQUIRE_AUTH_HEADER=true nhưng strict-mode chưa bật đầy đủ (cameraAttestationStrict={}, nfcCscaStrict={}). Hãy bật EKYC_CAMERA_ATTESTATION_STRICT=true và EKYC_NFC_CSCA_STRICT=true trên production!",
+                    properties.getCamera().getAttestation().isStrictMode(),
+                    properties.getNfc().getCsca().isStrictMode());
+        }
     }
 }

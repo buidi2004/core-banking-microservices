@@ -19,8 +19,12 @@ import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/user_avatar_widget.dart';
 import '../../widgets/glass_back_button.dart';
+import '../../widgets/sen_skeleton.dart';
 
 class EKycScreen extends StatefulWidget {
+  @visibleForTesting
+  static bool disableTestEnvShortcut = false;
+
   final bool isMandatoryOnboarding;
   final String? nextRoute;
 
@@ -45,6 +49,7 @@ class _EKycScreenState extends State<EKycScreen> {
   Uint8List? _backIdBytes;
   Uint8List? _selfieBytes;
   List<Uint8List> _auxFrames = const [];
+  List<Uint8List> _burstFrames = const [];
   List<String> _completedChallenges = const [];
   Map<String, dynamic>? _cameraAttestation;
   EkycSession? _pendingSession;
@@ -56,6 +61,7 @@ class _EKycScreenState extends State<EKycScreen> {
   BackCccdResult? _backCccdData;
 
   bool get _isTestEnv =>
+      !EKycScreen.disableTestEnvShortcut &&
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   // Điều kiện tiên quyết: phải có userId + access token, nếu không phiên eKYC
@@ -250,18 +256,21 @@ class _EKycScreenState extends State<EKycScreen> {
             body: SafeArea(
               child: EkycCameraView(
                 title: 'Xác Thực Khuôn Mặt',
+                ekycSessionId: activeSession?.sessionId,
                 challenges: activeSession!.challenges.isNotEmpty
                     ? activeSession.challenges
                     : null,
-                onCompletedWithAttestation: (bestFrame, auxFrames,
-                    completedChallenges, cameraAttestation) async {
+                onCompletedWithBundle: (bundle) async {
                   if (closed) return;
-                  final b = await bestFrame.readAsBytes();
+                  final b = bundle.bestFrameJpegBytes.isNotEmpty
+                      ? bundle.bestFrameJpegBytes
+                      : await XFile(bundle.bestFramePath ?? '').readAsBytes();
                   close({
                     'selfie': b,
-                    'auxFrames': auxFrames,
-                    'challenges': completedChallenges,
-                    'cameraAttestation': cameraAttestation,
+                    'auxFrames': bundle.auxFramesJpegBytes,
+                    'burstFrames': bundle.burstFramesJpegBytes,
+                    'challenges': bundle.completedChallenges,
+                    'cameraAttestation': bundle.cameraAttestation,
                   });
                 },
                 onCancel: close,
@@ -278,6 +287,7 @@ class _EKycScreenState extends State<EKycScreen> {
       setState(() {
         _selfieBytes = bytes;
         _auxFrames = (captureResult['auxFrames'] as List<Uint8List>?) ?? const [];
+        _burstFrames = (captureResult['burstFrames'] as List<Uint8List>?) ?? const [];
         _completedChallenges = (captureResult['challenges'] as List<String>?) ?? const [];
         _cameraAttestation = captureResult['cameraAttestation'] as Map<String, dynamic>?;
       });
@@ -404,6 +414,7 @@ class _EKycScreenState extends State<EKycScreen> {
             _mrzResult?.fullCccdNumber,
         expiryDate: expiryDate,
         auxFrames: _auxFrames,
+        burstFrames: _burstFrames,
         challengesCompleted: _completedChallenges,
         nfcData: nfcData,
         paEvidence: _chipData?.paEvidence,
@@ -935,7 +946,10 @@ class _EKycScreenState extends State<EKycScreen> {
       ),
       body: SafeArea(
         child: !_prereqChecked
-            ? const Center(child: CupertinoActivityIndicator())
+            ? const SenDetailPageSkeleton(
+                showAvatarHeader: false,
+                sectionCount: 2,
+              )
             : _prereqMissing
                 ? _buildPrerequisiteErrorView()
                 : (_step == 4
@@ -970,6 +984,7 @@ class _EKycScreenState extends State<EKycScreen> {
           circleChild = Image.memory(
             _selfieBytes!,
             fit: BoxFit.cover,
+            cacheWidth: 512,
             errorBuilder: (_, __, ___) => const ColoredBox(
               color: Color(0xFF0A0F1A),
               child: Icon(CupertinoIcons.person_crop_circle,
@@ -985,6 +1000,7 @@ class _EKycScreenState extends State<EKycScreen> {
           circleChild = Image.memory(
             _chipData!.facePhotoBytes!,
             fit: BoxFit.cover,
+            cacheWidth: 512,
             errorBuilder: (_, __, ___) => const ColoredBox(
               color: Color(0xFF0A0F1A),
               child: Icon(CupertinoIcons.person_crop_circle,
@@ -1197,6 +1213,7 @@ class _EKycScreenState extends State<EKycScreen> {
             child: Image.memory(
               bytes,
               fit: BoxFit.cover,
+              cacheWidth: 360,
               errorBuilder: (_, __, ___) => const ColoredBox(
                 color: Colors.black26,
                 child: Icon(CupertinoIcons.creditcard, color: Colors.white54),
@@ -1658,6 +1675,7 @@ class _EKycScreenState extends State<EKycScreen> {
                         width: 44,
                         height: 44,
                         fit: BoxFit.cover,
+                        cacheWidth: 160,
                       ),
                     ),
                   )

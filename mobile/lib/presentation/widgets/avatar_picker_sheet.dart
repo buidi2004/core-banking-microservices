@@ -352,11 +352,11 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                                 gaplessPlayback: true,
                                 loadingBuilder: (context, child, progress) {
                                   if (progress == null) return child;
-                                  return Container(
-                                    color: AppColors.dividerLight,
-                                    child: const Center(
-                                        child: CupertinoActivityIndicator(
-                                            radius: 8)),
+                                  return const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: Color(0xFFE6EBF2),
+                                      shape: BoxShape.circle,
+                                    ),
                                   );
                                 },
                                 errorBuilder: (_, __, ___) => Icon(

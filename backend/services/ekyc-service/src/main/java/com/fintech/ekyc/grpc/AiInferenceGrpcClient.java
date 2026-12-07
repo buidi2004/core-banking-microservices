@@ -103,6 +103,19 @@ public class AiInferenceGrpcClient implements AiInferencePort {
             ImageSource referenceImage,
             List<ImageSource> auxFrames,
             boolean returnFusedEmbedding) {
+        return matchFaceWithReferenceImage(requestId, selfie, referenceImage, auxFrames, List.of(), returnFusedEmbedding);
+    }
+
+    @Override
+    @CircuitBreaker(name = "aiInferenceCb")
+    @Retry(name = "aiInferenceRetry")
+    public FaceMatchResult matchFaceWithReferenceImage(
+            String requestId,
+            ImageSource selfie,
+            ImageSource referenceImage,
+            List<ImageSource> auxFrames,
+            List<ImageSource> burstFrames,
+            boolean returnFusedEmbedding) {
         try {
             MatchFaceRequest.Builder req = MatchFaceRequest.newBuilder()
                     .setRequestId(nonNull(requestId))
@@ -111,6 +124,9 @@ public class AiInferenceGrpcClient implements AiInferencePort {
                     .setReturnFusedEmbedding(returnFusedEmbedding);
             if (auxFrames != null) {
                 auxFrames.forEach(f -> req.addAuxFrames(toProtoImage(f)));
+            }
+            if (burstFrames != null) {
+                burstFrames.forEach(f -> req.addBurstFrames(toProtoImage(f)));
             }
             MatchFaceResponse resp = configuredStub().matchFace(req.build());
             return mapMatchResponse(resp);
@@ -127,6 +143,18 @@ public class AiInferenceGrpcClient implements AiInferencePort {
             ImageSource selfie,
             List<Double> referenceEmbedding,
             List<ImageSource> auxFrames) {
+        return matchFaceWithEmbedding(requestId, selfie, referenceEmbedding, auxFrames, List.of());
+    }
+
+    @Override
+    @CircuitBreaker(name = "aiInferenceCb")
+    @Retry(name = "aiInferenceRetry")
+    public FaceMatchResult matchFaceWithEmbedding(
+            String requestId,
+            ImageSource selfie,
+            List<Double> referenceEmbedding,
+            List<ImageSource> auxFrames,
+            List<ImageSource> burstFrames) {
         try {
             MatchFaceRequest.Builder req = MatchFaceRequest.newBuilder()
                     .setRequestId(nonNull(requestId))
@@ -136,6 +164,9 @@ public class AiInferenceGrpcClient implements AiInferencePort {
             }
             if (auxFrames != null) {
                 auxFrames.forEach(f -> req.addAuxFrames(toProtoImage(f)));
+            }
+            if (burstFrames != null) {
+                burstFrames.forEach(f -> req.addBurstFrames(toProtoImage(f)));
             }
             MatchFaceResponse resp = configuredStub().matchFace(req.build());
             return mapMatchResponse(resp);

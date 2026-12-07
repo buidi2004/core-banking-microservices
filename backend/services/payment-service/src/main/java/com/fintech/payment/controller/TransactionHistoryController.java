@@ -40,6 +40,9 @@ public class TransactionHistoryController {
     private final TransactionRepository transactionRepository;
     private final ReceiptExportService receiptExportService;
     private final com.fintech.payment.grpc.WalletGrpcClient walletGrpcClient;
+    private final java.util.Map<String, CachedWallet> ownedWalletCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record CachedWallet(String walletId, long expiresAtMs) {}
 
     @org.springframework.beans.factory.annotation.Autowired
     public TransactionHistoryController(TransactionRepository transactionRepository,
@@ -242,12 +245,24 @@ public class TransactionHistoryController {
         }
 
         try {
-            var walletInfo = walletGrpcClient.getWalletByUserId(userId);
-            if (walletInfo == null || !walletInfo.isFound()
-                    || walletInfo.getWalletId() == null || walletInfo.getWalletId().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Không xác định được ví của người dùng");
+            String key = userId.trim();
+            long now = System.currentTimeMillis();
+            CachedWallet cached = ownedWalletCache.get(key);
+            String ownedWallet;
+            if (cached != null && cached.expiresAtMs() > now) {
+                ownedWallet = cached.walletId();
+            } else {
+                var walletInfo = walletGrpcClient.getWalletByUserId(key);
+                if (walletInfo == null || !walletInfo.isFound()
+                        || walletInfo.getWalletId() == null || walletInfo.getWalletId().isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Không xác định được ví của người dùng");
+                }
+                ownedWallet = walletInfo.getWalletId();
+                if (ownedWalletCache.size() >= 10_000) {
+                    ownedWalletCache.clear();
+                }
+                ownedWalletCache.put(key, new CachedWallet(ownedWallet, now + 300_000L));
             }
-            String ownedWallet = walletInfo.getWalletId();
             if (requestedWalletId != null && !requestedWalletId.isBlank()
                     && !ownedWallet.equals(requestedWalletId.trim())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,

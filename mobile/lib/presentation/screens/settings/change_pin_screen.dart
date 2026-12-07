@@ -13,6 +13,7 @@ import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dar
 import 'package:sen_hong_bank/data/datasources/remote/wallet_transaction_remote_datasource.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
+import 'package:sen_hong_bank/presentation/widgets/scroll_edge_fade.dart';
 import '../../widgets/glass_back_button.dart';
 
 class ChangePinScreen extends StatefulWidget {
@@ -203,12 +204,14 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              child: ScrollEdgeFade(
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
                 child: Column(
                   children: [
                     Container(
@@ -392,16 +395,19 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
                   ],
                 ),
               ),
+              ),
             ),
             if (_isLoading)
               Padding(
-                padding: const EdgeInsets.all(32),
+                padding: EdgeInsets.fromLTRB(
+                    32, 32, 32, 32 + MediaQuery.paddingOf(context).bottom),
                 child: CircularProgressIndicator(color: tokens.brandPrimary),
               )
             else
               // Numpad Light Glass Layout
               Container(
-                padding: const EdgeInsets.fromLTRB(40, 0, 40, 20),
+                padding: EdgeInsets.fromLTRB(
+                    40, 8, 40, 20 + MediaQuery.paddingOf(context).bottom),
                 child: Column(
                   children: [
                     _buildNumpadRow(['1', '2', '3']),

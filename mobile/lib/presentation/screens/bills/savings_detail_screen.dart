@@ -665,6 +665,7 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
           ),
 
           SafeArea(
+            bottom: false,
             child: Column(
               children: [
                 _buildAppBar(tokens),
@@ -683,7 +684,9 @@ class _SavingsDetailScreenState extends State<SavingsDetailScreen> {
                       _buildLegalNoticeCard(),
                       const SizedBox(height: 28),
                       _buildActionButtons(tokens),
-                      const SizedBox(height: 40),
+                      SizedBox(
+                        height: 40 + MediaQuery.paddingOf(context).bottom,
+                      ),
                     ],
                   ),
                 ),

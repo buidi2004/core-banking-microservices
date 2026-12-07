@@ -18,6 +18,7 @@ import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
+import 'package:sen_hong_bank/presentation/widgets/sticky_bottom_dock.dart';
 import '../../widgets/glass_back_button.dart';
 
 class BillPaymentConfirmScreen extends StatefulWidget {
@@ -234,12 +235,16 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        bottom: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               // Hero Summary Header
               Container(
                 padding: const EdgeInsets.all(18),
@@ -509,28 +514,16 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
-              if (_isSubmitting)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                      child: CircularProgressIndicator(
-                          color: tokens.brandPrimary)),
-                )
-              else
-                CustomPinNumpad(
-                  pin: _pin,
+              Center(
+                child: PinDotsIndicator(
+                  length: _pin.length,
                   maxDigits: 6,
-                  showBiometric: true,
-                  onPinChanged: (value) {
-                    setState(() => _pin = value);
-                    if (value.length == 6) _pay(value);
-                  },
-                  onBiometricPressed: _onBiometricPressed,
                 ),
+              ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
               // Legal Notice Card
               Container(
@@ -558,10 +551,34 @@ class _BillPaymentConfirmScreenState extends State<BillPaymentConfirmScreen> {
                   ],
                 ),
               ),
-
-              const SizedBox(height: 24),
             ],
           ),
+        ),
+            ),
+            StickyBottomDock(
+              backgroundColor: const Color(0xFFFFFDF9),
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+              child: _isSubmitting
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                            color: tokens.brandPrimary),
+                      ),
+                    )
+                  : CustomPinNumpad(
+                      pin: _pin,
+                      maxDigits: 6,
+                      showDots: false,
+                      showBiometric: true,
+                      onPinChanged: (value) {
+                        setState(() => _pin = value);
+                        if (value.length == 6) _pay(value);
+                      },
+                      onBiometricPressed: _onBiometricPressed,
+                    ),
+            ),
+          ],
         ),
       ),
     );

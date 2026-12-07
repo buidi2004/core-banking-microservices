@@ -17,7 +17,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
@@ -40,6 +47,20 @@ public class PaymentSagaOrchestrator {
 
     private static final String IDEMPOTENCY_PREFIX = "saga:p2p:idempotency:";
     private static final long IDEMPOTENCY_TTL_SECONDS = 3600;
+    private static final long WALLET_CACHE_TTL_MS = 300_000L;
+    private static final int WALLET_CACHE_MAX_SIZE = 10_000;
+
+    private record CachedWalletId(String walletId, long expiresAtMs) {}
+
+    private static final ExecutorService SAGA_ASYNC_EXECUTOR = new ThreadPoolExecutor(
+            2, 4, 30L, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(256),
+            r -> {
+                Thread t = new Thread(r, "saga-async-worker");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.DiscardPolicy());
 
     private final WalletGrpcClient walletGrpcClient;
     private final TransactionRepository transactionRepository;
@@ -50,6 +71,9 @@ public class PaymentSagaOrchestrator {
     private final RiskCheckPort riskCheckPort;
     private final String riskMode;
     private final boolean blockOnReview;
+    private final boolean shadowRiskAsync;
+    private final Map<String, CachedWalletId> walletIdCache = new ConcurrentHashMap<>();
+    private com.fintech.payment.outbox.OutboxRelay outboxRelay;
 
     public PaymentSagaOrchestrator(WalletGrpcClient walletGrpcClient,
                                    TransactionRepository transactionRepository,
@@ -57,7 +81,7 @@ public class PaymentSagaOrchestrator {
                                    ObjectMapper objectMapper,
                                    StringRedisTemplate redisTemplate) {
         this(walletGrpcClient, transactionRepository, outboxEventRepository, objectMapper, redisTemplate,
-                null, null, "off", false);
+                null, null, "off", false, false);
     }
 
     public PaymentSagaOrchestrator(WalletGrpcClient walletGrpcClient,
@@ -67,7 +91,20 @@ public class PaymentSagaOrchestrator {
                                    StringRedisTemplate redisTemplate,
                                    @Nullable TransactionTemplate transactionTemplate) {
         this(walletGrpcClient, transactionRepository, outboxEventRepository, objectMapper, redisTemplate,
-                transactionTemplate, null, "off", false);
+                transactionTemplate, null, "off", false, false);
+    }
+
+    public PaymentSagaOrchestrator(WalletGrpcClient walletGrpcClient,
+                                   TransactionRepository transactionRepository,
+                                   OutboxEventRepository outboxEventRepository,
+                                   ObjectMapper objectMapper,
+                                   StringRedisTemplate redisTemplate,
+                                   @Nullable TransactionTemplate transactionTemplate,
+                                   @Nullable RiskCheckPort riskCheckPort,
+                                   String riskMode,
+                                   boolean blockOnReview) {
+        this(walletGrpcClient, transactionRepository, outboxEventRepository, objectMapper, redisTemplate,
+                transactionTemplate, riskCheckPort, riskMode, blockOnReview, false);
     }
 
     @Autowired
@@ -79,7 +116,8 @@ public class PaymentSagaOrchestrator {
                                    @Nullable TransactionTemplate transactionTemplate,
                                    @Autowired(required = false) @Nullable RiskCheckPort riskCheckPort,
                                    @Value("${risk.mode:off}") String riskMode,
-                                   @Value("${risk.block-on-review:false}") boolean blockOnReview) {
+                                   @Value("${risk.block-on-review:false}") boolean blockOnReview,
+                                   @Value("${risk.shadow-async:true}") boolean shadowRiskAsync) {
         this.walletGrpcClient = walletGrpcClient;
         this.transactionRepository = transactionRepository;
         this.outboxEventRepository = outboxEventRepository;
@@ -89,6 +127,18 @@ public class PaymentSagaOrchestrator {
         this.riskCheckPort = riskCheckPort;
         this.riskMode = riskMode != null ? riskMode : "off";
         this.blockOnReview = blockOnReview;
+        this.shadowRiskAsync = shadowRiskAsync;
+    }
+
+    @Autowired(required = false)
+    public void setOutboxRelay(com.fintech.payment.outbox.OutboxRelay outboxRelay) {
+        this.outboxRelay = outboxRelay;
+    }
+
+    private void wakeupOutbox() {
+        if (outboxRelay != null) {
+            outboxRelay.triggerAsync();
+        }
     }
 
     private <T> T executeInTx(Supplier<T> action) {
@@ -186,6 +236,7 @@ public class PaymentSagaOrchestrator {
             // Bước 4: Hoàn thành giao dịch (cục bộ 1 DB transaction)
             ctx.succeeded();
             executeInTx(() -> completeTransaction(ctx));
+            wakeupOutbox();
             return ctx;
 
         } catch (Exception e) {
@@ -668,11 +719,29 @@ public class PaymentSagaOrchestrator {
         if (walletId != null && !walletId.isBlank()) {
             return walletId.trim();
         }
-        var wallet = walletGrpcClient.getWalletByUserId(userId);
-        if (wallet == null || !wallet.isFound()) {
-            throw new IllegalArgumentException("Không tìm thấy ví của người dùng: " + userId);
+        return lookupCachedWalletId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy ví của người dùng: " + userId));
+    }
+
+    private java.util.Optional<String> lookupCachedWalletId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return java.util.Optional.empty();
         }
-        return wallet.getWalletId();
+        String key = userId.trim();
+        long now = System.currentTimeMillis();
+        CachedWalletId cached = walletIdCache.get(key);
+        if (cached != null && cached.expiresAtMs() > now) {
+            return java.util.Optional.of(cached.walletId());
+        }
+        var wallet = walletGrpcClient.getWalletByUserId(key);
+        if (wallet != null && wallet.isFound() && wallet.getWalletId() != null && !wallet.getWalletId().isBlank()) {
+            if (walletIdCache.size() >= WALLET_CACHE_MAX_SIZE) {
+                walletIdCache.clear();
+            }
+            walletIdCache.put(key, new CachedWalletId(wallet.getWalletId(), now + WALLET_CACHE_TTL_MS));
+            return java.util.Optional.of(wallet.getWalletId());
+        }
+        return java.util.Optional.empty();
     }
 
     /* ---------- Private steps ---------- */
@@ -685,41 +754,40 @@ public class PaymentSagaOrchestrator {
         boolean enforce = "enforce".equalsIgnoreCase(riskMode);
         boolean shadow = !enforce;
 
-        RiskCheckPort.RiskCheckResult result;
-        try {
-            result = riskCheckPort.checkRisk(new RiskCheckPort.RiskCheckCommand(
-                    txRef,
-                    txRef,
-                    userId,
-                    walletId,
-                    amount != null ? amount : 0L,
-                    currency != null ? currency : "VND",
-                    txType,
-                    "APP",
-                    "TIER_2",
-                    shadow
-            ));
-        } catch (RuntimeException ex) {
-            if (enforce) {
-                throw new IllegalStateException("Kiểm tra rủi ro/hạn mức thất bại (fail-closed): " + ex.getMessage(), ex);
-            }
-            log.warn("RISK_SHADOW exception ignored txRef={} err={}", txRef, ex.getMessage());
-            return;
-        }
+        RiskCheckPort.RiskCheckCommand cmd = new RiskCheckPort.RiskCheckCommand(
+                txRef,
+                txRef,
+                userId,
+                walletId,
+                amount != null ? amount : 0L,
+                currency != null ? currency : "VND",
+                txType,
+                "APP",
+                "TIER_2",
+                shadow
+        );
 
-        if (result == null) {
-            if (enforce) {
-                throw new IllegalStateException("Không nhận được phản hồi kiểm tra rủi ro (fail-closed)");
-            }
+        if (shadow && shadowRiskAsync) {
+            // Shadow mode chỉ ghi log quan sát, không chặn giao dịch -> chạy bất đồng bộ để không tăng p95/p99
+            CompletableFuture.runAsync(() -> executeShadowRisk(cmd), SAGA_ASYNC_EXECUTOR);
             return;
         }
 
         if (shadow) {
-            log.info("RISK_SHADOW txRef={} userId={} type={} amount={} decision={} score={} reasons={} rpcError={}",
-                    txRef, userId, txType, amount, result.decision(), result.score(), result.reasonCodes(), result.rpcError());
+            executeShadowRisk(cmd);
             return;
         }
 
+        RiskCheckPort.RiskCheckResult result;
+        try {
+            result = riskCheckPort.checkRisk(cmd);
+        } catch (RuntimeException ex) {
+            throw new IllegalStateException("Kiểm tra rủi ro/hạn mức thất bại (fail-closed): " + ex.getMessage(), ex);
+        }
+
+        if (result == null) {
+            throw new IllegalStateException("Không nhận được phản hồi kiểm tra rủi ro (fail-closed)");
+        }
         if (result.rpcError()) {
             throw new IllegalStateException("Dịch vụ kiểm tra hạn mức rủi ro không khả dụng (fail-closed): " + result.message());
         }
@@ -736,18 +804,32 @@ public class PaymentSagaOrchestrator {
         }
     }
 
-    private void resolveWallets(SagaContext ctx) {
-        var source = walletGrpcClient.getWalletByUserId(ctx.getSourceUserId());
-        if (!source.isFound()) {
-            throw new IllegalArgumentException("Không tìm thấy ví của người gửi: " + ctx.getSourceUserId());
+    private void executeShadowRisk(RiskCheckPort.RiskCheckCommand cmd) {
+        try {
+            RiskCheckPort.RiskCheckResult result = riskCheckPort.checkRisk(cmd);
+            if (result != null) {
+                log.info("RISK_SHADOW txRef={} userId={} type={} amount={} decision={} score={} reasons={} rpcError={}",
+                        cmd.transactionId(), cmd.userId(), cmd.transactionType(), cmd.amountVnd(),
+                        result.decision(), result.score(), result.reasonCodes(), result.rpcError());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("RISK_SHADOW exception ignored txRef={} err={}", cmd.transactionId(), ex.getMessage());
         }
-        ctx.setSourceWalletId(source.getWalletId());
+    }
 
-        var target = walletGrpcClient.getWalletByUserId(ctx.getTargetUserId());
-        if (!target.isFound()) {
-            throw new IllegalArgumentException("Không tìm thấy ví của người nhận: " + ctx.getTargetUserId());
-        }
-        ctx.setTargetWalletId(target.getWalletId());
+    private void resolveWallets(SagaContext ctx) {
+        CompletableFuture<java.util.Optional<String>> srcFuture = CompletableFuture.supplyAsync(
+                () -> lookupCachedWalletId(ctx.getSourceUserId()), SAGA_ASYNC_EXECUTOR);
+        CompletableFuture<java.util.Optional<String>> tgtFuture = CompletableFuture.supplyAsync(
+                () -> lookupCachedWalletId(ctx.getTargetUserId()), SAGA_ASYNC_EXECUTOR);
+
+        String sourceWalletId = srcFuture.join()
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy ví của người gửi: " + ctx.getSourceUserId()));
+        String targetWalletId = tgtFuture.join()
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy ví của người nhận: " + ctx.getTargetUserId()));
+
+        ctx.setSourceWalletId(sourceWalletId);
+        ctx.setTargetWalletId(targetWalletId);
 
         if (ctx.getSourceWalletId().equals(ctx.getTargetWalletId())) {
             throw new IllegalArgumentException("Không thể tự chuyển tiền cho chính mình");

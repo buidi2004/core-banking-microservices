@@ -33,7 +33,7 @@ class PromotionCategoryScreen extends StatefulWidget {
 class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   final _pageController = PageController(viewportFraction: .93);
   Timer? _timer;
-  int _page = 0;
+  final ValueNotifier<int> _pageNotifier = ValueNotifier<int>(0);
 
   static const _themes = <String, _PromotionTheme>{
     'car': _PromotionTheme(
@@ -499,7 +499,7 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
         return;
       }
       if (!_pageController.hasClients || _theme.slides.length < 2) return;
-      final next = (_page + 1) % _theme.slides.length;
+      final next = (_pageNotifier.value + 1) % _theme.slides.length;
       _pageController.animateToPage(
         next,
         duration: const Duration(milliseconds: 500),
@@ -526,6 +526,7 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _pageNotifier.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -554,93 +555,120 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
         ),
         centerTitle: false,
       ),
-      body: ListView(
+      body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          _buildHero(theme),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
-            child: Row(
-              children: [
-                Icon(theme.icon, size: 18, color: theme.accent),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    theme.eyebrow,
-                    style: TextStyle(
-                      color: theme.accent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: .45,
+        slivers: [
+          SliverToBoxAdapter(child: _buildHero(theme)),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+              child: Row(
+                children: [
+                  Icon(theme.icon, size: 18, color: theme.accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      theme.eyebrow,
+                      style: TextStyle(
+                        color: theme.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: .45,
+                      ),
                     ),
                   ),
-                ),
-                Text(
-                  '${theme.catalog.length + widget.promotions.length + widget.flashDeals.length + widget.installmentDeals.length + widget.events.length} mục liên quan',
-                  style: const TextStyle(
-                    color: Color(0xFF64748B),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                  Text(
+                    '${theme.catalog.length + widget.promotions.length + widget.flashDeals.length + widget.installmentDeals.length + widget.events.length} mục liên quan',
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 5, 20, 12),
-            child: Text(
-              theme.intro,
-              style: const TextStyle(
-                color: Color(0xFF475569),
-                fontSize: 13,
-                height: 1.4,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 5, 20, 12),
+              child: Text(
+                theme.intro,
+                style: const TextStyle(
+                  color: Color(0xFF475569),
+                  fontSize: 13,
+                  height: 1.4,
+                ),
               ),
             ),
           ),
           if (theme.catalog.isNotEmpty) ...[
-            const _SectionHeading(title: 'Sản phẩm & dịch vụ'),
-            _buildCatalog(theme),
+            const SliverToBoxAdapter(
+              child: _SectionHeading(title: 'Sản phẩm & dịch vụ'),
+            ),
+            _buildCatalogSliver(theme),
           ],
           if (widget.installmentDeals.isNotEmpty) ...[
-            const _SectionHeading(title: 'Gói trả góp liên quan'),
-            ...widget.installmentDeals.map(_buildInstallmentDeal),
+            const SliverToBoxAdapter(
+              child: _SectionHeading(title: 'Gói trả góp liên quan'),
+            ),
+            SliverList.builder(
+              itemCount: widget.installmentDeals.length,
+              itemBuilder: (context, idx) =>
+                  _buildInstallmentDeal(widget.installmentDeals[idx]),
+            ),
           ],
           if (widget.promotions.isNotEmpty) ...[
-            _SectionHeading(
-              title: widget.categoryKey == 'wheel'
-                  ? 'Ưu đãi đang diễn ra'
-                  : 'Ưu đãi dành cho bạn',
+            SliverToBoxAdapter(
+              child: _SectionHeading(
+                title: widget.categoryKey == 'wheel'
+                    ? 'Ưu đãi đang diễn ra'
+                    : 'Ưu đãi dành cho bạn',
+              ),
             ),
-            ...widget.promotions.map(_buildPromotion),
+            SliverList.builder(
+              itemCount: widget.promotions.length,
+              itemBuilder: (context, idx) =>
+                  _buildPromotion(widget.promotions[idx]),
+            ),
           ],
           if (widget.flashDeals.isNotEmpty) ...[
-            const _SectionHeading(title: 'Ưu đãi giờ vàng'),
-            ...widget.flashDeals.map(_buildFlashDeal),
+            const SliverToBoxAdapter(
+              child: _SectionHeading(title: 'Ưu đãi giờ vàng'),
+            ),
+            SliverList.builder(
+              itemCount: widget.flashDeals.length,
+              itemBuilder: (context, idx) =>
+                  _buildFlashDeal(widget.flashDeals[idx]),
+            ),
           ],
           if (widget.events.isNotEmpty) ...[
-            const _SectionHeading(title: 'Sự kiện & quà tặng'),
-            ...widget.events.map(_buildEvent),
+            const SliverToBoxAdapter(
+              child: _SectionHeading(title: 'Sự kiện & quà tặng'),
+            ),
+            SliverList.builder(
+              itemCount: widget.events.length,
+              itemBuilder: (context, idx) => _buildEvent(widget.events[idx]),
+            ),
           ],
           if (widget.promotions.isEmpty &&
               widget.installmentDeals.isEmpty &&
               widget.events.isEmpty &&
               widget.flashDeals.isEmpty)
-            _buildEmptyState(theme),
+            SliverToBoxAdapter(child: _buildEmptyState(theme)),
+          const SliverToBoxAdapter(child: SizedBox(height: 120)),
         ],
       ),
     );
   }
 
-  Widget _buildCatalog(_PromotionTheme theme) {
+  Widget _buildCatalogSliver(_PromotionTheme theme) {
     final tokens = SenThemeTokens.of(context);
     final borderColor =
         Color.lerp(const Color(0xFFE5EAF0), tokens.buttonOutlinedBorder, 0.18)!;
-    return Padding(
+    return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
+      sliver: SliverGrid.builder(
         itemCount: theme.catalog.length,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
@@ -760,7 +788,7 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
             child: PageView.builder(
               controller: _pageController,
               itemCount: theme.slides.length,
-              onPageChanged: (index) => setState(() => _page = index),
+              onPageChanged: (index) => _pageNotifier.value = index,
               itemBuilder: (context, index) {
                 final slide = theme.slides[index];
                 return Padding(
@@ -776,19 +804,23 @@ class _PromotionCategoryScreenState extends State<PromotionCategoryScreen> {
             ),
           ),
           const SizedBox(height: 9),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(
-              theme.slides.length,
-              (index) => AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: index == _page ? 18 : 5,
-                height: 5,
-                decoration: BoxDecoration(
-                  color:
-                      index == _page ? theme.accent : const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(4),
+          ValueListenableBuilder<int>(
+            valueListenable: _pageNotifier,
+            builder: (context, activePage, _) => Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(
+                theme.slides.length,
+                (index) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: index == activePage ? 18 : 5,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: index == activePage
+                        ? theme.accent
+                        : const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
               ),
             ),

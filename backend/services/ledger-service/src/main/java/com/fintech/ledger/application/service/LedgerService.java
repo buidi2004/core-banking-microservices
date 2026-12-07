@@ -398,24 +398,36 @@ public class LedgerService {
      */
     @Transactional(readOnly = true)
     public LedgerTurnoverSummary getTurnoverSummary() {
-        BigDecimal totalDebit = persistencePort.sumAmount(PostingSide.DEBIT);
-        BigDecimal totalCredit = persistencePort.sumAmount(PostingSide.CREDIT);
+        LedgerPersistencePort.TurnoverAggregates agg = persistencePort.getTurnoverAggregates();
+        BigDecimal totalDebit;
+        BigDecimal totalCredit;
+        BigDecimal debit1011;
+        BigDecimal credit4211;
+        long totalEntries;
+        long totalPostings;
+        if (agg != null) {
+            totalDebit = agg.totalDebit();
+            totalCredit = agg.totalCredit();
+            debit1011 = agg.debit1011();
+            credit4211 = agg.credit4211();
+            totalEntries = agg.totalEntries();
+            totalPostings = agg.totalPostings();
+        } else {
+            totalDebit = persistencePort.sumAmount(PostingSide.DEBIT);
+            totalCredit = persistencePort.sumAmount(PostingSide.CREDIT);
+            debit1011 = persistencePort.sumAccountCodePrefix("1011", PostingSide.DEBIT);
+            credit4211 = persistencePort.sumAccountCodePrefix("4211", PostingSide.CREDIT);
+            totalEntries = persistencePort.countTotalEntries();
+            totalPostings = persistencePort.countTotalPostings();
+        }
         BigDecimal delta = totalDebit.subtract(totalCredit);
         boolean balanced = totalDebit.compareTo(totalCredit) == 0;
-
-        BigDecimal debit1011 = persistencePort.sumAccountCodePrefix("1011", PostingSide.DEBIT);
-        BigDecimal credit1011 = persistencePort.sumAccountCodePrefix("1011", PostingSide.CREDIT);
-        BigDecimal debit4211 = persistencePort.sumAccountCodePrefix("4211", PostingSide.DEBIT);
-        BigDecimal credit4211 = persistencePort.sumAccountCodePrefix("4211", PostingSide.CREDIT);
 
         // Fallback tương thích nếu hệ thống test in-memory hoặc tài khoản mang mã chung
         if (debit1011.compareTo(BigDecimal.ZERO) == 0 && credit4211.compareTo(BigDecimal.ZERO) == 0 && totalDebit.compareTo(BigDecimal.ZERO) > 0) {
             debit1011 = totalDebit;
             credit4211 = totalCredit;
         }
-
-        long totalEntries = persistencePort.countTotalEntries();
-        long totalPostings = persistencePort.countTotalPostings();
 
         return new LedgerTurnoverSummary(
                 totalDebit,

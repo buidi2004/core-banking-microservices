@@ -18,6 +18,7 @@ import 'package:sen_hong_bank/presentation/widgets/app_alerts.dart';
 import 'package:sen_hong_bank/presentation/widgets/feature_unavailable.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
 import 'package:sen_hong_bank/presentation/widgets/qd2345_biometric_helper.dart';
+import 'package:sen_hong_bank/presentation/widgets/scroll_edge_fade.dart';
 import '../../widgets/glass_back_button.dart';
 
 class WithdrawConfirmScreen extends StatefulWidget {
@@ -149,12 +150,14 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: ScrollEdgeFade(
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 child: Column(
                   children: [
                     // Summary Glass Card
@@ -398,16 +401,19 @@ class _WithdrawConfirmScreenState extends State<WithdrawConfirmScreen> {
                   ],
                 ),
               ),
+              ),
             ),
             if (_isLoading)
               Padding(
-                padding: const EdgeInsets.all(32),
+                padding: EdgeInsets.fromLTRB(
+                    32, 32, 32, 32 + MediaQuery.paddingOf(context).bottom),
                 child: CircularProgressIndicator(color: tokens.brandPrimary),
               )
             else
               // Numpad Light Glass
               Container(
-                padding: const EdgeInsets.fromLTRB(40, 0, 40, 16),
+                padding: EdgeInsets.fromLTRB(
+                    40, 8, 40, 16 + MediaQuery.paddingOf(context).bottom),
                 child: Column(
                   children: [
                     _buildNumpadRow(['1', '2', '3']),

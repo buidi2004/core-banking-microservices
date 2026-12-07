@@ -309,10 +309,16 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            10,
+            20,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             // 24/7 Emergency Assistance Banner (Khẩn Cấp Khóa Thẻ / TK)
             _buildEmergencyHotlineCard(),

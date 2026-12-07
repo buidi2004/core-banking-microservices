@@ -88,12 +88,17 @@ PARAPHRASE_SUFFIXES = [
 ]
 
 
-def _load_golden_questions() -> List[Dict[str, Any]]:
+def _load_golden_questions(split: str = "dev") -> List[Dict[str, Any]]:
+    """Chỉ đọc tập dev (70%) để sinh dữ liệu synthetic; giữ nguyên 30% heldout chống rò rỉ Eval Gate."""
     path = SERVICE_ROOT / "eval" / "golden_questions.json"
     if not path.exists():
         return []
     data = json.loads(path.read_text(encoding="utf-8"))
-    return data.get("questions", [])
+    questions = data.get("questions", [])
+    if split and split != "all":
+        filtered = [q for q in questions if q.get("split", "dev") == split]
+        return filtered or questions
+    return questions
 
 
 def _fetch_doc_ids_by_source(conn: Any) -> Dict[str, List[int]]:

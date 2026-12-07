@@ -302,6 +302,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),

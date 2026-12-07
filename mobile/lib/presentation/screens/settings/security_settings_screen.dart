@@ -570,6 +570,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),

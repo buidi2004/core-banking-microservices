@@ -139,6 +139,28 @@ APP_FEATURES: List[Dict[str, Any]] = [
         "khong_ho_tro": "Thẻ ảo không rút trực tiếp tại khe nuốt thẻ ATM truyền thống (dùng tính năng Rút tiền QR ATM)."
     },
     {
+        "id": "dat_lich_chuyen_tien_dinh_ky",
+        "ten": "Đặt lịch chuyển tiền tương lai & định kỳ",
+        "mo_ta": "Tự động hóa chuyển tiền một lần vào ngày hẹn hoặc lặp lại định kỳ hàng ngày, hàng tuần, hàng tháng hoàn toàn miễn phí.",
+        "vi_tri": "Trang chủ > Chuyển tiền > Thời gian chuyển > Đặt lịch chuyển tiền",
+        "route": "/transfer",
+        "can_dang_nhap": True,
+        "cac_buoc": [
+            "Tại Trang chủ, nhấn vào nút **Chuyển tiền** và chọn chuyển nội bộ hoặc liên ngân hàng Napas 24/7.",
+            "Nhập thông tin người nhận (Số tài khoản, Ngân hàng thụ hưởng) và Số tiền cần chuyển.",
+            "Tại mục **Thời gian chuyển**, gạt chọn tính năng **Đặt lịch chuyển tiền**.",
+            "Chọn **Ngày thực hiện** và **Chu kỳ lặp lại** (Một lần, Hàng ngày, Hàng tuần hoặc Hàng tháng), có thể chọn ngày kết thúc.",
+            "Bấm **Xác nhận đặt lịch** và nhập mã PIN bảo mật để kích hoạt lệnh tự động (có thể sửa/hủy miễn phí trong *Lịch chuyển tiền của tôi*)."
+        ],
+        "keywords": [
+            "đặt lịch chuyển tiền", "dat lich chuyen tien",
+            "chuyển tiền định kỳ", "chuyen tien dinh ky",
+            "chuyển tiền tự động", "chuyen tien tu dong",
+            "lịch chuyển tiền", "lich chuyen tien"
+        ],
+        "khong_ho_tro": "Nếu số dư ví không đủ tại thời điểm hẹn, hệ thống gửi thông báo nhắc nạp thêm và thử lại sau 2 giờ."
+    },
+    {
         "id": "chuyen_tien_napas247",
         "ten": "Chuyển tiền Napas 24/7",
         "mo_ta": "Chuyển tiền tức thì 24/7 qua số tài khoản, số thẻ, số điện thoại hoặc mã VietQR đến hơn 40 ngân hàng thành viên Napas, miễn phí 100% trọn đời, tiền nhận sau 1-3 giây.",
@@ -715,22 +737,11 @@ def check_app_has_feature(query: str) -> Tuple[bool, Optional[Dict[str, Any]], s
         "có thể", "co the"
     ]) and any(q in q_norm for q in ["không", "khong", "chưa", "chua", "được không", "duoc khong"])
 
-    matched_feat = find_feature_by_query(query)
-
-    if has_check_intent and matched_feat:
-        msg = (
-            f"Dạ ứng dụng **Sen Hồng Bank** hoàn toàn hỗ trợ tính năng **{matched_feat['ten']}** ạ!\n\n"
-            f"- 📌 **Vị trí trên App:** {matched_feat['vi_tri']}\n"
-            f"- ℹ️ **Mô tả:** {matched_feat['mo_ta']}\n"
-            f"- ⚠️ **Lưu ý & Giới hạn:** {matched_feat['khong_ho_tro']}\n\n"
-            f"Quý khách có thể bấm nút bên dưới để mở trực tiếp tính năng này trên ứng dụng ạ!"
-        )
-        return True, matched_feat, msg
-
-    # Các tính năng phổ biến bên ngoài mà app NGÂN HÀNG SỐ SEN HỒNG CHƯA HỖ TRỢ (Khẳng định rõ ràng)
+    # Kiểm tra các tính năng ngoài hệ sinh thái TRƯỚC khi khớp substring catalog để không nhận nhầm
+    # ví dụ: "có hỗ trợ vay mua cổ phiếu crypto margin không" -> phải từ chối thay vì khớp "vay"
     unsupported_features = [
         ("mua vàng", "mua vang", "vàng miếng sjc", "kinh doanh vàng"),
-        ("tiền ảo", "tien ao", "crypto", "bitcoin", "usdt", "tiền điện tử"),
+        ("tiền ảo", "tien ao", "crypto", "bitcoin", "usdt", "tiền điện tử", "margin"),
         ("chứng khoán", "chung khoan", "cổ phiếu", "tra cứu chứng khoán"),
         ("vay mua nhà", "vay mua nha", "thế chấp sổ đỏ", "vay bất động sản"),
         ("vay mua ô tô", "vay mua o to", "thế chấp xe"),
@@ -748,6 +759,18 @@ def check_app_has_feature(query: str) -> Tuple[bool, Optional[Dict[str, Any]], s
                 f"Quý khách có thể tham khảo các tiện ích hiện có bằng nút bên dưới ạ!"
             )
             return False, None, msg
+
+    matched_feat = find_feature_by_query(query)
+
+    if has_check_intent and matched_feat:
+        msg = (
+            f"Dạ ứng dụng **Sen Hồng Bank** hoàn toàn hỗ trợ tính năng **{matched_feat['ten']}** ạ!\n\n"
+            f"- 📌 **Vị trí trên App:** {matched_feat['vi_tri']}\n"
+            f"- ℹ️ **Mô tả:** {matched_feat['mo_ta']}\n"
+            f"- ⚠️ **Lưu ý & Giới hạn:** {matched_feat['khong_ho_tro']}\n\n"
+            f"Quý khách có thể bấm nút bên dưới để mở trực tiếp tính năng này trên ứng dụng ạ!"
+        )
+        return True, matched_feat, msg
 
     if has_check_intent:
         msg = (

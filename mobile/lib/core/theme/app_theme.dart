@@ -240,6 +240,8 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: tokens.resolvedElevatedBg,
           foregroundColor: tokens.resolvedElevatedFg,
+          disabledBackgroundColor: const Color(0xFFE2E8F0),
+          disabledForegroundColor: const Color(0xFF55657A),
           minimumSize: const Size(double.infinity, 52),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -263,6 +265,8 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: tokens.buttonPrimaryBg,
           foregroundColor: tokens.buttonPrimaryFg,
+          disabledBackgroundColor: const Color(0xFFE2E8F0),
+          disabledForegroundColor: const Color(0xFF55657A),
           minimumSize: const Size(double.infinity, 52),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),

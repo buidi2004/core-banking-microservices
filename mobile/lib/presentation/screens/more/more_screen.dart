@@ -613,56 +613,9 @@ class _MoreScreenState extends State<MoreScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final defaultSections = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Quick Actions Grid (8 Apple Squircles)
-        RepaintBoundary(child: _buildQuickActionsGrid(context)),
-        const SizedBox(height: 20),
-
-        // Group 1: Tài chính, Thẻ & Tiết kiệm
-        RepaintBoundary(
-          child: _buildGroupedSection(
-            sectionTitle: 'Tài chính & Nguồn tiền',
-            items: _financeItems,
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Group 2: Dịch vụ & Đời sống
-        RepaintBoundary(
-          child: _buildGroupedSection(
-            sectionTitle: 'Tiện ích đời sống',
-            items: _lifestyleItems,
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Group 3: Bảo mật & Cài đặt
-        RepaintBoundary(
-          child: _buildGroupedSection(
-            sectionTitle: 'Cài đặt chung',
-            items: _securityItems,
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Group 4: Chăm sóc khách hàng & Pháp lý
-        RepaintBoundary(
-          child: _buildGroupedSection(
-            sectionTitle: 'Hỗ trợ & Hợp tác',
-            items: _supportItems,
-          ),
-        ),
-        const SizedBox(height: 24),
-
-        // Logout Button
-        _buildLogoutButton(),
-        const SizedBox(height: 24),
-
-        // Footer with version & 5-tap developer modal
-        _buildBankingFooter(),
-      ],
+    final searchBarSliver = SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      sliver: SliverToBoxAdapter(child: _buildSearchBar()),
     );
 
     return Scaffold(
@@ -684,35 +637,72 @@ class _MoreScreenState extends State<MoreScreen> {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Cupertino-style Search Bar
-              _buildSearchBar(),
+        bottom: false,
+        child: ValueListenableBuilder<String>(
+          valueListenable: _searchQueryNotifier,
+          child: searchBarSliver,
+          builder: (context, query, pinnedSearchSliver) {
+            final List<Widget> bodySlivers;
+            if (query.isEmpty) {
+              bodySlivers = _buildDefaultSlivers(context);
+            } else {
+              final filtered = _catalog
+                  .where((item) => item.matches(query))
+                  .toList(growable: false);
+              bodySlivers = _buildSearchResultSlivers(filtered, query);
+            }
 
-              // Only rebuild results body on search keystrokes (keeps AppBar & input stable)
-              ValueListenableBuilder<String>(
-                valueListenable: _searchQueryNotifier,
-                child: defaultSections,
-                builder: (context, query, defaultChild) {
-                  if (query.isEmpty) {
-                    return defaultChild!;
-                  }
-                  final filtered = _catalog
-                      .where((item) => item.matches(query))
-                      .toList(growable: false);
-                  return _buildSearchResults(filtered, query);
-                },
-              ),
-            ],
-          ),
+            return CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                pinnedSearchSliver!,
+                ...bodySlivers,
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 110 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
+  }
+
+  List<Widget> _buildDefaultSlivers(BuildContext context) {
+    return [
+      ..._buildQuickActionsSlivers(context),
+      ..._buildGroupedSectionSlivers(
+        sectionTitle: 'Tài chính & Nguồn tiền',
+        items: _financeItems,
+        topSpacing: 20,
+      ),
+      ..._buildGroupedSectionSlivers(
+        sectionTitle: 'Tiện ích đời sống',
+        items: _lifestyleItems,
+        topSpacing: 16,
+      ),
+      ..._buildGroupedSectionSlivers(
+        sectionTitle: 'Cài đặt chung',
+        items: _securityItems,
+        topSpacing: 16,
+      ),
+      ..._buildGroupedSectionSlivers(
+        sectionTitle: 'Hỗ trợ & Hợp tác',
+        items: _supportItems,
+        topSpacing: 16,
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+        sliver: SliverToBoxAdapter(child: _buildLogoutButton()),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+        sliver: SliverToBoxAdapter(child: _buildBankingFooter()),
+      ),
+    ];
   }
 
   Widget _buildSearchBar() {
@@ -752,53 +742,60 @@ class _MoreScreenState extends State<MoreScreen> {
     );
   }
 
-  Widget _buildSearchResults(
+  List<Widget> _buildSearchResultSlivers(
       List<_MoreCatalogItem> filtered, String searchQuery) {
     final tokens = SenThemeTokens.of(context);
     if (filtered.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-        alignment: Alignment.center,
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: tokens.buttonSecondaryBg,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
-                ),
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverToBoxAdapter(
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+              alignment: Alignment.center,
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: tokens.buttonSecondaryBg,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color:
+                            tokens.buttonOutlinedBorder.withValues(alpha: 0.30),
+                      ),
+                    ),
+                    child: Icon(LucideIcons.search,
+                        size: 36, color: tokens.brandPrimary),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Không tìm thấy tiện ích',
+                    style: AppTypography.titleMedium(
+                            color: AppColors.textPrimaryLight)
+                        .copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Không có dịch vụ nào khớp với từ khóa "$searchQuery". Hãy thử tìm: thẻ, tiết kiệm, vay, hóa đơn, pin...',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondaryLight,
+                        height: 1.4),
+                  ),
+                ],
               ),
-              child: Icon(LucideIcons.search,
-                  size: 36, color: tokens.brandPrimary),
             ),
-            const SizedBox(height: 14),
-            Text(
-              'Không tìm thấy tiện ích',
-              style:
-                  AppTypography.titleMedium(color: AppColors.textPrimaryLight)
-                      .copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Không có dịch vụ nào khớp với từ khóa "$searchQuery". Hãy thử tìm: thẻ, tiết kiệm, vay, hóa đơn, pin...',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondaryLight,
-                  height: 1.4),
-            ),
-          ],
+          ),
         ),
-      );
+      ];
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+        sliver: SliverToBoxAdapter(
           child: Text(
             'KẾT QUẢ TÌM KIẾM (${filtered.length})',
             style: const TextStyle(
@@ -809,9 +806,10 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
           ),
         ),
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverList.builder(
           itemCount: filtered.length,
           itemBuilder: (context, idx) {
             final item = filtered[idx];
@@ -877,16 +875,15 @@ class _MoreScreenState extends State<MoreScreen> {
             );
           },
         ),
-      ],
-    );
+      ),
+    ];
   }
 
-  Widget _buildQuickActionsGrid(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
+  List<Widget> _buildQuickActionsSlivers(BuildContext context) {
+    return [
+      const SliverPadding(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+        sliver: SliverToBoxAdapter(
           child: Text(
             'Tiện ích trọng tâm',
             style: TextStyle(
@@ -897,67 +894,72 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
           ),
         ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _quickActions.length,
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverGrid(
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 4,
             mainAxisSpacing: 12,
             crossAxisSpacing: 8,
             childAspectRatio: 0.95,
           ),
-          itemBuilder: (ctx, index) {
-            final item = _quickActions[index];
-            return SoftPressScale(
-              pressedScale: 0.94,
-              spring: AppMotion.bouncySpring,
-              child: InkWell(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  context.push(item.route);
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AnimatedServiceIcon(
-                      motion: item.motion,
-                      child: Icon(
-                        item.icon,
-                        color: const Color(0xFF616161),
-                        size: 24,
+          delegate: SliverChildBuilderDelegate(
+            (ctx, index) {
+              final item = _quickActions[index];
+              return SoftPressScale(
+                pressedScale: 0.94,
+                spring: AppMotion.bouncySpring,
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    context.push(item.route);
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedServiceIcon(
+                        motion: item.motion,
+                        child: Icon(
+                          item.icon,
+                          color: const Color(0xFF616161),
+                          size: 24,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      item.label,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1F2937),
+                      const SizedBox(height: 8),
+                      Text(
+                        item.label,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF1F2937),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+            childCount: _quickActions.length,
+          ),
         ),
-      ],
-    );
+      ),
+    ];
   }
 
-  Widget _buildGroupedSection(
-      {required String sectionTitle, required List<_MoreCatalogItem> items}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+  List<Widget> _buildGroupedSectionSlivers({
+    required String sectionTitle,
+    required List<_MoreCatalogItem> items,
+    double topSpacing = 16,
+  }) {
+    return [
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(20, 20 + topSpacing, 20, 8),
+        sliver: SliverToBoxAdapter(
           child: Text(
             sectionTitle,
             style: const TextStyle(
@@ -968,9 +970,10 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
           ),
         ),
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverList.builder(
           itemCount: items.length,
           itemBuilder: (context, idx) {
             final item = items[idx];
@@ -1045,8 +1048,8 @@ class _MoreScreenState extends State<MoreScreen> {
             );
           },
         ),
-      ],
-    );
+      ),
+    ];
   }
 
   Widget _buildLogoutButton() {

@@ -9,7 +9,7 @@
 - Hạn mức rút tiền mặt tại cây ATM:
   - Thẻ SenBank Visa hỗ trợ rút tiền mặt tại tất cả cây ATM có biểu tượng Visa/Napas trên toàn quốc.
   - Hạn mức rút tiền mặt tối đa: 5.000.000 VNĐ / lần giao dịch và tối đa 30.000.000 VNĐ / ngày.
-  - Phí rút tiền tại ATM nội mạng SenBank: Miễn phí. Phí rút tiền tại ATM liên minh Napas khác: 3.300 VNĐ / giao dịch.
+  - Phí rút tiền tại ATM nội mạng SenBank và cây ATM liên minh Napas trên toàn quốc: **miễn phí 100%** (áp dụng cho thẻ ghi nợ; rút tiền mặt từ thẻ tín dụng chịu phí 4%, tối thiểu 50.000 VNĐ).
 - Hạn mức thanh toán & chi tiêu trực tuyến: Tùy chỉnh linh hoạt từ 1.000.000 VNĐ đến 200.000.000 VNĐ / ngày.
 
 ## Bảng điều khiển bảo mật thẻ (Switchboard Security)

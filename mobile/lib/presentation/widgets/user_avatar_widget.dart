@@ -5,7 +5,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/storage/app_secure_storage.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 
 /// Global notifier to keep user avatar in sync across all screens
@@ -252,10 +251,10 @@ class UserAvatarWidget extends StatelessWidget {
           gaplessPlayback: true,
           loadingBuilder: (ctx, child, progress) {
             if (progress == null) return child;
-            return Container(
-              color: AppColors.dividerLight,
-              child: const Center(
-                child: CupertinoActivityIndicator(radius: 10),
+            return const DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color(0xFFE6EBF2),
+                shape: BoxShape.circle,
               ),
             );
           },

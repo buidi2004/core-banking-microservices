@@ -11,6 +11,8 @@ import 'package:sen_hong_bank/core/theme/app_theme_presets.dart';
 import 'package:sen_hong_bank/core/theme/hero_banner_notifier.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/display_name_sanitizer.dart';
+import 'package:sen_hong_bank/presentation/widgets/sen_skeleton.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 /// Header Lễ hội SenBank:
 /// - Toàn bộ thông tin tài khoản (Lời chào, STK, Chip EMV, Số dư 12.580.000 VND) hiển thị trên banner
@@ -33,6 +35,7 @@ class VietnamHeroHeader extends StatelessWidget {
   final String displayName;
   final String accountNumber;
   final int unreadCount;
+  final bool isBalanceLoading;
 
   /// Cho phép truyền nguồn ảnh banner tường minh (mặc định đồng bộ theo [HeroBannerNotifier]).
   final String? bannerSource;
@@ -54,6 +57,7 @@ class VietnamHeroHeader extends StatelessWidget {
     this.displayName = '',
     this.accountNumber = '',
     this.bannerSource,
+    this.isBalanceLoading = false,
   });
   // Cache formatter — tạo một lần, dùng lại mọi lần build
   static final _currencyFormatter = NumberFormat('#,###', 'vi_VN');
@@ -440,54 +444,79 @@ class VietnamHeroHeader extends StatelessWidget {
                 // HÀNG 4: SỐ TIỀN HIỂN THỊ CHUẨN TYPOGRAPHY TÀI CHÍNH
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          displayAmount,
-                          maxLines: 1,
-                          style: AppTheme.font(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            letterSpacing: 0.6,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
-                            shadows: const [
-                              Shadow(
-                                color: Colors.black54,
-                                blurRadius: 8,
-                                offset: Offset(0, 2),
+                  child: (isBalanceLoading && !isHidden)
+                      ? RepaintBoundary(
+                          child: SenSkeleton.zone(
+                            enabled: true,
+                            effect: SenSkeletonTheme.resolveHeroEffect(context),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Bone(
+                                  width: 148,
+                                  height: 28,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                const SizedBox(width: 7),
+                                Bone(
+                                  width: 34,
+                                  height: 15,
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                displayAmount,
+                                maxLines: 1,
+                                style: AppTheme.font(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  letterSpacing: 0.6,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  shadows: const [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 8,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                'VND',
+                                style: AppTheme.font(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: heroHighlight,
+                                  letterSpacing: 0.8,
+                                  shadows: const [
+                                    Shadow(
+                                      color: Colors.black45,
+                                      blurRadius: 4,
+                                      offset: Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 7),
-                        Text(
-                          'VND',
-                          style: AppTheme.font(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: heroHighlight,
-                            letterSpacing: 0.8,
-                            shadows: const [
-                              Shadow(
-                                color: Colors.black45,
-                                blurRadius: 4,
-                                offset: Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
 
                 // HÀNG 5: CHIP HẠN MỨC THẤU CHI (tính năng 4.1)

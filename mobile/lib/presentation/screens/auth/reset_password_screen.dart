@@ -32,7 +32,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   bool _isLoading = false;
 
   Timer? _timer;
-  int _secondsLeft = 60;
+  final ValueNotifier<int> _secondsLeftNotifier = ValueNotifier<int>(60);
   int _passStrength = 0; // 0: rỗng, 1: yếu, 2: trung bình, 3: rất mạnh
 
   @override
@@ -44,10 +44,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   void _startTimer() {
     _timer?.cancel();
-    _secondsLeft = 60;
+    _secondsLeftNotifier.value = 60;
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_secondsLeft > 0) {
-        if (mounted) setState(() => _secondsLeft--);
+      if (_secondsLeftNotifier.value > 0) {
+        if (mounted) _secondsLeftNotifier.value--;
       } else {
         _timer?.cancel();
       }
@@ -103,6 +103,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _secondsLeftNotifier.dispose();
     _passController.removeListener(_evalPasswordStrength);
     _otpController.dispose();
     _passController.dispose();
@@ -190,10 +191,16 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         flexibleSpace: const AppBarSeamFade(),
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16,
+            24,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -251,56 +258,59 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               const SizedBox(height: 8),
 
               // OTP Countdown & Resend Row
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (_secondsLeft > 0)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(CupertinoIcons.stopwatch,
-                            size: 14, color: AppColors.textSecondaryLight),
-                        const SizedBox(width: 4),
-                        Text('Gửi lại mã sau ${_secondsLeft}s',
-                            style: AppTypography.bodySmall(
-                                color: AppColors.textSecondaryLight)),
-                      ],
-                    )
-                  else
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        InkWell(
-                          onTap: _resendOtp,
-                          child: Text('Gửi lại SMS OTP',
-                              style: TextStyle(
-                                  color: tokens.brandPrimaryText,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12)),
-                        ),
-                        InkWell(
-                          onTap: _requestVoiceOtp,
-                          child: Text('Nhận cuộc gọi Voice OTP',
-                              style: TextStyle(
-                                  color: tokens.brandPrimaryText,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12)),
-                        ),
-                      ],
-                    ),
-                  if (_secondsLeft > 0)
-                    InkWell(
-                      onTap: _requestVoiceOtp,
-                      child: Text('Gọi Voice OTP',
-                          style: TextStyle(
-                              color: tokens.brandPrimaryText,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600)),
-                    ),
-                ],
+              ValueListenableBuilder<int>(
+                valueListenable: _secondsLeftNotifier,
+                builder: (context, secondsLeft, _) => Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (secondsLeft > 0)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(CupertinoIcons.stopwatch,
+                              size: 14, color: AppColors.textSecondaryLight),
+                          const SizedBox(width: 4),
+                          Text('Gửi lại mã sau ${secondsLeft}s',
+                              style: AppTypography.bodySmall(
+                                  color: AppColors.textSecondaryLight)),
+                        ],
+                      )
+                    else
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          InkWell(
+                            onTap: _resendOtp,
+                            child: Text('Gửi lại SMS OTP',
+                                style: TextStyle(
+                                    color: tokens.brandPrimaryText,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12)),
+                          ),
+                          InkWell(
+                            onTap: _requestVoiceOtp,
+                            child: Text('Nhận cuộc gọi Voice OTP',
+                                style: TextStyle(
+                                    color: tokens.brandPrimaryText,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                    if (secondsLeft > 0)
+                      InkWell(
+                        onTap: _requestVoiceOtp,
+                        child: Text('Gọi Voice OTP',
+                            style: TextStyle(
+                                color: tokens.brandPrimaryText,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600)),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 18),
 

@@ -71,7 +71,11 @@ class EkycCameraView extends StatefulWidget {
     List<String> completedChallenges,
     Map<String, dynamic> cameraAttestation,
   )? onCompletedWithAttestation;
+  final void Function(NativeVerificationBundle bundle)? onCompletedWithBundle;
   final List<LivenessChallenge>? challenges;
+  final String? ekycSessionId;
+  final Map<String, dynamic>? qualityConfig;
+  final String? playIntegrityToken;
   final VoidCallback? onCancel;
   final String? title;
 
@@ -83,7 +87,11 @@ class EkycCameraView extends StatefulWidget {
     this.onCompleted,
     this.onCompletedWithDetails,
     this.onCompletedWithAttestation,
+    this.onCompletedWithBundle,
     this.challenges,
+    this.ekycSessionId,
+    this.qualityConfig,
+    this.playIntegrityToken,
     this.onCancel,
     this.title,
     this.cameraClient,
@@ -106,6 +114,11 @@ class _EkycCameraViewState extends State<EkycCameraView>
     'ROLL_TILTED',
     'OCCLUDED',
     'MULTIPLE_FACES',
+    'WRONG_TURN_DIRECTION',
+    'TOO_DARK',
+    'OVEREXPOSED',
+    'BACKLIGHT_UNEVEN',
+    'TOO_BLURRY',
   };
 
   late final NativeCameraClient _client;
@@ -317,6 +330,9 @@ class _EkycCameraViewState extends State<EkycCameraView>
         auxMaxWidth: 480,
         challenges: widget.challenges,
         sessionId: _viewSessionId,
+        ekycSessionId: widget.ekycSessionId,
+        qualityConfig: widget.qualityConfig,
+        playIntegrityToken: widget.playIntegrityToken,
       );
 
       if (!mounted || _isDisposed) {
@@ -421,6 +437,7 @@ class _EkycCameraViewState extends State<EkycCameraView>
         bundle.completedChallenges,
         bundle.cameraAttestation,
       );
+      widget.onCompletedWithBundle?.call(bundle);
     } catch (e) {
       debugPrint('[eKYC] Native bundle capture failed: $e');
       _isFinalizing = false;
@@ -635,7 +652,10 @@ class _EkycCameraViewState extends State<EkycCameraView>
                         pulsePhase: pulse,
                         rippleProgress: _rippleController.value,
                         state: ringState,
-                        overlayColor: Colors.black,
+                        // Đèn bù sáng màn hình khi khung hình Android quá tối (TOO_DARK)
+                        overlayColor: _hintCode == 'TOO_DARK'
+                            ? const Color(0xF2F5F7FA)
+                            : Colors.black,
                         drawCutout: true,
                         reducedMotion: _reduceMotion,
                       ),
@@ -646,7 +666,10 @@ class _EkycCameraViewState extends State<EkycCameraView>
             ),
 
             // 3. Thanh điều hướng tối giản trên đỉnh (Hủy kiểu iOS + Huy hiệu bước)
-            _buildTopBar(showStepBadge: true),
+            _buildTopBar(
+              showStepBadge: true,
+              isDarkFillLight: _hintCode == 'TOO_DARK',
+            ),
 
             // 4. Vùng thông điệp & tiến trình thử thách phía dưới vòng tròn
             Positioned(
@@ -654,7 +677,10 @@ class _EkycCameraViewState extends State<EkycCameraView>
               bottom: 14,
               left: 24,
               right: 24,
-              child: _buildBottomGuidance(ringState),
+              child: _buildBottomGuidance(
+                ringState,
+                isDarkFillLight: _hintCode == 'TOO_DARK',
+              ),
             ),
           ],
         );
@@ -662,7 +688,24 @@ class _EkycCameraViewState extends State<EkycCameraView>
     );
   }
 
-  Widget _buildTopBar({required bool showStepBadge}) {
+  Widget _buildTopBar({
+    required bool showStepBadge,
+    bool isDarkFillLight = false,
+  }) {
+    final titleColor =
+        isDarkFillLight ? const Color(0xFF334155) : Colors.white70;
+    final badgeBg = isDarkFillLight
+        ? const Color(0x140F172A)
+        : Colors.white.withValues(alpha: 0.10);
+    final badgeBorder = isDarkFillLight
+        ? const Color(0x2E0F172A)
+        : Colors.white.withValues(alpha: 0.16);
+    final badgeTextColor =
+        isDarkFillLight ? const Color(0xFF0F172A) : Colors.white;
+    final cancelColor = isDarkFillLight
+        ? const Color(0xFF0284C7)
+        : FaceIdCircleRingPainter.faceIdCyan;
+
     return Positioned(
       top: 6,
       left: 10,
@@ -676,7 +719,7 @@ class _EkycCameraViewState extends State<EkycCameraView>
               label: 'Hủy',
               child: TextButton(
                 style: TextButton.styleFrom(
-                  foregroundColor: FaceIdCircleRingPainter.faceIdCyan,
+                  foregroundColor: cancelColor,
                   minimumSize: const Size(56, 44),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   tapTargetSize: MaterialTapTargetSize.padded,
@@ -701,8 +744,8 @@ class _EkycCameraViewState extends State<EkycCameraView>
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white70,
+                style: TextStyle(
+                  color: titleColor,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -714,20 +757,20 @@ class _EkycCameraViewState extends State<EkycCameraView>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.10),
+                color: badgeBg,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: badgeBorder,
                   width: 0.6,
                 ),
               ),
               child: Text(
                 'Bước $_stepNumber/$_totalSteps',
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: badgeTextColor,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             )
@@ -738,9 +781,23 @@ class _EkycCameraViewState extends State<EkycCameraView>
     );
   }
 
-  Widget _buildBottomGuidance(FaceIdRingVisualState ringState) {
+  Widget _buildBottomGuidance(
+    FaceIdRingVisualState ringState, {
+    bool isDarkFillLight = false,
+  }) {
     final challengeIcon = _iconForCurrentChallenge(_currentChallenge);
     final statusBadge = _statusBadgeConfig(ringState);
+    final badgeAccent = isDarkFillLight &&
+            ringState == FaceIdRingVisualState.reposition
+        ? const Color(0xFFB45309)
+        : statusBadge.accent;
+    final headlineColor =
+        isDarkFillLight ? const Color(0xFF0F172A) : Colors.white;
+    final subheadColor =
+        isDarkFillLight ? const Color(0xFF475569) : Colors.white54;
+    final inactiveBarColor = isDarkFillLight
+        ? const Color(0x2E0F172A)
+        : Colors.white.withValues(alpha: 0.22);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -754,11 +811,11 @@ class _EkycCameraViewState extends State<EkycCameraView>
               children: [
                 // Trạng thái căn chỉnh vòng tròn
                 TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(end: statusBadge.accent),
+                  tween: ColorTween(end: badgeAccent),
                   duration: _reduceMotion ? Duration.zero : Durations.short4,
                   curve: Easing.standard,
                   builder: (context, animatedAccent, _) {
-                    final accent = animatedAccent ?? statusBadge.accent;
+                    final accent = animatedAccent ?? badgeAccent;
                     return Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 5),
@@ -809,8 +866,8 @@ class _EkycCameraViewState extends State<EkycCameraView>
                     textAlign: TextAlign.center,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: headlineColor,
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
                       height: 1.32,
@@ -832,9 +889,9 @@ class _EkycCameraViewState extends State<EkycCameraView>
                         ? FaceIdCircleRingPainter.faceIdGreen
                         : (active
                             ? (ringState == FaceIdRingVisualState.reposition
-                                ? FaceIdCircleRingPainter.faceIdAmberBright
+                                ? badgeAccent
                                 : FaceIdCircleRingPainter.faceIdCyan)
-                            : Colors.white.withValues(alpha: 0.22));
+                            : inactiveBarColor);
                     return AnimatedContainer(
                       duration:
                           _reduceMotion ? Duration.zero : Durations.medium1,
@@ -850,11 +907,11 @@ class _EkycCameraViewState extends State<EkycCameraView>
                   }),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Giữ khuôn mặt trong vòng tròn ở nơi đủ ánh sáng',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.white54,
+                    color: subheadColor,
                     fontSize: 12,
                     height: 1.3,
                   ),

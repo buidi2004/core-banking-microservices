@@ -18,12 +18,27 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Kiểm tra tiêu đề các nhóm mới chuẩn Typography bài phân tích
+      // Kiểm tra tiêu đề các nhóm mới (SliverList render lười biếng theo viewport)
       expect(find.text('Tiện ích trọng tâm'), findsOneWidget);
       expect(find.text('Tài chính & Nguồn tiền'), findsOneWidget);
       expect(find.text('Tiện ích đời sống'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Cài đặt chung'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Cài đặt chung'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Hỗ trợ & Hợp tác'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Hỗ trợ & Hợp tác'), findsOneWidget);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 1200));
+      await tester.pumpAndSettle();
 
       // Kiểm tra các nhãn chức năng
       expect(find.text('Quản lý thẻ Sen Hồng (Visa / Napas)'), findsOneWidget);

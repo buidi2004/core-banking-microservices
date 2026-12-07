@@ -13,6 +13,13 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
+internal data class FaceCropBounds(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+)
+
 internal data class EncodedJpegResult(
     val jpegBytes: ByteArray,
     val width: Int,
@@ -39,12 +46,21 @@ internal object YuvToJpegConverter {
                 normalizeJpegBytes(raw, maxWidth = maxWidth, fallbackRotation = rotation, quality = quality)
             }
             ImageFormat.YUV_420_888 -> {
-                val nv21 = yuv420ToNv21(image)
-                val yuvStream = ByteArrayOutputStream(nv21.size / 2)
-                YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
-                    .compressToJpeg(Rect(0, 0, image.width, image.height), quality.coerceIn(75, 96), yuvStream)
-                val rawJpeg = yuvStream.toByteArray()
-                transformAndCompressJpeg(rawJpeg, rotationDegrees = rotation, maxWidth = maxWidth, quality = quality)
+                val normalizedRot = ((rotation % 360) + 360) % 360
+                val orientedW = if (normalizedRot == 90 || normalizedRot == 270) image.height else image.width
+                if (normalizedRot == 0 && orientedW <= maxWidth) {
+                    val nv21 = yuv420ToNv21(image)
+                    val yuvStream = ByteArrayOutputStream(nv21.size / 2)
+                    YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
+                        .compressToJpeg(Rect(0, 0, image.width, image.height), quality.coerceIn(75, 96), yuvStream)
+                    return EncodedJpegResult(
+                        jpegBytes = yuvStream.toByteArray(),
+                        width = image.width,
+                        height = image.height,
+                    )
+                }
+                // Single-pass YUV -> ARGB Bitmap -> rotate/scale -> single JPEG encode (avoids double JPEG loss)
+                yuv420ToOrientedJpegSinglePass(image, normalizedRot, maxWidth, quality)
             }
             else -> throw IllegalArgumentException("Unsupported ImageProxy format: ${image.format}")
         }
@@ -245,5 +261,110 @@ internal object YuvToJpegConverter {
         if (maxWidth <= 0 || srcWidth <= maxWidth) return srcWidth to srcHeight
         val ratio = maxWidth.toDouble() / srcWidth.toDouble()
         return maxWidth to (srcHeight * ratio).roundToInt().coerceAtLeast(1)
+    }
+
+    internal fun computeFaceCropRect(
+        imageWidth: Int,
+        imageHeight: Int,
+        faceLeft: Float,
+        faceTop: Float,
+        faceRight: Float,
+        faceBottom: Float,
+        marginRatio: Float = 0.40f,
+    ): FaceCropBounds {
+        val fw = (faceRight - faceLeft).coerceAtLeast(1f)
+        val fh = (faceBottom - faceTop).coerceAtLeast(1f)
+        val padX = fw * marginRatio
+        val padY = fh * marginRatio
+        return FaceCropBounds(
+            left = (faceLeft - padX).roundToInt().coerceIn(0, (imageWidth - 1).coerceAtLeast(0)),
+            top = (faceTop - padY).roundToInt().coerceIn(0, (imageHeight - 1).coerceAtLeast(0)),
+            right = (faceRight + padX).roundToInt().coerceIn(1, imageWidth.coerceAtLeast(1)),
+            bottom = (faceBottom + padY).roundToInt().coerceIn(1, imageHeight.coerceAtLeast(1)),
+        )
+    }
+
+    private fun yuv420ToOrientedJpegSinglePass(
+        image: ImageProxy,
+        rotationDegrees: Int,
+        maxWidth: Int,
+        quality: Int,
+    ): EncodedJpegResult {
+        val width = image.width
+        val height = image.height
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+
+        val yBuf = yPlane.buffer.duplicate().apply { rewind() }
+        val uBuf = uPlane.buffer.duplicate().apply { rewind() }
+        val vBuf = vPlane.buffer.duplicate().apply { rewind() }
+
+        val yRowStride = yPlane.rowStride
+        val yPixelStride = yPlane.pixelStride
+        val uRowStride = uPlane.rowStride
+        val uPixelStride = uPlane.pixelStride
+        val vRowStride = vPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+
+        val yLimit = yBuf.limit()
+        val uLimit = uBuf.limit()
+        val vLimit = vBuf.limit()
+
+        val argb = IntArray(width * height)
+        for (row in 0 until height) {
+            val yRowBase = row * yRowStride
+            val uvRow = row shr 1
+            val uRowBase = uvRow * uRowStride
+            val vRowBase = uvRow * vRowStride
+            val rowOutBase = row * width
+            for (col in 0 until width) {
+                val yIdx = yRowBase + col * yPixelStride
+                val uvCol = col shr 1
+                val uIdx = uRowBase + uvCol * uPixelStride
+                val vIdx = vRowBase + uvCol * vPixelStride
+
+                val yVal = ((if (yIdx in 0 until yLimit) yBuf.get(yIdx).toInt() and 0xFF else 0) - 16).coerceAtLeast(0)
+                val uVal = (if (uIdx in 0 until uLimit) uBuf.get(uIdx).toInt() and 0xFF else 128) - 128
+                val vVal = (if (vIdx in 0 until vLimit) vBuf.get(vIdx).toInt() and 0xFF else 128) - 128
+
+                val y1192 = 1192 * yVal
+                val r = ((y1192 + 1634 * vVal) shr 10).coerceIn(0, 255)
+                val g = ((y1192 - 833 * vVal - 400 * uVal) shr 10).coerceIn(0, 255)
+                val b = ((y1192 + 2066 * uVal) shr 10).coerceIn(0, 255)
+                argb[rowOutBase + col] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+
+        val rawBitmap = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888)
+        var transformed: Bitmap? = null
+        return try {
+            val matrix = Matrix()
+            if (rotationDegrees != 0) {
+                matrix.postRotate(rotationDegrees.toFloat())
+            }
+            val postRotW = if (rotationDegrees == 90 || rotationDegrees == 270) height else width
+            if (maxWidth > 0 && postRotW > maxWidth) {
+                val scale = maxWidth.toFloat() / postRotW.toFloat()
+                matrix.postScale(scale, scale)
+            }
+            transformed = if (matrix.isIdentity) {
+                rawBitmap
+            } else {
+                Bitmap.createBitmap(rawBitmap, 0, 0, width, height, matrix, true)
+            }
+            val out = ByteArrayOutputStream(48 * 1024)
+            transformed.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(75, 96), out)
+            EncodedJpegResult(
+                jpegBytes = out.toByteArray(),
+                width = transformed.width,
+                height = transformed.height,
+            )
+        } finally {
+            if (transformed != null && transformed !== rawBitmap) {
+                transformed.recycle()
+            }
+            rawBitmap.recycle()
+        }
     }
 }

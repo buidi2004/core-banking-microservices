@@ -142,6 +142,9 @@ ekyc:
       reject-external-or-virtual: ${EKYC_CAMERA_REJECT_EXTERNAL_VIRTUAL:true}
       reject-emulator: ${EKYC_CAMERA_REJECT_EMULATOR:false}
       min-timestamp-samples: ${EKYC_CAMERA_MIN_TIMESTAMP_SAMPLES:2}
+      play-integrity-strict: ${EKYC_PLAY_INTEGRITY_STRICT:false}
+      android-package-name: ${EKYC_ANDROID_PACKAGE_NAME:}
+      play-integrity-decode-endpoint: ${EKYC_PLAY_INTEGRITY_DECODE_ENDPOINT:}
 
 management:
   endpoints:

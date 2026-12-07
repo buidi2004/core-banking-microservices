@@ -55,7 +55,9 @@ void main() async {
     LiquidGlassWidgets.wrap(
       brightnessResolver: Theme.maybeBrightnessOf,
       // Giữ mặc định false của repo (cờ experimental): nếu bật, benchmark
-      // trên emulator sẽ tự hạ quality premium → standard và mất khúc xạ thật.
+      // trên emulator/khung chuyển cảnh sẽ tự hạ quality premium → standard
+      // làm mất khúc xạ thật (supportsNativeLens) ở Bottom Bar. Các list/form
+      // nặng đã chủ động dùng GlassQuality.standard riêng.
       adaptiveQuality: false,
       theme: AppTheme.glassTheme,
       child: const SenHongApp(),
