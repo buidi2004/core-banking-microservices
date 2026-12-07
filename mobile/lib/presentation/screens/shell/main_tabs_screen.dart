@@ -110,23 +110,17 @@ class MainTabsScreen extends StatelessWidget {
           // Demo repo dùng activeBlue alpha 0.2 — indicatorColor gán vào
           // glassColor của lens nên alpha quyết định độ đục của kính.
           indicatorColor: tokens.brandPrimary.withValues(alpha: 0.2),
-          // Trên Android (Impeller Vulkan / Mali-G77) dùng GlassQuality.standard
-          // để chuyển sang LightweightLiquidGlass (không copy toàn màn hình mỗi
-          // frame khi cuộn), giữ MaskingQuality.high để tránh overlap nhãn tab.
-          quality: defaultTargetPlatform == TargetPlatform.iOS
-              ? GlassQuality.premium
-              : GlassQuality.standard,
+          // Bỏ hiệu ứng kính mờ/khúc xạ nặng: dùng GlassQuality.standard kết hợp
+          // blur: 0 và frost: 0 để tắt hoàn toàn BackdropFilterLayer & texture copy,
+          // vẫn giữ MaskingQuality.high để tránh overlap nhãn tab.
+          quality: GlassQuality.standard,
           maskingQuality: MaskingQuality.high,
-          // Chất liệu Apple Glass.clear cho track (theo demo
-          // color_fidelity_demo của repo): bodyMode clear = tint hợp trực
-          // tiếp, không luminance normalization; bỏ frost của preset
-          // ios26Light (0.82) — nguyên nhân track bị mờ trắng đục. Giữ nguyên
-          // khúc xạ paraxial + viền Fresnel/rim của preset.
           settings: LiquidGlassSettings.ios26Light.copyWith(
             bodyMode: GlassBodyMode.clear,
+            blur: 0,
             frost: 0,
             frostOpacity: 0,
-            glassColor: const Color(0x4DFBFBFF), // ~30% trắng thay vì 62%
+            glassColor: const Color(0xE6FBFBFF), // Nền ngọc trai sáng ~90%, không blur
           ),
         ),
     );
