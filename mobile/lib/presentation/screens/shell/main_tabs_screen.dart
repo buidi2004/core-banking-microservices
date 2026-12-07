@@ -92,10 +92,14 @@ class MainTabsScreen extends StatelessWidget {
           selectedIndex: navigationShell.currentIndex,
           onTabSelected: _onTabSelected,
           // Nút hành động bên phải pill (kiểu iOS 26 toolbar): mở máy quét QR.
+          // Bật repeat: true để thanh quét di chuyển lên xuống liên tục;
+          // AnimatedScanQrIcon đã bọc RepaintBoundary 30x30 và tab bar dùng
+          // GlassQuality.minimal nên không kéo repaint shader toàn thanh kính.
           extraButton: GlassTabBarExtraButton(
             icon: AnimatedScanQrIcon(
               size: 30,
               color: tokens.brandPrimary,
+              repeat: true,
             ),
             label: 'Quét mã QR',
             iconColor: tokens.brandPrimary,

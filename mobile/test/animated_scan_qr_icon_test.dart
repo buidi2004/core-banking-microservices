@@ -94,4 +94,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('AnimatedScanQrIcon tiếp tục quét lên xuống khi bật repeat=true',
+      (tester) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(412, 915)),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AnimatedScanQrIcon(
+                size: 30,
+                color: Color(0xFFA0480C),
+                repeat: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final icon = tester.widget<AnimatedScanQrIcon>(
+      find.byType(AnimatedScanQrIcon),
+    );
+    expect(icon.repeat, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(tester.takeException(), isNull);
+  });
 }

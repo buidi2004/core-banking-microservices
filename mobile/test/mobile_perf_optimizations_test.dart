@@ -53,6 +53,7 @@ import 'package:sen_hong_bank/presentation/screens/transfer/enter_amount_screen.
 import 'package:sen_hong_bank/presentation/screens/transfer/international_transfer_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/transfer/transfer_result_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/animated_hint_ticker.dart';
+import 'package:sen_hong_bank/presentation/widgets/animated_scan_qr_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/app_morph_icon.dart';
 import 'package:sen_hong_bank/presentation/widgets/banner_image_helper.dart';
@@ -1329,6 +1330,13 @@ void main() {
     expect(tabBar.maskingQuality, MaskingQuality.high);
     expect(tabBar.settings?.effectiveBlur, greaterThanOrEqualTo(20.0));
     expect(tabBar.settings?.glassColor.a, greaterThanOrEqualTo(0.7));
+    final qrIcon = tester.widget<AnimatedScanQrIcon>(
+      find.descendant(
+        of: find.byType(GlassTabBar),
+        matching: find.byType(AnimatedScanQrIcon),
+      ),
+    );
+    expect(qrIcon.repeat, isTrue);
     // Đảm bảo chạy nhánh _buildHighQualityMode (có JellyClipper ClipPath) và
     // KHÔNG bọc nhãn tab vào FractionallySizedBox của _buildSimpleMode (nguyên
     // nhân dồn/phóng to chữ "Trang chủ / Thẻ" đè nhau).
