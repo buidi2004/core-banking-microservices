@@ -26,19 +26,20 @@ class HeroBannerSettingsCard extends StatelessWidget {
     this.embedded = false,
   });
 
+  static final List<MediaBackgroundPresetOption> _presetOptions =
+      HeroBannerNotifier.presets
+          .map(
+            (p) => MediaBackgroundPresetOption(
+              id: p.id,
+              title: p.title,
+              subtitle: p.subtitle,
+              assetPath: p.assetPath,
+            ),
+          )
+          .toList(growable: false);
+
   @override
   Widget build(BuildContext context) {
-    final presetOptions = HeroBannerNotifier.presets
-        .map(
-          (p) => MediaBackgroundPresetOption(
-            id: p.id,
-            title: p.title,
-            subtitle: p.subtitle,
-            assetPath: p.assetPath,
-          ),
-        )
-        .toList(growable: false);
-
     return ValueListenableBuilder<HeroBannerState>(
       valueListenable: HeroBannerNotifier.bannerNotifier,
       builder: (context, heroState, _) {
@@ -73,7 +74,7 @@ class HeroBannerSettingsCard extends StatelessWidget {
             predecodedBytes: predecoded,
             fit: BoxFit.cover,
             alignment: Alignment.center,
-            cacheWidth: 420,
+            cacheWidth: 300,
           ),
           onSelectSavedCustom: HeroBannerNotifier.selectSavedCustom,
           savedSelectedFeedback: 'Đã áp dụng ảnh tùy chỉnh từ thiết bị!',
@@ -81,7 +82,7 @@ class HeroBannerSettingsCard extends StatelessWidget {
           customClearedFeedback: 'Đã xóa ảnh tải lên tùy chỉnh.',
           presetsHeaderIcon: CupertinoIcons.sparkles,
           presetsHeaderLabel: '12 MẪU HERO SENBANK & VIỆT NAM',
-          presets: presetOptions,
+          presets: _presetOptions,
           activeSource: heroState.source,
           defaultPresetId: HeroBannerNotifier.presets.first.id,
           thumbnailAspectRatio: 16 / 9,

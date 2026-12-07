@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_theme_notifier.dart';
+import '../../core/theme/app_theme_presets.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 
 /// Nền toàn ứng dụng hỗ trợ chuyển đổi linh hoạt giữa ảnh kính mặc định
@@ -39,16 +40,61 @@ class ThemeMeshBackground extends StatelessWidget {
       valueListenable: AppThemeNotifier.themeNotifier,
       builder: (context, themeState, _) {
         final useMesh = forceMesh ?? themeState.useMeshBackground;
+        final rawColors = colorsOverride ?? themeState.tokens.meshColors;
+        final colors = rawColors.length >= 3
+            ? rawColors
+            : SenThemeTokens.classicSapphire.meshColors;
         if (!useMesh) {
-          return Image.asset(
+          final isClassic = colorsOverride == null &&
+              themeState.presetId == AppThemePresets.defaultPresetId;
+          final basePattern = Image.asset(
             'assets/images/glass_background_pattern.webp',
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
             cacheWidth: 720,
           );
+          if (isClassic) return basePattern;
+          return RepaintBoundary(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                basePattern,
+                DecoratedBox(
+                  key: const ValueKey('theme_glass_tint_wash'),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        colors[0].withValues(alpha: 0.72),
+                        colors[1].withValues(alpha: 0.66),
+                        colors[2].withValues(alpha: 0.76),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
         }
-        final colors = colorsOverride ?? themeState.tokens.meshColors;
+        if (!animate) {
+          return RepaintBoundary(
+            child: DecoratedBox(
+              key: const ValueKey('theme_mesh_static_preview'),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: colors.length >= 3
+                      ? [colors[0], colors[1], colors[2], colors.last]
+                      : colors,
+                ),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          );
+        }
         return _AnimatedThemeMeshCanvas(
           colors: colors,
           animate: animate,
@@ -279,11 +325,9 @@ class _ThemeMeshPainter extends CustomPainter {
     final colors = colorResolver();
     final activeShader = shader;
     if (activeShader != null) {
-      final views = ui.PlatformDispatcher.instance.views;
-      final fullDpr = views.isNotEmpty ? views.first.devicePixelRatio : dpr;
       activeShader
-        ..setFloat(0, size.width * fullDpr)
-        ..setFloat(1, size.height * fullDpr)
+        ..setFloat(0, size.width * dpr)
+        ..setFloat(1, size.height * dpr)
         ..setFloat(2, timeNotifier.value);
 
       // Truyền 4 màu (uColor0..uColor3) ở các chỉ số float 3..14

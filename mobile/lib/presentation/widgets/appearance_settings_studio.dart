@@ -38,21 +38,23 @@ class _AppearanceSettingsStudioState extends State<AppearanceSettingsStudio> {
   ];
 
   late final ValueNotifier<int> _selectedTabNotifier;
+  final Set<int> _visitedTabs = <int>{};
 
   @override
   void initState() {
     super.initState();
-    _selectedTabNotifier = ValueNotifier<int>(
-      widget.initialTab.clamp(0, _segmentLabels.length - 1),
-    );
+    final initial = widget.initialTab.clamp(0, _segmentLabels.length - 1);
+    _selectedTabNotifier = ValueNotifier<int>(initial);
+    _visitedTabs.add(initial);
   }
 
   @override
   void didUpdateWidget(covariant AppearanceSettingsStudio oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
-      _selectedTabNotifier.value =
-          widget.initialTab.clamp(0, _segmentLabels.length - 1);
+      final next = widget.initialTab.clamp(0, _segmentLabels.length - 1);
+      _visitedTabs.add(next);
+      _selectedTabNotifier.value = next;
     }
   }
 
@@ -76,28 +78,27 @@ class _AppearanceSettingsStudioState extends State<AppearanceSettingsStudio> {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(16),
           child: ValueListenableBuilder<int>(
             valueListenable: _selectedTabNotifier,
             builder: (context, selectedTab, _) {
+              _visitedTabs.add(selectedTab);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildSegmentedTabs(tokens, selectedTab),
                   const SizedBox(height: 12),
-                  RepaintBoundary(
-                    child: switch (selectedTab) {
-                      0 => const ThemePresetSettingsCard(embedded: true),
-                      1 => HeroBannerSettingsCard(
-                          embedded: true,
-                          imagePickerOverride: widget.heroImagePicker,
+                  for (int idx = 0; idx < _segmentLabels.length; idx++)
+                    if (_visitedTabs.contains(idx))
+                      Offstage(
+                        offstage: selectedTab != idx,
+                        child: TickerMode(
+                          enabled: selectedTab == idx,
+                          child: RepaintBoundary(
+                            child: _buildTabBody(idx),
+                          ),
                         ),
-                      _ => LoginBackgroundSettingsCard(
-                          embedded: true,
-                          imagePickerOverride: widget.loginBgImagePicker,
-                        ),
-                    },
-                  ),
+                      ),
                 ],
               );
             },
@@ -127,6 +128,7 @@ class _AppearanceSettingsStudioState extends State<AppearanceSettingsStudio> {
               onTap: () {
                 if (_selectedTabNotifier.value == idx) return;
                 HapticFeedback.selectionClick();
+                _visitedTabs.add(idx);
                 _selectedTabNotifier.value = idx;
                 widget.onTabChanged?.call(idx);
               },
@@ -167,4 +169,16 @@ class _AppearanceSettingsStudioState extends State<AppearanceSettingsStudio> {
       ),
     );
   }
+
+  Widget _buildTabBody(int idx) => switch (idx) {
+        0 => const ThemePresetSettingsCard(embedded: true),
+        1 => HeroBannerSettingsCard(
+            embedded: true,
+            imagePickerOverride: widget.heroImagePicker,
+          ),
+        _ => LoginBackgroundSettingsCard(
+            embedded: true,
+            imagePickerOverride: widget.loginBgImagePicker,
+          ),
+      };
 }

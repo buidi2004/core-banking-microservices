@@ -202,7 +202,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showAliasModal() {
     final aliasCtrl = TextEditingController(text: 'SEN.NGUYENVANA');
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -306,7 +306,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      Future<void>.delayed(
+          const Duration(milliseconds: 350), aliasCtrl.dispose);
+    });
   }
 
   static const int _sectionCount = 8;
@@ -1047,47 +1050,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        RepaintBoundary(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(CupertinoIcons.building_2_fill,
-                        color: tokens.brandPrimaryText, size: 18),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'NGÂN HÀNG SỐ SEN HỒNG (SENBANK VIỆT NAM)',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.textPrimaryLight,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          letterSpacing: 0.5,
-                        ),
+        _buildSettingsCardSurface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(CupertinoIcons.building_2_fill,
+                      color: tokens.brandPrimaryText, size: 18),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'NGÂN HÀNG SỐ SEN HỒNG (SENBANK VIỆT NAM)',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textPrimaryLight,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        letterSpacing: 0.5,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  '• Giấy phép thành lập và hoạt động số: 128/GP-NHNN do Thống đốc Ngân hàng Nhà nước cấp.\n• Hội sở chính: Tòa nhà Sen Hồng Tower, 54 Liễu Giai, P. Cống Vị, Q. Ba Đình, Hà Nội.\n• Tổng đài chăm sóc khách hàng VIP 24/7: 1900 6688\n• Email hỗ trợ kỹ thuật: support@senbank.vn',
-                  style: TextStyle(
-                    color: AppColors.textSecondaryLight,
-                    fontSize: 13,
-                    height: 1.45,
                   ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '• Giấy phép thành lập và hoạt động số: 128/GP-NHNN do Thống đốc Ngân hàng Nhà nước cấp.\n• Hội sở chính: Tòa nhà Sen Hồng Tower, 54 Liễu Giai, P. Cống Vị, Q. Ba Đình, Hà Nội.\n• Tổng đài chăm sóc khách hàng VIP 24/7: 1900 6688\n• Email hỗ trợ kỹ thuật: support@senbank.vn',
+                style: TextStyle(
+                  color: AppColors.textSecondaryLight,
+                  fontSize: 13,
+                  height: 1.45,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],

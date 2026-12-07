@@ -242,32 +242,35 @@ class _MediaBackgroundCustomizerCardState
         ),
         const SizedBox(height: 10),
         for (int i = 0; i < widget.presets.length; i += 2) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _buildPresetTile(
-                  preset: widget.presets[i],
-                  isDefaultPreset: widget.presets[i].id == widget.defaultPresetId,
-                  isSelected:
-                      widget.activeSource == widget.presets[i].assetPath,
-                  tokens: tokens,
+          RepaintBoundary(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _buildPresetTile(
+                    preset: widget.presets[i],
+                    isDefaultPreset:
+                        widget.presets[i].id == widget.defaultPresetId,
+                    isSelected:
+                        widget.activeSource == widget.presets[i].assetPath,
+                    tokens: tokens,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: i + 1 < widget.presets.length
-                    ? _buildPresetTile(
-                        preset: widget.presets[i + 1],
-                        isDefaultPreset:
-                            widget.presets[i + 1].id == widget.defaultPresetId,
-                        isSelected: widget.activeSource ==
-                            widget.presets[i + 1].assetPath,
-                        tokens: tokens,
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: i + 1 < widget.presets.length
+                      ? _buildPresetTile(
+                          preset: widget.presets[i + 1],
+                          isDefaultPreset:
+                              widget.presets[i + 1].id == widget.defaultPresetId,
+                          isSelected: widget.activeSource ==
+                              widget.presets[i + 1].assetPath,
+                          tokens: tokens,
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
           ),
           if (i + 2 < widget.presets.length) const SizedBox(height: 10),
         ],
@@ -526,7 +529,7 @@ class _MediaBackgroundCustomizerCardState
                       preset.assetPath,
                       fit: BoxFit.cover,
                       alignment: widget.thumbnailAlignment,
-                      cacheWidth: 420,
+                      cacheWidth: 300,
                     ),
                     if (isSelected)
                       Positioned(

@@ -8,6 +8,7 @@ import 'package:sen_hong_bank/core/theme/app_theme_presets.dart';
 import 'package:sen_hong_bank/core/theme/hero_banner_notifier.dart';
 import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
+import 'package:sen_hong_bank/presentation/widgets/theme_mesh_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 double _contrastRatio(Color a, Color b) {
@@ -277,5 +278,52 @@ void main() {
       themeA.radioTheme.fillColor?.resolve(<WidgetState>{WidgetState.selected}),
       tokens.brandPrimary,
     );
+  });
+
+  testWidgets(
+      'ThemeMeshBackground giữ nền hài hòa chủ đề kể cả khi tắt Mesh động và tối ưu preview tĩnh',
+      (tester) async {
+    // 1. Mọi màu mesh trong 6 chủ đề phải đạt tương phản >= 10:1 với chữ tối #1E293B
+    const bodyDark = Color(0xFF1E293B);
+    for (final preset in AppThemePresets.presets) {
+      for (final meshColor in preset.tokens.meshColors) {
+        expect(
+          _contrastRatio(meshColor, bodyDark),
+          greaterThanOrEqualTo(10.0),
+          reason: '${preset.id} meshColor $meshColor quá tối so với chữ tối',
+        );
+      }
+    }
+
+    // 2. Mặc định Sen Hồng Classic (useMesh = false) -> chưa phủ wash màu khác
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: ThemeMeshBackground())),
+    );
+    expect(find.byKey(const ValueKey('theme_glass_tint_wash')), findsNothing);
+
+    // 3. Đổi sang Hào khí Việt Nam (dù useMesh vẫn tắt) -> hiện lớp phủ sắc độ chủ đề
+    await AppThemeNotifier.selectPreset(AppThemePresets.byId('vietnam_crimson'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('theme_glass_tint_wash')), findsOneWidget);
+
+    // 4. Preview tĩnh (forceMesh: true, animate: false) không khởi tạo shader Ticker
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ThemeMeshBackground(forceMesh: true, animate: false),
+        ),
+      ),
+    );
+    expect(
+        find.byKey(const ValueKey('theme_mesh_static_preview')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ThemeMeshBackground),
+        matching: find.byType(CustomPaint),
+      ),
+      findsNothing,
+    );
+
+    await AppThemeNotifier.resetToDefault();
   });
 }

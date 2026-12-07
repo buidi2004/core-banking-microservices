@@ -25,19 +25,20 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
     this.embedded = false,
   });
 
+  static final List<MediaBackgroundPresetOption> _presetOptions =
+      LoginBackgroundNotifier.presets
+          .map(
+            (p) => MediaBackgroundPresetOption(
+              id: p.id,
+              title: p.title,
+              subtitle: p.subtitle,
+              assetPath: p.assetPath,
+            ),
+          )
+          .toList(growable: false);
+
   @override
   Widget build(BuildContext context) {
-    final presetOptions = LoginBackgroundNotifier.presets
-        .map(
-          (p) => MediaBackgroundPresetOption(
-            id: p.id,
-            title: p.title,
-            subtitle: p.subtitle,
-            assetPath: p.assetPath,
-          ),
-        )
-        .toList(growable: false);
-
     return ValueListenableBuilder<LoginBackgroundState>(
       valueListenable: LoginBackgroundNotifier.backgroundNotifier,
       builder: (context, bgState, _) {
@@ -71,7 +72,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
             predecodedBytes: predecoded,
             fit: BoxFit.cover,
             alignment: Alignment.center,
-            cacheWidth: 420,
+            cacheWidth: 300,
           ),
           onSelectSavedCustom: LoginBackgroundNotifier.selectSavedCustom,
           savedSelectedFeedback: 'Đã áp dụng lại ảnh nền từ thiết bị!',
@@ -79,7 +80,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
           customClearedFeedback: 'Đã xóa ảnh nền tùy chỉnh.',
           presetsHeaderIcon: CupertinoIcons.photo_fill_on_rectangle_fill,
           presetsHeaderLabel: '12 MẪU NỀN ĐĂNG NHẬP SENBANK',
-          presets: presetOptions,
+          presets: _presetOptions,
           activeSource: bgState.source,
           defaultPresetId: LoginBackgroundNotifier.presets.first.id,
           thumbnailAspectRatio: 4 / 3,
