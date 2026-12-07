@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
@@ -351,8 +354,12 @@ void main() {
     final darkTheme = AppTheme.buildDarkTheme(state.tokens);
     expect(darkTheme.brightness, Brightness.dark);
 
-    // Kiểm tra độ tương phản chữ và nút trên nền OLED tối #020203 & cardSurface
-    const oledBlack = Color(0xFF020203);
+    // Kiểm tra dãy màu nền Dark Crimson Aura khớp ảnh mẫu (#000000 -> #FB0208)
+    expect(state.tokens.meshColors.first, const Color(0xFF000000));
+    expect(state.tokens.meshColors.last, const Color(0xFFFB0208));
+
+    // Kiểm tra độ tương phản chữ và nút trên nền OLED tối #000000 & cardSurface
+    const oledBlack = Color(0xFF000000);
     expect(
       _contrastRatio(state.tokens.pageTextPrimary, oledBlack),
       greaterThanOrEqualTo(4.5),
@@ -373,12 +380,63 @@ void main() {
       greaterThanOrEqualTo(4.5),
     );
 
-    // ThemeMeshBackground hiển thị nền Đỏ Huyền Bí toàn app khi isDarkMode bật
+    // Kiểm tra pixel render thực tế của ThemeMeshBackground (CrimsonAuraBackground)
+    // phải khớp ảnh mẫu: góc trên đen tuyền #000000, góc dưới-trái đỏ sẫm (#140000),
+    // góc dưới-phải tỏa rực đỏ thuần (~#FB0208, không ám trắng/xanh).
+    final boundaryKey = GlobalKey();
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: ThemeMeshBackground())),
+      MaterialApp(
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: boundaryKey,
+            child: const SizedBox(
+              width: 240,
+              height: 500,
+              child: ThemeMeshBackground(animate: false),
+            ),
+          ),
+        ),
+      ),
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('theme_dark_crimson_aura')), findsOneWidget);
+
+    await tester.runAsync(() async {
+      final boundary = boundaryKey.currentContext!.findRenderObject()!
+          as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 1.0);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      final data = bytes!.buffer.asUint8List();
+
+      List<int> px(int x, int y) {
+        final i = (y * 240 + x) * 4;
+        return [data[i], data[i + 1], data[i + 2]];
+      }
+
+      final topLeft = px(20, 40);
+      final bottomLeft = px(18, 410);
+      final midCenter = px(120, 275);
+      final bottomRight = px(234, 420);
+
+      // Góc trên trái: đen OLED #000000
+      expect(topLeft[0], lessThanOrEqualTo(4));
+      expect(topLeft[1], lessThanOrEqualTo(4));
+      expect(topLeft[2], lessThanOrEqualTo(4));
+
+      // Góc dưới trái: đỏ sẫm (~#140000, không sáng quá)
+      expect(bottomLeft[0], inInclusiveRange(12, 34));
+      expect(bottomLeft[1], lessThanOrEqualTo(4));
+
+      // Vùng chuyển tiếp trung tâm: đỏ thẫm (~#20..#50)
+      expect(midCenter[0], inInclusiveRange(16, 65));
+      expect(midCenter[1], lessThanOrEqualTo(4));
+
+      // Góc dưới phải: đỏ thuần rực khớp #FB0208 (R cao >= 235, G/B cực thấp)
+      expect(bottomRight[0], greaterThanOrEqualTo(235));
+      expect(bottomRight[1], lessThanOrEqualTo(12));
+      expect(bottomRight[2], lessThanOrEqualTo(18));
+    });
 
     await AppThemeNotifier.setDarkMode(false);
     expect(AppThemeNotifier.themeNotifier.value.isDarkMode, isFalse);

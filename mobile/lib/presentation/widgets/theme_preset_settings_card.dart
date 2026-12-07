@@ -322,11 +322,17 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
     final useDarkAuraHero = themeState.isDarkMode &&
         HeroBannerNotifier.bannerNotifier.value.source ==
             CrimsonAuraBackground.sourceKey;
+    final useDarkAuraLogin = themeState.isDarkMode &&
+        LoginBackgroundNotifier.backgroundNotifier.value.source ==
+            CrimsonAuraBackground.sourceKey;
     final linkedHero = HeroBannerNotifier.byId(
       useDarkAuraHero ? 'crimson_aura' : themeState.preset.linkedHeroBannerId,
     );
     final linkedLogin = LoginBackgroundNotifier.byId(
-        themeState.preset.linkedLoginBackgroundId);
+      useDarkAuraLogin
+          ? 'crimson_aura'
+          : themeState.preset.linkedLoginBackgroundId,
+    );
     final heroHighlight = Color.lerp(tokens.accentGlow, Colors.white, 0.72)!;
 
     return Row(

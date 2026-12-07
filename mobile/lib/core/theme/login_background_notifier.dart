@@ -450,11 +450,11 @@ class LoginBackgroundNotifier {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Color(0x1A020203),
-          Color(0x38020203),
-          Color(0x66020203),
+          Color(0x00000000),
+          Color(0x1F000000),
+          Color(0x2E000000),
         ],
-        stops: [0.0, 0.35, 0.80],
+        stops: [0.0, 0.45, 0.85],
       );
     }
     if (tokens == null) return scrimGradient;

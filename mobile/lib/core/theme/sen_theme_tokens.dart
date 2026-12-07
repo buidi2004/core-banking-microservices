@@ -134,39 +134,39 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
     ],
   );
 
-  /// Chế độ Tối Đỏ Huyền Bí (Pitch Black OLED + Hào quang đỏ rực theo mẫu).
+  /// Chế độ Tối Đỏ Huyền Bí (Đen OLED #000000 + dãy đỏ thuần #140000 -> #800002 -> #FB0208).
   static const SenThemeTokens darkCrimsonAura = SenThemeTokens(
     presetId: 'vietnam_crimson',
     buttonFinish: AppButtonFinish.solid,
     isDark: true,
-    brandPrimary: Color(0xFFEF1622),
-    brandPrimaryDark: Color(0xFFB3000B),
-    brandPrimaryLight: Color(0xFFFF3B47),
+    brandPrimary: Color(0xFFFB0208),
+    brandPrimaryDark: Color(0xFF800002),
+    brandPrimaryLight: Color(0xFFFB0208),
     brandPrimaryText: Color(0xFFFF6B73),
-    accentGlow: Color(0xFFFF4D58),
-    buttonPrimaryBg: Color(0xFFDC1420),
+    accentGlow: Color(0xFFFB0208),
+    buttonPrimaryBg: Color(0xFFCC0005),
     buttonPrimaryFg: Colors.white,
-    buttonGradientStart: Color(0xFFE50914),
-    buttonGradientEnd: Color(0xFF9E000A),
-    buttonShadow: Color(0xFFEF1622),
-    buttonSecondaryBg: Color(0xFF2B0D12),
+    buttonGradientStart: Color(0xFFD40005),
+    buttonGradientEnd: Color(0xFF800002),
+    buttonShadow: Color(0xFFFB0208),
+    buttonSecondaryBg: Color(0xFF260508),
     buttonSecondaryFg: Color(0xFFFFB3B8),
-    buttonOutlinedBorder: Color(0xFFFF4D58),
+    buttonOutlinedBorder: Color(0xFFFB0208),
     buttonOutlinedFg: Color(0xFFFF858C),
-    chipSelectedBg: Color(0xFFDC1420),
+    chipSelectedBg: Color(0xFFCC0005),
     chipSelectedFg: Colors.white,
-    chipSelectedBorder: Color(0xFFFF4D58),
+    chipSelectedBorder: Color(0xFFFB0208),
     balanceCardColors: [
-      Color(0xFF0A0304),
-      Color(0xFF420409),
-      Color(0xFF9E0612),
-      Color(0xFFE50914),
+      Color(0xFF000000),
+      Color(0xFF2E0001),
+      Color(0xFF800002),
+      Color(0xFFEB0106),
     ],
     meshColors: [
-      Color(0xFF020203),
-      Color(0xFF070203),
-      Color(0xFF3A0206),
-      Color(0xFF9E040E),
+      Color(0xFF000000),
+      Color(0xFF140000),
+      Color(0xFF800002),
+      Color(0xFFFB0208),
     ],
   );
 
@@ -177,17 +177,17 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
   Color get pageTextMuted =>
       isDark ? const Color(0x99FFFFFF) : const Color(0xFF55657A);
   Color get cardSurface =>
-      isDark ? const Color(0xE6140F12) : const Color(0xDCFBFBFF);
+      isDark ? const Color(0xE6100304) : const Color(0xDCFBFBFF);
   Color get cardElevatedSurface =>
-      isDark ? const Color(0xFF1A1216) : Colors.white;
+      isDark ? const Color(0xFF190507) : Colors.white;
   Color get cardBorder => isDark
       ? Colors.white.withValues(alpha: 0.14)
       : Colors.black.withValues(alpha: 0.06);
   Color get subtleDivider =>
       isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
-  Color get sheetSurface => isDark ? const Color(0xFF140C10) : Colors.white;
+  Color get sheetSurface => isDark ? const Color(0xFF110305) : Colors.white;
   Color get tileIconPlate =>
-      isDark ? const Color(0xFF211318) : const Color(0xFFF7F9FC);
+      isDark ? const Color(0xFF200609) : const Color(0xFFF7F9FC);
   Color get tileIconBorder => isDark
       ? Colors.white.withValues(alpha: 0.14)
       : const Color(0xFFE8EDF3);
@@ -203,15 +203,15 @@ class SenThemeTokens extends ThemeExtension<SenThemeTokens> {
     return copyWith(
       isDark: true,
       brandPrimaryText: Color.lerp(accentGlow, Colors.white, 0.42)!,
-      buttonSecondaryBg: Color.lerp(const Color(0xFF120C10), brandPrimary, 0.24)!,
+      buttonSecondaryBg: Color.lerp(const Color(0xFF100304), brandPrimary, 0.24)!,
       buttonSecondaryFg: Color.lerp(accentGlow, Colors.white, 0.65)!,
       buttonOutlinedBorder: Color.lerp(accentGlow, Colors.white, 0.25)!,
       buttonOutlinedFg: Color.lerp(accentGlow, Colors.white, 0.55)!,
-      meshColors: [
-        const Color(0xFF020203),
-        Color.lerp(const Color(0xFF050406), brandPrimaryDark, 0.18)!,
-        Color.lerp(const Color(0xFF0A060A), brandPrimary, 0.36)!,
-        Color.lerp(brandPrimaryDark, accentGlow, 0.30)!,
+      meshColors: const [
+        Color(0xFF000000),
+        Color(0xFF140000),
+        Color(0xFF800002),
+        Color(0xFFFB0208),
       ],
     );
   }

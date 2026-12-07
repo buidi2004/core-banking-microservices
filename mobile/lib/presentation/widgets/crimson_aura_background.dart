@@ -10,8 +10,8 @@ import 'package:flutter/material.dart';
 class CrimsonAuraBackground extends StatelessWidget {
   const CrimsonAuraBackground({
     super.key,
-    this.glowColor = const Color(0xFFEA0D1B),
-    this.deepGlowColor = const Color(0xFF99000A),
+    this.glowColor = const Color(0xFFFB0208),
+    this.deepGlowColor = const Color(0xFF800002),
     this.showOrb = false,
     this.orbAlignment = const Alignment(0.0, -0.06),
     this.animate = false,
@@ -125,53 +125,89 @@ class _CrimsonAuraPainter extends CustomPainter {
   final Alignment orbAlignment;
   final double pulse;
 
-  static const Color _pitchBlack = Color(0xFF020203);
+  static const Color _pitchBlack = Color(0xFF000000);
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     if (size.isEmpty) return;
 
-    // 1. Nền OLED đen tuyền
+    // 1. Nền OLED đen tuyền #000000 khớp vùng tối 1/3 trên ảnh mẫu
     canvas.drawRect(rect, Paint()..color = _pitchBlack);
 
     final shortest = math.min(size.width, size.height);
-    final longest = math.max(size.width, size.height);
 
-    // 2. Vầng hào quang chính tỏa từ góc dưới-phải lên trung tâm
-    final mainCenter = Offset(
-      size.width * (0.94 - 0.03 * pulse),
-      size.height * (0.93 - 0.02 * pulse),
-    );
-    final mainRadius = longest * (0.86 + 0.04 * pulse);
-    final mainAuraPaint = Paint()
+    // 2. Ánh đỏ trầm rất nhẹ dọc mép đáy (#140000 góc dưới-trái, không ám xám)
+    final bottomWashColor = Color.lerp(deepGlowColor, _pitchBlack, 0.80)!;
+    final bottomWashPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          _pitchBlack.withValues(alpha: 0.0),
+          bottomWashColor.withValues(alpha: 0.65),
+          bottomWashColor,
+        ],
+        stops: const [0.46, 0.76, 1.0],
+      ).createShader(rect);
+    canvas.drawRect(rect, bottomWashPaint);
+
+    // 3. Vầng hào quang elip tỏa dọc theo cạnh dưới-phải đúng dãy màu ảnh mẫu:
+    // #FB0208 -> #EE0106 -> #A80003 -> #5C0001 -> #2A0000 -> #140000 -> #000000
+    final cx = size.width * (1.02 - 0.02 * pulse);
+    final cy = size.height * (0.87 - 0.015 * pulse);
+    final rx = math.max(size.width * (0.84 + 0.03 * pulse), 1.0);
+    final ry = math.max(size.height * (0.70 + 0.025 * pulse), 1.0);
+
+    final cHigh = Color.lerp(glowColor, deepGlowColor, 0.14)!;
+    final cMid = Color.lerp(glowColor, deepGlowColor, 0.62)!;
+    final cDeep = Color.lerp(deepGlowColor, _pitchBlack, 0.28)!;
+    final cShadow = Color.lerp(deepGlowColor, _pitchBlack, 0.67)!;
+    final cEdge = Color.lerp(deepGlowColor, _pitchBlack, 0.84)!;
+
+    final auraPaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          Color.lerp(glowColor, Colors.white, 0.10)!,
-          glowColor.withValues(alpha: 0.92),
-          deepGlowColor.withValues(alpha: 0.72),
-          deepGlowColor.withValues(alpha: 0.24),
+          glowColor,
+          cHigh,
+          cMid,
+          cDeep,
+          cShadow,
+          cEdge,
           _pitchBlack.withValues(alpha: 0.0),
         ],
-        stops: const [0.0, 0.20, 0.44, 0.72, 1.0],
-      ).createShader(Rect.fromCircle(center: mainCenter, radius: mainRadius));
-    canvas.drawRect(rect, mainAuraPaint);
+        stops: const [0.0, 0.16, 0.32, 0.50, 0.68, 0.84, 1.0],
+      ).createShader(const Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0));
 
-    // 3. Ánh viền đỏ dọc cạnh phải lan nhẹ tạo chiều sâu sang trọng như ảnh mẫu
-    final sideCenter = Offset(size.width * 1.06, size.height * 0.56);
-    final sideRadius = longest * 0.64;
-    final sideAuraPaint = Paint()
+    canvas.save();
+    canvas.clipRect(rect);
+    canvas.translate(cx, cy);
+    canvas.scale(rx, ry);
+    canvas.drawCircle(Offset.zero, 1.0, auraPaint);
+    canvas.restore();
+
+    // 4. Gia cường viền sáng đỏ thuần #FB0208 sát cạnh phải-dưới (y ~ 0.75..0.95)
+    final rimCenter = Offset(size.width * 1.04, size.height * 0.84);
+    final rimRx = math.max(size.width * 0.28, 1.0);
+    final rimRy = math.max(size.height * 0.24, 1.0);
+    final edgeBoostPaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          glowColor.withValues(alpha: 0.52),
-          deepGlowColor.withValues(alpha: 0.24),
+          glowColor,
+          cHigh.withValues(alpha: 0.70),
           _pitchBlack.withValues(alpha: 0.0),
         ],
-        stops: const [0.0, 0.48, 1.0],
-      ).createShader(Rect.fromCircle(center: sideCenter, radius: sideRadius));
-    canvas.drawRect(rect, sideAuraPaint);
+        stops: const [0.0, 0.45, 1.0],
+      ).createShader(const Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0));
 
-    // 4. Vòng cầu ánh sáng đỏ tinh tế (dùng trên Login / preview / Hero)
+    canvas.save();
+    canvas.clipRect(rect);
+    canvas.translate(rimCenter.dx, rimCenter.dy);
+    canvas.scale(rimRx, rimRy);
+    canvas.drawCircle(Offset.zero, 1.0, edgeBoostPaint);
+    canvas.restore();
+
+    // 5. Vòng cầu ánh sáng đỏ tinh tế (dùng trên Login / preview / Hero)
     if (showOrb) {
       final orbCenter = Offset(
         size.width * ((orbAlignment.x + 1.0) * 0.5),
@@ -179,25 +215,25 @@ class _CrimsonAuraPainter extends CustomPainter {
       );
       final orbRadius = (shortest * 0.16).clamp(32.0, 74.0);
 
-      // Hào quang khuếch tán quanh cầu
+      // Hào quang khuếch tán đỏ đậm quanh cầu (#170202)
       final haloPaint = Paint()
         ..shader = RadialGradient(
           colors: [
-            glowColor.withValues(alpha: 0.30 + 0.08 * pulse),
-            deepGlowColor.withValues(alpha: 0.12),
+            deepGlowColor.withValues(alpha: 0.34 + 0.08 * pulse),
+            deepGlowColor.withValues(alpha: 0.10),
             Colors.transparent,
           ],
           stops: const [0.0, 0.52, 1.0],
         ).createShader(
-          Rect.fromCircle(center: orbCenter, radius: orbRadius * 2.4),
+          Rect.fromCircle(center: orbCenter, radius: orbRadius * 2.3),
         );
-      canvas.drawCircle(orbCenter, orbRadius * 2.4, haloPaint);
+      canvas.drawCircle(orbCenter, orbRadius * 2.3, haloPaint);
 
-      // Quả cầu tối sâu với viền phát sáng đỏ kép
+      // Lõi cầu đen tuyền ánh đỏ rất sâu
       canvas.drawCircle(
         orbCenter,
         orbRadius,
-        Paint()..color = const Color(0xFF0A0304).withValues(alpha: 0.72),
+        Paint()..color = const Color(0xFF060000).withValues(alpha: 0.88),
       );
 
       final rimPaint = Paint()
@@ -206,15 +242,15 @@ class _CrimsonAuraPainter extends CustomPainter {
         ..shader = SweepGradient(
           transform: GradientRotation(pulse * 0.45),
           colors: [
-            Color.lerp(glowColor, Colors.white, 0.55)!,
-            glowColor.withValues(alpha: 0.28),
-            deepGlowColor.withValues(alpha: 0.85),
-            Color.lerp(glowColor, Colors.white, 0.60)!,
+            Color.lerp(glowColor, Colors.white, 0.48)!,
+            glowColor,
+            deepGlowColor.withValues(alpha: 0.90),
+            Color.lerp(glowColor, Colors.white, 0.52)!,
           ],
         ).createShader(Rect.fromCircle(center: orbCenter, radius: orbRadius));
       canvas.drawCircle(orbCenter, orbRadius, rimPaint);
 
-      // Dải sóng năng lượng cong bên trong vòng cầu
+      // Dải sóng lụa năng lượng cong bên trong vòng cầu
       final wavePaint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6
@@ -223,9 +259,9 @@ class _CrimsonAuraPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color.lerp(glowColor, Colors.white, 0.65)!,
-            glowColor.withValues(alpha: 0.75),
-            deepGlowColor.withValues(alpha: 0.40),
+            Color.lerp(glowColor, Colors.white, 0.62)!,
+            glowColor.withValues(alpha: 0.85),
+            deepGlowColor.withValues(alpha: 0.45),
           ],
         ).createShader(Rect.fromCircle(center: orbCenter, radius: orbRadius));
 

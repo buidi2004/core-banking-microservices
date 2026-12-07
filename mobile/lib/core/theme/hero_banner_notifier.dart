@@ -132,8 +132,8 @@ class HeroBannerNotifier {
       title: 'Đêm Đỏ Hào Quang',
       subtitle: 'Nền đen tuyền · Hào quang đỏ chế độ tối',
       assetPath: CrimsonAuraBackground.sourceKey,
-      fallbackTopColor: Color(0xFF020203),
-      fallbackBottomColor: Color(0xFF8C000A),
+      fallbackTopColor: Color(0xFF000000),
+      fallbackBottomColor: Color(0xFF800002),
     ),
     HeroBannerPreset(
       id: 'senbank_festival',

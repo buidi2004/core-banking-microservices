@@ -380,9 +380,9 @@ class AppTheme {
     final outlinedSide = BorderSide(
       color: tokens.buttonOutlinedBorder.withValues(alpha: 0.55),
     );
-    const cardBg = Color(0xE6140F12);
-    const surfaceBg = Color(0xFF140D11);
-    const inputFill = Color(0xFF1E1317);
+    const cardBg = Color(0xE6100304);
+    const surfaceBg = Color(0xFF100304);
+    const inputFill = Color(0xFF190507);
 
     final built = ThemeData(
       useMaterial3: true,
@@ -477,7 +477,7 @@ class AppTheme {
         }),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: const Color(0xFF1E1317),
+        backgroundColor: const Color(0xFF1A0507),
         selectedColor: tokens.buttonSecondaryBg,
         checkmarkColor: Colors.white,
         side: BorderSide(
@@ -506,7 +506,7 @@ class AppTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xFF160E12),
+        backgroundColor: const Color(0xFF140406),
         titleTextStyle: font(
           color: Colors.white,
           fontSize: 17,
@@ -522,7 +522,7 @@ class AppTheme {
         ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Color(0xFF140C10),
+        backgroundColor: Color(0xFF110305),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

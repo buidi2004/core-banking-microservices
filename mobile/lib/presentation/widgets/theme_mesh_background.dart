@@ -43,10 +43,10 @@ class ThemeMeshBackground extends StatelessWidget {
         final useMesh = forceMesh ?? themeState.useMeshBackground;
         final isDark = themeState.isDarkMode && colorsOverride == null;
         if (isDark && forceMesh == null) {
+          // Chế độ tối luôn dùng đúng dãy màu nền Đêm Đỏ Hào Quang từ ảnh mẫu
+          // (#000000 -> #140000 -> #800002 -> #FB0208) cho toàn bộ ứng dụng.
           return CrimsonAuraBackground(
             key: const ValueKey('theme_dark_crimson_aura'),
-            glowColor: themeState.tokens.brandPrimaryLight,
-            deepGlowColor: themeState.tokens.brandPrimaryDark,
             showOrb: false,
             animate: animate && useMesh,
           );
