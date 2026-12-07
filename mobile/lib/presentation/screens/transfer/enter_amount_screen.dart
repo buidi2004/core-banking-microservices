@@ -414,7 +414,12 @@ class _EnterAmountScreenState extends State<EnterAmountScreen> {
             fontWeight: FontWeight.w600,
             color: AppColors.textSecondaryLight,
           ),
+          filled: false,
+          fillColor: Colors.transparent,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
         ),
       ),
     );

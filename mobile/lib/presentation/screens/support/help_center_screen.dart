@@ -404,8 +404,16 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
             TextField(
               controller: _faqSearchCtrl,
               onChanged: (val) => setState(() => _faqFilter = val),
+              style: const TextStyle(
+                color: AppColors.textPrimaryLight,
+                fontSize: 14,
+              ),
               decoration: InputDecoration(
                 hintText: 'Tìm kiếm câu hỏi thắc mắc...',
+                hintStyle: const TextStyle(
+                  color: AppColors.textMutedLight,
+                  fontSize: 13.5,
+                ),
                 prefixIcon: const Icon(CupertinoIcons.search,
                     size: 18, color: AppColors.textSecondaryLight),
                 filled: true,

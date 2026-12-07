@@ -227,6 +227,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           labelStyle: const TextStyle(
                               color: AppColors.textSecondaryLight),
                           hintText: 'vidu@gmail.com',
+                          hintStyle:
+                              const TextStyle(color: AppColors.textMutedLight),
                           prefixIcon: Icon(CupertinoIcons.mail_solid,
                               color: tokens.brandPrimary),
                           filled: true,

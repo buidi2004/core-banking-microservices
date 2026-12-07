@@ -822,6 +822,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                   color: Colors.white, fontSize: 15),
                               decoration: InputDecoration(
                                 isDense: true,
+                                filled: false,
+                                fillColor: Colors.transparent,
                                 contentPadding:
                                     const EdgeInsets.symmetric(vertical: 8),
                                 hintText: 'Số điện thoại',
@@ -902,6 +904,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                     color: Colors.white, fontSize: 15),
                                 decoration: InputDecoration(
                                   isDense: true,
+                                  filled: false,
+                                  fillColor: Colors.transparent,
                                   contentPadding:
                                       const EdgeInsets.symmetric(vertical: 10),
                                   hintText: 'Mật khẩu',

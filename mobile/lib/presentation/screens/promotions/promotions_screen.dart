@@ -1184,7 +1184,12 @@ class _PromotionsScreenState extends State<PromotionsScreen>
                                   hintText: 'Nhập mã: SENBANK2026...',
                                   hintStyle: TextStyle(
                                       color: Colors.white38, fontSize: 13),
+                                  filled: false,
+                                  fillColor: Colors.transparent,
                                   border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  disabledBorder: InputBorder.none,
                                   isDense: true,
                                   contentPadding:
                                       EdgeInsets.symmetric(vertical: 12),
@@ -1304,7 +1309,12 @@ class _PromotionsScreenState extends State<PromotionsScreen>
                 hintText: 'Tìm ưu đãi, mã giảm giá...',
                 hintStyle:
                     TextStyle(color: AppColors.textMutedLight, fontSize: 13),
+                filled: false,
+                fillColor: Colors.transparent,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.symmetric(vertical: 14),
               ),

@@ -211,7 +211,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner>
   Widget build(BuildContext context) {
     if (_loadingPromos) {
       return SenBannerSkeleton(
-        height: widget.isDiagonalSlanted ? 148 : 180,
+        height: widget.isDiagonalSlanted ? 148 : 152,
         margin: widget.isDiagonalSlanted
             ? EdgeInsets.zero
             : const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -244,11 +244,11 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner>
           child: _buildSinglePromoCard(context, _promos[index]),
         );
       },
-      height: 180,
-      viewportFraction: hasMultiple ? 0.86 : 0.92,
+      height: 152,
+      viewportFraction: hasMultiple ? 0.74 : 0.90,
       infinite: hasMultiple,
       padEnds: true,
-      effect: const CarouselEffect.enlarge(factor: 0.08),
+      effect: const CarouselEffect.enlarge(factor: 0.28),
       indicator: CarouselIndicator(
         painter: CircularSlideIndicator(
           style: SlideIndicatorStyle(
@@ -260,8 +260,8 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner>
           ),
         ),
         placement: CarouselIndicatorPlacement.overlay,
-        alignment: Alignment.bottomRight,
-        margin: const EdgeInsets.fromLTRB(0, 0, 14, 22),
+        alignment: Alignment.bottomCenter,
+        margin: const EdgeInsets.fromLTRB(0, 0, 0, 18),
       ),
       autoPlay: (hasMultiple &&
               _lifecycleResumed &&
@@ -294,7 +294,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner>
         button: true,
         label: promo.title.isNotEmpty ? promo.title : 'Banner khuyến mãi',
         child: Container(
-          height: 164,
+          height: 136,
           decoration: BoxDecoration(
             color: tokens.meshColors[1],
             borderRadius: cardRadius,
@@ -305,13 +305,6 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner>
                 offset: const Offset(0, 3),
               ),
             ],
-          ),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: cardRadius,
-            border: Border.all(
-              color: Colors.black.withValues(alpha: 0.06),
-              width: 0.6,
-            ),
           ),
           child: ClipRRect(
             borderRadius: cardRadius,

@@ -616,6 +616,8 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                                   color: AppColors.textPrimaryLight),
                               decoration: InputDecoration(
                                 labelText: 'Mã số thuế doanh nghiệp (MST)',
+                                labelStyle: const TextStyle(
+                                    color: AppColors.textSecondaryLight),
                                 prefixIcon: Icon(CupertinoIcons.number,
                                     size: 16, color: tokens.brandPrimaryText),
                                 filled: true,
@@ -634,6 +636,8 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                                   color: AppColors.textPrimaryLight),
                               decoration: InputDecoration(
                                 labelText: 'Tên cơ quan / Doanh nghiệp',
+                                labelStyle: const TextStyle(
+                                    color: AppColors.textSecondaryLight),
                                 prefixIcon: Icon(
                                     CupertinoIcons.building_2_fill,
                                     size: 16,
@@ -654,6 +658,8 @@ class _BillConfirmScreenState extends State<BillConfirmScreen> {
                                   color: AppColors.textPrimaryLight),
                               decoration: InputDecoration(
                                 labelText: 'Email nhận hóa đơn điện tử',
+                                labelStyle: const TextStyle(
+                                    color: AppColors.textSecondaryLight),
                                 prefixIcon: Icon(
                                     CupertinoIcons.mail_solid,
                                     size: 16,

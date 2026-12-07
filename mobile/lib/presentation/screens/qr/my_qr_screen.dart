@@ -203,6 +203,8 @@ class _MyQRScreenState extends State<MyQRScreen> {
                     decoration: InputDecoration(
                       suffixText: 'đ',
                       hintText: 'Ví dụ: 200000',
+                      hintStyle:
+                          const TextStyle(color: AppColors.textMutedLight),
                       filled: true,
                       fillColor: AppColors.surfaceLight,
                       border: OutlineInputBorder(
@@ -241,6 +243,8 @@ class _MyQRScreenState extends State<MyQRScreen> {
                         fontSize: 15, color: AppColors.textPrimaryLight),
                     decoration: InputDecoration(
                       hintText: 'Ví dụ: Tien an trua',
+                      hintStyle:
+                          const TextStyle(color: AppColors.textMutedLight),
                       filled: true,
                       fillColor: AppColors.surfaceLight,
                       border: OutlineInputBorder(

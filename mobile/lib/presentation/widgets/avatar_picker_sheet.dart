@@ -444,7 +444,10 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                 Expanded(
                   child: TextField(
                     controller: _urlCtrl,
-                    style: const TextStyle(fontSize: 13),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textPrimaryLight,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'https://example.com/avatar.jpg',
                       hintStyle: const TextStyle(

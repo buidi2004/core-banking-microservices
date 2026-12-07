@@ -1,7 +1,9 @@
+import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
@@ -12,15 +14,12 @@ import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/apple_hig_tokens.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
-import 'package:sen_hong_bank/presentation/widgets/sen_action_button.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/beneficiary_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transfer_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
-import 'package:sen_hong_bank/presentation/widgets/router_tile.dart';
-import 'package:sen_hong_bank/presentation/widgets/sticky_bottom_dock.dart';
 
 class TransferResultScreen extends StatefulWidget {
   final String recipient;
@@ -82,10 +81,75 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
         'SHB${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}${now.millisecond.toString().padLeft(3, '0')}882';
     _napasTraceNo =
         '882${now.second.toString().padLeft(2, '0')}${now.millisecond.toString().padLeft(3, '0')}';
-    _timestamp =
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')} - ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
+    _timestamp = _formatVietnameseDateTime(now);
     _loadSourceAccount();
     _loadPostTransferBalance();
+  }
+
+  static String _formatVietnameseDateTime(DateTime dt) {
+    const weekdays = [
+      'Thứ Hai',
+      'Thứ Ba',
+      'Thứ Tư',
+      'Thứ Năm',
+      'Thứ Sáu',
+      'Thứ Bảy',
+      'Chủ Nhật',
+    ];
+    final wd = weekdays[(dt.weekday - 1).clamp(0, 6)];
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    final dd = dt.day.toString().padLeft(2, '0');
+    final mo = dt.month.toString().padLeft(2, '0');
+    return '$hh:$mm $wd $dd/$mo/${dt.year}';
+  }
+
+  Future<void> _toggleSaveTemplate(bool nextValue) async {
+    HapticFeedback.selectionClick();
+    if (!nextValue) {
+      _isBeneficiarySavedNotifier.value = false;
+      return;
+    }
+    if (!BackendCapabilities.beneficiaries) {
+      _isBeneficiarySavedNotifier.value = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFF123B2F),
+          content: Text('Đã ghi nhớ mẫu chuyển tiền trên thiết bị'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await BeneficiaryRemoteDataSource().add({
+        'beneficiaryWalletId': widget.phoneNumber ?? '',
+        'nickname': widget.recipient,
+        'bankCode': 'SENHONG',
+        'accountNumber': widget.phoneNumber ?? '',
+      });
+      if (!mounted) return;
+      _isBeneficiarySavedNotifier.value = true;
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.emeraldGreen,
+          content:
+              Text('Đã lưu "${widget.recipient}" vào mẫu chuyển tiền & danh bạ!'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _isBeneficiarySavedNotifier.value = false;
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('Không lưu được mẫu: ${extractErrorMessage(error)}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Future<void> _loadPostTransferBalance() async {
@@ -355,671 +419,684 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
     );
   }
 
+  static const Color _darkBgTop = Color(0xFF0B3A32);
+  static const Color _darkBgMid = Color(0xFF071D20);
+  static const Color _darkBgBottom = Color(0xFF060A12);
+  static const Color _limeAccent = Color(0xFFB7F34D);
+  static const Color _limeLight = Color(0xFFD9F97A);
+  static const Color _limeTextDark = Color(0xFF072117);
+
   @override
   Widget build(BuildContext context) {
-    final tokens = SenThemeTokens.of(context);
     final isSuccess = widget.status.toUpperCase() == 'SUCCESS';
+    final accountDisplay =
+        (widget.phoneNumber != null && widget.phoneNumber!.trim().isNotEmpty)
+            ? widget.phoneNumber!.trim()
+            : 'Ví Sen Hồng';
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
+      backgroundColor: _darkBgBottom,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0.0, 0.42, 1.0],
+              colors: [_darkBgTop, _darkBgMid, _darkBgBottom],
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _ResultMandalaBackdropPainter(
+                        accentColor: isSuccess
+                            ? _limeAccent
+                            : const Color(0xFFF87171),
+                      ),
+                    ),
+                  ),
                 ),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+              ),
+              SafeArea(
+                bottom: false,
                 child: Column(
                   children: [
-                    // Top Bank Header Branding (gọn)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: tokens.buttonSecondaryBg,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: tokens.brandPrimary.withValues(alpha: 0.30),
-                              width: 0.8,
+                    // Top Branding + Circular Home Button
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 6, 16, 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Sen Hồng ',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    'Digibank',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.88),
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w500,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Icon(
-                            LucideIcons.landmark,
-                            color: tokens.brandPrimaryText,
-                            size: 12,
+                          const SizedBox(width: 8),
+                          Material(
+                            color: const Color(0x281B5E4B),
+                            shape: CircleBorder(
+                              side: BorderSide(
+                                color: _limeAccent.withValues(alpha: 0.35),
+                                width: 0.9,
+                              ),
+                            ),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                context.go('/');
+                              },
+                              child: const SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Icon(
+                                  LucideIcons.house,
+                                  size: 20,
+                                  color: _limeAccent,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'NGÂN HÀNG SỐ SEN HỒNG',
-                          style: AppTypography.bodySmall(
-                                  color: AppColors.textSecondaryLight)
-                              .copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Restrained Banking Status Badge (Success / Error) with spring pop
-                    TweenAnimationBuilder<double>(
-                      tween: Tween<double>(
-                        begin:
-                            AppMotion.isDisableAnimations(context) ? 1.0 : 0.68,
-                        end: 1.0,
-                      ),
-                      duration: AppMotion.durationFor(
-                        context,
-                        AppMotion.longDuration,
-                      ),
-                      curve: AppMotion.isReduceMotion(context)
-                          ? AppMotion.standardCurve
-                          : Curves.easeOutBack,
-                      builder: (context, t, badgeChild) {
-                        if (AppMotion.isDisableAnimations(context)) {
-                          return badgeChild!;
-                        }
-                        if (AppMotion.isReduceMotion(context)) {
-                          return FadeTransition(
-                            opacity: AlwaysStoppedAnimation<double>(
-                                t.clamp(0.0, 1.0)),
-                            child: badgeChild,
-                          );
-                        }
-                        return FadeTransition(
-                          opacity:
-                              AlwaysStoppedAnimation<double>(t.clamp(0.0, 1.0)),
-                          child: Transform.scale(scale: t, child: badgeChild),
-                        );
-                      },
-                      child: Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color:
-                              isSuccess ? AppColors.successBg : AppColors.errorBg,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSuccess
-                                ? AppColors.successBorder
-                                : AppColors.errorBorder,
-                            width: 1.2,
-                          ),
-                        ),
-                        child: Icon(
-                          isSuccess ? LucideIcons.check : LucideIcons.x,
-                          color: isSuccess
-                              ? AppColors.successTextLight
-                              : AppColors.errorText,
-                          size: 25,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    Text(
-                      isSuccess
-                          ? 'Giao Dịch Thành Công'
-                          : 'Giao Dịch Thất Bại',
-                      style: AppTypography.titleLarge(
-                        color: isSuccess
-                            ? AppColors.textPrimaryLight
-                            : AppColors.errorText,
-                      ).copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _timestamp,
-                      style: AppTypography.bodySmall(
-                              color: AppColors.textSecondaryLight)
-                          .copyWith(
-                        fontSize: 11.5,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-
-                    Text(
-                      CurrencyFormatter.formatVND(widget.amount),
-                      style: AppTypography.displayMedium(
-                        color: isSuccess
-                            ? AppColors.successTextLight
-                            : AppColors.errorText,
-                      ).copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                        fontFeatures: const [
-                          FontFeature.tabularFigures(),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
 
-                    // Official Electronic Banking Receipt Ticket Card (gọn, 1 dòng/nhãn)
-                    RepaintBoundary(
-                      child: GlassCard(
-                        quality: GlassQuality.standard,
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.94),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: AppColors.borderLight,
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 5),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                        child: Column(
+                          children: [
+                            // Glowing Checkmark / Fail Badge
+                            TweenAnimationBuilder<double>(
+                              tween: Tween<double>(
+                                begin: AppMotion.isDisableAnimations(context)
+                                    ? 1.0
+                                    : 0.68,
+                                end: 1.0,
+                              ),
+                              duration: AppMotion.durationFor(
+                                context,
+                                AppMotion.longDuration,
+                              ),
+                              curve: AppMotion.isReduceMotion(context)
+                                  ? AppMotion.standardCurve
+                                  : Curves.easeOutBack,
+                              builder: (context, t, badgeChild) {
+                                if (AppMotion.isDisableAnimations(context)) {
+                                  return badgeChild!;
+                                }
+                                if (AppMotion.isReduceMotion(context)) {
+                                  return FadeTransition(
+                                    opacity: AlwaysStoppedAnimation<double>(
+                                        t.clamp(0.0, 1.0)),
+                                    child: badgeChild,
+                                  );
+                                }
+                                return FadeTransition(
+                                  opacity: AlwaysStoppedAnimation<double>(
+                                      t.clamp(0.0, 1.0)),
+                                  child: Transform.scale(
+                                      scale: t, child: badgeChild),
+                                );
+                              },
+                              child: Container(
+                                width: 54,
+                                height: 54,
                                 decoration: BoxDecoration(
-                                  color: isSuccess
-                                      ? tokens.buttonSecondaryBg
-                                      : AppColors.errorBg,
-                                  borderRadius: BorderRadius.circular(10),
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: isSuccess
+                                        ? const [_limeLight, _limeAccent]
+                                        : const [
+                                            Color(0xFFFCA5A5),
+                                            Color(0xFFEF4444),
+                                          ],
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: (isSuccess
+                                              ? _limeAccent
+                                              : const Color(0xFFEF4444))
+                                          .withValues(alpha: 0.35),
+                                      blurRadius: 18,
+                                      spreadRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  isSuccess ? LucideIcons.check : LucideIcons.x,
+                                  color:
+                                      isSuccess ? _limeTextDark : Colors.white,
+                                  size: 27,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            Text(
+                              isSuccess
+                                  ? 'Giao dịch thành công!'
+                                  : 'Giao dịch thất bại!',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+
+                            // Hero Amount + Superscript VND
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    CurrencyFormatter.format(widget.amount),
+                                    style: TextStyle(
+                                      color: isSuccess
+                                          ? _limeAccent
+                                          : const Color(0xFFFCA5A5),
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.6,
+                                      height: 1.1,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      'VND',
+                                      style: TextStyle(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.72),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+
+                            Text(
+                              _timestamp,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.70),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Dark Frosted Receipt Card (7 core rows matching screenshot)
+                            RepaintBoundary(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(20),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xD90E1A22),
+                                      Color(0xDE101824),
+                                      Color(0xE0261433),
+                                    ],
+                                  ),
                                   border: Border.all(
-                                    color: isSuccess
-                                        ? tokens.brandPrimary
-                                            .withValues(alpha: 0.30)
-                                        : AppColors.errorBorder,
+                                    color: Colors.white.withValues(alpha: 0.12),
                                     width: 0.8,
                                   ),
                                 ),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                      16, 16, 16, 16),
+                                  child: Column(
                                     children: [
-                                      Icon(
-                                        isSuccess
-                                            ? LucideIcons.shieldCheck
-                                            : LucideIcons.alertTriangle,
-                                        color: isSuccess
-                                            ? tokens.brandPrimaryText
-                                            : AppColors.errorText,
-                                        size: 13,
+                                      _buildDarkReceiptRow(
+                                        'Tài khoản nhận',
+                                        accountDisplay,
+                                        isBold: true,
                                       ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        isSuccess
-                                            ? 'CHỨNG TỪ ĐIỆN TỬ - SMART OTP XÁC THỰC'
-                                            : 'GIAO DỊCH BỊ TỪ CHỐI BỞI HỆ THỐNG',
-                                        style: AppTypography.bodySmall(
-                                          color: isSuccess
-                                              ? tokens.brandPrimaryText
-                                              : AppColors.errorText,
-                                        ).copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 10,
-                                          letterSpacing: 0.4,
-                                        ),
+                                      _darkDivider(),
+                                      _buildDarkReceiptRow(
+                                        'Tên người nhận',
+                                        widget.recipient.toUpperCase(),
+                                        isBold: true,
+                                      ),
+                                      _darkDivider(),
+                                      _buildReceivingBankRow(),
+                                      _darkDivider(),
+                                      _buildDarkReceiptRow(
+                                        'Nội dung',
+                                        widget.note.isEmpty
+                                            ? 'Chuyển tiền'
+                                            : widget.note,
+                                        isBold: true,
+                                      ),
+                                      _darkDivider(),
+                                      _buildDarkReceiptRow(
+                                        'Phí chuyển tiền',
+                                        'Miễn phí',
+                                        isBold: true,
+                                      ),
+                                      _darkDivider(),
+                                      _buildDarkReceiptRow(
+                                        'Hình thức chuyển',
+                                        'Chuyển tiền nhanh 24/7',
+                                        isBold: true,
+                                      ),
+                                      _darkDivider(),
+                                      _buildDarkCopyableRow(
+                                        'Mã giao dịch',
+                                        _txId,
+                                        'Mã giao dịch',
                                       ),
                                     ],
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                            ),
+                            const SizedBox(height: 14),
 
-                              _buildCopyableRow(
-                                  'Mã giao dịch', _txId, 'Mã giao dịch'),
-                              const Divider(
-                                  height: 12, color: AppColors.dividerLight),
-                              _buildCopyableRow(
-                                  'Mã Napas', _napasTraceNo, 'Mã Napas Trace'),
-                              const Divider(
-                                  height: 12, color: AppColors.dividerLight),
-
-                              // Người nhận + SĐT gộp gọn trong 1 hàng
-                              _buildRecipientRow(
-                                widget.recipient.toUpperCase(),
-                                widget.phoneNumber,
-                              ),
-                              const Divider(
-                                  height: 12, color: AppColors.dividerLight),
-
-                              ValueListenableBuilder<String>(
-                                valueListenable: _sourceAccountNotifier,
-                                builder: (context, sourceAcc, _) =>
-                                    _buildReceiptRow(
-                                  'Nguồn tiền',
-                                  '${sourceAcc.isNotEmpty ? sourceAcc : 'Tài khoản chính'} • Ví Sen Hồng',
+                            // Secondary details & QR Receipt (scroll down for full banking tools)
+                            RepaintBoundary(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xCC0D161F),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.10),
+                                    width: 0.8,
+                                  ),
                                 ),
-                              ),
-                              const Divider(
-                                  height: 12, color: AppColors.dividerLight),
-
-                              _buildReceiptRow(
-                                'Phí dịch vụ',
-                                '0 đ (Miễn phí)',
-                                valueColor: AppColors.successTextLight,
-                              ),
-                              const Divider(
-                                  height: 12, color: AppColors.dividerLight),
-
-                              _buildReceiptRow(
-                                'Lời nhắn',
-                                widget.note.isEmpty
-                                    ? 'Chuyển tiền'
-                                    : widget.note,
-                              ),
-                              const Divider(
-                                  height: 12, color: AppColors.dividerLight),
-
-                              // Số dư sau GD
-                              ListenableBuilder(
-                                listenable: Listenable.merge([
-                                  _isBalanceVisibleNotifier,
-                                  _postTransferBalanceNotifier,
-                                ]),
-                                builder: (context, _) {
-                                  final isVisible =
-                                      _isBalanceVisibleNotifier.value;
-                                  final postBal =
-                                      _postTransferBalanceNotifier.value;
-                                  return Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
                                     children: [
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text('Số dư sau GD',
-                                              style: AppTypography.bodySmall(
-                                                  color: AppColors
-                                                      .textSecondaryLight)),
-                                          const SizedBox(width: 6),
-                                          GestureDetector(
-                                            onTap: () {
-                                              HapticFeedback.selectionClick();
-                                              _isBalanceVisibleNotifier.value =
-                                                  !isVisible;
-                                            },
-                                            child: Icon(
-                                              isVisible
-                                                  ? LucideIcons.eye
-                                                  : LucideIcons.eyeOff,
-                                              size: 15,
-                                              color:
-                                                  AppColors.textSecondaryLight,
+                                      ValueListenableBuilder<String>(
+                                        valueListenable: _sourceAccountNotifier,
+                                        builder: (context, sourceAcc, _) =>
+                                            _buildDarkReceiptRow(
+                                          'Nguồn tiền',
+                                          '${sourceAcc.isNotEmpty ? sourceAcc : 'Tài khoản chính'} • Ví Sen Hồng',
+                                        ),
+                                      ),
+                                      _darkDivider(),
+                                      _buildDarkCopyableRow(
+                                        'Mã Napas',
+                                        _napasTraceNo,
+                                        'Mã Napas Trace',
+                                      ),
+                                      _darkDivider(),
+                                      ListenableBuilder(
+                                        listenable: Listenable.merge([
+                                          _isBalanceVisibleNotifier,
+                                          _postTransferBalanceNotifier,
+                                        ]),
+                                        builder: (context, _) {
+                                          final isVisible =
+                                              _isBalanceVisibleNotifier.value;
+                                          final postBal =
+                                              _postTransferBalanceNotifier
+                                                  .value;
+                                          return Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    'Số dư sau GD',
+                                                    style: TextStyle(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.68),
+                                                      fontSize: 13,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  GestureDetector(
+                                                    onTap: () {
+                                                      HapticFeedback
+                                                          .selectionClick();
+                                                      _isBalanceVisibleNotifier
+                                                          .value = !isVisible;
+                                                    },
+                                                    child: Icon(
+                                                      isVisible
+                                                          ? LucideIcons.eye
+                                                          : LucideIcons.eyeOff,
+                                                      size: 16,
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.78),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Flexible(
+                                                child: Text(
+                                                  isVisible
+                                                      ? (postBal != null
+                                                          ? CurrencyFormatter
+                                                              .formatVND(
+                                                                  postBal)
+                                                          : 'Đang cập nhật...')
+                                                      : '******** đ',
+                                                  textAlign: TextAlign.right,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontFeatures: [
+                                                      FontFeature
+                                                          .tabularFigures(),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(height: 12),
+                                      RepaintBoundary(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.06),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.10),
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          isVisible
-                                              ? (postBal != null
-                                                  ? CurrencyFormatter.formatVND(
-                                                      postBal)
-                                                  : 'Đang cập nhật...')
-                                              : '******** đ',
-                                          textAlign: TextAlign.right,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppTypography.titleSmall(
-                                                  color:
-                                                      AppColors.textPrimaryLight)
-                                              .copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.all(3),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: QrImageView(
+                                                  data:
+                                                      'https://verify.senbank.vn/receipt/$_txId?amount=${widget.amount.toInt()}',
+                                                  version: QrVersions.auto,
+                                                  size: 44,
+                                                  eyeStyle: const QrEyeStyle(
+                                                    eyeShape:
+                                                        QrEyeShape.square,
+                                                    color: AppColors
+                                                        .textPrimaryLight,
+                                                  ),
+                                                  dataModuleStyle:
+                                                      const QrDataModuleStyle(
+                                                    dataModuleShape:
+                                                        QrDataModuleShape
+                                                            .square,
+                                                    color: AppColors
+                                                        .textPrimaryLight,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    const Text(
+                                                      'Tra cứu biên lai điện tử',
+                                                      style: TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 12.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      'Quét QR xem chứng từ gốc (NĐ 52/2024/NĐ-CP)',
+                                                      maxLines: 2,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                                alpha: 0.68),
+                                                        fontSize: 11,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             ],
                                           ),
                                         ),
                                       ),
-                                    ],
-                                  );
-                                },
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // Khối QR tra cứu biên lai thu gọn
-                              RepaintBoundary(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surfaceLight,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border:
-                                        Border.all(color: AppColors.borderLight),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      QrImageView(
-                                        data:
-                                            'https://verify.senbank.vn/receipt/$_txId?amount=${widget.amount.toInt()}',
-                                        version: QrVersions.auto,
-                                        size: 48,
-                                        eyeStyle: const QrEyeStyle(
-                                            eyeShape: QrEyeShape.square,
-                                            color: AppColors.textPrimaryLight),
-                                        dataModuleStyle:
-                                            const QrDataModuleStyle(
-                                                dataModuleShape:
-                                                    QrDataModuleShape.square,
-                                                color:
-                                                    AppColors.textPrimaryLight),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Tra cứu biên lai điện tử',
-                                              style: AppTypography.bodySmall(
-                                                      color: AppColors
-                                                          .textPrimaryLight)
-                                                  .copyWith(
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w700),
+                                      const SizedBox(height: 12),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: ValueListenableBuilder<bool>(
+                                              valueListenable:
+                                                  _isRecurringScheduledNotifier,
+                                              builder: (context, scheduled, _) =>
+                                                  _buildCompactQuickAction(
+                                                icon: LucideIcons.calendarPlus,
+                                                label: scheduled
+                                                    ? 'Đã đặt'
+                                                    : 'Định kỳ',
+                                                iconColor: _limeAccent,
+                                                onTap: () {
+                                                  HapticFeedback
+                                                      .selectionClick();
+                                                  _showScheduleModal();
+                                                },
+                                              ),
                                             ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'Quét QR xem chứng từ gốc (NĐ 52/2024/NĐ-CP)',
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: AppTypography.bodySmall(
-                                                      color: AppColors
-                                                          .textSecondaryLight)
-                                                  .copyWith(fontSize: 10.5),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: _buildCompactQuickAction(
+                                              icon: LucideIcons.download,
+                                              label: 'Tải PDF',
+                                              iconColor: _limeAccent,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text(
+                                                      'Đang tải biên lai điện tử định dạng PDF (kèm chữ ký số SHA-256)...',
+                                                    ),
+                                                  ),
+                                                );
+                                              },
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: _buildCompactQuickAction(
+                                              icon: LucideIcons.share2,
+                                              label: 'Chia sẻ',
+                                              iconColor: _limeAccent,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text(
+                                                      'Đang tạo ảnh biên lai bảo mật để chia sẻ...',
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: _buildCompactQuickAction(
+                                              icon: LucideIcons.clock,
+                                              label: 'Lịch sử',
+                                              iconColor: _limeAccent,
+                                              onTap: () =>
+                                                  context.push('/history'),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
 
-                    const SizedBox(height: 12),
-
-                    // 4 Thao tác nhanh gom gọn 1 hàng ngang
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: _isBeneficiarySavedNotifier,
-                            builder: (context, isBeneficiarySaved, _) =>
-                                _buildCompactQuickAction(
-                              icon: isBeneficiarySaved
-                                  ? LucideIcons.userCheck
-                                  : LucideIcons.userPlus,
-                              label:
-                                  isBeneficiarySaved ? 'Đã lưu' : 'Lưu danh bạ',
-                              iconColor: isBeneficiarySaved
-                                  ? AppColors.successTextLight
-                                  : tokens.brandPrimaryText,
-                              bgColor: isBeneficiarySaved
-                                  ? AppColors.successBg
-                                  : Colors.white.withValues(alpha: 0.90),
-                              borderColor: isBeneficiarySaved
-                                  ? AppColors.successBorder
-                                  : AppColors.borderSubtle,
-                              onTap: () async {
-                                if (isBeneficiarySaved) {
-                                  context.push('/beneficiaries');
-                                  return;
-                                }
-                                if (!BackendCapabilities.beneficiaries) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      backgroundColor: AppColors.error,
-                                      content: Text(
-                                          'Danh bạ thụ hưởng chưa khả dụng trên hệ thống'),
+                    // Bottom Toggle ("Lưu mẫu chuyển tiền") + Full-width Pill CTA
+                    DecoratedBox(
+                      decoration: const BoxDecoration(
+                        color: _darkBgBottom,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          18,
+                          8,
+                          18,
+                          14 + MediaQuery.paddingOf(context).bottom,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Lưu mẫu chuyển tiền',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                  );
-                                  return;
-                                }
-                                final messenger = ScaffoldMessenger.of(context);
-                                try {
-                                  await BeneficiaryRemoteDataSource().add({
-                                    'beneficiaryWalletId':
-                                        widget.phoneNumber ?? '',
-                                    'nickname': widget.recipient,
-                                    'bankCode': 'SENHONG',
-                                    'accountNumber': widget.phoneNumber ?? '',
-                                  });
-                                  if (!mounted) return;
-                                  _isBeneficiarySavedNotifier.value = true;
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      backgroundColor: AppColors.emeraldGreen,
-                                      content: Text(
-                                          'Đã lưu "${widget.recipient}" vào danh bạ tin cậy!'),
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
-                                } catch (error) {
-                                  if (!mounted) return;
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      backgroundColor: AppColors.error,
-                                      content: Text(
-                                          'Không lưu được danh bạ: ${extractErrorMessage(error)}'),
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              },
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: _isBeneficiarySavedNotifier,
+                                  builder: (context, isSaved, _) =>
+                                      CupertinoSwitch(
+                                    value: isSaved,
+                                    activeTrackColor: _limeAccent,
+                                    inactiveTrackColor: Colors.white24,
+                                    thumbColor: Colors.white,
+                                    onChanged: _toggleSaveTemplate,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: _isRecurringScheduledNotifier,
-                            builder: (context, isRecurringScheduled, _) =>
-                                _buildCompactQuickAction(
-                              icon: LucideIcons.calendarPlus,
-                              label:
-                                  isRecurringScheduled ? 'Đã đặt' : 'Định kỳ',
-                              iconColor: tokens.brandPrimaryText,
-                              bgColor: isRecurringScheduled
-                                  ? tokens.buttonSecondaryBg
-                                  : Colors.white.withValues(alpha: 0.90),
-                              borderColor: isRecurringScheduled
-                                  ? tokens.buttonOutlinedBorder
-                                      .withValues(alpha: 0.45)
-                                  : AppColors.borderSubtle,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                _showScheduleModal();
-                              },
+                            const SizedBox(height: 12),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(28),
+                                gradient: const LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  colors: [_limeAccent, _limeLight],
+                                ),
+                              ),
+                              child: Material(
+                                type: MaterialType.transparency,
+                                borderRadius: BorderRadius.circular(28),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(28),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    context.pushReplacement('/transfer');
+                                  },
+                                  child: const SizedBox(
+                                    width: double.infinity,
+                                    height: 52,
+                                    child: Center(
+                                      child: Text(
+                                        'Thực hiện giao dịch mới',
+                                        style: TextStyle(
+                                          color: _limeTextDark,
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildCompactQuickAction(
-                            icon: LucideIcons.download,
-                            label: 'Tải PDF',
-                            iconColor: tokens.brandPrimaryText,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text(
-                                        'Đang tải biên lai điện tử định dạng PDF (kèm chữ ký số SHA-256)...')),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildCompactQuickAction(
-                            icon: LucideIcons.share2,
-                            label: 'Chia sẻ',
-                            iconColor: tokens.brandPrimaryText,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text(
-                                        'Đang tạo ảnh biên lai bảo mật để chia sẻ...')),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // Tiện ích tiếp theo (cuộn xuống dưới nếu cần)
-                    RepaintBoundary(
-                      child: GlassCard(
-                        quality: GlassQuality.standard,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 6),
-                          child: Column(
-                            children: [
-                              RouterTile(
-                                icon: LucideIcons.users,
-                                label: 'Quản lý danh bạ người thụ hưởng',
-                                onTap: () => context.push('/beneficiaries'),
-                              ),
-                              const Divider(
-                                  height: 1,
-                                  indent: 40,
-                                  color: AppColors.cardBorderLight),
-                              RouterTile(
-                                icon: LucideIcons.clock,
-                                label: 'Xem chi tiết giao dịch trong Lịch sử',
-                                onTap: () => context.push('/history'),
-                              ),
-                              const Divider(
-                                  height: 1,
-                                  indent: 40,
-                                  color: AppColors.cardBorderLight),
-                              RouterTile(
-                                icon: LucideIcons.arrowLeftRight,
-                                label: 'Tạo yêu cầu chia tiền nhóm cho khoản này',
-                                onTap: () => context.push('/transfer/request'),
-                              ),
-                              const Divider(
-                                  height: 1,
-                                  indent: 40,
-                                  color: AppColors.cardBorderLight),
-                              RouterTile(
-                                icon: LucideIcons.qrCode,
-                                label: 'Mở mã QR cá nhân nhận tiền chuyển lại',
-                                onTap: () => context.push('/my-qr'),
-                              ),
-                              const Divider(
-                                  height: 1,
-                                  indent: 40,
-                                  color: AppColors.cardBorderLight),
-                              RouterTile(
-                                icon: LucideIcons.scanLine,
-                                label: 'Quét mã VietQR thanh toán khác',
-                                onTap: () => context.push('/scan-qr'),
-                              ),
-                            ],
-                          ),
+                          ],
                         ),
                       ),
                     ),
                   ],
-                ),
-              ),
-            ),
-
-            // Neo CTA chính cố định ở đáy (người dùng thấy ngay không cần cuộn)
-            StickyBottomDock(
-              backgroundColor: const Color(0xFFFFFDF9),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SenSecondaryButton(
-                      height: 48,
-                      borderRadius: 15,
-                      icon: LucideIcons.repeat,
-                      label: 'Chuyển mới',
-                      onPressed: () {
-                        context.pushReplacement('/transfer');
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 1,
-                    child: SenPrimaryButton(
-                      height: 48,
-                      icon: LucideIcons.home,
-                      label: 'Về trang chủ',
-                      onPressed: () {
-                        context.go('/');
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCompactQuickAction({
-    required IconData icon,
-    required String label,
-    required Color iconColor,
-    required VoidCallback onTap,
-    Color? bgColor,
-    Color? borderColor,
-  }) {
-    return Material(
-      color: bgColor ?? Colors.white.withValues(alpha: 0.90),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: borderColor ?? AppColors.borderSubtle,
-          width: 0.8,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 17, color: iconColor),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimaryLight,
                 ),
               ),
             ],
@@ -1029,8 +1106,13 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
     );
   }
 
-  Widget _buildRecipientRow(String name, String? phone) {
-    final hasPhone = phone != null && phone.isNotEmpty;
+  Widget _darkDivider() => Divider(
+        height: 18,
+        thickness: 0.7,
+        color: Colors.white.withValues(alpha: 0.08),
+      );
+
+  Widget _buildReceivingBankRow() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1038,10 +1120,13 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
         Expanded(
           flex: 5,
           child: Text(
-            'Người nhận',
+            'Ngân hàng nhận',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTypography.bodySmall(color: AppColors.textSecondaryLight),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.68),
+              fontSize: 13.5,
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -1049,32 +1134,46 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
           flex: 7,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
             children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      LucideIcons.landmark,
+                      size: 12,
+                      color: _limeTextDark,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'SHB',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
               Text(
-                name,
+                'Ngân hàng Số Sen Hồng',
                 textAlign: TextAlign.right,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTypography.titleSmall(
-                  color: AppColors.textPrimaryLight,
-                ).copyWith(fontWeight: FontWeight.w700, fontSize: 13),
-              ),
-              if (hasPhone) ...[
-                const SizedBox(height: 1),
-                Text(
-                  '$phone • Ví Sen Hồng',
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodySmall(
-                    color: AppColors.textSecondaryLight,
-                  ).copyWith(
-                    fontSize: 11.5,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
                 ),
-              ],
+              ),
             ],
           ),
         ),
@@ -1082,7 +1181,46 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
     );
   }
 
-  Widget _buildCopyableRow(String label, String value, String toastLabel) {
+  Widget _buildDarkReceiptRow(String label, String value,
+      {bool isBold = false}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          flex: 5,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.68),
+              fontSize: 13.5,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 7,
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 13.5,
+              fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDarkCopyableRow(
+      String label, String value, String toastLabel) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -1092,7 +1230,10 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTypography.bodySmall(color: AppColors.textSecondaryLight),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.68),
+              fontSize: 13.5,
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -1111,20 +1252,19 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
                     textAlign: TextAlign.right,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: AppTypography.titleMedium(
-                            color: AppColors.textPrimaryLight)
-                        .copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Icon(
+                Icon(
                   LucideIcons.copy,
                   size: 14,
-                  color: AppColors.textSecondaryLight,
+                  color: Colors.white.withValues(alpha: 0.70),
                 ),
               ],
             ),
@@ -1134,38 +1274,89 @@ class _TransferResultScreenState extends State<TransferResultScreen> {
     );
   }
 
-  Widget _buildReceiptRow(String label, String value,
-      {bool isHighlight = false, Color? valueColor}) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          flex: 5,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.bodySmall(color: AppColors.textSecondaryLight),
+  Widget _buildCompactQuickAction({
+    required IconData icon,
+    required String label,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.06),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: Colors.white.withValues(alpha: 0.10),
+          width: 0.8,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: iconColor),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          flex: 7,
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.titleMedium(
-                    color: valueColor ?? AppColors.textPrimaryLight)
-                .copyWith(
-              fontWeight: isHighlight ? FontWeight.bold : FontWeight.w500,
-              fontSize: 13,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
+}
+
+class _ResultMandalaBackdropPainter extends CustomPainter {
+  final Color accentColor;
+
+  const _ResultMandalaBackdropPainter({required this.accentColor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * 0.5, size.height * 0.22);
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.9
+      ..color = accentColor.withValues(alpha: 0.08);
+
+    const radii = [74.0, 118.0, 168.0, 224.0];
+    for (final r in radii) {
+      canvas.drawCircle(center, r, ringPaint);
+    }
+
+    final spokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7
+      ..color = Colors.white.withValues(alpha: 0.045);
+
+    const petalCount = 16;
+    for (var i = 0; i < petalCount; i++) {
+      final angle = (2 * math.pi / petalCount) * i;
+      final p1 = Offset(
+        center.dx + math.cos(angle) * 52,
+        center.dy + math.sin(angle) * 52,
+      );
+      final p2 = Offset(
+        center.dx + math.cos(angle) * 224,
+        center.dy + math.sin(angle) * 224,
+      );
+      canvas.drawLine(p1, p2, spokePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ResultMandalaBackdropPainter oldDelegate) =>
+      oldDelegate.accentColor != accentColor;
 }

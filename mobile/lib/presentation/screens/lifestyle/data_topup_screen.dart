@@ -466,8 +466,17 @@ class _DataTopupScreenState extends State<DataTopupScreen> {
                     TextField(
                       controller: _phoneCtrl,
                       keyboardType: TextInputType.phone,
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                       decoration: InputDecoration(
                         hintText: 'Nhập số điện thoại',
+                        hintStyle: const TextStyle(
+                          color: Color(0xFF94A3B8),
+                          fontSize: 14,
+                        ),
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
                         prefixIcon: Icon(CupertinoIcons.phone_fill,

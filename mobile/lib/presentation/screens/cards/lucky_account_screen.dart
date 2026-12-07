@@ -210,9 +210,14 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
           // Ô tìm kiếm đuôi số mong muốn
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
+              child: TextField(
               controller: _searchCtrl,
               keyboardType: TextInputType.number,
+              style: const TextStyle(
+                color: Color(0xFF0F172A),
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+              ),
               onChanged: (val) => setState(() => _searchQuery = val.trim()),
               decoration: InputDecoration(
                 hintText: 'Nhập dãy số mong muốn (vd: 888, 6868)...',

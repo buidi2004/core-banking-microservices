@@ -920,6 +920,8 @@ class _SmartSearchModalSheetState extends State<SmartSearchModalSheet> {
                           fontWeight: FontWeight.w400,
                         ),
                         isDense: true,
+                        filled: false,
+                        fillColor: Colors.transparent,
                         contentPadding: const EdgeInsets.symmetric(vertical: 8),
                         border: const UnderlineInputBorder(
                           borderSide:

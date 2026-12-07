@@ -533,21 +533,13 @@ class AppTheme {
         thickness: 0.8,
       ),
       inputDecorationTheme: InputDecorationTheme(
-        filled: true,
+        filled: false,
         fillColor: inputFill,
         hintStyle: font(color: Colors.white54, fontSize: 14),
         labelStyle: font(color: Colors.white70, fontSize: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: tokens.accentGlow, width: 1.5),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(

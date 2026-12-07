@@ -16,8 +16,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import '../../widgets/avatar_picker_sheet.dart';
 import '../../widgets/user_avatar_widget.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
-import '../../widgets/glass_back_button.dart';
+import 'package:sen_hong_bank/presentation/widgets/profile_layout_kit.dart';
 import '../../widgets/sen_skeleton.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -55,6 +54,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   String _createdAt = '';
   final String _branch = 'Hội sở chính - TP. Hồ Chí Minh';
   String _kycStatus = 'Hội Viên Sen V-Gold • eKYC Cấp 2';
+  int _loyaltyPoints = 0;
+
+  String get _membershipTierLabel {
+    final upper = _kycStatus.toUpperCase();
+    if (upper.contains('APPROVED') ||
+        upper.contains('VERIFIED') ||
+        upper.contains('CẤP 2') ||
+        upper.contains('CẤP 3')) {
+      return 'V-Gold';
+    }
+    return 'Basic';
+  }
 
   static const List<String> _localStorageKeys = [
     AppConstants.keyPhoneNumber,
@@ -239,6 +250,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       _avatarUrl = avUrl;
     } else if (_avatarUrl != null && _avatarUrl!.isEmpty) {
       _avatarUrl = null;
+    }
+
+    final pts = profile['loyaltyPoints'] ?? profile['points'];
+    if (pts is num) {
+      _loyaltyPoints = pts.toInt();
+    } else if (pts is String) {
+      _loyaltyPoints = int.tryParse(pts) ?? _loyaltyPoints;
     }
   }
 
@@ -699,24 +717,30 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        leading: const GlassBackButton(),
-        title: const Text('Hồ Sơ Cá Nhân'),
-        backgroundColor: Colors.transparent,
-        flexibleSpace: const AppBarSeamFade(),
+      appBar: ProfileScaffoldAppBar(
+        title: 'Hồ sơ người dùng',
         actions: [
           if (_isEditing)
             TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
               onPressed: () {
                 HapticFeedback.lightImpact();
                 setState(() => _isEditing = false);
                 _loadProfile(forceRefresh: true);
               },
-              child: const Text('Hủy',
+              child: Text('Hủy',
                   style: TextStyle(
-                      color: AppColors.textSecondaryLight, fontSize: 14)),
+                      color: SenThemeTokens.of(context).pageTextSecondary,
+                      fontSize: 13.5)),
             ),
           TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
             onPressed: () {
               if (_isEditing) {
                 _saveProfile();
@@ -736,8 +760,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     _isEditing ? 'Lưu' : 'Chỉnh sửa',
                     style: TextStyle(
                         color: SenThemeTokens.of(context).brandPrimaryText,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5),
                   ),
           ),
         ],
@@ -810,14 +834,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Widget _buildProfileSectionAt(BuildContext context, int index) {
     return switch (index) {
       0 => Padding(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.only(bottom: 14),
           child: RepaintBoundary(child: _buildAppleIdHeader(context)),
         ),
       1 => Padding(
           padding: const EdgeInsets.only(bottom: 18),
-          child: _buildMetadataCard(),
+          child: _buildIdentityNavigationCard(context),
         ),
       2 => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            children: [
+              _buildSectionHeader('THÔNG TIN TÀI KHOẢN & CHI NHÁNH'),
+              _buildMetadataCard(),
+            ],
+          ),
+        ),
+      3 => Padding(
           padding: const EdgeInsets.only(bottom: 18),
           child: Column(
             children: [
@@ -826,21 +859,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ],
           ),
         ),
-      3 => Padding(
+      4 => Padding(
           padding: const EdgeInsets.only(bottom: 18),
           child: Column(
             children: [
               _buildSectionHeader('HÓA ĐƠN VAT & DOANH NGHIỆP'),
               _buildVatInvoicingCard(),
-            ],
-          ),
-        ),
-      4 => Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child: Column(
-            children: [
-              _buildSectionHeader('ĐỊNH DANH & HẠN MỨC GIAO DỊCH'),
-              _buildIdentityNavigationCard(context),
             ],
           ),
         ),
@@ -881,41 +905,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     required Widget child,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
   }) {
-    return RepaintBoundary(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: const Color(0xDCFBFBFF),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Colors.black.withValues(alpha: 0.06),
-            width: 0.6,
-          ),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: padding,
-            child: child,
-          ),
-        ),
-      ),
-    );
+    return ProfileSurfaceCard(padding: padding, child: child);
   }
 
   Widget _buildSectionHeader(String title) {
+    final tokens = SenThemeTokens.of(context);
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.only(left: 4, bottom: 6),
         child: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.8,
-            color: AppColors.textSecondaryLight,
+            color: tokens.pageTextSecondary,
           ),
         ),
       ),
@@ -923,108 +928,191 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildAppleIdHeader(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final displayName = _nameCtrl.text.trim().isNotEmpty
         ? _nameCtrl.text.trim().toUpperCase()
         : 'CHỦ TÀI KHOẢN SEN HỒNG';
     final phone = _phoneCtrl.text.isNotEmpty ? _phoneCtrl.text : 'Chưa có số';
+    final userIdDisplay = phone != 'Chưa có số'
+        ? phone
+        : (_cid.isNotEmpty ? _cid : 'Chưa cập nhật');
 
-    return Center(
-      child: Column(
-        children: [
-              UserAvatarWidget(
-                radius: 46,
+    return ProfileHeroOverlapCard(
+      badgeSize: 92,
+      topBadge: SizedBox(
+        width: 96,
+        height: 92,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tokens.isDark ? tokens.cardElevatedSurface : Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black
+                        .withValues(alpha: tokens.isDark ? 0.25 : 0.08),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: UserAvatarWidget(
+                radius: 44,
                 avatarUrl: (_avatarUrl != null && _avatarUrl!.isNotEmpty)
                     ? _avatarUrl
                     : null,
                 localFile: _localAvatarFile,
                 isLoading: _isUploadingAvatar,
-                borderColor: SenThemeTokens.of(context).brandPrimary,
-                showCameraBadge: true,
-                onCameraTap: _showAvatarActionSheet,
+                showBorder: false,
+                showCameraBadge: false,
                 onTap: _showAvatarActionSheet,
               ),
-          const SizedBox(height: 12),
+            ),
+            Positioned(
+              right: 2,
+              bottom: 0,
+              child: GestureDetector(
+                onTap: _showAvatarActionSheet,
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: tokens.isDark
+                        ? tokens.cardElevatedSurface
+                        : Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: tokens.isDark
+                          ? tokens.cardBorder
+                          : Colors.black.withValues(alpha: 0.08),
+                      width: 0.8,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.10),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    LucideIcons.pencil,
+                    size: 14,
+                    color: tokens.pageTextPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: Column(
+        children: [
           Text(
             displayName,
             textAlign: TextAlign.center,
-            style: AppTypography.titleLarge(color: AppColors.textPrimaryLight)
-                .copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+            style: AppTypography.titleLarge(color: tokens.pageTextPrimary)
+                .copyWith(fontWeight: FontWeight.w800, fontSize: 19),
           ),
-          const SizedBox(height: 5),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  _aliasCtrl.text.isNotEmpty
-                      ? 'STK: $phone • Alias: ${_aliasCtrl.text}'
-                      : 'STK: $phone',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondaryLight),
-                ),
-              ),
-              const SizedBox(width: 6),
-              InkWell(
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: phone));
-                  HapticFeedback.lightImpact();
-                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: AppColors.emeraldGreen,
-                      content: Text('Đã sao chép STK: $phone'),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-                child: Icon(LucideIcons.copy,
-                    size: 13,
-                    color: SenThemeTokens.of(context).brandPrimaryText),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           InkWell(
             onTap: () {
-              HapticFeedback.selectionClick();
-              context.push('/profile/kyc-level');
+              Clipboard.setData(ClipboardData(text: userIdDisplay));
+              HapticFeedback.lightImpact();
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  backgroundColor: AppColors.emeraldGreen,
+                  content: Text('Đã sao chép User ID: $userIdDisplay'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
             },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.emeraldGreen.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(16),
-                border:
-                    Border.all(color: AppColors.emeraldGreen.withOpacity(0.35)),
-              ),
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(LucideIcons.badgeCheck,
-                      color: AppColors.emeraldGreen, size: 14),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      _kycStatus,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: AppColors.emeraldGreen,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold),
+                  Text(
+                    'User ID: ',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: tokens.pageTextSecondary,
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(LucideIcons.chevronRight,
-                      color: AppColors.emeraldGreen, size: 12),
+                  Flexible(
+                    child: Text(
+                      userIdDisplay,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.brandPrimaryText,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: LucideIcons.shieldCheck,
+                  iconColor: tokens.isDark
+                      ? const Color(0xFF34D399)
+                      : AppColors.emeraldGreen,
+                  title: 'Đang được bảo vệ',
+                  onTap: () => context.push('/settings/security'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: LucideIcons.crown,
+                  iconColor: tokens.pageTextSecondary,
+                  title: 'Gói hội viên Sen',
+                  subtitle: _membershipTierLabel,
+                  onTap: () => context.push('/profile/kyc-level'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ProfileHighlightActionBox(
+            label: 'ĐIỂM LOYALTY',
+            value: '$_loyaltyPoints',
+            valueIcon: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: AppColors.accentGold.withValues(alpha: 0.18),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.accentGold.withValues(alpha: 0.5),
+                  width: 0.8,
+                ),
+              ),
+              child: const Icon(
+                LucideIcons.crown,
+                size: 13,
+                color: Color(0xFFB45309),
+              ),
+            ),
+            linkText: 'Tích điểm',
+            onLinkTap: () => context.push('/promotions'),
+            ctaLabel: 'Đổi quà',
+            onCtaTap: () => context.push('/promotions'),
           ),
         ],
       ),
@@ -1032,18 +1120,20 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildMetadataCard() {
+    final tokens = SenThemeTokens.of(context);
+    final div = Divider(height: 12, color: tokens.subtleDivider);
     return _buildProfileCardSurface(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Column(
         children: [
           _buildMetaRow('Mã định danh chủ ví (CID)',
               _cid.isNotEmpty ? 'SHB-$_cid' : 'SHB-88996688'),
-          const Divider(height: 12, color: AppColors.dividerLight),
+          div,
           _buildMetaRow('Ngày kích hoạt tài khoản',
               _createdAt.isNotEmpty ? _createdAt : '01/01/2026'),
-          const Divider(height: 12, color: AppColors.dividerLight),
+          div,
           _buildMetaRow('Chi nhánh quản lý', _branch),
-          const Divider(height: 12, color: AppColors.dividerLight),
+          div,
           _buildMetaRow(
               'Trạng thái tài khoản', 'Hoạt động bình thường (Active)',
               isHighlight: true),
@@ -1053,14 +1143,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildMetaRow(String label, String value, {bool isHighlight = false}) {
+    final tokens = SenThemeTokens.of(context);
+    final highlightColor =
+        tokens.isDark ? const Color(0xFF34D399) : AppColors.emeraldGreen;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
           flex: 5,
           child: Text(label,
-              style: const TextStyle(
-                  color: AppColors.textSecondaryLight, fontSize: 12)),
+              style: TextStyle(color: tokens.pageTextSecondary, fontSize: 12)),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -1072,8 +1164,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 Container(
                   width: 7,
                   height: 7,
-                  decoration: const BoxDecoration(
-                      color: AppColors.emeraldGreen, shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                      color: highlightColor, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 5),
               ],
@@ -1083,8 +1175,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   textAlign: TextAlign.end,
                   style: TextStyle(
                     color: isHighlight
-                        ? AppColors.emeraldGreen
-                        : AppColors.textPrimaryLight,
+                        ? highlightColor
+                        : tokens.pageTextPrimary,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -1181,14 +1273,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       Text(
                         'Hóa đơn điện tử VAT',
                         style: AppTypography.bodyMedium(
-                                color: AppColors.textPrimaryLight)
+                                color: SenThemeTokens.of(context).pageTextPrimary)
                             .copyWith(
                                 fontWeight: FontWeight.bold, fontSize: 13.5),
                       ),
-                      const Text(
+                      Text(
                         'Tự động gửi hóa đơn GTGT sau khi thanh toán phí',
                         style: TextStyle(
-                            fontSize: 11, color: AppColors.textSecondaryLight),
+                            fontSize: 11,
+                            color: SenThemeTokens.of(context).pageTextSecondary),
                       ),
                     ],
                   ),
@@ -1206,7 +1299,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ],
             ),
             if (_vatInvoiceEnabled) ...[
-              const Divider(height: 18, color: AppColors.dividerLight),
+              Divider(
+                  height: 18,
+                  color: SenThemeTokens.of(context).subtleDivider),
               _buildField(
                 label: 'Mã số thuế (MST) / CCCD doanh nghiệp',
                 ctrl: _taxCodeCtrl,
@@ -1230,17 +1325,20 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 enabled: _isEditing,
                 hintText: 'Địa chỉ theo giấy phép ĐKKD',
               ),
-              const Divider(height: 16, color: AppColors.dividerLight),
+              Divider(
+                  height: 16,
+                  color: SenThemeTokens.of(context).subtleDivider),
               Row(
                 children: [
                   const Icon(LucideIcons.lock,
                       color: AppColors.emeraldGreen, size: 16),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Bảo vệ file sao kê PDF bằng 6 số cuối CCCD',
                       style: TextStyle(
-                          fontSize: 11.5, color: AppColors.textSecondaryLight),
+                          fontSize: 11.5,
+                          color: SenThemeTokens.of(context).pageTextSecondary),
                     ),
                   ),
                   CupertinoSwitch(
@@ -1262,117 +1360,53 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _buildIdentityNavigationCard(BuildContext context) {
-    final tokens = SenThemeTokens.of(context);
-    final Color defaultBg = tokens.brandPrimary.withValues(alpha: 0.08);
-    final Color defaultColor = tokens.brandPrimaryText;
-
-    final navItems = [
-      {
-        'title': 'Thông tin giấy tờ CCCD',
-        'sub': _cid.isNotEmpty
-            ? 'Mã định danh eKYC: $_cid'
-            : 'Đã xác thực CCCD gắn chip',
-        'icon': LucideIcons.fileText,
-        'iconBg': defaultBg,
-        'iconColor': defaultColor,
-        'route': '/profile/identity-document',
-      },
-      {
-        'title': 'Hạn mức giao dịch (Kyc Level)',
-        'sub': 'Hạn mức hiện tại: 100.000.000đ/ngày',
-        'icon': LucideIcons.barChart2,
-        'iconBg': defaultBg,
-        'iconColor': defaultColor,
-        'route': '/profile/kyc-level',
-      },
-      {
-        'title': 'Xác thực lại danh tính eKYC',
-        'sub': 'Cập nhật lại ảnh chụp CCCD & chân dung',
-        'icon': LucideIcons.scanFace,
-        'iconBg': defaultBg,
-        'iconColor': defaultColor,
-        'route': '/profile/ekyc',
-      },
-      {
-        'title': 'Chữ ký số & Smart OTP',
-        'sub': 'Chứng thư số cá nhân PKI an toàn cao',
-        'icon': LucideIcons.badgeCheck,
-        'iconBg': defaultBg,
-        'iconColor': defaultColor,
-        'route': '/profile/digital-signature',
-      },
-      {
-        'title': 'Xác thực Chip CCCD (NFC)',
-        'sub': 'Đối soát căn cước chuẩn Quyết định 2345/QĐ-NHNN',
-        'icon': LucideIcons.nfc,
-        'iconBg': defaultBg,
-        'iconColor': defaultColor,
-        'route': '/profile/nfc-reader',
-      },
-    ];
-
-    return _buildProfileCardSurface(
-      child: Column(
-        children: navItems.asMap().entries.map((entry) {
-          final idx = entry.key;
-          final item = entry.value;
-          final isLast = idx == navItems.length - 1;
-          return Column(
-            children: [
-              Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                  onTap: () async {
-                    HapticFeedback.selectionClick();
-                    final messenger = ScaffoldMessenger.of(context);
-                    final result = await context.push(item['route'] as String);
-                    if (result is CccdChipData && mounted) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'Đã đối soát thành công chip CCCD (${result.fullName}) — Hạn mức tài khoản đã kích hoạt theo QĐ 2345'),
-                          backgroundColor: AppColors.emeraldGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    }
-                  },
-                  leading: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: item['iconBg'] as Color,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                          color: tokens.brandPrimary.withValues(alpha: 0.14)),
-                    ),
-                    child: Icon(item['icon'] as IconData,
-                        color: item['iconColor'] as Color, size: 18),
-                  ),
-                  title: Text(
-                    item['title'] as String,
-                    style: AppTypography.bodyMedium(
-                            color: AppColors.textPrimaryLight)
-                        .copyWith(fontWeight: FontWeight.w600, fontSize: 13.5),
-                  ),
-                  subtitle: Text(
-                    item['sub'] as String,
-                    style: const TextStyle(
-                        fontSize: 11, color: AppColors.textSecondaryLight),
-                  ),
-                  trailing: const Icon(LucideIcons.chevronRight,
-                      color: AppColors.textMutedLight, size: 16),
+    return ProfileActionMenuCard(
+      items: [
+        ProfileActionMenuItem(
+          icon: LucideIcons.scanFace,
+          title: 'Mức định danh',
+          trailingText: _kycStatus.toUpperCase().contains('VERIFIED')
+              ? 'eKYC VERIFIED'
+              : (_kycStatus.toUpperCase().contains('APPROVED')
+                  ? 'Đã xác thực'
+                  : null),
+          trailingColor: AppColors.successTextLight,
+          onTap: () => context.push('/profile/kyc-level'),
+        ),
+        ProfileActionMenuItem(
+          icon: LucideIcons.filePenLine,
+          title: 'Chữ ký số',
+          onTap: () => context.push('/profile/digital-signature'),
+        ),
+        ProfileActionMenuItem(
+          icon: LucideIcons.idCard,
+          title: 'Giấy tờ tùy thân',
+          onTap: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            final result = await context.push('/profile/identity-document');
+            if (result is CccdChipData && mounted) {
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                      'Đã đối soát thành công chip CCCD (${result.fullName}) — Hạn mức tài khoản đã kích hoạt theo QĐ 2345'),
+                  backgroundColor: AppColors.emeraldGreen,
+                  behavior: SnackBarBehavior.floating,
                 ),
-              ),
-              if (!isLast)
-                const Divider(
-                    height: 1, indent: 62, color: AppColors.dividerLight),
-            ],
-          );
-        }).toList(),
-      ),
+              );
+            }
+          },
+        ),
+        ProfileActionMenuItem(
+          icon: LucideIcons.mail,
+          title: 'Email',
+          onTap: () => context.push('/profile/email-settings'),
+        ),
+        ProfileActionMenuItem(
+          icon: LucideIcons.keyRound,
+          title: 'Đổi mật khẩu',
+          onTap: () => context.push('/settings/change-pin'),
+        ),
+      ],
     );
   }
 
@@ -1397,19 +1431,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           child: Icon(LucideIcons.download,
               color: SenThemeTokens.of(context).brandPrimaryText, size: 18),
         ),
-        title: const Text(
+        title: Text(
           'Quyền bảo vệ dữ liệu (Nghị định 13/2023)',
           style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 13,
-              color: AppColors.textPrimaryLight),
+              color: SenThemeTokens.of(context).pageTextPrimary),
         ),
-        subtitle: const Text(
+        subtitle: Text(
           'Yêu cầu bản sao trích xuất dữ liệu cá nhân có ký số',
-          style: TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
+          style: TextStyle(
+              fontSize: 11,
+              color: SenThemeTokens.of(context).pageTextSecondary),
         ),
-        trailing: const Icon(LucideIcons.chevronRight,
-            color: AppColors.textMutedLight, size: 16),
+        trailing: Icon(LucideIcons.chevronRight,
+            color: SenThemeTokens.of(context).pageTextMuted, size: 16),
       ),
     );
   }
@@ -1425,14 +1461,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     String? helperText,
     TextInputType keyboardType = TextInputType.text,
   }) {
+    final tokens = SenThemeTokens.of(context);
+    final enabledBorderColor =
+        tokens.isDark ? tokens.cardBorder : AppColors.borderLight;
+    final disabledBorderColor =
+        tokens.isDark ? tokens.subtleDivider : AppColors.dividerLight;
+    final fillColor = tokens.isDark
+        ? (enabled ? tokens.cardElevatedSurface : const Color(0xFF140406))
+        : (enabled ? Colors.white : AppColors.surfaceLight);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textSecondaryLight)),
+                color: tokens.pageTextSecondary)),
         const SizedBox(height: 4),
         TextField(
           controller: ctrl,
@@ -1441,40 +1485,35 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           onTap: onTap,
           keyboardType: keyboardType,
           style: TextStyle(
-            color: enabled
-                ? AppColors.textPrimaryLight
-                : AppColors.textSecondaryLight,
+            color: enabled ? tokens.pageTextPrimary : tokens.pageTextSecondary,
             fontWeight: FontWeight.w600,
             fontSize: 13.5,
           ),
           decoration: InputDecoration(
             isDense: true,
             hintText: hintText,
-            hintStyle: const TextStyle(
+            hintStyle: TextStyle(
                 fontSize: 12,
-                color: AppColors.textMutedLight,
+                color: tokens.pageTextMuted,
                 fontWeight: FontWeight.normal),
             helperText: helperText,
-            helperStyle:
-                const TextStyle(fontSize: 10, color: AppColors.textMutedLight),
+            helperStyle: TextStyle(fontSize: 10, color: tokens.pageTextMuted),
             prefixIcon: Icon(icon,
-                color: enabled
-                    ? SenThemeTokens.of(context).brandPrimary
-                    : AppColors.textMutedLight,
+                color: enabled ? tokens.brandPrimary : tokens.pageTextMuted,
                 size: 18),
             filled: true,
-            fillColor: enabled ? Colors.white : AppColors.surfaceLight,
+            fillColor: fillColor,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.borderLight)),
+                borderSide: BorderSide(color: enabledBorderColor)),
             enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.borderLight)),
+                borderSide: BorderSide(color: enabledBorderColor)),
             disabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.dividerLight)),
+                borderSide: BorderSide(color: disabledBorderColor)),
           ),
         ),
       ],

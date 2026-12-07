@@ -154,12 +154,26 @@ void main() {
       }
 
       // Verify title & action
-      expect(find.text('Hồ Sơ Cá Nhân'), findsOneWidget);
+      expect(find.text('Hồ sơ người dùng'), findsOneWidget);
       expect(find.text('Chỉnh sửa'), findsOneWidget);
 
-      // Verify Profile Header Name & STK
+      // Verify Profile Header Name & User ID
       expect(find.text('NGUYỄN VĂN SEN'), findsOneWidget);
-      expect(find.text('STK: 0988776655'), findsOneWidget);
+      expect(find.text('User ID: '), findsOneWidget);
+      expect(find.text('0988776655'), findsWidgets);
+
+      // Verify Hero Status Cards & Loyalty Box
+      expect(find.text('Đang được bảo vệ'), findsOneWidget);
+      expect(find.text('Gói hội viên Sen'), findsOneWidget);
+      expect(find.text('ĐIỂM LOYALTY'), findsOneWidget);
+      expect(find.text('Đổi quà'), findsOneWidget);
+
+      // Verify Action Menu Items
+      expect(find.text('Mức định danh'), findsOneWidget);
+      expect(find.text('Chữ ký số'), findsOneWidget);
+      expect(find.text('Giấy tờ tùy thân'), findsOneWidget);
+      expect(find.text('Email'), findsOneWidget);
+      expect(find.text('Đổi mật khẩu'), findsOneWidget);
 
       // Verify Metadata Card items
       expect(find.text('Mã định danh chủ ví (CID)'), findsOneWidget);
@@ -167,9 +181,9 @@ void main() {
       expect(find.text('Trạng thái tài khoản'), findsOneWidget);
 
       // Verify Section Headers
+      expect(find.text('THÔNG TIN TÀI KHOẢN & CHI NHÁNH'), findsOneWidget);
       expect(find.text('THÔNG TIN LIÊN HỆ & ĐỊNH DANH'), findsOneWidget);
       expect(find.text('HÓA ĐƠN VAT & DOANH NGHIỆP'), findsOneWidget);
-      expect(find.text('ĐỊNH DANH & HẠN MỨC GIAO DỊCH'), findsOneWidget);
       expect(find.text('QUYỀN RIÊNG TƯ & DỮ LIỆU CÁ NHÂN'), findsOneWidget);
 
       // Verify Contact Fields

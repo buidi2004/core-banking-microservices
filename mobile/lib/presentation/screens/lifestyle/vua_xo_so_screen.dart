@@ -472,9 +472,18 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                             controller: _ticketCodeCtrl,
                             keyboardType: TextInputType.number,
                             maxLength: 6,
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
                             decoration: InputDecoration(
                               counterText: '',
                               hintText: 'Nhập 5 hoặc 6 chữ số vé',
+                              hintStyle: const TextStyle(
+                                color: Color(0xFF94A3B8),
+                                fontSize: 13.5,
+                              ),
                               filled: true,
                               fillColor: const Color(0xFFF8FAFC),
                               contentPadding: const EdgeInsets.symmetric(

@@ -24,17 +24,20 @@ class ChatUiCardsList extends StatelessWidget {
   final List<Map<String, dynamic>> cards;
   final SenThemeTokens tokens;
   final ChatTransferCompletedCallback? onTransferSuccess;
+  final bool darkSurface;
 
   const ChatUiCardsList({
     super.key,
     required this.cards,
     required this.tokens,
     this.onTransferSuccess,
+    this.darkSurface = false,
   });
 
   @override
   Widget build(BuildContext context) {
     if (cards.isEmpty) return const SizedBox.shrink();
+    final palette = _ChatCardPalette.resolve(tokens, darkSurface);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: cards.map((card) {
@@ -43,22 +46,22 @@ class ChatUiCardsList extends StatelessWidget {
           case 'spending_pie_chart':
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _SpendingPieCard(card: card, tokens: tokens),
+              child: _SpendingPieCard(card: card, tokens: tokens, palette: palette),
             );
           case 'loan_schedule_card':
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _LoanScheduleCard(card: card, tokens: tokens),
+              child: _LoanScheduleCard(card: card, tokens: tokens, palette: palette),
             );
           case 'goal_projection_card':
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _GoalProjectionCard(card: card, tokens: tokens),
+              child: _GoalProjectionCard(card: card, tokens: tokens, palette: palette),
             );
           case 'comparison_table_card':
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _ComparisonTableCard(card: card, tokens: tokens),
+              child: _ComparisonTableCard(card: card, tokens: tokens, palette: palette),
             );
           case 'transfer_confirm_card':
             return Padding(
@@ -66,13 +69,14 @@ class ChatUiCardsList extends StatelessWidget {
               child: _TransferConfirmCard(
                 card: card,
                 tokens: tokens,
+                palette: palette,
                 onTransferSuccess: onTransferSuccess,
               ),
             );
           case 'transfer_receipt_card':
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _TransferReceiptCard(card: card, tokens: tokens),
+              child: _TransferReceiptCard(card: card, tokens: tokens, palette: palette),
             );
           default:
             return const SizedBox.shrink();
@@ -80,6 +84,83 @@ class ChatUiCardsList extends StatelessWidget {
       }).toList(),
     );
   }
+}
+
+class _ChatCardPalette {
+  final bool isDark;
+  final Color cardBg;
+  final Color border;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color accentText;
+  final Color trackBg;
+  final Color positiveText;
+  final Color negativeText;
+  final Color warningBg;
+  final Color warningBorder;
+  final Color warningText;
+  final Color receiptBg;
+  final Color receiptBorder;
+
+  const _ChatCardPalette({
+    required this.isDark,
+    required this.cardBg,
+    required this.border,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.accentText,
+    required this.trackBg,
+    required this.positiveText,
+    required this.negativeText,
+    required this.warningBg,
+    required this.warningBorder,
+    required this.warningText,
+    required this.receiptBg,
+    required this.receiptBorder,
+  });
+
+  factory _ChatCardPalette.resolve(SenThemeTokens tokens, bool isDark) {
+    if (isDark) {
+      return _ChatCardPalette(
+        isDark: true,
+        cardBg: const Color(0xFF17171C),
+        border: Colors.white.withValues(alpha: 0.10),
+        textPrimary: Colors.white,
+        textSecondary: const Color(0xFFB8B8C2),
+        accentText: const Color(0xFFFCA5A5),
+        trackBg: Colors.white.withValues(alpha: 0.12),
+        positiveText: const Color(0xFF6EE7B7),
+        negativeText: const Color(0xFFFCA5A5),
+        warningBg: const Color(0xFF2B2010),
+        warningBorder: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+        warningText: const Color(0xFFFCD34D),
+        receiptBg: const Color(0xFF0E2920),
+        receiptBorder: const Color(0xFF34D399).withValues(alpha: 0.40),
+      );
+    }
+    return _ChatCardPalette(
+      isDark: false,
+      cardBg: const Color(0xFFFDFDFE),
+      border: Colors.black.withValues(alpha: 0.08),
+      textPrimary: AppColors.textPrimaryLight,
+      textSecondary: AppColors.textSecondaryLight,
+      accentText: tokens.brandPrimaryText,
+      trackBg: Colors.black.withValues(alpha: 0.06),
+      positiveText: AppColors.successTextLight,
+      negativeText: AppColors.errorText,
+      warningBg: const Color(0xFFFEF3C7),
+      warningBorder: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+      warningText: const Color(0xFF92400E),
+      receiptBg: const Color(0xFFECFDF5),
+      receiptBorder: AppColors.emeraldGreen.withValues(alpha: 0.4),
+    );
+  }
+
+  BoxDecoration shellDecoration({Color? borderColor}) => BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor ?? border, width: 0.8),
+      );
 }
 
 Color _parseHexColor(String? raw, Color fallback) {
@@ -95,17 +176,6 @@ Color _parseHexColor(String? raw, Color fallback) {
   return fallback;
 }
 
-BoxDecoration _cardShellDecoration() {
-  return BoxDecoration(
-    color: const Color(0xFFFDFDFE),
-    borderRadius: BorderRadius.circular(14),
-    border: Border.all(
-      color: Colors.black.withValues(alpha: 0.08),
-      width: 0.5,
-    ),
-  );
-}
-
 const TextStyle _tabularNumStyle = TextStyle(
   fontFeatures: [FontFeature.tabularFigures()],
 );
@@ -116,8 +186,13 @@ const TextStyle _tabularNumStyle = TextStyle(
 class _SpendingPieCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final SenThemeTokens tokens;
+  final _ChatCardPalette palette;
 
-  const _SpendingPieCard({required this.card, required this.tokens});
+  const _SpendingPieCard({
+    required this.card,
+    required this.tokens,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -135,21 +210,21 @@ class _SpendingPieCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: _cardShellDecoration(),
+      decoration: palette.shellDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(LucideIcons.pieChart, size: 16, color: tokens.brandPrimaryText),
+              Icon(LucideIcons.pieChart, size: 16, color: palette.accentText),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   card['title']?.toString() ?? 'Cơ cấu chi tiêu',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimaryLight,
+                    color: palette.textPrimary,
                   ),
                 ),
               ),
@@ -157,8 +232,10 @@ class _SpendingPieCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
-                    color: (changePct > 0 ? AppColors.error : AppColors.emeraldGreen)
-                        .withValues(alpha: 0.12),
+                    color: (changePct > 0
+                            ? palette.negativeText
+                            : palette.positiveText)
+                        .withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -166,7 +243,9 @@ class _SpendingPieCard extends StatelessWidget {
                     style: _tabularNumStyle.copyWith(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
-                      color: changePct > 0 ? AppColors.error : AppColors.emeraldGreen,
+                      color: changePct > 0
+                          ? palette.negativeText
+                          : palette.positiveText,
                     ),
                   ),
                 ),
@@ -178,7 +257,7 @@ class _SpendingPieCard extends StatelessWidget {
             style: _tabularNumStyle.copyWith(
               fontSize: 15,
               fontWeight: FontWeight.w800,
-              color: AppColors.textPrimaryLight,
+              color: palette.textPrimary,
             ),
           ),
           if (monthlyBudget > 0) ...[
@@ -186,19 +265,30 @@ class _SpendingPieCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Ngân sách: ${card['fmt_monthly_budget'] ?? ''}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondaryLight,
+                Expanded(
+                  child: Text(
+                    'Ngân sách: ${card['fmt_monthly_budget'] ?? ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: palette.textSecondary,
+                    ),
                   ),
                 ),
-                Text(
-                  '${budgetUsedPct.toStringAsFixed(0)}%',
-                  style: _tabularNumStyle.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: budgetUsedPct >= 80 ? AppColors.error : tokens.brandPrimaryText,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '${budgetUsedPct.toStringAsFixed(0)}%',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _tabularNumStyle.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: budgetUsedPct >= 80
+                          ? palette.negativeText
+                          : palette.accentText,
+                    ),
                   ),
                 ),
               ],
@@ -209,8 +299,10 @@ class _SpendingPieCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: (budgetUsedPct / 100.0).clamp(0.0, 1.0),
                 minHeight: 6,
-                backgroundColor: Colors.black.withValues(alpha: 0.06),
-                color: budgetUsedPct >= 80 ? AppColors.error : tokens.brandPrimary,
+                backgroundColor: palette.trackBg,
+                color: budgetUsedPct >= 80
+                    ? palette.negativeText
+                    : (palette.isDark ? palette.accentText : tokens.brandPrimary),
               ),
             ),
           ],
@@ -219,22 +311,24 @@ class _SpendingPieCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
+                color: palette.warningBg,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                  color: palette.warningBorder,
                   width: 0.5,
                 ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(LucideIcons.triangleAlert, size: 14, color: Color(0xFFB45309)),
+                  Icon(LucideIcons.triangleAlert,
+                      size: 14, color: palette.warningText),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       warnings.join(' '),
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF92400E)),
+                      style:
+                          TextStyle(fontSize: 11, color: palette.warningText),
                     ),
                   ),
                 ],
@@ -250,7 +344,10 @@ class _SpendingPieCard extends StatelessWidget {
                   width: 96,
                   height: 96,
                   child: CustomPaint(
-                    painter: _SpendingPiePainter(categories: categories),
+                    painter: _SpendingPiePainter(
+                      categories: categories,
+                      trackColor: palette.trackBg,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -278,9 +375,9 @@ class _SpendingPieCard extends StatelessWidget {
                                 cat['name']?.toString() ?? '',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppColors.textPrimaryLight,
+                                  color: palette.textPrimary,
                                 ),
                               ),
                             ),
@@ -289,7 +386,7 @@ class _SpendingPieCard extends StatelessWidget {
                               style: _tabularNumStyle.copyWith(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textSecondaryLight,
+                                color: palette.textSecondary,
                               ),
                             ),
                           ],
@@ -309,8 +406,12 @@ class _SpendingPieCard extends StatelessWidget {
 
 class _SpendingPiePainter extends CustomPainter {
   final List<Map<String, dynamic>> categories;
+  final Color trackColor;
 
-  _SpendingPiePainter({required this.categories});
+  _SpendingPiePainter({
+    required this.categories,
+    this.trackColor = const Color(0x14000000),
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -324,7 +425,7 @@ class _SpendingPiePainter extends CustomPainter {
     );
     if (total <= 0) {
       final p = Paint()
-        ..color = Colors.black.withValues(alpha: 0.08)
+        ..color = trackColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 14;
       canvas.drawArc(rect, 0, math.pi * 2, false, p);
@@ -351,7 +452,8 @@ class _SpendingPiePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SpendingPiePainter oldDelegate) =>
-      oldDelegate.categories != categories;
+      oldDelegate.categories != categories ||
+      oldDelegate.trackColor != trackColor;
 }
 
 // ============================================================================
@@ -360,8 +462,13 @@ class _SpendingPiePainter extends CustomPainter {
 class _LoanScheduleCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final SenThemeTokens tokens;
+  final _ChatCardPalette palette;
 
-  const _LoanScheduleCard({required this.card, required this.tokens});
+  const _LoanScheduleCard({
+    required this.card,
+    required this.tokens,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -371,18 +478,22 @@ class _LoanScheduleCard extends StatelessWidget {
         .toList();
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: _cardShellDecoration(),
+      decoration: palette.shellDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(LucideIcons.calendarDays, size: 16, color: tokens.brandPrimaryText),
+              Icon(LucideIcons.calendarDays, size: 16, color: palette.accentText),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   card['title']?.toString() ?? 'Lịch trả nợ tham khảo',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
             ],
@@ -393,7 +504,7 @@ class _LoanScheduleCard extends StatelessWidget {
             style: _tabularNumStyle.copyWith(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: tokens.brandPrimaryText,
+              color: palette.accentText,
             ),
           ),
           if (rows.isNotEmpty) ...[
@@ -403,11 +514,25 @@ class _LoanScheduleCard extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Kỳ ${r['month']}',
-                          style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight)),
-                      Text(
-                        r['payment']?.toString() ?? '',
-                        style: _tabularNumStyle.copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
+                      Expanded(
+                        child: Text('Kỳ ${r['month']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 11, color: palette.textSecondary)),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          r['payment']?.toString() ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _tabularNumStyle.copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -422,25 +547,34 @@ class _LoanScheduleCard extends StatelessWidget {
 class _GoalProjectionCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final SenThemeTokens tokens;
+  final _ChatCardPalette palette;
 
-  const _GoalProjectionCard({required this.card, required this.tokens});
+  const _GoalProjectionCard({
+    required this.card,
+    required this.tokens,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: _cardShellDecoration(),
+      decoration: palette.shellDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(LucideIcons.target, size: 16, color: tokens.brandPrimaryText),
+              Icon(LucideIcons.target, size: 16, color: palette.accentText),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   card['title']?.toString() ?? 'Kế hoạch tích lũy',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
             ],
@@ -451,7 +585,7 @@ class _GoalProjectionCard extends StatelessWidget {
             style: _tabularNumStyle.copyWith(
               fontSize: 14,
               fontWeight: FontWeight.w800,
-              color: tokens.brandPrimaryDark,
+              color: palette.accentText,
             ),
           ),
           const SizedBox(height: 4),
@@ -459,7 +593,7 @@ class _GoalProjectionCard extends StatelessWidget {
             'Mục tiêu ${card['fmt_target_amount'] ?? ''} trong ${card['term_months'] ?? ''} tháng • Lãi dự kiến: ${card['earned_interest'] ?? ''}',
             style: _tabularNumStyle.copyWith(
               fontSize: 11.5,
-              color: AppColors.textSecondaryLight,
+              color: palette.textSecondary,
             ),
           ),
         ],
@@ -471,8 +605,13 @@ class _GoalProjectionCard extends StatelessWidget {
 class _ComparisonTableCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final SenThemeTokens tokens;
+  final _ChatCardPalette palette;
 
-  const _ComparisonTableCard({required this.card, required this.tokens});
+  const _ComparisonTableCard({
+    required this.card,
+    required this.tokens,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -485,18 +624,22 @@ class _ComparisonTableCard extends StatelessWidget {
         .toList();
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: _cardShellDecoration(),
+      decoration: palette.shellDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(LucideIcons.scale, size: 15, color: tokens.brandPrimaryText),
+              Icon(LucideIcons.scale, size: 15, color: palette.accentText),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   card['title']?.toString() ?? 'Bảng so sánh',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
             ],
@@ -508,16 +651,16 @@ class _ComparisonTableCard extends StatelessWidget {
                   .map((c) => Expanded(
                         child: Text(
                           c,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textSecondaryLight,
+                            color: palette.textSecondary,
                           ),
                         ),
                       ))
                   .toList(),
             ),
-          const Divider(height: 10, thickness: 0.5),
+          Divider(height: 10, thickness: 0.5, color: palette.border),
           ...rows.map((r) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
@@ -527,6 +670,7 @@ class _ComparisonTableCard extends StatelessWidget {
                               r[c]?.toString() ?? '',
                               style: _tabularNumStyle.copyWith(
                                 fontSize: 11.5,
+                                color: palette.textPrimary,
                                 fontWeight: c == cols.first ? FontWeight.w600 : FontWeight.w500,
                               ),
                             ),
@@ -546,11 +690,13 @@ class _ComparisonTableCard extends StatelessWidget {
 class _TransferConfirmCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final SenThemeTokens tokens;
+  final _ChatCardPalette palette;
   final ChatTransferCompletedCallback? onTransferSuccess;
 
   const _TransferConfirmCard({
     required this.card,
     required this.tokens,
+    required this.palette,
     this.onTransferSuccess,
   });
 
@@ -562,20 +708,17 @@ class _TransferConfirmCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: tokens.brandPrimary.withValues(alpha: 0.28),
-          width: 0.8,
-        ),
+      decoration: palette.shellDecoration(
+        borderColor: palette.isDark
+            ? palette.border
+            : tokens.brandPrimary.withValues(alpha: 0.28),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(LucideIcons.send, size: 16, color: tokens.brandPrimaryText),
+              Icon(LucideIcons.send, size: 16, color: palette.accentText),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -583,7 +726,7 @@ class _TransferConfirmCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: executed ? AppColors.emeraldGreen : tokens.brandPrimaryDark,
+                    color: executed ? palette.positiveText : palette.accentText,
                   ),
                 ),
               ),
@@ -591,7 +734,7 @@ class _TransferConfirmCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: tokens.brandPrimary.withValues(alpha: 0.1),
+                    color: palette.accentText.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -599,7 +742,7 @@ class _TransferConfirmCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: tokens.brandPrimaryText,
+                      color: palette.accentText,
                     ),
                   ),
                 ),
@@ -611,7 +754,7 @@ class _TransferConfirmCard extends StatelessWidget {
             style: _tabularNumStyle.copyWith(
               fontSize: 19,
               fontWeight: FontWeight.w800,
-              color: AppColors.textPrimaryLight,
+              color: palette.textPrimary,
             ),
           ),
           const SizedBox(height: 6),
@@ -625,22 +768,24 @@ class _TransferConfirmCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
+                color: palette.warningBg,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                  color: palette.warningBorder,
                   width: 0.5,
                 ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(LucideIcons.shieldAlert, size: 15, color: Color(0xFFB45309)),
+                  Icon(LucideIcons.shieldAlert,
+                      size: 15, color: palette.warningText),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       budgetWarning,
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF92400E)),
+                      style:
+                          TextStyle(fontSize: 11, color: palette.warningText),
                     ),
                   ),
                 ],
@@ -677,20 +822,30 @@ class _TransferConfirmCard extends StatelessWidget {
                 executed ? LucideIcons.checkCheck : LucideIcons.fingerprint,
                 size: 17,
               ),
-              label: Text(
-                executed
-                    ? 'Giao dịch đã hoàn tất'
-                    : (requireBio
-                        ? 'Xác thực Khuôn mặt & PIN'
-                        : 'Xác nhận (Vân tay / Khuôn mặt / PIN)'),
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  executed
+                      ? 'Giao dịch đã hoàn tất'
+                      : (requireBio
+                          ? 'Xác thực Khuôn mặt & PIN'
+                          : 'Xác nhận (Vân tay / Khuôn mặt / PIN)'),
+                  maxLines: 1,
+                  style: const TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: executed
-                    ? AppColors.emeraldGreen.withValues(alpha: 0.16)
-                    : tokens.resolvedElevatedBg,
-                foregroundColor:
-                    executed ? AppColors.emeraldGreen : tokens.resolvedElevatedFg,
+                    ? palette.positiveText.withValues(alpha: 0.16)
+                    : (palette.isDark
+                        ? const Color(0xFFDC2626)
+                        : tokens.resolvedElevatedBg),
+                foregroundColor: executed
+                    ? palette.positiveText
+                    : (palette.isDark
+                        ? Colors.white
+                        : tokens.resolvedElevatedFg),
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -713,17 +868,17 @@ class _TransferConfirmCard extends StatelessWidget {
             width: 88,
             child: Text(
               label,
-              style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondaryLight),
+              style: TextStyle(fontSize: 11.5, color: palette.textSecondary),
             ),
           ),
           Expanded(
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimaryLight,
+                color: palette.textPrimary,
               ),
             ),
           ),
@@ -736,35 +891,41 @@ class _TransferConfirmCard extends StatelessWidget {
 class _TransferReceiptCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final SenThemeTokens tokens;
+  final _ChatCardPalette palette;
 
-  const _TransferReceiptCard({required this.card, required this.tokens});
+  const _TransferReceiptCard({
+    required this.card,
+    required this.tokens,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFECFDF5),
+        color: palette.receiptBg,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: AppColors.emeraldGreen.withValues(alpha: 0.4),
+          color: palette.receiptBorder,
           width: 0.8,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(LucideIcons.circleCheck, size: 18, color: AppColors.emeraldGreen),
-              SizedBox(width: 6),
+              Icon(LucideIcons.circleCheck,
+                  size: 18, color: palette.positiveText),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'Chuyển tiền thành công',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.emeraldGreen,
+                    color: palette.positiveText,
                   ),
                 ),
               ),
@@ -776,7 +937,7 @@ class _TransferReceiptCard extends StatelessWidget {
             style: _tabularNumStyle.copyWith(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: AppColors.textPrimaryLight,
+              color: palette.textPrimary,
             ),
           ),
           const SizedBox(height: 6),
@@ -785,10 +946,10 @@ class _TransferReceiptCard extends StatelessWidget {
             'Mã GD: ${card['transaction_id'] ?? ''}\n'
             'Nội dung: ${card['note'] ?? ''}\n'
             'Thời gian: ${card['completed_at'] ?? ''}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               height: 1.4,
-              color: AppColors.textPrimaryLight,
+              color: palette.textPrimary,
             ),
           ),
         ],

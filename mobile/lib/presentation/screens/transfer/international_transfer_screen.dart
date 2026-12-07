@@ -529,7 +529,13 @@ class _InternationalTransferScreenState
                             color: Color(0xFF0F172A),
                           ),
                           decoration: const InputDecoration(
-                              border: InputBorder.none, isDense: true),
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
+                              isDense: true),
                         ),
                       ),
                       Container(
@@ -669,7 +675,12 @@ class _InternationalTransferScreenState
         decoration: InputDecoration(
           labelText: label,
           labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+          filled: false,
+          fillColor: Colors.transparent,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
         ),
         style: const TextStyle(
             color: Color(0xFF0F172A),

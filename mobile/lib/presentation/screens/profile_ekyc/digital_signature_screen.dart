@@ -4,7 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
@@ -17,8 +17,7 @@ import 'package:sen_hong_bank/data/datasources/remote/crypto_remote_datasource.d
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/transaction_remote_datasource.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
-import '../../widgets/glass_back_button.dart';
+import 'package:sen_hong_bank/presentation/widgets/profile_layout_kit.dart';
 
 class DigitalSignatureScreen extends StatefulWidget {
   const DigitalSignatureScreen({super.key});
@@ -385,8 +384,11 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 6,
+                style: const TextStyle(color: AppColors.textPrimaryLight),
                 decoration: InputDecoration(
                   labelText: 'Mã PIN Smart OTP (6 số)',
+                  labelStyle:
+                      const TextStyle(color: AppColors.textSecondaryLight),
                   filled: true,
                   fillColor: AppColors.surfaceLight,
                   border: OutlineInputBorder(
@@ -401,8 +403,11 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 6,
+                style: const TextStyle(color: AppColors.textPrimaryLight),
                 decoration: InputDecoration(
                   labelText: 'Xác nhận mã PIN Smart OTP',
+                  labelStyle:
+                      const TextStyle(color: AppColors.textSecondaryLight),
                   filled: true,
                   fillColor: AppColors.surfaceLight,
                   border: OutlineInputBorder(
@@ -682,8 +687,11 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 6,
+                style: const TextStyle(color: AppColors.textPrimaryLight),
                 decoration: InputDecoration(
                   labelText: 'Mã PIN cũ (6 số)',
+                  labelStyle:
+                      const TextStyle(color: AppColors.textSecondaryLight),
                   filled: true,
                   fillColor: AppColors.surfaceLight,
                   border: OutlineInputBorder(
@@ -698,8 +706,11 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 6,
+                style: const TextStyle(color: AppColors.textPrimaryLight),
                 decoration: InputDecoration(
                   labelText: 'Mã PIN mới (6 số)',
+                  labelStyle:
+                      const TextStyle(color: AppColors.textSecondaryLight),
                   filled: true,
                   fillColor: AppColors.surfaceLight,
                   border: OutlineInputBorder(
@@ -714,8 +725,11 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 6,
+                style: const TextStyle(color: AppColors.textPrimaryLight),
                 decoration: InputDecoration(
                   labelText: 'Xác nhận mã PIN mới',
+                  labelStyle:
+                      const TextStyle(color: AppColors.textSecondaryLight),
                   filled: true,
                   fillColor: AppColors.surfaceLight,
                   border: OutlineInputBorder(
@@ -790,617 +804,559 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
     );
   }
 
+  final GlobalKey _pkiCardKey = GlobalKey();
+  final GlobalKey _deviceCardKey = GlobalKey();
+
+  void _scrollToSection(GlobalKey key) {
+    final targetContext = key.currentContext;
+    if (targetContext == null) return;
+    Scrollable.ensureVisible(
+      targetContext,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      alignment: 0.08,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = SenThemeTokens.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        leading: const GlassBackButton(),
-        title: const Text('Chữ Ký Số & Smart OTP'),
-        backgroundColor: Colors.transparent,
-        flexibleSpace: const AppBarSeamFade(),
+      appBar: const ProfileScaffoldAppBar(
+        title: 'Chữ ký số',
       ),
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            32 + MediaQuery.paddingOf(context).bottom,
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
           ),
-          children: [
-            // Smart OTP Token Card
-            GlassCard(
-              quality: GlassQuality.standard,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: tokens.buttonSecondaryBg,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Icon(
-                                    CupertinoIcons.lock_circle_fill,
-                                    color: tokens.brandPrimaryText,
-                                    size: 20),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text('SMART OTP SEN HỒNG',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.titleMedium(
-                                            color: AppColors.textPrimaryLight)
-                                        .copyWith(fontWeight: FontWeight.bold)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.emeraldGreen.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                                color: AppColors.emeraldGreen.withOpacity(0.3)),
-                          ),
-                          child: Text(
-                              _loadingCrypto
-                                  ? 'ĐANG TẢI...'
-                                  : (_activated
-                                      ? (_smartOtpEnabled
-                                          ? 'HOẠT ĐỘNG'
-                                          : 'TẠM TẮT')
-                                      : 'CHƯA KÍCH HOẠT'),
-                              style: TextStyle(
-                                  color: _activated && _smartOtpEnabled
-                                      ? AppColors.successTextLight
-                                      : AppColors.textSecondaryLight,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Text('Mã xác thực giao dịch ngẫu nhiên (TOTP)',
-                        style: AppTypography.bodySmall(
-                            color: AppColors.textSecondaryLight)),
-                    const SizedBox(height: 6),
-                    ValueListenableBuilder<String>(
-                      valueListenable: _currentOtpCodeNotifier,
-                      builder: (_, otpCode, __) => Text(
-                        otpCode,
-                        style: TextStyle(
-                          color: tokens.brandPrimaryText,
-                          fontSize: 38,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 6,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                6,
+                16,
+                110 + MediaQuery.paddingOf(context).bottom,
+              ),
+              sliver: SliverList.list(
+                children: [
+                  _buildHeroSignatureCard(tokens),
+                  const SizedBox(height: 14),
+                  ProfileActionMenuCard(
+                    items: [
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.signature,
+                        title: _signingSample
+                            ? 'Đang ký số PKI...'
+                            : 'Ký số xác thực chứng từ (Ed25519)',
+                        onTap: _signingSample
+                            ? null
+                            : _signSampleCertificatePayload,
+                      ),
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.smartphone,
+                        title: 'Thiết bị kích hoạt Smart OTP',
+                        trailingText: _activated ? 'Đã gắn kết' : 'Chưa gắn',
+                        onTap: () => _scrollToSection(_deviceCardKey),
+                      ),
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.fileBadge,
+                        title: 'Chi tiết chứng thư số PKI',
+                        onTap: () => _scrollToSection(_pkiCardKey),
+                      ),
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.scanFace,
+                        title: 'Mức định danh & Hạn mức',
+                        onTap: () => context.push('/profile/kyc-level'),
+                      ),
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.idCard,
+                        title: 'Giấy tờ tùy thân (CCCD)',
+                        onTap: () => context.push('/profile/identity'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Thiết bị kích hoạt Smart OTP
+                  Padding(
+                    key: _deviceCardKey,
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'THIẾT BỊ & CẤU HÌNH SMART OTP',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: tokens.pageTextSecondary,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(CupertinoIcons.stopwatch,
-                              color: tokens.brandPrimaryText, size: 16),
-                          const SizedBox(width: 6),
-                          ValueListenableBuilder<int>(
-                            valueListenable: _secondsRemainingNotifier,
-                            builder: (_, secsRemaining, __) => Text(
-                              'Mã tự động đổi sau ${secsRemaining}s',
-                              style: TextStyle(
-                                color: tokens.brandPrimaryText,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
+                  ),
+                  ProfileSurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: tokens.buttonSecondaryBg,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                  LucideIcons.smartphone,
+                                  color: tokens.brandPrimaryText,
+                                  size: 22),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(_deviceName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.titleSmall(
+                                              color: tokens.pageTextPrimary)
+                                          .copyWith(fontWeight: FontWeight.bold)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                      'Hardware Keystore / Secure Enclave bảo mật',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.bodySmall(
+                                              color: tokens.pageTextSecondary)
+                                          .copyWith(fontSize: 11)),
                                 ],
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_activated &&
-                        _smartOtpEnabled &&
-                        !_biometricBindingEnabled) ...[
-                      const SizedBox(height: 6),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(44, 44),
-                          foregroundColor: tokens.brandPrimaryText,
-                        ),
-                        onPressed: _promptPinAndGenerateOtp,
-                        icon: const Icon(CupertinoIcons.lock_open, size: 16),
-                        label: const Text(
-                          'Mở khóa mã OTP bằng PIN',
-                          style: TextStyle(
-                              fontSize: 12.5, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 44,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 6),
-                                foregroundColor: tokens.buttonOutlinedFg,
-                                side: BorderSide(
-                                    color: tokens.buttonOutlinedBorder),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12)),
-                              ),
-                              onPressed: _syncOtp,
-                              icon: Icon(
-                                  CupertinoIcons.arrow_2_circlepath,
-                                  size: 16,
-                                  color: tokens.buttonOutlinedFg),
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                    _activated
-                                        ? 'Đồng bộ OTP'
-                                        : 'Kích hoạt OTP',
-                                    style: TextStyle(
-                                        color: tokens.buttonOutlinedFg,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12)),
-                              ),
+                            TextButton(
+                              onPressed: _handleChangeDevice,
+                              child: Text('Đổi máy',
+                                  style: TextStyle(
+                                      color: tokens.brandPrimaryText,
+                                      fontWeight: FontWeight.bold)),
                             ),
-                          ),
+                          ],
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: SizedBox(
-                            height: 44,
-                            child: ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 6),
-                                  backgroundColor: SenThemeTokens.of(context)
-                                      .resolvedElevatedBg,
-                                  foregroundColor: SenThemeTokens.of(context)
-                                      .resolvedElevatedFg,
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12)),
-                                ),
-                                onPressed: _activated
-                                    ? _showChangePinModal
-                                    : _showActivateModal,
-                                icon: const Icon(CupertinoIcons.lock_rotation,
-                                    size: 16),
-                                label: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                      _activated
-                                          ? 'Đổi PIN OTP'
-                                          : 'Thiết lập PIN',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12)),
-                                ),
-                            ),
-                          ),
+                        Divider(height: 20, color: tokens.subtleDivider),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: _smartOtpEnabled,
+                          activeTrackColor: tokens.brandPrimary,
+                          title: Text('Kích hoạt Smart OTP trên máy này',
+                              style: AppTypography.titleSmall(
+                                  color: tokens.pageTextPrimary)),
+                          subtitle: Text(
+                              'Tự động điền mã xác thực khi thực hiện lệnh chuyển tiền',
+                              style: AppTypography.bodySmall(
+                                      color: tokens.pageTextSecondary)
+                                  .copyWith(fontSize: 11)),
+                          onChanged: (v) =>
+                              _updateCryptoSetting(smartOtpEnabled: v),
+                        ),
+                        Divider(height: 16, color: tokens.subtleDivider),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: _biometricBindingEnabled,
+                          activeTrackColor: tokens.brandPrimary,
+                          title: Text('Liên kết sinh trắc học Face ID / Vân tay',
+                              style: AppTypography.titleSmall(
+                                  color: tokens.pageTextPrimary)),
+                          subtitle: Text(
+                              'Mở khóa Smart OTP bằng nhận diện khuôn mặt không cần nhập PIN',
+                              style: AppTypography.bodySmall(
+                                      color: tokens.pageTextSecondary)
+                                  .copyWith(fontSize: 11)),
+                          onChanged: (v) =>
+                              _updateCryptoSetting(biometricBinding: v),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
+                  ),
+                  const SizedBox(height: 20),
 
-            // Trusted Device Binding Card
-            Text('Thiết bị kích hoạt Smart OTP',
-                style: AppTypography.titleLarge(
-                    color: AppColors.textPrimaryLight)),
-            const SizedBox(height: 10),
-
-            GlassCard(
-              quality: GlassQuality.standard,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Row(
+                  // Hạn mức xác thực QĐ 2345
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'HẠN MỨC XÁC THỰC THEO QĐ 2345/NHNN',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: tokens.pageTextSecondary,
+                      ),
+                    ),
+                  ),
+                  ProfileSurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: tokens.buttonSecondaryBg,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                              CupertinoIcons.device_phone_portrait,
-                              color: tokens.brandPrimaryText,
-                              size: 24),
+                        _buildTierItem(
+                          icon: LucideIcons.lock,
+                          title: 'Giao dịch dưới 10.000.000 đ',
+                          sub: 'Xác thực bằng mã PIN hoặc Smart OTP tự động',
+                          isDone: true,
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
+                        Divider(height: 16, color: tokens.subtleDivider),
+                        _buildTierItem(
+                          icon: LucideIcons.scanFace,
+                          title: 'Giao dịch trên 10.000.000 đ hoặc trên 20tr/ngày',
+                          sub:
+                              'Bắt buộc xác thực Sinh trắc học khuôn mặt trùng khớp dữ liệu CCCD',
+                          isDone: true,
+                        ),
+                        Divider(height: 16, color: tokens.subtleDivider),
+                        _buildTierItem(
+                          icon: LucideIcons.signature,
+                          title: 'Giao dịch trên 500.000.000 đ',
+                          sub:
+                              'Bắt buộc ký số bằng Chứng thư số PKI cá nhân điện tử',
+                          isDone: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Chứng thư số PKI cá nhân
+                  Padding(
+                    key: _pkiCardKey,
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'CHỨNG THƯ SỐ PKI CÁ NHÂN',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: tokens.pageTextSecondary,
+                      ),
+                    ),
+                  ),
+                  ProfileSurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildPkiRow(
+                          'Chủ chứng thư',
+                          '${_signerName.isNotEmpty ? _signerName.toUpperCase() : "CHỦ TÀI KHOẢN"} (${_signerId.isNotEmpty ? _signerId : "eKYC Cấp 2"})',
+                        ),
+                        const SizedBox(height: 10),
+                        _buildPkiRow('Nhà cung cấp CA', _caProvider),
+                        const SizedBox(height: 10),
+                        _buildPkiRow('Tiêu chuẩn mã hóa', _algorithm),
+                        if (_certificateSerial.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          _buildPkiRow('Số seri chứng thư', _certificateSerial),
+                        ],
+                        const SizedBox(height: 10),
+                        _buildPkiRow(
+                            'Thời hạn hiệu lực', '$_validFrom - $_validUntil'),
+                        const SizedBox(height: 10),
+                        _buildPkiRow(
+                          'Trạng thái',
+                          _activated
+                              ? 'Hợp lệ & Sẵn sàng ký duyệt'
+                              : 'Chưa cấp phát chứng thư PKI',
+                          isGreen: _activated,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Nhật ký ký số
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'NHẬT KÝ KÝ SỐ & GIAO DỊCH GẦN ĐÂY',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: tokens.pageTextSecondary,
+                      ),
+                    ),
+                  ),
+                  if (_signingLogs.isEmpty)
+                    ProfileSurfaceCard(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 22, horizontal: 16),
+                      child: Center(
+                        child: Text(
+                          'Chưa có nhật ký ký số giao dịch gần đây',
+                          style: AppTypography.bodyMedium(
+                              color: tokens.pageTextSecondary),
+                        ),
+                      ),
+                    )
+                  else
+                    ..._signingLogs.map((log) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: ProfileSurfaceCard(
+                          padding: const EdgeInsets.all(14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(_deviceName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.titleSmall(
-                                          color: AppColors.textPrimaryLight)
-                                      .copyWith(fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 2),
-                              Text('Hardware Keystore / Secure Enclave bảo mật',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.bodySmall(
-                                          color: AppColors.textSecondaryLight)
-                                      .copyWith(fontSize: 11)),
-                            ],
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _handleChangeDevice,
-                          child: Text('Đổi máy',
-                              style: TextStyle(
-                                  color: tokens.brandPrimaryText,
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 20, color: AppColors.cardBorderLight),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      value: _smartOtpEnabled,
-                      activeTrackColor: SenThemeTokens.of(context).brandPrimary,
-                      title: Text('Kích hoạt Smart OTP trên máy này',
-                          style: AppTypography.titleSmall(
-                              color: AppColors.textPrimaryLight)),
-                      subtitle: Text(
-                          'Tự động điền mã xác thực khi thực hiện lệnh chuyển tiền',
-                          style: AppTypography.bodySmall(
-                                  color: AppColors.textSecondaryLight)
-                              .copyWith(fontSize: 11)),
-                      onChanged: (v) =>
-                          _updateCryptoSetting(smartOtpEnabled: v),
-                    ),
-                    const Divider(height: 16, color: AppColors.cardBorderLight),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      value: _biometricBindingEnabled,
-                      activeTrackColor: SenThemeTokens.of(context).brandPrimary,
-                      title: Text('Liên kết sinh trắc học Face ID / Vân tay',
-                          style: AppTypography.titleSmall(
-                              color: AppColors.textPrimaryLight)),
-                      subtitle: Text(
-                          'Mở khóa Smart OTP bằng nhận diện khuôn mặt không cần nhập PIN',
-                          style: AppTypography.bodySmall(
-                                  color: AppColors.textSecondaryLight)
-                              .copyWith(fontSize: 11)),
-                      onChanged: (v) =>
-                          _updateCryptoSetting(biometricBinding: v),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Authentication Limits (QĐ 2345/NHNN)
-            Text('Hạn mức xác thực theo QĐ 2345/NHNN',
-                style: AppTypography.titleLarge(
-                    color: AppColors.textPrimaryLight)),
-            const SizedBox(height: 6),
-            Text(
-                'Quy định an toàn chuyển tiền và thanh toán trực tuyến của Ngân hàng Nhà nước',
-                style: AppTypography.bodySmall(
-                    color: AppColors.textSecondaryLight)),
-            const SizedBox(height: 12),
-
-            GlassCard(
-              quality: GlassQuality.standard,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    _buildTierItem(
-                      icon: CupertinoIcons.lock_circle_fill,
-                      title: 'Giao dịch dưới 10.000.000 đ',
-                      sub: 'Xác thực bằng mã PIN hoặc Smart OTP tự động',
-                      isDone: true,
-                    ),
-                    const Divider(height: 16, color: AppColors.cardBorderLight),
-                    _buildTierItem(
-                      icon: CupertinoIcons.person_crop_circle_badge_checkmark,
-                      title: 'Giao dịch trên 10.000.000 đ hoặc trên 20tr/ngày',
-                      sub:
-                          'Bắt buộc xác thực Sinh trắc học khuôn mặt trùng khớp dữ liệu CCCD',
-                      isDone: true,
-                    ),
-                    const Divider(height: 16, color: AppColors.cardBorderLight),
-                    _buildTierItem(
-                      icon: CupertinoIcons.signature,
-                      title: 'Giao dịch trên 500.000.000 đ',
-                      sub:
-                          'Bắt buộc ký số bằng Chứng thư số PKI cá nhân điện tử',
-                      isDone: true,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // PKI Certificate
-            Text('Chứng thư số PKI cá nhân',
-                style: AppTypography.titleLarge(
-                    color: AppColors.textPrimaryLight)),
-            const SizedBox(height: 10),
-
-            GlassCard(
-              quality: GlassQuality.standard,
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildPkiRow('Chủ chứng thư',
-                        '${_signerName.isNotEmpty ? _signerName.toUpperCase() : "CHỦ TÀI KHOẢN"} (${_signerId.isNotEmpty ? _signerId : "eKYC Cấp 2"})'),
-                    const SizedBox(height: 10),
-                    _buildPkiRow('Nhà cung cấp CA', _caProvider),
-                    const SizedBox(height: 10),
-                    _buildPkiRow('Tiêu chuẩn mã hóa', _algorithm),
-                    if (_certificateSerial.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      _buildPkiRow('Số seri chứng thư', _certificateSerial),
-                    ],
-                    const SizedBox(height: 10),
-                    _buildPkiRow(
-                        'Thời hạn hiệu lực', '$_validFrom - $_validUntil'),
-                    const SizedBox(height: 10),
-                    _buildPkiRow(
-                      'Trạng thái',
-                      _activated
-                          ? 'Hợp lệ & Sẵn sàng ký duyệt'
-                          : 'Chưa cấp phát chứng thư PKI',
-                      isGreen: _activated,
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 44,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: tokens.buttonOutlinedFg,
-                          side: BorderSide(color: tokens.buttonOutlinedBorder),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: _signingSample
-                            ? null
-                            : _signSampleCertificatePayload,
-                        icon: Icon(CupertinoIcons.signature,
-                            size: 18, color: tokens.buttonOutlinedFg),
-                        label: Text(
-                          _signingSample
-                              ? 'Đang ký số PKI...'
-                              : 'Ký số xác thực chứng từ (Ed25519)',
-                          style: TextStyle(
-                              color: tokens.buttonOutlinedFg,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Signing History Log
-            Text('Nhật ký ký số & giao dịch gần đây',
-                style: AppTypography.titleLarge(
-                    color: AppColors.textPrimaryLight)),
-            const SizedBox(height: 12),
-
-            if (_signingLogs.isEmpty)
-              GlassCard(
-                quality: GlassQuality.standard,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-                  child: Center(
-                    child: Text(
-                      'Chưa có nhật ký ký số giao dịch gần đây',
-                      style: AppTypography.bodyMedium(
-                          color: AppColors.textSecondaryLight),
-                    ),
-                  ),
-                ),
-              )
-            else
-              ..._signingLogs.map((log) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: GlassCard(
-                    quality: GlassQuality.standard,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(log['title'] as String,
-                                    style: AppTypography.titleSmall(
-                                            color: AppColors.textPrimaryLight)
-                                        .copyWith(
-                                            fontSize: 13,
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(log['title'] as String,
+                                        style: AppTypography.titleSmall(
+                                                color: tokens.pageTextPrimary)
+                                            .copyWith(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold)),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: tokens.isDark
+                                          ? const Color(0xFF0E2920)
+                                          : AppColors.successBg,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: tokens.isDark
+                                            ? const Color(0xFF34D399)
+                                                .withValues(alpha: 0.4)
+                                            : AppColors.successBorder,
+                                      ),
+                                    ),
+                                    child: Text('Đã ký số',
+                                        style: TextStyle(
+                                            color: tokens.isDark
+                                                ? const Color(0xFF34D399)
+                                                : AppColors.successTextLight,
+                                            fontSize: 10,
                                             fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color:
-                                      AppColors.emeraldGreen.withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text('Đã ký số',
-                                    style: TextStyle(
-                                        color: AppColors.emeraldGreen,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold)),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(log['target'] as String,
-                              style: AppTypography.bodySmall(
-                                      color: AppColors.textSecondaryLight)
-                                  .copyWith(fontSize: 12)),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 4,
-                                child: Text(log['time'] as String,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: AppColors.textMutedLight,
-                                        fontSize: 11)),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                flex: 6,
-                                child: Text(log['hash'] as String,
-                                    textAlign: TextAlign.right,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: tokens.brandPrimaryText,
-                                        fontSize: 11,
-                                        fontFamily: 'monospace')),
+                              const SizedBox(height: 4),
+                              Text(log['target'] as String,
+                                  style: AppTypography.bodySmall(
+                                          color: tokens.pageTextSecondary)
+                                      .copyWith(fontSize: 12)),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    flex: 4,
+                                    child: Text(log['time'] as String,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            color: tokens.pageTextMuted,
+                                            fontSize: 11)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    flex: 6,
+                                    child: Text(log['hash'] as String,
+                                        textAlign: TextAlign.right,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            color: tokens.brandPrimaryText,
+                                            fontSize: 11,
+                                            fontFamily: 'monospace')),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ],
+                        ),
+                      );
+                    }),
+                  const SizedBox(height: 10),
+                  ProfileActionMenuCard(
+                    items: [
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.smartphone,
+                        title: 'Quản lý danh sách thiết bị đăng nhập',
+                        onTap: () => context.push('/settings/devices'),
                       ),
-                    ),
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.mail,
+                        title: 'Cài đặt email nhận thông báo & chứng từ ký',
+                        onTap: () => context.push('/profile/email-settings'),
+                      ),
+                      ProfileActionMenuItem(
+                        icon: LucideIcons.shieldCheck,
+                        title: 'Cài đặt bảo mật & Xác thực 2 lớp (2FA)',
+                        onTap: () => context.push('/settings/security'),
+                      ),
+                    ],
                   ),
-                );
-              }),
-
-            const SizedBox(height: 16),
-
-            // Router Hub Navigation Card
-            GlassCard(
-              quality: GlassQuality.standard,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Column(
-                  children: [
-                    _buildRouterTile(
-                      icon: CupertinoIcons.gauge,
-                      label: 'Xem hạn mức chuyển tiền theo KYC Level',
-                      onTap: () => context.push('/profile/kyc-level'),
-                    ),
-                    const Divider(
-                        height: 1,
-                        indent: 40,
-                        color: AppColors.cardBorderLight),
-                    _buildRouterTile(
-                      icon: CupertinoIcons.person_crop_circle_badge_checkmark,
-                      label: 'Kiểm tra hồ sơ CCCD gắn chip & C06',
-                      onTap: () => context.push('/profile/identity'),
-                    ),
-                    const Divider(
-                        height: 1,
-                        indent: 40,
-                        color: AppColors.cardBorderLight),
-                    _buildRouterTile(
-                      icon: CupertinoIcons.device_phone_portrait,
-                      label: 'Quản lý danh sách thiết bị đăng nhập',
-                      onTap: () => context.push('/settings/devices'),
-                    ),
-                    const Divider(
-                        height: 1,
-                        indent: 40,
-                        color: AppColors.cardBorderLight),
-                    _buildRouterTile(
-                      icon: CupertinoIcons.mail,
-                      label: 'Cài đặt email nhận thông báo & chứng từ ký',
-                      onTap: () => context.push('/profile/email-settings'),
-                    ),
-                    const Divider(
-                        height: 1,
-                        indent: 40,
-                        color: AppColors.cardBorderLight),
-                    _buildRouterTile(
-                      icon: CupertinoIcons.lock_circle_fill,
-                      label: 'Cài đặt bảo mật & Xác thực 2 lớp (2FA)',
-                      onTap: () => context.push('/settings/security'),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
-
-            const SizedBox(height: 20),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildRouterTile(
-      {required IconData icon,
-      required String label,
-      required VoidCallback onTap}) {
-    final tokens = SenThemeTokens.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            Icon(icon, color: tokens.brandPrimaryText, size: 20),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                label,
-                style:
-                    AppTypography.bodySmall(color: AppColors.textPrimaryLight)
-                        .copyWith(fontWeight: FontWeight.w600, fontSize: 13),
+  Widget _buildHeroSignatureCard(SenThemeTokens tokens) {
+    final signerTitle = _signerName.isNotEmpty
+        ? _signerName.toUpperCase()
+        : 'CHỨNG THƯ SỐ CÁ NHÂN';
+    final statusBadgeText = _loadingCrypto
+        ? 'Đang tải...'
+        : (_activated
+            ? (_smartOtpEnabled ? 'Đang hoạt động' : 'Tạm tắt')
+            : 'Chưa kích hoạt');
+
+    return ProfileHeroOverlapCard(
+      badgeSize: 86,
+      topBadge: ProfileHeroEmblemBadge(
+        icon: LucideIcons.filePenLine,
+        size: 86,
+        trailingBadge: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: tokens.isDark ? tokens.cardElevatedSurface : Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: tokens.isDark
+                  ? tokens.cardBorder
+                  : Colors.black.withValues(alpha: 0.08),
+              width: 0.8,
+            ),
+          ),
+          child: Icon(
+            _activated ? LucideIcons.badgeCheck : LucideIcons.lock,
+            size: 15,
+            color: _activated
+                ? (tokens.isDark
+                    ? const Color(0xFF34D399)
+                    : AppColors.successTextLight)
+                : tokens.pageTextSecondary,
+          ),
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            signerTitle,
+            textAlign: TextAlign.center,
+            style: AppTypography.titleLarge(color: tokens.pageTextPrimary)
+                .copyWith(fontWeight: FontWeight.w800, fontSize: 19),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$_caProvider • $_algorithm',
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: tokens.pageTextSecondary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: _activated
+                      ? LucideIcons.shieldCheck
+                      : LucideIcons.shieldAlert,
+                  iconColor: _activated
+                      ? (tokens.isDark
+                          ? const Color(0xFF34D399)
+                          : AppColors.successTextLight)
+                      : (tokens.isDark
+                          ? const Color(0xFFFBBF24)
+                          : AppColors.warningTextLight),
+                  title: statusBadgeText,
+                  onTap: () => _scrollToSection(_pkiCardKey),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: LucideIcons.keyRound,
+                  iconColor: tokens.brandPrimaryText,
+                  title: 'Chứng thư PKI',
+                  subtitle: _activated ? 'Ed25519 HSM' : 'Chưa cấp',
+                  onTap: _activated ? _showChangePinModal : _showActivateModal,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<String>(
+            valueListenable: _currentOtpCodeNotifier,
+            builder: (_, otpCode, __) => ProfileHighlightActionBox(
+              label: 'MÃ SMART OTP (TOTP)',
+              value: otpCode,
+              linkText: _activated ? 'Đổi PIN OTP' : 'Thiết lập PIN',
+              onLinkTap: _activated ? _showChangePinModal : _showActivateModal,
+              ctaLabel: _activated ? 'Đồng bộ' : 'Kích hoạt',
+              onCtaTap: _syncOtp,
+              bottomExtra: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(LucideIcons.timer,
+                          size: 14, color: tokens.brandPrimaryText),
+                      const SizedBox(width: 6),
+                      ValueListenableBuilder<int>(
+                        valueListenable: _secondsRemainingNotifier,
+                        builder: (_, secsRemaining, __) => Flexible(
+                          child: Text(
+                            'Mã tự động đổi sau ${secsRemaining}s',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: tokens.brandPrimaryText,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_activated &&
+                      _smartOtpEnabled &&
+                      !_biometricBindingEnabled) ...[
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(44, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: tokens.brandPrimaryText,
+                      ),
+                      onPressed: _promptPinAndGenerateOtp,
+                      icon: const Icon(LucideIcons.lockOpen, size: 15),
+                      label: const Text(
+                        'Mở khóa mã OTP bằng PIN',
+                        style: TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const Icon(CupertinoIcons.chevron_forward,
-                color: AppColors.textMutedLight, size: 16),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1422,24 +1378,28 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
             children: [
               Text(title,
                   style: AppTypography.titleSmall(
-                          color: AppColors.textPrimaryLight)
+                          color: tokens.pageTextPrimary)
                       .copyWith(fontSize: 13, fontWeight: FontWeight.bold)),
               const SizedBox(height: 2),
               Text(sub,
                   style: AppTypography.bodySmall(
-                          color: AppColors.textSecondaryLight)
+                          color: tokens.pageTextSecondary)
                       .copyWith(fontSize: 11)),
             ],
           ),
         ),
         const SizedBox(width: 8),
-        const Icon(CupertinoIcons.checkmark_circle_fill,
-            color: AppColors.successTextLight, size: 18),
+        Icon(CupertinoIcons.checkmark_circle_fill,
+            color: tokens.isDark
+                ? const Color(0xFF34D399)
+                : AppColors.successTextLight,
+            size: 18),
       ],
     );
   }
 
   Widget _buildPkiRow(String label, String value, {bool isGreen = false}) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1447,8 +1407,7 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
         Expanded(
           flex: 5,
           child: Text(label,
-              style: const TextStyle(
-                  color: AppColors.textSecondaryLight, fontSize: 13)),
+              style: TextStyle(color: tokens.pageTextSecondary, fontSize: 13)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1460,8 +1419,10 @@ class _DigitalSignatureScreenState extends State<DigitalSignatureScreen> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: isGreen
-                  ? AppColors.successTextLight
-                  : AppColors.textPrimaryLight,
+                  ? (tokens.isDark
+                      ? const Color(0xFF34D399)
+                      : AppColors.successTextLight)
+                  : tokens.pageTextPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w600,
             ),

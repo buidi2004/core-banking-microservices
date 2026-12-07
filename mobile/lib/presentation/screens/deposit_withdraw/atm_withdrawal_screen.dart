@@ -273,7 +273,12 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                       decoration: const InputDecoration(
+                        filled: false,
+                        fillColor: Colors.transparent,
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
                         hintText: '0',
                       ),
                       onChanged: (val) {

@@ -1,7 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
@@ -9,8 +10,7 @@ import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/wallet_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
-import '../../widgets/glass_back_button.dart';
+import 'package:sen_hong_bank/presentation/widgets/profile_layout_kit.dart';
 import '../../widgets/sen_skeleton.dart';
 
 class KycLevelScreen extends StatefulWidget {
@@ -76,6 +76,20 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
     }
   }
 
+  final GlobalKey _sliderCardKey = GlobalKey();
+  final GlobalKey _breakdownCardKey = GlobalKey();
+
+  void _scrollToSection(GlobalKey key) {
+    final targetContext = key.currentContext;
+    if (targetContext == null) return;
+    Scrollable.ensureVisible(
+      targetContext,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      alignment: 0.08,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final remainingToday = _customDailyLimit > 0
@@ -88,16 +102,16 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        leading: const GlassBackButton(),
-        title: const Text('Hạn Mức & Định Danh'),
-        backgroundColor: Colors.transparent,
-        flexibleSpace: const AppBarSeamFade(),
+      appBar: ProfileScaffoldAppBar(
+        title: 'Mức định danh',
         actions: [
           IconButton(
             tooltip: 'Quy định NHNN',
-            icon: const Icon(CupertinoIcons.info_circle),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            icon: Icon(LucideIcons.info,
+                size: 20, color: SenThemeTokens.of(context).pageTextPrimary),
             onPressed: () {
+              HapticFeedback.selectionClick();
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                     content: Text(
@@ -114,110 +128,117 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
             : _error != null
                 ? Center(
                     child: Text(_error!,
-                        style: const TextStyle(color: AppColors.error)))
-                : ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      10,
-                      20,
-                      32 + MediaQuery.paddingOf(context).bottom,
+                        style: const TextStyle(color: AppColors.errorText)))
+                : CustomScrollView(
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
                     ),
-                    children: [
-                      // Current Utilization Gauge Card
-                      _buildLimitUtilizationCard(usagePercent, remainingToday),
-                      const SizedBox(height: 20),
-
-                      // Custom Limit Adjustment Slider
-                      _buildCustomLimitSliderCard(),
-                      const SizedBox(height: 20),
-
-                      // Transaction Types Breakdown Matrix
-                      Text('Chi Tiết Hạn Mức Từng Loại Giao Dịch',
-                          style: AppTypography.titleMedium(
-                              color: SenThemeTokens.of(context).brandPrimaryText)),
-                      const SizedBox(height: 12),
-                      _buildLimitBreakdownCard(),
-                      const SizedBox(height: 24),
-
-                      // KYC Tiers
-                      Text('Các Cấp Độ Định Danh Khách Hàng',
-                          style: AppTypography.titleMedium(
-                              color: SenThemeTokens.of(context).brandPrimaryText)),
-                      const SizedBox(height: 12),
-
-                      _buildTierCard(
-                        tier: 1,
-                        title: 'Cấp 1: Cơ Bản (Đăng ký SĐT)',
-                        limit: '5.000.000 đ / ngày',
-                        desc:
-                            'Tài khoản đăng ký bằng SĐT, chưa hoàn tất chụp CCCD gắn chip.',
-                        isCurrent: !isTier2,
-                        isCompleted: true,
-                        features: [
-                          'Chuyển tiền nội bộ Sen Hồng (tối đa 5tr/ngày)',
-                          'Nạp tiền vào tài khoản tối đa 5.000.000 đ/ngày',
-                          'Chưa thể rút tiền về tài khoản ngân hàng khác',
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildTierCard(
-                        tier: 2,
-                        title: 'Cấp 2: Tiêu Chuẩn (Đã eKYC CCCD Chip)',
-                        limit: '100.000.000 đ / ngày',
-                        desc:
-                            'Đã đối soát C06 thành công và xác thực sinh trắc học khuôn mặt theo QĐ 2345.',
-                        isCurrent: isTier2,
-                        isCompleted: isTier2,
-                        features: [
-                          'Chuyển liên ngân hàng Napas 24/7 tới 100.000.000 đ/ngày',
-                          'Thanh toán hóa đơn điện/nước/viễn thông tự động không giới hạn',
-                          'Mở sổ tiết kiệm online lãi suất ưu đãi cao nhất',
-                          'Phát hành thẻ ghi nợ phi vật lý & thẻ quốc tế',
-                        ],
-                        onUpgrade: isTier2 ? null : () => context.push('/profile/ekyc'),
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildTierCard(
-                        tier: 3,
-                        title: 'Cấp 3: Nâng Cao (Smart OTP & Ký Số PKI)',
-                        limit: '500.000.000 đ / ngày',
-                        desc:
-                            'Tích hợp chữ ký số cá nhân bảo mật cao và xác thực tài khoản ngân hàng chính chủ.',
-                        isCurrent: false,
-                        isCompleted: false,
-                        features: [
-                          'Hạn mức giao dịch mở rộng lên đến 500.000.000 đ/ngày',
-                          'Hạn mức tổng giao dịch tháng 2.000.000.000 đ',
-                          'Cấp hạn mức thẻ tín dụng và vay tiêu dùng tức thì đến 100tr',
-                          'Ký hợp đồng dịch vụ tài chính hoàn toàn online',
-                        ],
-                        onUpgrade: () =>
-                            context.push('/profile/digital-signature'),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // VIP Premier Tier
-                      _buildPremierVipBanner(),
-                      const SizedBox(height: 24),
-
-                      // Secondary Actions
-                      OutlinedButton.icon(
-                        onPressed: () => context.push('/profile/ekyc'),
-                        icon: Icon(CupertinoIcons.camera_viewfinder,
-                            color: SenThemeTokens.of(context).buttonOutlinedFg),
-                        label: const Text('Cập nhật lại eKYC CCCD & Khuôn mặt'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor:
-                              SenThemeTokens.of(context).buttonOutlinedFg,
-                          side: BorderSide(
-                              color:
-                                  SenThemeTokens.of(context).buttonOutlinedBorder),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          6,
+                          16,
+                          110 + MediaQuery.paddingOf(context).bottom,
+                        ),
+                        sliver: SliverList.list(
+                          children: [
+                            _buildHeroKycCard(
+                              isTier2: isTier2,
+                              usagePercent: usagePercent,
+                              remainingToday: remainingToday,
+                            ),
+                            const SizedBox(height: 14),
+                            _buildKycQuickMenuCard(isTier2: isTier2),
+                            const SizedBox(height: 18),
+                            Container(
+                              key: _sliderCardKey,
+                              child: _buildCustomLimitSliderCard(),
+                            ),
+                            const SizedBox(height: 18),
+                            Padding(
+                              key: _breakdownCardKey,
+                              padding: const EdgeInsets.only(left: 4, bottom: 8),
+                              child: Text(
+                                'CHI TIẾT HẠN MỨC TỪNG LOẠI GIAO DỊCH',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                  color: SenThemeTokens.of(context)
+                                      .pageTextSecondary,
+                                ),
+                              ),
+                            ),
+                            _buildLimitBreakdownCard(),
+                            const SizedBox(height: 20),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, bottom: 8),
+                              child: Text(
+                                'CÁC CẤP ĐỘ ĐỊNH DANH KHÁCH HÀNG',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                  color: SenThemeTokens.of(context)
+                                      .pageTextSecondary,
+                                ),
+                              ),
+                            ),
+                            _buildTierCard(
+                              tier: 1,
+                              title: 'Cấp 1: Cơ Bản (Đăng ký SĐT)',
+                              limit: '5.000.000 đ / ngày',
+                              desc:
+                                  'Tài khoản đăng ký bằng SĐT, chưa hoàn tất chụp CCCD gắn chip.',
+                              isCurrent: !isTier2,
+                              isCompleted: true,
+                              features: const [
+                                'Chuyển tiền nội bộ Sen Hồng (tối đa 5tr/ngày)',
+                                'Nạp tiền vào tài khoản tối đa 5.000.000 đ/ngày',
+                                'Chưa thể rút tiền về tài khoản ngân hàng khác',
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            _buildTierCard(
+                              tier: 2,
+                              title: 'Cấp 2: Tiêu Chuẩn (Đã eKYC CCCD Chip)',
+                              limit: '100.000.000 đ / ngày',
+                              desc:
+                                  'Đã đối soát C06 thành công và xác thực sinh trắc học khuôn mặt theo QĐ 2345.',
+                              isCurrent: isTier2,
+                              isCompleted: isTier2,
+                              features: const [
+                                'Chuyển liên ngân hàng Napas 24/7 tới 100.000.000 đ/ngày',
+                                'Thanh toán hóa đơn điện/nước/viễn thông tự động không giới hạn',
+                                'Mở sổ tiết kiệm online lãi suất ưu đãi cao nhất',
+                                'Phát hành thẻ ghi nợ phi vật lý & thẻ quốc tế',
+                              ],
+                              onUpgrade: isTier2
+                                  ? null
+                                  : () => context.push('/profile/ekyc'),
+                            ),
+                            const SizedBox(height: 14),
+                            _buildTierCard(
+                              tier: 3,
+                              title: 'Cấp 3: Nâng Cao (Smart OTP & Ký Số PKI)',
+                              limit: '500.000.000 đ / ngày',
+                              desc:
+                                  'Tích hợp chữ ký số cá nhân bảo mật cao và xác thực tài khoản ngân hàng chính chủ.',
+                              isCurrent: false,
+                              isCompleted: false,
+                              features: const [
+                                'Hạn mức giao dịch mở rộng lên đến 500.000.000 đ/ngày',
+                                'Hạn mức tổng giao dịch tháng 2.000.000.000 đ',
+                                'Cấp hạn mức thẻ tín dụng và vay tiêu dùng tức thì đến 100tr',
+                                'Ký hợp đồng dịch vụ tài chính hoàn toàn online',
+                              ],
+                              onUpgrade: () =>
+                                  context.push('/profile/digital-signature'),
+                            ),
+                            const SizedBox(height: 16),
+                            _buildPremierVipBanner(),
+                          ],
                         ),
                       ),
                     ],
@@ -226,151 +247,288 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
     );
   }
 
-  Widget _buildLimitUtilizationCard(
-      double usagePercent, double remainingToday) {
-    return GlassCard(
-      quality: GlassQuality.standard,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _buildHeroKycCard({
+    required bool isTier2,
+    required double usagePercent,
+    required double remainingToday,
+  }) {
+    final tokens = SenThemeTokens.of(context);
+    return ProfileHeroOverlapCard(
+      badgeSize: 86,
+      topBadge: ProfileHeroEmblemBadge(
+        icon: LucideIcons.scanFace,
+        size: 86,
+        trailingBadge: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: tokens.isDark ? tokens.cardElevatedSurface : Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: tokens.isDark
+                  ? tokens.cardBorder
+                  : Colors.black.withValues(alpha: 0.08),
+              width: 0.8,
+            ),
+          ),
+          child: Icon(
+            isTier2 ? LucideIcons.badgeCheck : LucideIcons.shieldAlert,
+            size: 16,
+            color: isTier2
+                ? (tokens.isDark
+                    ? const Color(0xFF34D399)
+                    : AppColors.successTextLight)
+                : (tokens.isDark
+                    ? const Color(0xFFFBBF24)
+                    : AppColors.warningTextLight),
+          ),
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            isTier2 ? 'ĐỊNH DANH CẤP ĐỘ 2' : 'ĐỊNH DANH CẤP ĐỘ 1',
+            textAlign: TextAlign.center,
+            style: AppTypography.titleLarge(color: tokens.pageTextPrimary)
+                .copyWith(fontWeight: FontWeight.w800, fontSize: 19),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Trạng thái: ',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: tokens.pageTextSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  isTier2 ? 'Đã xác thực eKYC C06' : 'Cơ bản (SĐT)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: isTier2
+                        ? tokens.brandPrimaryText
+                        : (tokens.isDark
+                            ? const Color(0xFFFBBF24)
+                            : AppColors.warningTextLight),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: isTier2
+                      ? LucideIcons.shieldCheck
+                      : LucideIcons.shieldAlert,
+                  iconColor: isTier2
+                      ? (tokens.isDark
+                          ? const Color(0xFF34D399)
+                          : AppColors.successTextLight)
+                      : (tokens.isDark
+                          ? const Color(0xFFFBBF24)
+                          : AppColors.warningTextLight),
+                  title: isTier2 ? 'Đã đối soát C06' : 'Chưa đối soát chip',
+                  onTap: () => context.push('/profile/identity-document'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: LucideIcons.gauge,
+                  iconColor: tokens.brandPrimaryText,
+                  title: 'Đã dùng hôm nay',
+                  subtitle: CurrencyFormatter.formatVND(_usedToday),
+                  onTap: () => _scrollToSection(_breakdownCardKey),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ProfileHighlightActionBox(
+            label: 'HẠN MỨC NGÀY HIỆN TẠI',
+            value: CurrencyFormatter.formatVND(_customDailyLimit),
+            linkText: 'Chi tiết hạn mức',
+            onLinkTap: () => _scrollToSection(_breakdownCardKey),
+            ctaLabel: isTier2 ? 'Điều chỉnh' : 'Nâng cấp',
+            onCtaTap: isTier2
+                ? () => _scrollToSection(_sliderCardKey)
+                : () => context.push('/profile/ekyc'),
+            bottomExtra: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: usagePercent,
+                    backgroundColor: tokens.subtleDivider,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      usagePercent > 0.8
+                          ? AppColors.error
+                          : tokens.brandPrimary,
+                    ),
+                    minHeight: 7,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('HẠN MỨC GIAO DỊCH HÔM NAY',
-                        style: AppTypography.bodySmall(
-                                color: AppColors.textSecondaryLight)
-                            .copyWith(letterSpacing: 0.5)),
-                    const SizedBox(height: 4),
-                    Text(CurrencyFormatter.formatVND(_customDailyLimit),
+                    Expanded(
+                      child: Text(
+                        'Còn lại: ${CurrencyFormatter.formatVND(remainingToday)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: SenThemeTokens.of(context).brandPrimaryText,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold)),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.brandPrimaryText,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '${(usagePercent * 100).round()}% đã dùng',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: tokens.pageTextSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppColors.emeraldGreen.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Text('CẤP 2 - CHUẨN',
-                      style: TextStyle(
-                          color: AppColors.emeraldGreen,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11)),
-                ),
               ],
             ),
-            const SizedBox(height: 16),
-            // Progress bar
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: usagePercent,
-                backgroundColor: AppColors.dividerLight,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  usagePercent > 0.8
-                      ? AppColors.error
-                      : SenThemeTokens.of(context).brandPrimary,
-                ),
-                minHeight: 10,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Đã dùng: ${CurrencyFormatter.formatVND(_usedToday)}',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondaryLight)),
-                Text('Còn lại: ${CurrencyFormatter.formatVND(remainingToday)}',
-                    style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.emeraldGreen)),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildCustomLimitSliderCard() {
-    return GlassCard(
-      quality: GlassQuality.standard,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(CupertinoIcons.slider_horizontal_3,
-                    color: SenThemeTokens.of(context).brandPrimary, size: 20),
-                const SizedBox(width: 8),
-                Text('Tự Điều Chỉnh Hạn Mức An Toàn',
-                    style: AppTypography.titleSmall(
-                        color: SenThemeTokens.of(context).brandPrimaryText)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Bạn có thể chủ động tăng hoặc giảm hạn mức giao dịch trong ngày (lên tới 500 triệu khi đã eKYC).',
-              style:
-                  TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-            ),
-            const SizedBox(height: 12),
-            Slider(
-              value: _customDailyLimit.clamp(
-                  5000000.0, _maxDailyLimit > 5000000.0 ? _maxDailyLimit : 50000000.0),
-              min: 5000000,
-              max: _maxDailyLimit > 5000000.0 ? _maxDailyLimit : 50000000.0,
-              divisions: 99,
-              inactiveColor: AppColors.dividerLight,
-              label: CurrencyFormatter.formatVND(_customDailyLimit),
-              onChanged: (val) => setState(() => _customDailyLimit = val),
-            ),
-            Center(
-              child: Text(
-                'Hạn mức thiết lập: ${CurrencyFormatter.formatVND(_customDailyLimit)} / ngày',
-                style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: SenThemeTokens.of(context).brandPrimaryText),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
-                  foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: _savingLimit ? null : _saveCustomDailyLimit,
-                child: _savingLimit
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color:
-                                SenThemeTokens.of(context).resolvedElevatedFg),
-                      )
-                    : const Text('Lưu Hạn Mức Ngày'),
-              ),
-            ),
-          ],
+  Widget _buildKycQuickMenuCard({required bool isTier2}) {
+    return ProfileActionMenuCard(
+      items: [
+        ProfileActionMenuItem(
+          icon: LucideIcons.slidersHorizontal,
+          title: 'Điều chỉnh hạn mức an toàn',
+          trailingText: CurrencyFormatter.formatVND(_customDailyLimit),
+          onTap: () => _scrollToSection(_sliderCardKey),
         ),
+        ProfileActionMenuItem(
+          icon: LucideIcons.scanFace,
+          title: 'Cập nhật eKYC & Khuôn mặt',
+          trailingText: isTier2 ? 'Đã xác thực' : 'Xác thực',
+          trailingColor: isTier2
+              ? AppColors.successTextLight
+              : AppColors.warningTextLight,
+          onTap: () => context.push('/profile/ekyc'),
+        ),
+        ProfileActionMenuItem(
+          icon: LucideIcons.filePenLine,
+          title: 'Chữ ký số & Smart OTP',
+          trailingText: 'Cấp 3 • 500tr',
+          onTap: () => context.push('/profile/digital-signature'),
+        ),
+        ProfileActionMenuItem(
+          icon: LucideIcons.idCard,
+          title: 'Giấy tờ tùy thân (CCCD)',
+          onTap: () => context.push('/profile/identity-document'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCustomLimitSliderCard() {
+    return ProfileSurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.slidersHorizontal,
+                  color: SenThemeTokens.of(context).brandPrimaryText, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Tự Điều Chỉnh Hạn Mức An Toàn',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.titleSmall(
+                      color: SenThemeTokens.of(context).brandPrimaryText),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Bạn có thể chủ động tăng hoặc giảm hạn mức giao dịch trong ngày (lên tới 500 triệu khi đã eKYC).',
+            style: TextStyle(
+                fontSize: 12,
+                color: SenThemeTokens.of(context).pageTextSecondary),
+          ),
+          const SizedBox(height: 12),
+          Slider(
+            value: _customDailyLimit.clamp(
+                5000000.0, _maxDailyLimit > 5000000.0 ? _maxDailyLimit : 50000000.0),
+            min: 5000000,
+            max: _maxDailyLimit > 5000000.0 ? _maxDailyLimit : 50000000.0,
+            divisions: 99,
+            inactiveColor: SenThemeTokens.of(context).subtleDivider,
+            label: CurrencyFormatter.formatVND(_customDailyLimit),
+            onChanged: (val) => setState(() => _customDailyLimit = val),
+          ),
+          Center(
+            child: Text(
+              'Hạn mức thiết lập: ${CurrencyFormatter.formatVND(_customDailyLimit)} / ngày',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: SenThemeTokens.of(context).brandPrimaryText),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
+                foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: _savingLimit ? null : _saveCustomDailyLimit,
+              child: _savingLimit
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color:
+                              SenThemeTokens.of(context).resolvedElevatedFg),
+                    )
+                  : const Text('Lưu Hạn Mức Ngày',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -406,30 +564,30 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
   }
 
   Widget _buildLimitBreakdownCard() {
-    return GlassCard(
-      quality: GlassQuality.standard,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          children: [
-            _buildBreakdownRow(
-                'Chuyển tiền Napas 24/7', '20.000.000 đ', '100.000.000 đ'),
-            const Divider(height: 20, color: AppColors.cardBorderLight),
-            _buildBreakdownRow(
-                'Chuyển nội bộ Sen Hồng', '50.000.000 đ', '100.000.000 đ'),
-            const Divider(height: 20, color: AppColors.cardBorderLight),
-            _buildBreakdownRow(
-                'Thanh toán hóa đơn & QR', '20.000.000 đ', '50.000.000 đ'),
-            const Divider(height: 20, color: AppColors.cardBorderLight),
-            _buildBreakdownRow('Nạp / Rút tài khoản liên kết', '50.000.000 đ',
-                '100.000.000 đ'),
-          ],
-        ),
+    final tokens = SenThemeTokens.of(context);
+    final div = Divider(height: 20, color: tokens.subtleDivider);
+    return ProfileSurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        children: [
+          _buildBreakdownRow(
+              'Chuyển tiền Napas 24/7', '20.000.000 đ', '100.000.000 đ'),
+          div,
+          _buildBreakdownRow(
+              'Chuyển nội bộ Sen Hồng', '50.000.000 đ', '100.000.000 đ'),
+          div,
+          _buildBreakdownRow(
+              'Thanh toán hóa đơn & QR', '20.000.000 đ', '50.000.000 đ'),
+          div,
+          _buildBreakdownRow(
+              'Nạp / Rút tài khoản liên kết', '50.000.000 đ', '100.000.000 đ'),
+        ],
       ),
     );
   }
 
   Widget _buildBreakdownRow(String title, String perTx, String perDay) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -438,14 +596,14 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimaryLight)),
+                      color: tokens.pageTextPrimary)),
               const SizedBox(height: 2),
               Text('Tối đa/giao dịch: $perTx',
-                  style: const TextStyle(
-                      fontSize: 11, color: AppColors.textSecondaryLight)),
+                  style: TextStyle(
+                      fontSize: 11, color: tokens.pageTextSecondary)),
             ],
           ),
         ),
@@ -454,16 +612,16 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text('Hạn mức ngày',
+              Text('Hạn mức ngày',
                   style: TextStyle(
-                      fontSize: 10, color: AppColors.textSecondaryLight)),
+                      fontSize: 10, color: tokens.pageTextSecondary)),
               Text(perDay,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
-                      color: SenThemeTokens.of(context).brandPrimaryText)),
+                      color: tokens.brandPrimaryText)),
             ],
           ),
         ),
@@ -481,29 +639,26 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
     required List<String> features,
     VoidCallback? onUpgrade,
   }) {
-    return GlassCard(
-      quality: GlassQuality.standard,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          border: isCurrent
-              ? Border.all(color: AppColors.emeraldGreen, width: 2)
-              : null,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
+    final tokens = SenThemeTokens.of(context);
+    return ProfileSurfaceCard(
+      borderColor: isCurrent
+          ? tokens.brandPrimary.withValues(alpha: 0.65)
+          : Colors.black.withValues(alpha: 0.065),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
                   child: Text(
                     title,
                     style: AppTypography.titleMedium(
-                        color: isCurrent
-                            ? AppColors.emeraldGreen
-                            : AppColors.textPrimaryLight),
+                      color: isCurrent
+                          ? tokens.brandPrimaryText
+                          : tokens.pageTextPrimary,
+                    ),
                   ),
                 ),
                 if (isCurrent)
@@ -511,28 +666,40 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.emeraldGreen.withOpacity(0.2),
+                      color: tokens.isDark
+                          ? const Color(0xFF0E2920)
+                          : AppColors.successBg,
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: tokens.isDark
+                            ? const Color(0xFF34D399).withValues(alpha: 0.4)
+                            : AppColors.successBorder,
+                      ),
                     ),
-                    child: const Text('Hiện tại',
+                    child: Text('Hiện tại',
                         style: TextStyle(
-                            color: AppColors.emeraldGreen,
+                            color: tokens.isDark
+                                ? const Color(0xFF34D399)
+                                : AppColors.successTextLight,
                             fontSize: 11,
                             fontWeight: FontWeight.bold)),
                   ),
               ],
             ),
             const SizedBox(height: 6),
-            Text(limit,
-                style: AppTypography.displaySmall(
-                    color: isCurrent
-                        ? SenThemeTokens.of(context).brandPrimaryText
-                        : AppColors.textPrimaryLight)),
+            Text(
+              limit,
+              style: AppTypography.displaySmall(
+                color: isCurrent
+                    ? tokens.brandPrimaryText
+                    : tokens.pageTextPrimary,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
             const SizedBox(height: 4),
             Text(desc,
-                style: AppTypography.bodySmall(
-                    color: AppColors.textSecondaryLight)),
-            const Divider(height: 24, color: AppColors.cardBorderLight),
+                style:
+                    AppTypography.bodySmall(color: tokens.pageTextSecondary)),
+            Divider(height: 22, color: tokens.subtleDivider),
             ...features.map((f) => Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
@@ -542,39 +709,48 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
                         padding: const EdgeInsets.only(top: 2),
                         child: Icon(
                           isCompleted
-                              ? CupertinoIcons.checkmark_alt_circle_fill
-                              : CupertinoIcons.circle,
+                              ? LucideIcons.circleCheck
+                              : LucideIcons.circle,
                           size: 15,
                           color: isCompleted
-                              ? AppColors.emeraldGreen
-                              : AppColors.textMutedLight,
+                              ? (tokens.isDark
+                                  ? const Color(0xFF34D399)
+                                  : AppColors.successTextLight)
+                              : tokens.pageTextMuted,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                           child: Text(f,
-                              style: const TextStyle(
-                                  color: AppColors.textSecondaryLight,
+                              style: TextStyle(
+                                  color: tokens.pageTextSecondary,
                                   fontSize: 12.5))),
                     ],
                   ),
                 )),
-            if (onUpgrade != null) ...[
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SenThemeTokens.of(context).resolvedElevatedBg,
-                    foregroundColor: SenThemeTokens.of(context).resolvedElevatedFg,
-                  ),
-                  onPressed: onUpgrade,
-                  child: const Text('Nâng cấp lên Cấp 3 ngay'),
+          if (onUpgrade != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.resolvedElevatedBg,
+                  foregroundColor: tokens.resolvedElevatedFg,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: onUpgrade,
+                child: Text(
+                  tier == 2
+                      ? 'Xác thực eKYC ngay'
+                      : 'Nâng cấp lên Cấp 3 ngay',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -587,7 +763,9 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
         borderRadius: BorderRadius.circular(20),
         gradient: LinearGradient(
           colors: [
-            Colors.white.withValues(alpha: 0.96),
+            tokens.isDark
+                ? tokens.cardSurface
+                : Colors.white.withValues(alpha: 0.96),
             tokens.buttonSecondaryBg,
           ],
           begin: Alignment.topLeft,
@@ -630,18 +808,18 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'Hạn Mức Khách Hàng Ưu Tiên: 2.000.000.000 đ / ngày',
             style: TextStyle(
-                color: AppColors.textPrimaryLight,
+                color: tokens.pageTextPrimary,
                 fontSize: 15,
                 fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Đặc quyền Giám đốc quan hệ khách hàng riêng (Private Banker), miễn 100% phí giao dịch quốc tế và phòng chờ thương gia sân bay Lotus Lounge.',
             style: TextStyle(
-                color: AppColors.textSecondaryLight,
+                color: tokens.pageTextSecondary,
                 fontSize: 11.5,
                 height: 1.35),
           ),
@@ -650,7 +828,9 @@ class _KycLevelScreenState extends State<KycLevelScreen> {
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: tokens.buttonOutlinedBorder),
               foregroundColor: tokens.buttonOutlinedFg,
-              backgroundColor: Colors.white.withValues(alpha: 0.8),
+              backgroundColor: tokens.isDark
+                  ? tokens.cardElevatedSurface
+                  : Colors.white.withValues(alpha: 0.8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             ),
             onPressed: () {

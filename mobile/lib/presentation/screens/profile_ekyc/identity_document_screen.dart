@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ekyc_sdk/ekyc_sdk.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
@@ -14,8 +14,7 @@ import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
-import 'package:sen_hong_bank/presentation/widgets/app_bar_seam_fade.dart';
-import '../../widgets/glass_back_button.dart';
+import 'package:sen_hong_bank/presentation/widgets/profile_layout_kit.dart';
 import '../../widgets/sen_skeleton.dart';
 
 class IdentityDocumentScreen extends StatefulWidget {
@@ -450,24 +449,41 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     return 'CHƯA XÁC THỰC';
   }
 
+  final GlobalKey _cccdCardKey = GlobalKey();
+  final GlobalKey _detailsCardKey = GlobalKey();
+
+  void _scrollToSection(GlobalKey key) {
+    final targetContext = key.currentContext;
+    if (targetContext == null) return;
+    Scrollable.ensureVisible(
+      targetContext,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      alignment: 0.08,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final statusLabel = _verificationStatusLabel;
     final createdDisplay = _chipReadAt.isNotEmpty
         ? _chipReadAt
         : (_createdAt.isNotEmpty ? _createdAt : '—');
+    final verified =
+        statusLabel == 'ĐÃ XÁC THỰC' || statusLabel == 'ĐÃ ĐỌC CHIP';
+
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        leading: const GlassBackButton(),
-        title: const Text('Hồ Sơ Căn Cước Công Dân'),
-        backgroundColor: Colors.transparent,
-        flexibleSpace: const AppBarSeamFade(),
+      appBar: ProfileScaffoldAppBar(
+        title: 'Giấy tờ tùy thân',
         actions: [
           IconButton(
             tooltip: 'Lịch sử xác thực',
-            icon: const Icon(CupertinoIcons.clock_fill),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            icon: Icon(LucideIcons.clock,
+                size: 20, color: SenThemeTokens.of(context).pageTextPrimary),
             onPressed: () {
+              HapticFeedback.selectionClick();
               final info = createdDisplay == '—'
                   ? 'Chưa có mốc thời gian đọc chip NFC hoặc đối soát KYC.'
                   : 'Thời điểm đọc/tạo hồ sơ gần nhất: $createdDisplay ($statusLabel)';
@@ -488,297 +504,483 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
             : _error != null
                 ? Center(
                     child: Text(_error!,
-                        style: const TextStyle(color: AppColors.error)))
-                : SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
+                        style: const TextStyle(color: AppColors.errorText)))
+                : CustomScrollView(
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      10,
-                      20,
-                      110 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Real-time verification badge box
-                        _buildVerificationBanner(),
-                        const SizedBox(height: 20),
-
-                        // Interactive CCCD Card View (Front / Back toggle)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          6,
+                          16,
+                          110 + MediaQuery.paddingOf(context).bottom,
+                        ),
+                        sliver: SliverList.list(
                           children: [
-                            Expanded(
-                              child: Text('Bản mô phỏng CCCD gắn chip',
-                                  style: AppTypography.titleMedium(
-                                      color: AppColors.textPrimaryLight)),
+                            _buildHeroIdentityCard(
+                              statusLabel: statusLabel,
+                              verified: verified,
                             ),
-                            const SizedBox(width: 8),
-                            TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor:
-                                    SenThemeTokens.of(context).brandPrimaryText,
+                            const SizedBox(height: 14),
+                            ProfileActionMenuCard(
+                              items: [
+                                ProfileActionMenuItem(
+                                  icon: LucideIcons.nfc,
+                                  title: 'Quét lại chip NFC & Khuôn mặt',
+                                  trailingText: verified ? 'C06 OK' : 'Quét ngay',
+                                  trailingColor: verified
+                                      ? (SenThemeTokens.of(context).isDark
+                                          ? const Color(0xFF34D399)
+                                          : AppColors.successTextLight)
+                                      : (SenThemeTokens.of(context).isDark
+                                          ? const Color(0xFFFBBF24)
+                                          : AppColors.warningTextLight),
+                                  onTap: () => context.push('/profile/ekyc'),
+                                ),
+                                ProfileActionMenuItem(
+                                  icon: LucideIcons.creditCard,
+                                  title: 'Xem bản mô phỏng CCCD gắn chip',
+                                  trailingText:
+                                      _showBackSide ? 'Mặt sau' : 'Mặt trước',
+                                  onTap: () => _scrollToSection(_cccdCardKey),
+                                ),
+                                ProfileActionMenuItem(
+                                  icon: LucideIcons.fileText,
+                                  title: 'Thông tin nhân thân chi tiết',
+                                  onTap: () => _scrollToSection(_detailsCardKey),
+                                ),
+                                ProfileActionMenuItem(
+                                  icon: LucideIcons.scanFace,
+                                  title: 'Mức định danh & Hạn mức giao dịch',
+                                  onTap: () =>
+                                      context.push('/profile/kyc-level'),
+                                ),
+                                ProfileActionMenuItem(
+                                  icon: LucideIcons.filePenLine,
+                                  title: 'Chữ ký số & Smart OTP',
+                                  onTap: () =>
+                                      context.push('/profile/digital-signature'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 20),
+
+                            // Interactive CCCD Card View (Front / Back toggle)
+                            Container(
+                              key: _cccdCardKey,
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 4),
+                                      child: Text(
+                                        'BẢN MÔ PHỎNG CCCD GẮN CHIP',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.8,
+                                          color: SenThemeTokens.of(context)
+                                              .pageTextSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: SenThemeTokens.of(context)
+                                          .brandPrimaryText,
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.selectionClick();
+                                      setState(
+                                          () => _showBackSide = !_showBackSide);
+                                    },
+                                    icon: const Icon(
+                                        LucideIcons.refreshCw,
+                                        size: 15),
+                                    label: Text(_showBackSide
+                                        ? 'Xem mặt trước'
+                                        : 'Xem mặt sau'),
+                                  ),
+                                ],
                               ),
-                              onPressed: () => setState(
-                                  () => _showBackSide = !_showBackSide),
-                              icon: const Icon(
-                                  CupertinoIcons.arrow_2_squarepath,
-                                  size: 16),
-                              label: Text(_showBackSide
-                                  ? 'Xem mặt trước'
-                                  : 'Xem mặt sau'),
+                            ),
+                            const SizedBox(height: 6),
+                            _showBackSide
+                                ? _buildCccdBackCard()
+                                : _buildCccdFrontCard(),
+                            const SizedBox(height: 20),
+
+                            // Detailed Document Fields Card
+                            Container(
+                              key: _detailsCardKey,
+                              child: ProfileSurfaceCard(
+                                padding: const EdgeInsets.all(18),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'Thông Tin Định Danh Điện Tử',
+                                            style: AppTypography.titleMedium(
+                                              color: SenThemeTokens.of(context)
+                                                  .brandPrimaryText,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: verified
+                                                ? AppColors.successBg
+                                                : AppColors.warningBg,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: verified
+                                                  ? AppColors.successBorder
+                                                  : AppColors.warningBorder,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            statusLabel,
+                                            style: TextStyle(
+                                              color: verified
+                                                  ? AppColors.successTextLight
+                                                  : AppColors.warningTextLight,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Divider(
+                                        height: 22,
+                                        color: SenThemeTokens.of(context)
+                                            .subtleDivider),
+                                    _buildDetailRow(
+                                        'Số Căn cước công dân',
+                                        _idNumber.isNotEmpty
+                                            ? _idNumber
+                                            : 'Chưa cập nhật',
+                                        isHighlight: true,
+                                        tabular: true),
+                                    if (_oldIdNumber.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      _buildDetailRow('Số CMND cũ', _oldIdNumber,
+                                          tabular: true),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Họ và tên khai sinh',
+                                        _fullName.isNotEmpty
+                                            ? _fullName.toUpperCase()
+                                            : 'Chưa cập nhật',
+                                        isBold: true),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Ngày, tháng, năm sinh',
+                                        _dob.isNotEmpty ? _dob : '—',
+                                        tabular: true),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Giới tính',
+                                        _gender.isNotEmpty ? _gender : '—'),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Quốc tịch',
+                                        _nationality.isNotEmpty
+                                            ? _nationality
+                                            : 'Việt Nam'),
+                                    if (_ethnicity.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      _buildDetailRow('Dân tộc', _ethnicity),
+                                    ],
+                                    if (_religion.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      _buildDetailRow('Tôn giáo', _religion),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Quê quán',
+                                        _placeOfOrigin.isNotEmpty
+                                            ? _placeOfOrigin
+                                            : 'Chưa cập nhật (quét NFC/mặt trước)'),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Nơi thường trú',
+                                        _placeOfResidence.isNotEmpty
+                                            ? _placeOfResidence
+                                            : '—'),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Ngày cấp',
+                                        _issueDate.isNotEmpty
+                                            ? _issueDate
+                                            : 'Chưa cập nhật (quét NFC/mặt sau)',
+                                        tabular: true),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Có giá trị đến',
+                                        _expiryDate.isNotEmpty
+                                            ? _expiryDate
+                                            : '—',
+                                        tabular: true),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Nơi cấp',
+                                        _issuingAuthority.isNotEmpty
+                                            ? _issuingAuthority
+                                            : 'Cục Cảnh sát QLHC về TTXH (C06 - BCA)'),
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Đặc điểm nhận dạng',
+                                        _personalIdentification.isNotEmpty
+                                            ? _personalIdentification
+                                            : 'Chưa có (quét NFC/mặt sau)'),
+                                    if (_fatherName.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      _buildDetailRow('Họ tên cha', _fatherName),
+                                    ],
+                                    if (_motherName.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      _buildDetailRow('Họ tên mẹ', _motherName),
+                                    ],
+                                    if (_spouseName.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      _buildDetailRow(
+                                          'Họ tên vợ/chồng', _spouseName),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    _buildDetailRow(
+                                        'Ngày tạo / đọc chip',
+                                        createdDisplay,
+                                        tabular: true),
+                                    if (_dataGroupsRead.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      _buildDetailRow('Nhóm dữ liệu chip',
+                                          _dataGroupsRead),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        _showBackSide
-                            ? _buildCccdBackCard()
-                            : _buildCccdFrontCard(),
-                        const SizedBox(height: 24),
-
-                        // Detailed Document Fields Card
-                        GlassCard(
-                          quality: GlassQuality.standard,
-                          child: Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                          'Thông Tin Định Danh Điện Tử',
-                                          style: AppTypography.titleMedium(
-                                              color: SenThemeTokens.of(context)
-                                                  .brandPrimaryText)),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: (statusLabel == 'ĐÃ XÁC THỰC' ||
-                                                statusLabel == 'ĐÃ ĐỌC CHIP')
-                                            ? AppColors.emeraldGreen
-                                                .withValues(alpha: 0.12)
-                                            : Colors.amber.withValues(alpha: 0.14),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                          statusLabel,
-                                          style: TextStyle(
-                                              color: (statusLabel == 'ĐÃ XÁC THỰC' ||
-                                                      statusLabel == 'ĐÃ ĐỌC CHIP')
-                                                  ? AppColors.emeraldGreen
-                                                  : Colors.amber.shade800,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                    ),
-                                  ],
-                                ),
-                                const Divider(
-                                    height: 24,
-                                    color: AppColors.cardBorderLight),
-                                _buildDetailRow(
-                                    'Số Căn cước công dân',
-                                    _idNumber.isNotEmpty
-                                        ? _idNumber
-                                        : 'Chưa cập nhật',
-                                    isHighlight: true,
-                                    tabular: true),
-                                if (_oldIdNumber.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  _buildDetailRow('Số CMND cũ', _oldIdNumber,
-                                      tabular: true),
-                                ],
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Họ và tên khai sinh',
-                                    _fullName.isNotEmpty
-                                        ? _fullName.toUpperCase()
-                                        : 'Chưa cập nhật',
-                                    isBold: true),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Ngày, tháng, năm sinh',
-                                    _dob.isNotEmpty ? _dob : '—',
-                                    tabular: true),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Giới tính',
-                                    _gender.isNotEmpty ? _gender : '—'),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Quốc tịch',
-                                    _nationality.isNotEmpty
-                                        ? _nationality
-                                        : 'Việt Nam'),
-                                if (_ethnicity.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  _buildDetailRow('Dân tộc', _ethnicity),
-                                ],
-                                if (_religion.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  _buildDetailRow('Tôn giáo', _religion),
-                                ],
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Quê quán',
-                                    _placeOfOrigin.isNotEmpty
-                                        ? _placeOfOrigin
-                                        : 'Chưa cập nhật (quét NFC/mặt trước)'),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Nơi thường trú',
-                                    _placeOfResidence.isNotEmpty
-                                        ? _placeOfResidence
-                                        : '—'),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Ngày cấp',
-                                    _issueDate.isNotEmpty
-                                        ? _issueDate
-                                        : 'Chưa cập nhật (quét NFC/mặt sau)',
-                                    tabular: true),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Có giá trị đến',
-                                    _expiryDate.isNotEmpty
-                                        ? _expiryDate
-                                        : '—',
-                                    tabular: true),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Nơi cấp',
-                                    _issuingAuthority.isNotEmpty
-                                        ? _issuingAuthority
-                                        : 'Cục Cảnh sát QLHC về TTXH (C06 - BCA)'),
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Đặc điểm nhận dạng',
-                                    _personalIdentification.isNotEmpty
-                                        ? _personalIdentification
-                                        : 'Chưa có (quét NFC/mặt sau)'),
-                                if (_fatherName.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  _buildDetailRow('Họ tên cha', _fatherName),
-                                ],
-                                if (_motherName.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  _buildDetailRow('Họ tên mẹ', _motherName),
-                                ],
-                                if (_spouseName.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  _buildDetailRow('Họ tên vợ/chồng', _spouseName),
-                                ],
-                                const SizedBox(height: 10),
-                                _buildDetailRow(
-                                    'Ngày tạo / đọc chip',
-                                    createdDisplay,
-                                    tabular: true),
-                                if (_dataGroupsRead.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  _buildDetailRow(
-                                      'Nhóm dữ liệu chip', _dataGroupsRead),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Action Buttons
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor:
-                                SenThemeTokens.of(context).resolvedElevatedBg,
-                            foregroundColor:
-                                SenThemeTokens.of(context).resolvedElevatedFg,
-                          ),
-                          onPressed: () => context.push('/profile/ekyc'),
-                          icon: const Icon(CupertinoIcons.arrow_2_circlepath),
-                          label: const Text('Quét lại chip NFC & Khuôn mặt'),
-                        ),
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: () => context.push('/profile/kyc-level'),
-                          icon: Icon(CupertinoIcons.chart_bar_alt_fill,
-                              color: SenThemeTokens.of(context).buttonOutlinedFg),
-                          label:
-                              const Text('Xem phân hạng và hạn mức giao dịch'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor:
-                                SenThemeTokens.of(context).buttonOutlinedFg,
-                            side: BorderSide(
-                                color: SenThemeTokens.of(context)
-                                    .buttonOutlinedBorder),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16)),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
       ),
     );
   }
 
-  Widget _buildVerificationBanner() {
-    final status = _verificationStatusLabel;
-    final verified = status == 'ĐÃ XÁC THỰC' || status == 'ĐÃ ĐỌC CHIP';
-    final tint = verified ? AppColors.emeraldGreen : Colors.amber.shade700;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tint.withValues(alpha: 0.25), width: 0.5),
-      ),
-      child: Row(
+  Widget _buildHeroIdentityCard({
+    required String statusLabel,
+    required bool verified,
+  }) {
+    final tokens = SenThemeTokens.of(context);
+    final nameDisplay = _fullName.isNotEmpty
+        ? _fullName.toUpperCase()
+        : 'CHỦ TÀI KHOẢN SEN HỒNG';
+    final idDisplay = _idNumber.isNotEmpty ? _idNumber : 'Chưa cập nhật CCCD';
+
+    return ProfileHeroOverlapCard(
+      badgeSize: 88,
+      topBadge: _chipPhotoBytes != null
+          ? SizedBox(
+              width: 92,
+              height: 88,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: tokens.isDark
+                          ? tokens.cardElevatedSurface
+                          : Colors.white,
+                      border: Border.all(
+                        color: tokens.isDark
+                            ? tokens.cardElevatedSurface
+                            : Colors.white,
+                        width: 3.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.10),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ClipOval(
+                      child: Image.memory(
+                        _chipPhotoBytes!,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 2,
+                    bottom: 0,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: tokens.isDark
+                            ? tokens.cardElevatedSurface
+                            : Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: tokens.isDark
+                              ? tokens.cardBorder
+                              : Colors.black.withValues(alpha: 0.08),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Icon(
+                        verified
+                            ? LucideIcons.badgeCheck
+                            : LucideIcons.shieldAlert,
+                        size: 16,
+                        color: verified
+                            ? (tokens.isDark
+                                ? const Color(0xFF34D399)
+                                : AppColors.successTextLight)
+                            : (tokens.isDark
+                                ? const Color(0xFFFBBF24)
+                                : AppColors.warningTextLight),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : ProfileHeroEmblemBadge(
+              icon: LucideIcons.idCard,
+              size: 88,
+              trailingBadge: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: tokens.isDark
+                      ? tokens.cardElevatedSurface
+                      : Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: tokens.isDark
+                        ? tokens.cardBorder
+                        : Colors.black.withValues(alpha: 0.08),
+                    width: 0.8,
+                  ),
+                ),
+                child: Icon(
+                  verified ? LucideIcons.badgeCheck : LucideIcons.shieldAlert,
+                  size: 16,
+                  color: verified
+                      ? (tokens.isDark
+                          ? const Color(0xFF34D399)
+                          : AppColors.successTextLight)
+                      : (tokens.isDark
+                          ? const Color(0xFFFBBF24)
+                          : AppColors.warningTextLight),
+                ),
+              ),
+            ),
+      child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: tint,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-                verified
-                    ? CupertinoIcons.checkmark_alt
-                    : CupertinoIcons.exclamationmark_circle,
-                color: Colors.white,
-                size: 20),
+          Text(
+            nameDisplay,
+            textAlign: TextAlign.center,
+            style: AppTypography.titleLarge(color: tokens.pageTextPrimary)
+                .copyWith(fontWeight: FontWeight.w800, fontSize: 19),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  verified
-                      ? 'ĐÃ XÁC THỰC DỮ LIỆU CHIP CCCD'
-                      : 'CHƯA HOÀN TẤT ĐỐI SOÁT CHIP NFC',
+          const SizedBox(height: 4),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Số CCCD: ',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: tokens.pageTextSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  idDisplay,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: tint,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.brandPrimaryText,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  verified
-                      ? 'Thông tin nhân thân được trích xuất từ chip CCCD (DG1/DG2/DG13) và hồ sơ eKYC đã xác thực.'
-                      : 'Chạm vào ảnh thẻ bên dưới hoặc nút Quét lại chip NFC để đọc đầy đủ 12 số CCCD, quê quán, ngày cấp và mặt sau.',
-                  style: AppTypography.bodySmall(
-                      color: AppColors.textSecondaryLight),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: verified
+                      ? LucideIcons.shieldCheck
+                      : LucideIcons.shieldAlert,
+                  iconColor: verified
+                      ? (tokens.isDark
+                          ? const Color(0xFF34D399)
+                          : AppColors.successTextLight)
+                      : (tokens.isDark
+                          ? const Color(0xFFFBBF24)
+                          : AppColors.warningTextLight),
+                  title: verified ? 'Đã đối soát C06' : 'Chưa đọc chip NFC',
+                  onTap: () => _scrollToSection(_detailsCardKey),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ProfileStatusMiniTile(
+                  icon: LucideIcons.calendar,
+                  iconColor: tokens.brandPrimaryText,
+                  title: 'Hiệu lực đến',
+                  subtitle:
+                      _expiryDate.isNotEmpty ? _expiryDate : 'Vô thời hạn',
+                  onTap: () => _scrollToSection(_cccdCardKey),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ProfileHighlightActionBox(
+            label: 'ĐỐI SOÁT CHIP NFC & QĐ 2345',
+            value: statusLabel,
+            linkText: _showBackSide ? 'Xem mặt trước' : 'Xem mặt sau',
+            onLinkTap: () {
+              setState(() => _showBackSide = !_showBackSide);
+              _scrollToSection(_cccdCardKey);
+            },
+            ctaLabel: 'Quét NFC',
+            onCtaTap: _scanChipDirectly,
           ),
         ],
       ),
@@ -1265,10 +1467,10 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         Expanded(
           flex: 5,
           child: Text(label,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 13,
                   height: 1.35,
-                  color: AppColors.textSecondaryLight)),
+                  color: tokens.pageTextSecondary)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1287,7 +1489,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                   isBold || isHighlight ? FontWeight.bold : FontWeight.w500,
               color: isHighlight || isBold
                   ? tokens.brandPrimaryText
-                  : AppColors.textPrimaryLight,
+                  : tokens.pageTextPrimary,
             ),
           ),
         ),
