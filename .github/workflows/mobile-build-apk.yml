@@ -70,7 +70,7 @@ jobs:
 
       - name: Build Android Release APK
         working-directory: mobile
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm64,android-arm --obfuscate --split-debug-info=build/debug-info
 
       - name: Prepare APK Asset
         run: |

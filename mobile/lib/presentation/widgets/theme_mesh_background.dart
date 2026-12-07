@@ -10,7 +10,7 @@ import '../../core/theme/app_theme_notifier.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 
 /// Nền toàn ứng dụng hỗ trợ chuyển đổi linh hoạt giữa ảnh kính mặc định
-/// (`glass_background_pattern.png`) và nền Mesh Gradient động theo chủ đề.
+/// (`glass_background_pattern.webp`) và nền Mesh Gradient động theo chủ đề.
 class ThemeMeshBackground extends StatelessWidget {
   const ThemeMeshBackground({
     super.key,
@@ -41,7 +41,7 @@ class ThemeMeshBackground extends StatelessWidget {
         final useMesh = forceMesh ?? themeState.useMeshBackground;
         if (!useMesh) {
           return Image.asset(
-            'assets/images/glass_background_pattern.png',
+            'assets/images/glass_background_pattern.webp',
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,

@@ -165,6 +165,7 @@ cmd_apk_cloud() {
         echo -e "   • WebSocket: ${BOLD}${CYAN}$CLOUD_WS_URL${NC}\n"
         cd "$MOBILE_DIR"
         flutter build apk --release \
+            --target-platform android-arm64,android-arm \
             --obfuscate --split-debug-info=build/debug-info \
             --dart-define=API_BASE_URL="$CLOUD_API_URL" \
             --dart-define=API_WS_URL="$CLOUD_WS_URL"
@@ -218,12 +219,14 @@ cmd_build_apk() {
             echo -e "   • REST API : ${BOLD}${CYAN}$CLOUD_API_URL${NC}"
             echo -e "   • WebSocket: ${BOLD}${CYAN}$CLOUD_WS_URL${NC}\n"
             flutter build apk --release \
+                --target-platform android-arm64,android-arm \
                 --obfuscate --split-debug-info=build/debug-info \
                 --dart-define=API_BASE_URL="$CLOUD_API_URL" \
                 --dart-define=API_WS_URL="$CLOUD_WS_URL"
         else
             echo -e "${BLUE}📦 Đang đóng gói Android Release APK (Tự động đồng bộ Cloud khi mở App)...${NC}\n"
             flutter build apk --release \
+                --target-platform android-arm64,android-arm \
                 --obfuscate --split-debug-info=build/debug-info
         fi
         echo -e "\n${GREEN}✓ Đóng gói APK thành công!${NC}"
@@ -402,6 +405,17 @@ case "$COMMAND" in
     build:apk|apk)
         cmd_build_apk
         ;;
+    build:apk-arm64|apk-arm64|apk:arm64)
+        print_banner
+        if check_flutter; then
+            echo -e "${BLUE}📦 Đang đóng gói Android Release APK (arm64-v8a siêu nhẹ)...${NC}\n"
+            cd "$MOBILE_DIR"
+            flutter build apk --release --target-platform android-arm64 \
+                --obfuscate --split-debug-info=build/debug-info
+            echo -e "\n${GREEN}✓ Đóng gói APK arm64-v8a thành công!${NC}"
+            ls -lh build/app/outputs/flutter-apk/app-release.apk
+        fi
+        ;;
     build:bundle|bundle)
         cmd_build_bundle
         ;;
@@ -436,6 +450,7 @@ case "$COMMAND" in
         echo "  ./run.sh analyze          Phân tích tĩnh cú pháp mã nguồn"
         echo "  ./run.sh test             Chạy toàn bộ unit và widget tests"
         echo "  ./run.sh apk              Đóng gói file cài đặt Android Release APK"
+        echo "  ./run.sh apk-arm64        Đóng gói APK arm64-v8a siêu nhẹ cho máy hiện đại"
         echo "  ./run.sh be:check         Kiểm tra kết nối mạng tới Backend Gateway"
         echo "  ./run.sh clean            Xóa sạch build cache"
         echo "  ./run.sh doctor           Kiểm tra cấu hình môi trường Flutter"

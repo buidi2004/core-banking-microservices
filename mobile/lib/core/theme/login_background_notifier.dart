@@ -69,7 +69,7 @@ class LoginBackgroundNotifier {
 
   /// Nền kính Liquid Glass gốc của toàn app — cũng là nền mặc định của Đăng nhập.
   static const String defaultAssetPath =
-      'assets/images/glass_background_pattern.png';
+      'assets/images/glass_background_pattern.webp';
 
   /// 6 mẫu hình nền chính thức cho màn Đăng nhập của Sen Hồng Bank.
   static const List<LoginBackgroundPreset> presets = [
@@ -77,7 +77,7 @@ class LoginBackgroundNotifier {
       id: 'glass_liquid',
       title: 'Kính Liquid Glass',
       subtitle: 'Nền kính mặc định của SenBank',
-      assetPath: 'assets/images/glass_background_pattern.png',
+      assetPath: 'assets/images/glass_background_pattern.webp',
     ),
     LoginBackgroundPreset(
       id: 'senbank_festival',
@@ -145,7 +145,12 @@ class LoginBackgroundNotifier {
     _fileExistsCache.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedSource = prefs.getString(AppConstants.keyLoginBackground);
+      final savedSourceRaw = prefs.getString(AppConstants.keyLoginBackground);
+      // Di chuyển path nền mặc định cũ (.png -> .webp) cho máy nâng cấp từ bản cũ.
+      final savedSource =
+          savedSourceRaw == 'assets/images/glass_background_pattern.png'
+              ? defaultAssetPath
+              : savedSourceRaw;
       final savedCustom =
           prefs.getString(AppConstants.keyCustomLoginBackground);
 

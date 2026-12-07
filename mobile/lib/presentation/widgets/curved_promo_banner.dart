@@ -63,22 +63,22 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
 
   static const Map<String, Map<String, Object>> _campaignVisuals = {
     'deposit': {
-      'asset': 'assets/images/banners/clean_visa_banner.png',
+      'asset': 'assets/images/banners/clean_visa_banner.webp',
     },
     'referral': {
       'asset': 'assets/images/banners/vietnam_halong_bay.jpg',
     },
     'savings': {
-      'asset': 'assets/images/banners/clean_stellar_banner.png',
+      'asset': 'assets/images/banners/clean_stellar_banner.webp',
     },
     'bills': {
-      'asset': 'assets/images/banners/clean_jcb_banner.png',
+      'asset': 'assets/images/banners/clean_jcb_banner.webp',
     },
     'p2p': {
       'asset': 'assets/images/banners/vietnam_phu_quoc.jpg',
     },
     'default': {
-      'asset': 'assets/images/banners/clean_visa_banner.png',
+      'asset': 'assets/images/banners/clean_visa_banner.webp',
     },
   };
 

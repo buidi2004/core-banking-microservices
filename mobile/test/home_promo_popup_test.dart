@@ -81,7 +81,7 @@ void main() {
     );
   });
 
-  test('du_lich_viet_nam_popup.png asset exists and is non-empty', () async {
+  test('du_lich_viet_nam_popup.webp asset exists and is non-empty', () async {
     final bytes = await rootBundle.load(kHomePromoPopupAssetPath);
     expect(bytes.lengthInBytes, greaterThan(10000));
   });

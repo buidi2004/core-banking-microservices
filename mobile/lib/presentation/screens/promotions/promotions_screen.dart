@@ -73,7 +73,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'tagIcon': CupertinoIcons.sparkles,
       'route': '/deposit',
       'imagePath': 'assets/images/banners/banner_smartphone_tech.jpg',
-      'cardImagePath': 'assets/images/banners/clean_visa_banner.png',
+      'cardImagePath': 'assets/images/banners/clean_visa_banner.webp',
     },
     {
       'title': 'Gói Vay Mua Xe — Lãi Suất 5.9%/Năm',
@@ -83,7 +83,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'tagIcon': CupertinoIcons.car_detailed,
       'route': '/cards',
       'imagePath': 'assets/images/banners/banner_luxury_car.jpg',
-      'cardImagePath': 'assets/images/banners/clean_stellar_banner.png',
+      'cardImagePath': 'assets/images/banners/clean_stellar_banner.webp',
     },
     {
       'title': 'Du Lịch Hè Rực Rỡ — Hoàn Tiền 15%',
@@ -93,7 +93,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'tagIcon': CupertinoIcons.airplane,
       'route': '/imedia-flight',
       'imagePath': 'assets/images/banners/banner_tropical_travel.jpg',
-      'cardImagePath': 'assets/images/banners/clean_thailand_banner.png',
+      'cardImagePath': 'assets/images/banners/clean_thailand_banner.webp',
     },
     {
       'title': 'Cà Phê Sáng 0Đ & Ưu Đãi Đời Sống',
@@ -103,7 +103,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'tagIcon': CupertinoIcons.gift_fill,
       'route': '/bills',
       'imagePath': 'assets/images/banners/highlands_drip.webp',
-      'cardImagePath': 'assets/images/banners/clean_jcb_banner.png',
+      'cardImagePath': 'assets/images/banners/clean_jcb_banner.webp',
     },
     {
       'title': 'Giới Thiệu Bạn Bè — Nhận 100K Cả Hai',
@@ -112,8 +112,8 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       'tag': 'MỜI BẠN NHẬN QUÀ',
       'tagIcon': CupertinoIcons.person_2_fill,
       'route': '/referral',
-      'imagePath': 'assets/images/banners/banner_car_loan_couple.png',
-      'cardImagePath': 'assets/images/banners/clean_stellar_banner.png',
+      'imagePath': 'assets/images/banners/banner_car_loan_couple.webp',
+      'cardImagePath': 'assets/images/banners/clean_stellar_banner.webp',
     },
   ];
 
@@ -217,42 +217,42 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     'deposit': {
       'icon': CupertinoIcons.sparkles,
       'image': 'assets/images/banners/banner_smartphone_tech.jpg',
-      'card': 'assets/images/banners/clean_visa_banner.png',
+      'card': 'assets/images/banners/clean_visa_banner.webp',
     },
     'referral': {
       'icon': CupertinoIcons.person_2_fill,
-      'image': 'assets/images/banners/banner_car_loan_couple.png',
-      'card': 'assets/images/banners/clean_stellar_banner.png',
+      'image': 'assets/images/banners/banner_car_loan_couple.webp',
+      'card': 'assets/images/banners/clean_stellar_banner.webp',
     },
     'savings': {
       'icon': CupertinoIcons.gift_fill,
       'image': 'assets/images/banners/banner_tropical_travel.jpg',
-      'card': 'assets/images/banners/clean_thailand_banner.png',
+      'card': 'assets/images/banners/clean_thailand_banner.webp',
     },
     'bills': {
       'icon': CupertinoIcons.doc_text_fill,
       'image': 'assets/images/banners/highlands_drip.webp',
-      'card': 'assets/images/banners/clean_jcb_banner.png',
+      'card': 'assets/images/banners/clean_jcb_banner.webp',
     },
     'p2p': {
       'icon': CupertinoIcons.paperplane_fill,
       'image': 'assets/images/banners/da_nang_golden_bridge.webp',
-      'card': 'assets/images/banners/clean_visa_banner.png',
+      'card': 'assets/images/banners/clean_visa_banner.webp',
     },
     'car': {
       'icon': CupertinoIcons.car_detailed,
       'image': 'assets/images/banners/banner_luxury_car.jpg',
-      'card': 'assets/images/banners/clean_stellar_banner.png',
+      'card': 'assets/images/banners/clean_stellar_banner.webp',
     },
     'travel': {
       'icon': CupertinoIcons.airplane,
       'image': 'assets/images/banners/banner_tropical_travel.jpg',
-      'card': 'assets/images/banners/clean_thailand_banner.png',
+      'card': 'assets/images/banners/clean_thailand_banner.webp',
     },
     'default': {
       'icon': CupertinoIcons.sparkles,
       'image': 'assets/images/banners/banner_smartphone_tech.jpg',
-      'card': 'assets/images/banners/clean_visa_banner.png',
+      'card': 'assets/images/banners/clean_visa_banner.webp',
     },
   };
 

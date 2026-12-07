@@ -35,7 +35,7 @@ class _HomeBannerFakeAdapter implements HttpClientAdapter {
                 'category': 'savings',
                 'placement': 'HOME_CAROUSEL',
                 'targetRoute': '/bills/savings',
-                'imageUrl': 'assets/images/banners/clean_stellar_banner.png',
+                'imageUrl': 'assets/images/banners/clean_stellar_banner.webp',
                 'rewardAmount': 200000,
               },
               {

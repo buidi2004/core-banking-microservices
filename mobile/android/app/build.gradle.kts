@@ -48,7 +48,24 @@ android {
             excludes += setOf(
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
+                "META-INF/INDEX.LIST",
+                "META-INF/io.netty.versions.properties",
                 "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "DebugProbesKt.bin",
+            )
+        }
+    }
+}
+
+// Release APK mặc định nhắm thiết bị Android thật (ARM64 + ARM32), loại bỏ
+// lib/x86_64 (~51.5 MB chỉ dùng cho emulator PC) kể cả khi Flutter truyền
+// target-platform mặc định android-arm,android-arm64,android-x64.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val isSplit = project.findProperty("split-per-abi")?.toString() == "true"
+        if (!isSplit) {
+            variant.packaging.jniLibs.excludes.addAll(
+                listOf("**/x86_64/**", "**/x86/**")
             )
         }
     }

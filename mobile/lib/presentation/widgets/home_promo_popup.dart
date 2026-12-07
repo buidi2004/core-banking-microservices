@@ -9,7 +9,7 @@ import 'package:sen_hong_bank/presentation/widgets/motion_effects.dart';
 
 /// Asset popup quảng bá Du lịch Việt Nam hiển thị giữa màn hình Trang chủ.
 const String kHomePromoPopupAssetPath =
-    'assets/images/banners/du_lich_viet_nam_popup.png';
+    'assets/images/banners/du_lich_viet_nam_popup.webp';
 
 /// Tỉ lệ khung hình gốc (1024×571) của ảnh popup Du lịch Việt Nam.
 const double kHomePromoPopupAspectRatio = 1024 / 571;

@@ -155,7 +155,7 @@ void main() {
           'placement': 'ALL',
           'displayOrder': 1,
           'targetRoute': '/deposit',
-          'imageUrl': 'assets/images/banners/clean_visa_banner.png',
+          'imageUrl': 'assets/images/banners/clean_visa_banner.webp',
           'rewardAmount': 250000,
           'rulesJson': '{"route":"/deposit"}',
         }

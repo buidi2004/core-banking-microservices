@@ -17,7 +17,6 @@ dependencies:
   # UI & Liquid Glass
   liquid_glass_widgets: ^1.22.0
   cupertino_icons: ^1.0.8
-  google_fonts: ^6.2.1
 
   # State Management & Architecture
   flutter_bloc: ^8.1.6
@@ -95,10 +94,10 @@ flutter:
     - assets/icons/wallet_momo.png
     - assets/icons/wallet_viettel.png
     - assets/icons/wallet_zalopay.png
-    - assets/images/banking_savings.png
+    - assets/images/banking_savings.webp
     - assets/images/banners/banner_car_couple_raw.jpg
     - assets/images/banners/banner_car_driver_raw.jpg
-    - assets/images/banners/banner_car_loan_couple.png
+    - assets/images/banners/banner_car_loan_couple.webp
     - assets/images/banners/banner_gucci_luxury.jpg
     - assets/images/banners/banner_luxury_car.jpg
     - assets/images/banners/banner_nike_adidas.jpg
@@ -106,12 +105,12 @@ flutter:
     - assets/images/banners/banner_tropical_travel.jpg
     - assets/images/banners/banner_zara_uniqlo.jpg
     - assets/images/banners/can_tho_floating_market.webp
-    - assets/images/banners/clean_jcb_banner.png
-    - assets/images/banners/clean_stellar_banner.png
-    - assets/images/banners/clean_thailand_banner.png
-    - assets/images/banners/clean_visa_banner.png
+    - assets/images/banners/clean_jcb_banner.webp
+    - assets/images/banners/clean_stellar_banner.webp
+    - assets/images/banners/clean_thailand_banner.webp
+    - assets/images/banners/clean_visa_banner.webp
     - assets/images/banners/da_nang_golden_bridge.webp
-    - assets/images/banners/du_lich_viet_nam_popup.png
+    - assets/images/banners/du_lich_viet_nam_popup.webp
     - assets/images/banners/halong_bay.webp
     - assets/images/banners/highlands_drip.webp
     - assets/images/banners/hoi_an_people.webp
@@ -121,10 +120,9 @@ flutter:
     - assets/images/banners/mizuki_residence.webp
     - assets/images/banners/paris_from_eiffel.webp
     - assets/images/banners/phu_quoc.webp
-    - assets/images/banners/real_featured_jcb_exact.png
-    - assets/images/banners/real_featured_visa_exact.png
-    - assets/images/banners/real_promo_thailand.png
-    - assets/images/banners/real_stellar_banner.png
+    - assets/images/banners/real_featured_jcb_exact.webp
+    - assets/images/banners/real_featured_visa_exact.webp
+    - assets/images/banners/real_stellar_banner.webp
     - assets/images/banners/rome_coffee_bar.webp
     - assets/images/banners/sapa_terraces.webp
     - assets/images/banners/slanted_travel_photo.jpg
@@ -135,11 +133,9 @@ flutter:
     - assets/images/banners/tokyo_tower.webp
     - assets/images/banners/trang_an.webp
     - assets/images/banners/venice_canal.webp
-    - assets/images/banners/vietnam_danang_golden_bridge.jpg
     - assets/images/banners/vietnam_halong_bay.jpg
     - assets/images/banners/vietnam_phu_quoc.jpg
-    - assets/images/banners/vietnam_trang_an.jpg
-    - assets/images/glass_background_pattern.png
+    - assets/images/glass_background_pattern.webp
     - assets/images/senbank_hero_banner.jpg
     - assets/images/service-icons/01_vua_xo_so.png
     - assets/images/service-icons/02_ve_so_vietlott.png

@@ -2443,7 +2443,7 @@ class _CardsScreenState extends State<CardsScreen> {
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (context, idx) {
               final asset = idx == 0
-                  ? 'assets/images/banners/clean_thailand_banner.png'
+                  ? 'assets/images/banners/clean_thailand_banner.webp'
                   : 'assets/images/banners/vietnam_halong_bay.jpg';
               final width = idx == 0 ? 320.0 : 240.0;
               final cacheW = idx == 0 ? 960 : 720;
@@ -2530,8 +2530,8 @@ class _CardsScreenState extends State<CardsScreen> {
             separatorBuilder: (_, __) => const SizedBox(width: 14),
             itemBuilder: (context, idx) => _buildFeaturedCardItem(
               imagePath: idx == 0
-                  ? 'assets/images/banners/clean_jcb_banner.png'
-                  : 'assets/images/banners/clean_visa_banner.png',
+                  ? 'assets/images/banners/clean_jcb_banner.webp'
+                  : 'assets/images/banners/clean_visa_banner.webp',
               title: idx == 0
                   ? 'Thẻ tín dụng cao cấp cho mọi\nchi tiêu gia đình JCB Ultimate'
                   : 'Thẻ tín dụng Visa Signature\nHoàn tiền mọi lĩnh vực',

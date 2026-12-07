@@ -1277,7 +1277,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 borderRadius:
                     const BorderRadius.horizontal(right: Radius.circular(20)),
                 child: Image.asset(
-                  'assets/images/banking_savings.png',
+                  'assets/images/banking_savings.webp',
                   fit: BoxFit.cover,
                   cacheWidth: 540,
                   color: const Color(0xD9FFFFFF),

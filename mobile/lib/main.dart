@@ -25,6 +25,12 @@ import 'presentation/widgets/user_avatar_widget.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Giới hạn ImageCache RAM (mặc định Flutter 100 MB / 1000 ảnh -> 48 MB / 80 ảnh)
+  // giúp giảm RSS trên máy Android thật khi cuộn nhiều banner/avatar.
+  PaintingBinding.instance.imageCache
+    ..maximumSizeBytes = 48 << 20
+    ..maximumSize = 80;
+
   // Chỉ nạp đồng bộ những thành phần bắt buộc cho frame 0 (Splash + Theme + Auth cache)
   // để hiển thị Splash Screen ngay lập tức; các service & shader khác nạp song song
   // ngay sau frame đầu tiên trong _initBackgroundServices().
@@ -146,7 +152,7 @@ class _SenHongAppState extends State<SenHongApp> with WidgetsBindingObserver {
       // khớp cacheWidth/cacheHeight của widget đích để chuyển màn không bị khựng.
       precacheImage(
         const ResizeImage(
-          AssetImage('assets/images/glass_background_pattern.png'),
+          AssetImage('assets/images/glass_background_pattern.webp'),
           width: 720,
         ),
         context,
