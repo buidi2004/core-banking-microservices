@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/network/dio_client.dart';
@@ -123,12 +124,48 @@ class AuthRemoteDataSource {
     );
   }
 
+  static const List<String> _sessionCacheKeys = [
+    AppConstants.keyAccessToken,
+    AppConstants.keyRefreshToken,
+    AppConstants.keyPinToken,
+    AppConstants.keyWalletId,
+  ];
+
+  /// Đăng xuất UI tức thì (0ms): cắt WebSocket, xóa RAM token & cache ngay lập tức,
+  /// đẩy toàn bộ thao tác KeyStore/Preferences/FCM/API chạy nền để nút Thoát phản hồi ngay.
+  static void triggerInstantUiLogout({String? deviceId}) {
+    final token = AppSecureStorage.readCached(AppConstants.keyAccessToken);
+    try {
+      RealtimeNotificationService().disconnect();
+    } catch (_) {}
+    AppSecureStorage.evictCachedKeys(_sessionCacheKeys);
+    ProfileRemoteDataSource.invalidateCache();
+
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final local = AuthLocalDataSourceImpl(prefs: prefs);
+        await AuthRemoteDataSource(local: local).logoutImmediate(
+          deviceId: deviceId,
+          preReadToken: token,
+        );
+      } catch (e) {
+        debugPrint('[AuthRemoteDataSource] Background logout cleanup error: $e');
+      }
+    }());
+  }
+
   /// Đăng xuất tức thì ở UI: xóa session/token cục bộ & ngắt WebSocket ngay,
   /// đẩy việc hủy FCM + blacklist JWT lên server chạy nền (timeout 3s) để
   /// bấm nút Thoát/Đăng xuất không bao giờ bị khựng chờ mạng.
-  Future<void> logoutImmediate({String? deviceId}) async {
-    String? token = AppSecureStorage.readCached(AppConstants.keyAccessToken);
-    if (token == null || token.isEmpty) {
+  Future<void> logoutImmediate({
+    String? deviceId,
+    String? preReadToken,
+  }) async {
+    String? token = preReadToken ??
+        AppSecureStorage.readCached(AppConstants.keyAccessToken);
+    if ((token == null || token.isEmpty) &&
+        !AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken)) {
       try {
         token = await _local?.getAccessToken();
       } catch (_) {}
@@ -138,8 +175,9 @@ class AuthRemoteDataSource {
       RealtimeNotificationService().disconnect();
     } catch (_) {}
 
-    await _local?.clearTokens();
+    AppSecureStorage.evictCachedKeys(_sessionCacheKeys);
     ProfileRemoteDataSource.invalidateCache();
+    await _local?.clearTokens();
     unawaited(_remoteLogoutCleanup(token, deviceId: deviceId));
   }
 

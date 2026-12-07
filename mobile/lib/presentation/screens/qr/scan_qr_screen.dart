@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,7 +38,26 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   int _selectedModeIndex =
       0; // 0: VietQR 24/7, 1: VNPAY / Hoá đơn, 2: Đăng nhập Web
   bool _isDecoding = false;
+  bool _isExiting = false;
   bool _cameraPermissionGranted = false; // Trạng thái quyền camera
+
+  void _stopCameraForExit() {
+    if (_isExiting) return;
+    _isExiting = true;
+    _laserAnimController.stop();
+    unawaited(
+      _controller.stop().catchError((_) {}),
+    );
+  }
+
+  void _exitScanScreen() {
+    _stopCameraForExit();
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/');
+    }
+  }
 
   final List<String> _scanModes = ['VietQR 24/7', 'VNPAY-QR', 'Đăng nhập Web'];
 
@@ -269,7 +290,13 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   Widget build(BuildContext context) {
     const double scanAreaSize = 270.0;
 
-    return Scaffold(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          _stopCameraForExit();
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         children: [
@@ -393,6 +420,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -404,13 +432,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            onPressed: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/');
-              }
-            },
+            onPressed: _exitScanScreen,
             icon: const Icon(CupertinoIcons.xmark_circle_fill,
                 color: Colors.white, size: 32),
           ),

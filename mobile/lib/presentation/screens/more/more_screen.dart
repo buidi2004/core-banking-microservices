@@ -7,8 +7,6 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/presentation/widgets/animated_service_icon.dart';
@@ -580,18 +578,11 @@ class _MoreScreenState extends State<MoreScreen> {
           actions: [
             CupertinoActionSheetAction(
               isDestructiveAction: true,
-              onPressed: () async {
+              onPressed: () {
                 HapticFeedback.mediumImpact();
                 Navigator.pop(ctx);
                 AppSession.unlocked = false;
-                try {
-                  final prefs = await SharedPreferences.getInstance();
-                  final localAuth = AuthLocalDataSourceImpl(prefs: prefs);
-                  final authRemote = AuthRemoteDataSource(local: localAuth);
-                  await authRemote.logoutImmediate();
-                } catch (e) {
-                  debugPrint('[MoreScreen] Logout error: $e');
-                }
+                AuthRemoteDataSource.triggerInstantUiLogout();
                 if (mounted) {
                   context.go('/auth/login');
                 }

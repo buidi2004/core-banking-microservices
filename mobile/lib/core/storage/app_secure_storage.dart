@@ -27,6 +27,14 @@ class AppSecureStorage {
   /// Đọc đồng bộ từ L1 RAM cache (0ms, không tạo Future/microtask).
   static String? readCached(String key) => _memoryCache[key];
 
+  /// Xóa đồng bộ danh sách khóa khỏi L1 RAM cache (0ms, không chờ KeyStore IPC).
+  static void evictCachedKeys(List<String> keys) {
+    for (final key in keys) {
+      _memoryCache.remove(key);
+      _knownReadKeys.add(key);
+    }
+  }
+
   /// Kiểm tra khóa đã từng được đọc/ghi vào L1 cache hay chưa (kể cả khi giá trị null).
   static bool isKeyKnown(String key) =>
       _memoryCache.containsKey(key) || _knownReadKeys.contains(key);

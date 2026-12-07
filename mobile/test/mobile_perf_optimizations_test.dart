@@ -342,6 +342,29 @@ void main() {
     expect(await local.getRefreshToken(), isNull);
   });
 
+  test(
+      'AuthRemoteDataSource.triggerInstantUiLogout evicts session cache synchronously without blocking UI',
+      () {
+    SharedPreferences.setMockInitialValues({});
+    AppSecureStorage.safeWrite(
+      AppSecureStorage.instance,
+      key: AppConstants.keyAccessToken,
+      value: 'cached-access',
+    );
+    expect(
+      AppSecureStorage.readCached(AppConstants.keyAccessToken),
+      'cached-access',
+    );
+
+    final sw = Stopwatch()..start();
+    AuthRemoteDataSource.triggerInstantUiLogout();
+    sw.stop();
+
+    expect(sw.elapsedMilliseconds, lessThan(20));
+    expect(AppSecureStorage.readCached(AppConstants.keyAccessToken), isNull);
+    expect(AppSecureStorage.isKeyKnown(AppConstants.keyAccessToken), isTrue);
+  });
+
   testWidgets(
       'SmoothFintechPageTransitionsBuilder does not rebuild child on status change',
       (WidgetTester tester) async {

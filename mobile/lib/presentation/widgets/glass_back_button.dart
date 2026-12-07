@@ -105,9 +105,9 @@ class GlassBackButton extends StatelessWidget {
               iconColor:
                   iconColor ?? (isDark ? Colors.white : AppColors.textPrimaryLight),
               settings: isDark ? kGlassDarkClearMaterial : kGlassClearMaterial,
-              // GlassButton mặc định chạy quality standard (chỉ BackdropFilter,
-              // KHÔNG khúc xạ) — ép premium để có khúc xạ paraxial thật ở mép kính.
-              quality: GlassQuality.premium,
+              // Dùng GlassQuality.standard để giữ hiệu ứng kính mờ mà không chạy
+              // paraxial refraction shader đa pass mỗi frame khi trượt Back/Pop.
+              quality: GlassQuality.standard,
               onPressed: onTap ??
                   () {
                     AppHaptics.light();

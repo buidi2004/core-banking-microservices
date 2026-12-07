@@ -5,9 +5,7 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/app_typography.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
-import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/auth_remote_datasource.dart';
 import 'package:sen_hong_bank/data/datasources/remote/profile_remote_datasource.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
@@ -271,17 +269,10 @@ class _SideMenuDrawerState extends State<SideMenuDrawer> {
                   foregroundColor: AppColors.error,
                   minimumSize: const Size(double.infinity, 46),
                 ),
-                onPressed: () async {
+                onPressed: () {
                   Navigator.pop(context);
                   AppSession.unlocked = false;
-                  try {
-                    final prefs = await SharedPreferences.getInstance();
-                    final localAuth = AuthLocalDataSourceImpl(prefs: prefs);
-                    final authRemote = AuthRemoteDataSource(local: localAuth);
-                    await authRemote.logoutImmediate();
-                  } catch (e) {
-                    debugPrint('[SideMenuDrawer] Logout error: $e');
-                  }
+                  AuthRemoteDataSource.triggerInstantUiLogout();
                   if (context.mounted) {
                     context.go('/auth/login');
                   }

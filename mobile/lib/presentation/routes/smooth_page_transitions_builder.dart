@@ -67,10 +67,16 @@ class _TransitionGlassBacking extends StatelessWidget {
       valueListenable: AppThemeNotifier.themeNotifier,
       builder: (context, themeState, _) {
         final mesh = themeState.tokens.meshColors;
-        final top = Color.lerp(const Color(0xFFF6F7F8), mesh.first, 0.22)!;
-        final mid = Color.lerp(const Color(0xFFF4F6F9), mesh[1 % mesh.length], 0.18)!;
-        final bottom =
-            Color.lerp(const Color(0xFFF1F4F7), mesh[2 % mesh.length], 0.16)!;
+        final isDark = themeState.isDarkMode;
+        final top = isDark
+            ? const Color(0xFF000000)
+            : Color.lerp(const Color(0xFFF6F7F8), mesh.first, 0.22)!;
+        final mid = isDark
+            ? const Color(0xFF100203)
+            : Color.lerp(const Color(0xFFF4F6F9), mesh[1 % mesh.length], 0.18)!;
+        final bottom = isDark
+            ? const Color(0xFF1D0305)
+            : Color.lerp(const Color(0xFFF1F4F7), mesh[2 % mesh.length], 0.16)!;
         return RepaintBoundary(
           child: DecoratedBox(
             decoration: BoxDecoration(
