@@ -15,8 +15,8 @@ class VietnamDestinationCarousel extends StatefulWidget {
       _VietnamDestinationCarouselState();
 }
 
-class _VietnamDestinationCarouselState
-    extends State<VietnamDestinationCarousel> {
+class _VietnamDestinationCarouselState extends State<VietnamDestinationCarousel>
+    with WidgetsBindingObserver {
   static const _destinations = [
     (
       image: 'assets/images/banners/halong_bay.webp',
@@ -72,9 +72,19 @@ class _VietnamDestinationCarouselState
   Timer? _timer;
   final ValueNotifier<int> _pageNotifier = ValueNotifier<int>(0);
   bool _tickerEnabled = true;
+  bool _lifecycleResumed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   void _startTimer() {
-    if (!mounted || !_tickerEnabled || AppMotion.isReduceMotion(context)) {
+    if (!mounted ||
+        !_lifecycleResumed ||
+        !_tickerEnabled ||
+        AppMotion.isReduceMotion(context)) {
       return;
     }
     _timer?.cancel();
@@ -93,11 +103,10 @@ class _VietnamDestinationCarouselState
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final enabled =
-        TickerMode.of(context) && !AppMotion.isReduceMotion(context);
+  void _syncTimer() {
+    final enabled = _lifecycleResumed &&
+        TickerMode.of(context) &&
+        !AppMotion.isReduceMotion(context);
     if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
     _tickerEnabled = enabled;
     if (enabled) {
@@ -109,7 +118,22 @@ class _VietnamDestinationCarouselState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _lifecycleResumed) return;
+    _lifecycleResumed = resumed;
+    if (mounted) _syncTimer();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _pageController.dispose();
     _pageNotifier.dispose();
@@ -158,21 +182,21 @@ class _VietnamDestinationCarouselState
               onPageChanged: (page) => _pageNotifier.value = page,
               itemBuilder: (context, index) {
                 final destination = _destinations[index];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.asset(
-                          destination.image,
-                          fit: BoxFit.cover,
-                          cacheWidth: 1000,
-                          cacheHeight: 620,
-                          filterQuality: FilterQuality.medium,
-                          semanticLabel: destination.name,
-                        ),
+                return RepaintBoundary(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.asset(
+                            destination.image,
+                            fit: BoxFit.cover,
+                            cacheWidth: 720,
+                            filterQuality: FilterQuality.medium,
+                            semanticLabel: destination.name,
+                          ),
                         DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -335,6 +359,7 @@ class _VietnamDestinationCarouselState
                         ),
                       ],
                     ),
+                  ),
                   ),
                 );
               },

@@ -56,10 +56,12 @@ class CurvedPromoBanner extends StatefulWidget {
   State<CurvedPromoBanner> createState() => _CurvedPromoBannerState();
 }
 
-class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
+class _CurvedPromoBannerState extends State<CurvedPromoBanner>
+    with WidgetsBindingObserver {
   // Nội dung banner được tải động từ Backend (/promotions/campaigns) — KHÔNG dùng dữ liệu cứng
   List<_PromoData> _promos = [];
   bool _loadingPromos = true;
+  bool _lifecycleResumed = true;
 
   static const Map<String, Map<String, Object>> _campaignVisuals = {
     'deposit': {
@@ -85,6 +87,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     PromotionRemoteDataSource.campaignsRevision.addListener(_onCampaignsChanged);
     final cached = PromotionRemoteDataSource.cachedCampaignsSync;
     if (cached != null) {
@@ -96,7 +99,18 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _lifecycleResumed) return;
+    _lifecycleResumed = resumed;
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     PromotionRemoteDataSource.campaignsRevision.removeListener(_onCampaignsChanged);
     super.dispose();
   }
@@ -250,6 +264,7 @@ class _CurvedPromoBannerState extends State<CurvedPromoBanner> {
         margin: const EdgeInsets.fromLTRB(0, 0, 14, 22),
       ),
       autoPlay: (hasMultiple &&
+              _lifecycleResumed &&
               TickerMode.of(context) &&
               !AppMotion.isReduceMotion(context))
           ? const CarouselAutoPlay(

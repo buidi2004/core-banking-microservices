@@ -48,7 +48,7 @@ class AnimatedServiceIcon extends StatefulWidget {
 }
 
 class _AnimatedServiceIconState extends State<AnimatedServiceIcon>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const double _dragCancelDistance = 14.0;
   static final Tween<double> _gleamTween = Tween<double>(begin: 0.0, end: 1.0);
   static final Matrix4 _identityMatrix = Matrix4.identity();
@@ -60,8 +60,27 @@ class _AnimatedServiceIconState extends State<AnimatedServiceIcon>
   Animation<double>? _burstScale;
 
   bool _gleamFinished = false;
+  bool _lifecycleResumed = true;
   Offset? _pointerDownPos;
   bool _isPressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.ambientPulse) {
+      WidgetsBinding.instance.addObserver(this);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _lifecycleResumed) return;
+    _lifecycleResumed = resumed;
+    if (mounted && widget.ambientPulse) {
+      setState(() {});
+    }
+  }
 
   void _onMotionTick() {
     _motionVersion.value++;
@@ -111,6 +130,9 @@ class _AnimatedServiceIconState extends State<AnimatedServiceIcon>
 
   @override
   void dispose() {
+    if (widget.ambientPulse) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     _pressController?.removeListener(_onMotionTick);
     _burstController?.removeListener(_onMotionTick);
     _pressController?.dispose();
@@ -213,17 +235,21 @@ class _AnimatedServiceIconState extends State<AnimatedServiceIcon>
 
   Widget _wrapAmbientPulse(BuildContext context, Widget child) {
     if (!widget.ambientPulse) return child;
-    final shouldRun = widget.enabled && AppMotion.shouldAnimateAmbient(context);
-    return RepeatingAnimationBuilder<double>(
-      animatable: Tween<double>(begin: 1.0, end: widget.ambientPulseScale),
-      duration: AppMotion.ambientDuration,
-      curve: Curves.easeInOutSine,
-      repeatMode: RepeatMode.reverse,
-      paused: !shouldRun,
-      builder: (context, scale, staticChild) {
-        return Transform.scale(scale: scale, child: staticChild);
-      },
-      child: child,
+    final shouldRun = widget.enabled &&
+        _lifecycleResumed &&
+        AppMotion.shouldAnimateAmbient(context);
+    return RepaintBoundary(
+      child: RepeatingAnimationBuilder<double>(
+        animatable: Tween<double>(begin: 1.0, end: widget.ambientPulseScale),
+        duration: AppMotion.ambientDuration,
+        curve: Curves.easeInOutSine,
+        repeatMode: RepeatMode.reverse,
+        paused: !shouldRun,
+        builder: (context, scale, staticChild) {
+          return Transform.scale(scale: scale, child: staticChild);
+        },
+        child: child,
+      ),
     );
   }
 

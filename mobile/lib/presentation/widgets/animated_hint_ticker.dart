@@ -24,17 +24,25 @@ class AnimatedHintTicker extends StatefulWidget {
   State<AnimatedHintTicker> createState() => AnimatedHintTickerState();
 }
 
-class AnimatedHintTickerState extends State<AnimatedHintTicker> {
+class AnimatedHintTickerState extends State<AnimatedHintTicker>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
   Timer? _timer;
   bool _tickerEnabled = true;
+  bool _lifecycleResumed = true;
 
   int get currentIndex => _currentIndex;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final enabled = TickerMode.of(context);
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _syncTimer() {
+    final enabled = _lifecycleResumed &&
+        TickerMode.of(context) &&
+        !AppMotion.isDisableAnimations(context);
     if (enabled == _tickerEnabled && (_timer != null || !enabled)) return;
     _tickerEnabled = enabled;
     if (enabled) {
@@ -43,6 +51,20 @@ class AnimatedHintTickerState extends State<AnimatedHintTicker> {
       _timer?.cancel();
       _timer = null;
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _lifecycleResumed) return;
+    _lifecycleResumed = resumed;
+    if (mounted) _syncTimer();
   }
 
   void _startTimer() {
@@ -68,6 +90,7 @@ class AnimatedHintTickerState extends State<AnimatedHintTicker> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }

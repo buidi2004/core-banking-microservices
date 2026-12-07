@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:typed_data' show Float64List;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
 
@@ -36,15 +38,23 @@ class BorderBeam extends StatefulWidget {
 }
 
 class _BorderBeamState extends State<BorderBeam>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: widget.duration,
   );
   bool _ambientEnabled = true;
+  bool _lifecycleResumed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   void _syncAnimation() {
-    final shouldAnimate = AppMotion.shouldAnimateAmbient(context);
+    final shouldAnimate =
+        _lifecycleResumed && AppMotion.shouldAnimateAmbient(context);
     _ambientEnabled = shouldAnimate;
     if (shouldAnimate) {
       if (!_controller.isAnimating) {
@@ -56,6 +66,14 @@ class _BorderBeamState extends State<BorderBeam>
       }
       _controller.value = 0.14;
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _lifecycleResumed) return;
+    _lifecycleResumed = resumed;
+    if (mounted) _syncAnimation();
   }
 
   @override
@@ -77,6 +95,7 @@ class _BorderBeamState extends State<BorderBeam>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
@@ -162,18 +181,42 @@ class _BeamPainter extends CustomPainter {
   Size? _lastSize;
   Rect? _cachedRect;
   RRect? _cachedRRect;
+  Offset _cachedCenter = Offset.zero;
+  final Float64List _matrixStorage = Float64List(16);
+
+  void _updateRotationMatrix(double angle, double cx, double cy) {
+    final c = math.cos(angle);
+    final s = math.sin(angle);
+    // Ma trận 4x4 column-major cho xoay quanh tâm (cx, cy), tái sử dụng mỗi frame.
+    _matrixStorage[0] = c;
+    _matrixStorage[1] = s;
+    _matrixStorage[2] = 0.0;
+    _matrixStorage[3] = 0.0;
+    _matrixStorage[4] = -s;
+    _matrixStorage[5] = c;
+    _matrixStorage[6] = 0.0;
+    _matrixStorage[7] = 0.0;
+    _matrixStorage[8] = 0.0;
+    _matrixStorage[9] = 0.0;
+    _matrixStorage[10] = 1.0;
+    _matrixStorage[11] = 0.0;
+    _matrixStorage[12] = cx - cx * c + cy * s;
+    _matrixStorage[13] = cy - cx * s - cy * c;
+    _matrixStorage[14] = 0.0;
+    _matrixStorage[15] = 1.0;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (_lastSize != size) {
       _lastSize = size;
       _cachedRect = Offset.zero & size;
+      _cachedCenter = _cachedRect!.center;
       _cachedRRect = RRect.fromRectAndRadius(
         _cachedRect!.deflate(strokeWidth / 2),
         Radius.circular(radius),
       );
     }
-    final rect = _cachedRect!;
     final rrect = _cachedRRect!;
 
     // Viền nền mờ
@@ -183,12 +226,21 @@ class _BeamPainter extends CustomPainter {
       return;
     }
 
-    // Gradient quét: trong suốt -> các màu -> trong suốt
-    final shader = SweepGradient(
-      colors: _gradientColors,
-      stops: _stops,
-      transform: GradientRotation(animation.value * 2 * math.pi),
-    ).createShader(rect);
+    // Gradient quét: tái sử dụng buffer ma trận xoay thay vì cấp phát SweepGradient mỗi frame
+    _updateRotationMatrix(
+      animation.value * 2 * math.pi,
+      _cachedCenter.dx,
+      _cachedCenter.dy,
+    );
+    final shader = ui.Gradient.sweep(
+      _cachedCenter,
+      _gradientColors,
+      _stops,
+      TileMode.clamp,
+      0.0,
+      math.pi * 2,
+      _matrixStorage,
+    );
 
     // Glow (mờ, phía sau)
     _glowPaint.shader = shader;
