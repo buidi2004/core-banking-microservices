@@ -72,10 +72,59 @@ class HeroBannerNotifier {
   HeroBannerNotifier._();
 
   static const String defaultAssetPath =
-      'assets/images/senbank_hero_banner.jpg';
+      'assets/images/hero_tropical_beach.webp';
 
-  /// 6 mẫu Hero Banner chính thức của Sen Hồng Bank.
+  /// 12 mẫu Hero Banner chính thức của Sen Hồng Bank:
+  /// 6 mẫu phong cảnh đồng bộ 1-1 với Nền Đăng nhập & Chủ đề màu + 6 mẫu di sản gốc.
   static const List<HeroBannerPreset> presets = [
+    HeroBannerPreset(
+      id: 'tropical_beach',
+      title: 'Biển Nhiệt Đới',
+      subtitle: 'Xanh biển nắng vàng · Chủ đề Sen Hồng Classic',
+      assetPath: 'assets/images/hero_tropical_beach.webp',
+      fallbackTopColor: Color(0xFF041E3A),
+      fallbackBottomColor: Color(0xFF0E4D7A),
+    ),
+    HeroBannerPreset(
+      id: 'crimson_forest',
+      title: 'Rừng Đỏ Hoàng Hôn',
+      subtitle: 'Sắc đỏ son · Chủ đề Hào khí Việt Nam',
+      assetPath: 'assets/images/hero_crimson_forest.webp',
+      fallbackTopColor: Color(0xFF4A0A14),
+      fallbackBottomColor: Color(0xFF881322),
+    ),
+    HeroBannerPreset(
+      id: 'emerald_forest',
+      title: 'Rừng Ngọc Bích',
+      subtitle: 'Xanh ngọc sâu · Chủ đề Ngọc bích Hạ Long',
+      assetPath: 'assets/images/hero_emerald_forest.webp',
+      fallbackTopColor: Color(0xFF063B32),
+      fallbackBottomColor: Color(0xFF047857),
+    ),
+    HeroBannerPreset(
+      id: 'amber_sunset',
+      title: 'Hoàng Hôn Hoàng Kim',
+      subtitle: 'Vàng hổ phách · Chủ đề Hoàng Kim Sen Vàng',
+      assetPath: 'assets/images/hero_amber_sunset.webp',
+      fallbackTopColor: Color(0xFF451A03),
+      fallbackBottomColor: Color(0xFF92400E),
+    ),
+    HeroBannerPreset(
+      id: 'violet_sakura',
+      title: 'Anh Đào Hoàng Hôn Tím',
+      subtitle: 'Tím mộng mơ · Chủ đề Tím Tràng An',
+      assetPath: 'assets/images/hero_violet_sakura.webp',
+      fallbackTopColor: Color(0xFF2E1065),
+      fallbackBottomColor: Color(0xFF5B21B6),
+    ),
+    HeroBannerPreset(
+      id: 'obsidian_peak',
+      title: 'Đỉnh Đêm Obsidian',
+      subtitle: 'Đêm than chì · Chủ đề Obsidian Thanh Lịch',
+      assetPath: 'assets/images/hero_obsidian_peak.webp',
+      fallbackTopColor: Color(0xFF090D16),
+      fallbackBottomColor: Color(0xFF1E293B),
+    ),
     HeroBannerPreset(
       id: 'senbank_festival',
       title: 'Lễ hội SenBank',
@@ -268,7 +317,7 @@ class HeroBannerNotifier {
     String source, {
     Uint8List? predecodedBytes,
     BoxFit fit = BoxFit.cover,
-    Alignment alignment = Alignment.topCenter,
+    Alignment alignment = Alignment.center,
     double? width,
     double? height,
     int? cacheWidth,

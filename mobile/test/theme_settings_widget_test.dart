@@ -207,10 +207,10 @@ void main() {
     expect(AppThemeNotifier.themeNotifier.value.useMeshBackground, isTrue);
     expect(
       HeroBannerNotifier.bannerNotifier.value.activePreset?.id,
-      'vietnam_spirit',
+      'crimson_forest',
     );
     expect(
-      find.byKey(const ValueKey('assets/images/vietnam_hero_banner.jpg')),
+      find.byKey(const ValueKey('assets/images/hero_crimson_forest.webp')),
       findsWidgets,
     );
     expect(find.byType(CustomPaint), findsWidgets);
@@ -395,7 +395,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('appearance_studio_tab_1')));
     await tester.pumpAndSettle();
-    expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+    expect(find.text('12 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('appearance_studio_tab_2')));
     await tester.pumpAndSettle();

@@ -34,7 +34,7 @@ class AppThemePresets {
       id: 'sen_sapphire',
       title: 'Sen Hồng Classic',
       subtitle: 'Xanh Sapphire chuẩn mực · mặc định',
-      linkedHeroBannerId: 'senbank_festival',
+      linkedHeroBannerId: 'tropical_beach',
       linkedLoginBackgroundId: 'tropical_beach',
       tokens: SenThemeTokens.classicSapphire,
     ),
@@ -42,7 +42,7 @@ class AppThemePresets {
       id: 'vietnam_crimson',
       title: 'Hào khí Việt Nam',
       subtitle: 'Đỏ son rực rỡ & hổ phách ấm áp',
-      linkedHeroBannerId: 'vietnam_spirit',
+      linkedHeroBannerId: 'crimson_forest',
       linkedLoginBackgroundId: 'crimson_forest',
       tokens: SenThemeTokens(
         presetId: 'vietnam_crimson',
@@ -81,7 +81,7 @@ class AppThemePresets {
       id: 'halong_emerald',
       title: 'Ngọc bích Hạ Long',
       subtitle: 'Xanh ngọc lục bảo · di sản biển đảo',
-      linkedHeroBannerId: 'halong_bay',
+      linkedHeroBannerId: 'emerald_forest',
       linkedLoginBackgroundId: 'emerald_forest',
       tokens: SenThemeTokens(
         presetId: 'halong_emerald',
@@ -120,7 +120,7 @@ class AppThemePresets {
       id: 'lotus_amber',
       title: 'Hoàng Kim Sen Vàng',
       subtitle: 'Vàng đồng sang trọng · tài lộc',
-      linkedHeroBannerId: 'golden_bridge',
+      linkedHeroBannerId: 'amber_sunset',
       linkedLoginBackgroundId: 'amber_sunset',
       tokens: SenThemeTokens(
         presetId: 'lotus_amber',
@@ -159,7 +159,7 @@ class AppThemePresets {
       id: 'trang_an_violet',
       title: 'Tím Tràng An',
       subtitle: 'Tím chàm hiện đại · thanh lịch',
-      linkedHeroBannerId: 'trang_an',
+      linkedHeroBannerId: 'violet_sakura',
       linkedLoginBackgroundId: 'violet_sakura',
       tokens: SenThemeTokens(
         presetId: 'trang_an_violet',
@@ -198,7 +198,7 @@ class AppThemePresets {
       id: 'obsidian_slate',
       title: 'Obsidian Thanh Lịch',
       subtitle: 'Than chì tối giản · chuẩn Apple Card',
-      linkedHeroBannerId: 'sapa_terraces',
+      linkedHeroBannerId: 'obsidian_peak',
       linkedLoginBackgroundId: 'obsidian_peak',
       tokens: SenThemeTokens(
         presetId: 'obsidian_slate',
@@ -243,5 +243,17 @@ class AppThemePresets {
       if (preset.id == id) return preset;
     }
     return defaultPreset;
+  }
+
+  /// Tìm chủ đề gắn liền với [mediaId] của Hero Banner hoặc Nền Đăng nhập.
+  static AppThemePreset? findByLinkedMediaId(String? mediaId) {
+    if (mediaId == null || mediaId.isEmpty) return null;
+    for (final preset in presets) {
+      if (preset.linkedHeroBannerId == mediaId ||
+          preset.linkedLoginBackgroundId == mediaId) {
+        return preset;
+      }
+    }
+    return null;
   }
 }

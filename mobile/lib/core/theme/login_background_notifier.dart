@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_constants.dart';
+import 'sen_theme_tokens.dart';
 
 /// Mô tả một mẫu hình nền cài sẵn cho màn hình Đăng nhập.
 class LoginBackgroundPreset {
@@ -406,43 +407,75 @@ class LoginBackgroundNotifier {
     stops: [0.0, 0.26, 0.62],
   );
 
+  /// Tạo lớp phủ tối hài hòa theo sắc độ chủ đề đang kích hoạt mà vẫn đảm bảo
+  /// độ tương phản chữ trắng > 5:1 trên toàn bộ màn Đăng nhập và ô xem trước.
+  static LinearGradient scrimGradientFor(SenThemeTokens? tokens) {
+    if (tokens == null) return scrimGradient;
+    const baseDark = Color(0xFF060C18);
+    final topTint =
+        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.26)!.withValues(alpha: 0.48);
+    final midTint =
+        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.20)!.withValues(alpha: 0.58);
+    final bottomTint =
+        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.28)!.withValues(alpha: 0.80);
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [topTint, midTint, bottomTint],
+      stops: const [0.0, 0.26, 0.62],
+    );
+  }
+
   /// Key của lớp phủ navy, dùng để kiểm thử và định vị.
   static const Key scrimKey = ValueKey('login_background_scrim');
 
-  /// Hình nền hoàn chỉnh của Màn hình Đăng nhập (nền + lớp phủ navy). Dùng chung
-  /// cho Màn hình Đăng nhập và ô xem trước trong Cài đặt để hai nơi giống hệt nhau.
+  /// Hình nền hoàn chỉnh của Màn hình Đăng nhập (nền + lớp phủ hòa sắc chủ đề).
+  /// Dùng chung cho Màn hình Đăng nhập và ô xem trước trong Cài đặt.
   static Widget buildBackdrop(
     String source, {
     Uint8List? predecodedBytes,
     int? cacheWidth,
+    SenThemeTokens? tokens,
   }) {
     return Stack(
       fit: StackFit.expand,
       children: [
         // Tách lớp nền riêng để cuộn nội dung đăng nhập không vẽ lại nền
         RepaintBoundary(
-          child: _buildBase(source, predecodedBytes, cacheWidth),
+          child: _buildBase(source, predecodedBytes, cacheWidth, tokens),
         ),
-        const DecoratedBox(
+        DecoratedBox(
           key: scrimKey,
-          decoration: BoxDecoration(gradient: scrimGradient),
+          decoration: BoxDecoration(gradient: scrimGradientFor(tokens)),
         ),
       ],
     );
   }
 
-  /// Lớp nền phía dưới lớp phủ: navy + hoa sen (Kính Liquid Glass) hoặc ảnh đã chọn.
-  static Widget _buildBase(String source, Uint8List? bytes, int? cacheWidth) {
+  /// Lớp nền phía dưới lớp phủ: nền chủ đề + hoa sen (Kính Liquid Glass) hoặc ảnh đã chọn.
+  static Widget _buildBase(
+    String source,
+    Uint8List? bytes,
+    int? cacheWidth, [
+    SenThemeTokens? tokens,
+  ]) {
     if (source == glassLotusAssetPath) {
-      return const DecoratedBox(
+      final gradientColors = tokens == null
+          ? brandNavyGradient
+          : <Color>[
+              tokens.balanceCardColors[0],
+              tokens.balanceCardColors[1],
+              tokens.balanceCardColors[2],
+            ];
+      return DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: brandNavyGradient,
+            colors: gradientColors,
           ),
         ),
-        child: Align(
+        child: const Align(
           alignment: Alignment(0, -0.72),
           child: Image(
             image: ResizeImage(

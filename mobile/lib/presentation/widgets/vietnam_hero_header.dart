@@ -705,7 +705,7 @@ class _HeroBannerBackdrop extends StatelessWidget {
                         effectiveSource,
                         predecodedBytes: predecodedBytes,
                         fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
+                        alignment: Alignment.center,
                         cacheWidth: 1080,
                       ),
                     ),

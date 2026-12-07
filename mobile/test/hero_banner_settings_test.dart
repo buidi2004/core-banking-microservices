@@ -26,13 +26,13 @@ void main() {
   });
 
   test(
-      'HeroBannerNotifier cung cấp đúng 6 mẫu Hero và toàn bộ asset đều nạp được',
+      'HeroBannerNotifier cung cấp đúng 12 mẫu Hero và toàn bộ asset đều nạp được',
       () async {
-    expect(HeroBannerNotifier.presets, hasLength(6));
+    expect(HeroBannerNotifier.presets, hasLength(12));
     final ids = HeroBannerNotifier.presets.map((e) => e.id).toSet();
     final paths = HeroBannerNotifier.presets.map((e) => e.assetPath).toSet();
-    expect(ids, hasLength(6));
-    expect(paths, hasLength(6));
+    expect(ids, hasLength(12));
+    expect(paths, hasLength(12));
 
     for (final preset in HeroBannerNotifier.presets) {
       final data = await rootBundle.load(preset.assetPath);
@@ -42,7 +42,7 @@ void main() {
   });
 
   testWidgets(
-      'SettingsScreen hiển thị 6 mẫu Hero, chọn mẫu cập nhật ngay cho VietnamHeroHeader và lưu bền vững',
+      'SettingsScreen hiển thị 12 mẫu Hero, chọn mẫu cập nhật ngay cho VietnamHeroHeader và lưu bền vững',
       (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -92,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hero Trang chủ'), findsOneWidget);
-    expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+    expect(find.text('12 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
     // Thu hẹp trong HeroBannerSettingsCard vì thẻ Hình nền Đăng nhập cũng dùng chung tên mẫu
     final heroCardPresetFinder = find.descendant(

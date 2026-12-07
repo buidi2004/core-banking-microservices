@@ -14,6 +14,7 @@ import 'package:sen_hong_bank/core/network/realtime_notification_service.dart';
 import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
+import 'package:sen_hong_bank/core/theme/app_theme_notifier.dart';
 import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
@@ -502,7 +503,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           return GestureDetector(
                             onTap: () async {
                               HapticFeedback.selectionClick();
-                              await LoginBackgroundNotifier.selectPreset(
+                              await AppThemeNotifier.syncFromLoginSelection(
                                   preset);
                             },
                             child: Container(
@@ -518,15 +519,17 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  if (index == 0)
-                                    const DecoratedBox(
+                                  if (preset.assetPath ==
+                                      LoginBackgroundNotifier
+                                          .glassLotusAssetPath)
+                                    DecoratedBox(
                                       decoration: BoxDecoration(
                                         gradient: LinearGradient(
                                           begin: Alignment.topCenter,
                                           end: Alignment.bottomCenter,
                                           colors: [
-                                            Color(0xFF070D59),
-                                            Color(0xFF2B1C8A),
+                                            tokens.balanceCardColors[0],
+                                            tokens.balanceCardColors[1],
                                           ],
                                         ),
                                       ),
@@ -544,7 +547,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 6, vertical: 5),
-                                      color: const Color(0xB3070D59),
+                                      color: Color.lerp(
+                                        Colors.black,
+                                        tokens.brandPrimaryDark,
+                                        0.45,
+                                      )!
+                                          .withValues(alpha: 0.78),
                                       child: Text(
                                         preset.title,
                                         maxLines: 1,
@@ -575,40 +583,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildBackdrop() {
+    final tokens = SenThemeTokens.of(context);
     return RepaintBoundary(
       child: ValueListenableBuilder<LoginBackgroundState>(
         valueListenable: LoginBackgroundNotifier.backgroundNotifier,
         builder: (context, bgState, _) {
-          if (bgState.source == LoginBackgroundNotifier.glassLotusAssetPath) {
-            return const Stack(
-              fit: StackFit.expand,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFF070D59),
-                        Color(0xFF14116E),
-                        Color(0xFF2B1C8A),
-                        Color(0xFF0E0C59),
-                      ],
-                      stops: [0.0, 0.30, 0.62, 1.0],
-                    ),
-                  ),
-                ),
-                DecoratedBox(
-                  key: LoginBackgroundNotifier.scrimKey,
-                  decoration: BoxDecoration(),
-                ),
-              ],
-            );
-          }
           return LoginBackgroundNotifier.buildBackdrop(
             bgState.source,
             predecodedBytes: bgState.decodedBytes,
             cacheWidth: 1280,
+            tokens: tokens,
           );
         },
       ),
@@ -657,28 +641,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     // ── Màn hình đầu tiên (full viewport): Header + LoginCard + 3 nút đáy + mũi tên cuộn ──
                     Stack(
                       children: [
-                        // Chỉ vẽ hoạ tiết minh hoạ trên nền mặc định để không đè lên ảnh nền tuỳ chỉnh
-                        ValueListenableBuilder<LoginBackgroundState>(
-                          valueListenable:
-                              LoginBackgroundNotifier.backgroundNotifier,
-                          builder: (context, bgState, _) {
-                            if (!bgState.isDefault) {
-                              return const SizedBox.shrink();
-                            }
-                            return Positioned(
-                              top: 0,
-                              left: 0,
-                              right: 0,
-                              height:
-                                  targetCardTop + (_isMaskedUser ? 58.0 : 12.0),
-                              child: const RepaintBoundary(
-                                child: IgnorePointer(
-                                  child: CustomPaint(painter: _HeroPainter()),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
                         ConstrainedBox(
                           constraints:
                               BoxConstraints(minHeight: viewportHeight),
@@ -971,7 +933,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     const EdgeInsets.symmetric(vertical: 8),
                                 hintText: 'Số điện thoại',
                                 hintStyle: const TextStyle(
-                                    color: Color(0xFFD7CCF8), fontSize: 15),
+                                    color: Colors.white70, fontSize: 15),
                                 errorText: phoneError,
                                 errorStyle: const TextStyle(
                                   color: Color(0xFFFFB3C0),
@@ -1429,151 +1391,6 @@ class _QuickActionItem extends StatelessWidget {
   }
 }
 
-/// Vẽ dải cầu vồng phun từ bình xịt, ngôi sao và nhân vật đứng trên mép thẻ đăng nhập.
-class _HeroPainter extends CustomPainter {
-  const _HeroPainter();
-
-  static final Paint _rainbowPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round;
-  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
-  static final Paint _skinStrokePaint = Paint()
-    ..strokeWidth = 8
-    ..strokeCap = StrokeCap.round
-    ..color = const Color(0xFFEFA87D);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 360, size.height / 292);
-
-    // Dải cầu vồng loang từ góc phải trên thu vào vòi xịt của nhân vật
-    const colors = [
-      Color(0xFFE74C6B),
-      Color(0xFF40B98C),
-      Color(0xFFF3C95D),
-      Color(0xFFF28E4C),
-      Color(0xFF28B5B5),
-    ];
-    for (var i = 0; i < colors.length; i++) {
-      final spreadTop = i * 24.0;
-      final spreadTip = i * 2.4;
-      final p = Path()
-        ..moveTo(144 + spreadTip * 0.4, 152 + spreadTip)
-        ..cubicTo(
-          186,
-          134 + spreadTip * 2,
-          220 + spreadTop * 0.35,
-          112 + spreadTop * 0.4,
-          236 + spreadTop * 0.75,
-          68 + spreadTop * 0.25,
-        )
-        ..cubicTo(
-          252 + spreadTop * 0.85,
-          28,
-          270 + spreadTop * 0.9,
-          8,
-          288 + spreadTop * 0.95,
-          -10,
-        );
-      _rainbowPaint
-        ..strokeWidth = 18 - i * 1.4
-        ..color = colors[i];
-      canvas.drawPath(p, _rainbowPaint);
-    }
-
-    _fillPaint.color = Colors.white;
-    void star(double x, double y, double r) {
-      final s = Path()
-        ..moveTo(x, y - r)
-        ..lineTo(x + r * .28, y - r * .28)
-        ..lineTo(x + r, y)
-        ..lineTo(x + r * .28, y + r * .28)
-        ..lineTo(x, y + r)
-        ..lineTo(x - r * .28, y + r * .28)
-        ..lineTo(x - r, y)
-        ..lineTo(x - r * .28, y - r * .28)
-        ..close();
-      canvas.drawPath(s, _fillPaint);
-    }
-
-    star(44, 108, 7);
-    star(114, 134, 6);
-    star(25, 232, 7);
-    star(172, 224, 4.5);
-    star(282, 198, 5);
-    star(244, 238, 5);
-
-    canvas.drawCircle(const Offset(42, 160), 3.2, _fillPaint);
-    canvas.drawCircle(const Offset(244, 170), 3.2, _fillPaint);
-
-    // Nhân vật cầm bình xịt sơn đứng sát mép trên thẻ kính
-    const skin = Color(0xFFEFA87D);
-    const shirt = Color(0xFFF3CEF0);
-
-    // Tay phải giơ cao cầm bình xịt
-    canvas.drawLine(
-        const Offset(114, 194), const Offset(140, 158), _skinStrokePaint);
-    _fillPaint.color = const Color(0xFFD6DCFF);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          const Rect.fromLTWH(136, 142, 9, 17), const Radius.circular(3)),
-      _fillPaint,
-    );
-    // Tay trái
-    canvas.drawLine(
-        const Offset(88, 202), const Offset(67, 232), _skinStrokePaint);
-
-    // Đầu
-    _fillPaint.color = skin;
-    canvas.drawCircle(const Offset(100, 174), 9.5, _fillPaint);
-    _fillPaint.color = const Color(0xFF42273B);
-    canvas.drawArc(
-      Rect.fromCircle(center: const Offset(100, 174), radius: 9.5),
-      math.pi * 0.9,
-      math.pi * 1.1,
-      true,
-      _fillPaint,
-    );
-
-    // Áo & quần đùi trắng
-    _fillPaint.color = shirt;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          const Rect.fromLTWH(84, 184, 30, 36), const Radius.circular(9)),
-      _fillPaint,
-    );
-    _fillPaint.color = Colors.white;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          const Rect.fromLTWH(84, 218, 30, 28), const Radius.circular(6)),
-      _fillPaint,
-    );
-
-    // Chân đứng lướt nhẹ qua mép kính trên cùng (trên vùng chữ Xin chào,)
-    canvas.drawLine(
-        const Offset(92, 246), const Offset(92, 286), _skinStrokePaint);
-    canvas.drawLine(
-        const Offset(106, 246), const Offset(106, 286), _skinStrokePaint);
-    _fillPaint.color = const Color(0xFF8373C7);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          const Rect.fromLTWH(85, 282, 14, 9), const Radius.circular(4)),
-      _fillPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          const Rect.fromLTWH(100, 282, 14, 9), const Radius.circular(4)),
-      _fillPaint,
-    );
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
 class _LinkBtn extends StatelessWidget {
   const _LinkBtn(this.label, {required this.onPressed});
 
@@ -1881,15 +1698,15 @@ class _QrCard extends StatelessWidget {
           height: 120,
           child: Stack(
             children: [
-              const Positioned(
+              Positioned(
                 left: 28,
                 top: 20,
                 child: Column(
                   children: [
                     Icon(Icons.error_rounded,
-                        size: 22, color: Color(0xFFD6CFF5)),
-                    Icon(Icons.inventory_2_rounded,
-                        size: 60, color: Color(0xFFC8BFEF)),
+                        size: 22, color: tokens.accentGlow),
+                    const Icon(Icons.inventory_2_rounded,
+                        size: 60, color: Colors.white70),
                   ],
                 ),
               ),
@@ -1901,7 +1718,8 @@ class _QrCard extends StatelessWidget {
                   'Chưa thiết lập mã QR',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, height: 1.4, color: _kMuted),
+                  style: TextStyle(
+                      fontSize: 14, height: 1.4, color: Colors.white70),
                 ),
               ),
               Positioned(

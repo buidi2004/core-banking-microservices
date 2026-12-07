@@ -196,4 +196,64 @@ class AppThemeNotifier {
       ),
     ]);
   }
+
+  /// Áp dụng Hero Banner từ giao diện cài đặt; nếu [syncHeroWithTheme] đang bật
+  /// và mẫu Hero gắn liền với một chủ đề màu, tự động đồng bộ luôn Chủ đề + Nền Đăng nhập.
+  static Future<void> syncFromHeroSelection(HeroBannerPreset preset) async {
+    final current = themeNotifier.value;
+    final linkedTheme = current.syncHeroWithTheme
+        ? AppThemePresets.findByLinkedMediaId(preset.id)
+        : null;
+    if (linkedTheme == null) {
+      await HeroBannerNotifier.selectPreset(preset);
+      return;
+    }
+
+    themeNotifier.value = current.copyWith(presetId: linkedTheme.id);
+    Future<void> persistPreset() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(AppConstants.keyAppThemePreset, linkedTheme.id);
+      } catch (_) {}
+    }
+
+    await Future.wait<void>([
+      HeroBannerNotifier.selectPreset(preset),
+      LoginBackgroundNotifier.selectPreset(
+        LoginBackgroundNotifier.byId(linkedTheme.linkedLoginBackgroundId),
+      ),
+      persistPreset(),
+    ]);
+  }
+
+  /// Áp dụng Nền Đăng nhập từ giao diện cài đặt hoặc LoginScreen; nếu
+  /// [syncHeroWithTheme] đang bật và mẫu nền gắn liền với một chủ đề màu, tự động
+  /// đồng bộ luôn Chủ đề + Hero Trang chủ.
+  static Future<void> syncFromLoginSelection(
+      LoginBackgroundPreset preset) async {
+    final current = themeNotifier.value;
+    final linkedTheme = current.syncHeroWithTheme
+        ? AppThemePresets.findByLinkedMediaId(preset.id)
+        : null;
+    if (linkedTheme == null) {
+      await LoginBackgroundNotifier.selectPreset(preset);
+      return;
+    }
+
+    themeNotifier.value = current.copyWith(presetId: linkedTheme.id);
+    Future<void> persistPreset() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(AppConstants.keyAppThemePreset, linkedTheme.id);
+      } catch (_) {}
+    }
+
+    await Future.wait<void>([
+      LoginBackgroundNotifier.selectPreset(preset),
+      HeroBannerNotifier.selectPreset(
+        HeroBannerNotifier.byId(linkedTheme.linkedHeroBannerId),
+      ),
+      persistPreset(),
+    ]);
+  }
 }

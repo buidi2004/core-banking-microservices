@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/app_theme_presets.dart';
+import '../../core/theme/app_theme_notifier.dart';
 import '../../core/theme/login_background_notifier.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import 'media_background_customizer_card.dart';
@@ -45,7 +45,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
           embedded: embedded,
           livePreview: _LoginBackgroundPreview(bgState: bgState),
           statusTitle: 'Nền đang áp dụng: ${bgState.displayLabel}',
-          statusSubtitle: 'Đồng bộ tức thì cho màn Đăng nhập',
+          statusSubtitle: 'Đồng bộ tức thì cho Đăng nhập, Trang chủ & Chủ đề',
           isDefault: bgState.isDefault,
           resetButtonLabel: 'Nền mặc định',
           onResetDefault: LoginBackgroundNotifier.resetToDefault,
@@ -87,7 +87,7 @@ class LoginBackgroundSettingsCard extends StatelessWidget {
           onSelectPreset: (option) {
             final preset = LoginBackgroundNotifier.presets
                 .firstWhere((p) => p.id == option.id);
-            return LoginBackgroundNotifier.selectPreset(preset);
+            return AppThemeNotifier.syncFromLoginSelection(preset);
           },
           presetAppliedFeedback: (option) =>
               'Đã đổi hình nền Đăng nhập sang "${option.title}"!',
@@ -105,7 +105,6 @@ class _LoginBackgroundPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = SenThemeTokens.of(context);
-    final isClassic = tokens.presetId == AppThemePresets.defaultPresetId;
     final highlightColor = Color.lerp(tokens.accentGlow, Colors.white, 0.72)!;
 
     return RepaintBoundary(
@@ -130,51 +129,12 @@ class _LoginBackgroundPreview extends StatelessWidget {
                   ),
                 ),
               ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: bgState.source ==
-                          LoginBackgroundNotifier.glassLotusAssetPath
-                      ? [
-                          Colors.white.withValues(alpha: 0.14),
-                          Colors.black.withValues(alpha: 0.44),
-                        ]
-                      : isClassic
-                          ? [
-                              const Color(0xFF020C1F).withValues(alpha: 0.56),
-                              const Color(0xFF0A2444).withValues(alpha: 0.34),
-                              const Color(0xFF020B1C).withValues(alpha: 0.74),
-                            ]
-                          : [
-                              Color.lerp(
-                                const Color(0xFF060C18),
-                                tokens.brandPrimaryDark,
-                                0.16,
-                              )!
-                                  .withValues(alpha: 0.52),
-                              Color.lerp(
-                                const Color(0xFF060C18),
-                                tokens.brandPrimaryDark,
-                                0.10,
-                              )!
-                                  .withValues(alpha: 0.24),
-                              Color.lerp(
-                                const Color(0xFF060C18),
-                                tokens.brandPrimaryDark,
-                                0.16,
-                              )!
-                                  .withValues(alpha: 0.68),
-                            ],
-                  stops: bgState.source ==
-                          LoginBackgroundNotifier.glassLotusAssetPath
-                      ? null
-                      : const [0.0, 0.45, 1.0],
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LoginBackgroundNotifier.scrimGradientFor(tokens),
                 ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,

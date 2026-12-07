@@ -136,6 +136,12 @@ flutter:
     - assets/images/banners/vietnam_halong_bay.jpg
     - assets/images/banners/vietnam_phu_quoc.jpg
     - assets/images/glass_background_pattern.webp
+    - assets/images/hero_amber_sunset.webp
+    - assets/images/hero_crimson_forest.webp
+    - assets/images/hero_emerald_forest.webp
+    - assets/images/hero_obsidian_peak.webp
+    - assets/images/hero_tropical_beach.webp
+    - assets/images/hero_violet_sakura.webp
     - assets/images/login_amber_sunset.webp
     - assets/images/login_crimson_forest.webp
     - assets/images/login_emerald_forest.webp

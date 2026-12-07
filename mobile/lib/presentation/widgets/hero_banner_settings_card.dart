@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_theme_notifier.dart';
 import '../../core/theme/app_theme_presets.dart';
 import '../../core/theme/hero_banner_notifier.dart';
 import '../../core/theme/sen_theme_tokens.dart';
@@ -45,7 +46,7 @@ class HeroBannerSettingsCard extends StatelessWidget {
           embedded: embedded,
           livePreview: _HeroLivePreview(heroState: heroState),
           statusTitle: 'Đang áp dụng: ${heroState.displayLabel}',
-          statusSubtitle: 'Tự động đồng bộ ngay trên màn hình Trang chủ',
+          statusSubtitle: 'Tự động đồng bộ Trang chủ, Đăng nhập & Chủ đề',
           isDefault: heroState.isDefault,
           resetButtonLabel: 'Mặc định',
           onResetDefault: HeroBannerNotifier.resetToDefault,
@@ -79,16 +80,16 @@ class HeroBannerSettingsCard extends StatelessWidget {
           onClearCustom: HeroBannerNotifier.clearCustomImage,
           customClearedFeedback: 'Đã xóa ảnh tải lên tùy chỉnh.',
           presetsHeaderIcon: CupertinoIcons.sparkles,
-          presetsHeaderLabel: '6 MẪU HERO SENBANK & VIỆT NAM',
+          presetsHeaderLabel: '12 MẪU HERO SENBANK & VIỆT NAM',
           presets: presetOptions,
           activeSource: heroState.source,
           defaultPresetId: HeroBannerNotifier.presets.first.id,
           thumbnailAspectRatio: 16 / 9,
-          thumbnailAlignment: Alignment.topCenter,
+          thumbnailAlignment: Alignment.center,
           onSelectPreset: (option) {
             final preset = HeroBannerNotifier.presets
                 .firstWhere((p) => p.id == option.id);
-            return HeroBannerNotifier.selectPreset(preset);
+            return AppThemeNotifier.syncFromHeroSelection(preset);
           },
           presetAppliedFeedback: (option) =>
               'Đã áp dụng Hero "${option.title}" cho Trang chủ!',
@@ -126,7 +127,7 @@ class _HeroLivePreview extends StatelessWidget {
                     heroState.source,
                     predecodedBytes: heroState.decodedBytes,
                     fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
+                    alignment: Alignment.center,
                     cacheWidth: 640,
                   ),
                 ),

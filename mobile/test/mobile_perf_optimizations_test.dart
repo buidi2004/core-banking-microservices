@@ -926,7 +926,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(studioTab1);
     await tester.pumpAndSettle();
-    expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+    expect(find.text('12 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
     // Scroll down to Experience section and toggle notification switch
     final soundTitle = find.text('Âm thanh biến động số dư (Ting Ting)');
@@ -950,12 +950,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('6 MẪU HERO SENBANK & VIỆT NAM'),
+      find.text('12 MẪU HERO SENBANK & VIỆT NAM'),
       -300,
       scrollable: scrollable,
     );
     await tester.pumpAndSettle();
-    expect(find.text('6 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
+    expect(find.text('12 MẪU HERO SENBANK & VIỆT NAM'), findsOneWidget);
 
     await tester.scrollUntilVisible(soundTitle, 250, scrollable: scrollable);
     await tester.pumpAndSettle();

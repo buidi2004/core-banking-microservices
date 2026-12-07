@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_theme_notifier.dart';
 import '../../core/theme/app_theme_presets.dart';
 import '../../core/theme/hero_banner_notifier.dart';
+import '../../core/theme/login_background_notifier.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import 'sen_action_button.dart';
 import 'theme_mesh_background.dart';
@@ -319,6 +320,8 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
   ) {
     final linkedHero =
         HeroBannerNotifier.byId(themeState.preset.linkedHeroBannerId);
+    final linkedLogin = LoginBackgroundNotifier.byId(
+        themeState.preset.linkedLoginBackgroundId);
     final heroHighlight = Color.lerp(tokens.accentGlow, Colors.white, 0.72)!;
 
     return Row(
@@ -335,7 +338,7 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                   HeroBannerNotifier.buildHeroImage(
                     linkedHero.assetPath,
                     fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
+                    alignment: Alignment.center,
                     cacheWidth: 420,
                   ),
                   // Đặt Padding làm child của DecoratedBox với màn tối dịu để ảnh thật không bị ám màu
@@ -390,8 +393,8 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                                         },
                                   child: Text(
                                     themeState.syncHeroWithTheme
-                                        ? 'HERO ĐỒNG BỘ'
-                                        : 'HERO RIÊNG · BẬT ĐỒNG BỘ',
+                                        ? 'HERO & ĐĂNG NHẬP ĐỒNG BỘ'
+                                        : 'NỀN RIÊNG · BẬT ĐỒNG BỘ',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTheme.font(
@@ -410,7 +413,9 @@ class _ThemePresetSettingsCardState extends State<ThemePresetSettingsCard> {
                           ),
                           const SizedBox(height: 1.5),
                           Text(
-                            linkedHero.title,
+                            linkedHero.title == linkedLogin.title
+                                ? linkedHero.title
+                                : '${linkedHero.title} · ${linkedLogin.title}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTheme.font(

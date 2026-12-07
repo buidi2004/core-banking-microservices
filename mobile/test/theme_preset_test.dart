@@ -123,7 +123,7 @@ void main() {
     await AppThemeNotifier.selectPreset(emerald);
     expect(
       HeroBannerNotifier.bannerNotifier.value.activePreset?.id,
-      'halong_bay',
+      'emerald_forest',
     );
     expect(
       LoginBackgroundNotifier.backgroundNotifier.value.activePreset?.id,
@@ -150,14 +150,18 @@ void main() {
     await AppThemeNotifier.selectPreset(AppThemePresets.byId('lotus_amber'));
     expect(
       HeroBannerNotifier.bannerNotifier.value.activePreset?.id,
-      'halong_bay',
+      'emerald_forest',
     );
 
-    // Bật lại đồng bộ Hero -> tự động cập nhật Hero đúng theo chủ đề hiện tại
+    // Bật lại đồng bộ Hero -> tự động cập nhật Hero & Login đúng theo chủ đề hiện tại
     await AppThemeNotifier.setSyncHeroWithTheme(true);
     expect(
       HeroBannerNotifier.bannerNotifier.value.activePreset?.id,
-      'golden_bridge',
+      'amber_sunset',
+    );
+    expect(
+      LoginBackgroundNotifier.backgroundNotifier.value.activePreset?.id,
+      'amber_sunset',
     );
 
     // Khởi tạo lại từ SharedPreferences phải khôi phục nguyên trạng
@@ -175,12 +179,51 @@ void main() {
     expect(AppThemeNotifier.themeNotifier.value.isDefault, isTrue);
     expect(
       HeroBannerNotifier.bannerNotifier.value.activePreset?.id,
-      'senbank_festival',
+      'tropical_beach',
     );
     expect(
       LoginBackgroundNotifier.backgroundNotifier.value.activePreset?.id,
       'tropical_beach',
     );
+  });
+
+  test(
+      '6 chủ đề màu đồng bộ 2 chiều chặt chẽ giữa Chủ đề, Hero Trang chủ, Nền Đăng nhập và Scrim',
+      () async {
+    for (final preset in AppThemePresets.presets) {
+      expect(preset.linkedHeroBannerId, preset.linkedLoginBackgroundId,
+          reason: '${preset.id} phải liên kết cùng phong cảnh Hero & Login');
+      final hero = HeroBannerNotifier.byId(preset.linkedHeroBannerId);
+      final login = LoginBackgroundNotifier.byId(preset.linkedLoginBackgroundId);
+      expect(hero.title, login.title,
+          reason: '${preset.id} phải khớp tên Hero & Login');
+
+      // Chọn từ Hero -> kéo theo Theme + Login
+      await AppThemeNotifier.syncFromHeroSelection(hero);
+      expect(AppThemeNotifier.themeNotifier.value.presetId, preset.id);
+      expect(HeroBannerNotifier.bannerNotifier.value.activePreset?.id, hero.id);
+      expect(LoginBackgroundNotifier.backgroundNotifier.value.activePreset?.id,
+          login.id);
+
+      // Scrim Login phải hòa sắc theo brandPrimaryDark của chủ đề đang bật
+      final scrim = LoginBackgroundNotifier.scrimGradientFor(preset.tokens);
+      expect(
+        scrim.colors.first,
+        Color.lerp(const Color(0xFF060C18), preset.tokens.brandPrimaryDark, 0.26)!
+            .withValues(alpha: 0.48),
+      );
+    }
+
+    // Chọn từ Login (Tràng An Hoàng Hôn) -> kéo theo Theme + Hero
+    await AppThemeNotifier.syncFromLoginSelection(
+      LoginBackgroundNotifier.byId('violet_sakura'),
+    );
+    expect(
+        AppThemeNotifier.themeNotifier.value.presetId, 'trang_an_violet');
+    expect(HeroBannerNotifier.bannerNotifier.value.activePreset?.id,
+        'violet_sakura');
+
+    await AppThemeNotifier.resetToDefault();
   });
 
   test('SenThemeTokens.lerp nội suy mượt mà giữa hai chủ đề', () {
