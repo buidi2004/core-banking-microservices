@@ -210,7 +210,7 @@ void main() {
       expect(
         scrim.colors.first,
         Color.lerp(const Color(0xFF060C18), preset.tokens.brandPrimaryDark, 0.26)!
-            .withValues(alpha: 0.48),
+            .withValues(alpha: 0.56),
       );
     }
 

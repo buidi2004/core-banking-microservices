@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/custom_media_image_helper.dart';
 import '../../core/theme/sen_theme_tokens.dart';
 import 'sen_action_button.dart';
 
@@ -121,7 +122,6 @@ class MediaBackgroundCustomizerCard extends StatefulWidget {
 
 class _MediaBackgroundCustomizerCardState
     extends State<MediaBackgroundCustomizerCard> {
-  static const int _maxUploadBytes = 5 * 1024 * 1024;
   final ImagePicker _picker = ImagePicker();
   bool _isPickingImage = false;
 
@@ -131,28 +131,21 @@ class _MediaBackgroundCustomizerCardState
     setState(() => _isPickingImage = true);
 
     try {
-      Uint8List? bytes;
-      if (widget.imagePickerOverride != null) {
-        bytes = await widget.imagePickerOverride!(source);
-      } else {
-        final XFile? picked = await _picker.pickImage(
-          source: source,
-          maxWidth: widget.maxPickWidth,
-          maxHeight: widget.maxPickHeight,
-          imageQuality: 85,
-        );
-        if (picked != null) {
-          bytes = await picked.readAsBytes();
-        }
-      }
+      final bytes = await CustomMediaImageHelper.pickImageBytes(
+        source: source,
+        maxWidth: widget.maxPickWidth,
+        maxHeight: widget.maxPickHeight,
+        override: widget.imagePickerOverride,
+        picker: _picker,
+      );
 
-      if (!mounted || bytes == null || bytes.isEmpty) return;
+      if (!mounted || bytes == null) return;
 
-      if (bytes.length > _maxUploadBytes) {
-        _showFeedback(
-          'Ảnh vượt quá dung lượng tối đa 5 MB. Vui lòng chọn ảnh nhẹ hơn.',
-          isError: true,
-        );
+      final validationError =
+          await CustomMediaImageHelper.validateImageBytes(bytes);
+      if (!mounted) return;
+      if (validationError != null) {
+        _showFeedback(validationError, isError: true);
         return;
       }
 
@@ -163,7 +156,7 @@ class _MediaBackgroundCustomizerCardState
     } on PlatformException catch (e) {
       if (!mounted) return;
       _showFeedback(
-        'Không thể truy cập ảnh (${e.message ?? e.code}). Vui lòng kiểm tra quyền ứng dụng.',
+        CustomMediaImageHelper.friendlyPlatformError(e),
         isError: true,
       );
     } catch (e) {

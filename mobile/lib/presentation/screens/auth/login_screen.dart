@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
@@ -15,6 +17,7 @@ import 'package:sen_hong_bank/core/storage/app_secure_storage.dart';
 import 'package:sen_hong_bank/core/storage/app_session.dart';
 import 'package:sen_hong_bank/core/theme/app_motion.dart';
 import 'package:sen_hong_bank/core/theme/app_theme_notifier.dart';
+import 'package:sen_hong_bank/core/theme/custom_media_image_helper.dart';
 import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/data/datasources/auth_local_datasource.dart';
@@ -33,7 +36,13 @@ const Color _kNavy = Color(0xFF0B0F5C);
 Color _w(double o) => Color.fromRGBO(255, 255, 255, o);
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Callback tùy chọn phục vụ kiểm thử chọn ảnh tùy chỉnh ngay trên màn Đăng nhập.
+  final Future<Uint8List?> Function(ImageSource source)? imagePickerOverride;
+
+  const LoginScreen({
+    super.key,
+    this.imagePickerOverride,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -454,131 +463,14 @@ class _LoginScreenState extends State<LoginScreen> {
     final sheetTokens = SenThemeTokens.of(context);
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: sheetTokens.balanceCardColors[1],
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) {
-        final tokens = SenThemeTokens.of(sheetContext);
-        return ValueListenableBuilder<LoginBackgroundState>(
-          valueListenable: LoginBackgroundNotifier.backgroundNotifier,
-          builder: (context, bgState, _) {
-            return SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: _w(.3),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Thay ảnh nền màn hình đăng nhập',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 108,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: LoginBackgroundNotifier.presets.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
-                        itemBuilder: (_, index) {
-                          final preset = LoginBackgroundNotifier.presets[index];
-                          final selected = bgState.source == preset.assetPath;
-                          return GestureDetector(
-                            onTap: () async {
-                              HapticFeedback.selectionClick();
-                              await AppThemeNotifier.syncFromLoginSelection(
-                                  preset);
-                            },
-                            child: Container(
-                              width: 92,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: selected ? tokens.accentGlow : _w(.22),
-                                  width: selected ? 2 : 1,
-                                ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (preset.assetPath ==
-                                      LoginBackgroundNotifier
-                                          .glassLotusAssetPath)
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [
-                                            tokens.balanceCardColors[0],
-                                            tokens.balanceCardColors[1],
-                                          ],
-                                        ),
-                                      ),
-                                    )
-                                  else
-                                    Image.asset(
-                                      preset.assetPath,
-                                      fit: BoxFit.cover,
-                                      cacheWidth: 320,
-                                    ),
-                                  Positioned(
-                                    left: 0,
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 5),
-                                      color: Color.lerp(
-                                        Colors.black,
-                                        tokens.brandPrimaryDark,
-                                        0.45,
-                                      )!
-                                          .withValues(alpha: 0.78),
-                                      child: Text(
-                                        preset.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (_) => _LoginBackgroundPickerSheet(
+        imagePickerOverride: widget.imagePickerOverride,
+      ),
     );
   }
 
@@ -591,7 +483,7 @@ class _LoginScreenState extends State<LoginScreen> {
           return LoginBackgroundNotifier.buildBackdrop(
             bgState.source,
             predecodedBytes: bgState.decodedBytes,
-            cacheWidth: 1280,
+            cacheWidth: 1080,
             tokens: tokens,
           );
         },
@@ -1904,6 +1796,423 @@ class _CircleBtn extends StatelessWidget {
               child: Center(child: child),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet đổi nhanh hình nền trực tiếp trên màn Đăng nhập: hỗ trợ tải/chụp ảnh
+/// từ thiết bị, xem/xóa ảnh tùy chỉnh đã lưu và chọn 1 trong 12 mẫu đồng bộ chủ đề.
+class _LoginBackgroundPickerSheet extends StatefulWidget {
+  const _LoginBackgroundPickerSheet({
+    this.imagePickerOverride,
+  });
+
+  final Future<Uint8List?> Function(ImageSource source)? imagePickerOverride;
+
+  @override
+  State<_LoginBackgroundPickerSheet> createState() =>
+      _LoginBackgroundPickerSheetState();
+}
+
+class _LoginBackgroundPickerSheetState
+    extends State<_LoginBackgroundPickerSheet> {
+  final ImagePicker _picker = ImagePicker();
+  bool _isPicking = false;
+  String? _feedbackMessage;
+  bool _feedbackIsError = false;
+
+  Future<void> _pickAndApply(ImageSource source) async {
+    if (_isPicking) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isPicking = true;
+      _feedbackMessage = null;
+    });
+
+    try {
+      final bytes = await CustomMediaImageHelper.pickImageBytes(
+        source: source,
+        maxWidth: 1440,
+        maxHeight: 2560,
+        override: widget.imagePickerOverride,
+        picker: _picker,
+      );
+      if (!mounted || bytes == null) return;
+
+      final validationError =
+          await CustomMediaImageHelper.validateImageBytes(bytes);
+      if (!mounted) return;
+      if (validationError != null) {
+        setState(() {
+          _feedbackMessage = validationError;
+          _feedbackIsError = true;
+        });
+        return;
+      }
+
+      await LoginBackgroundNotifier.setCustomImageBytes(bytes);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _feedbackMessage = 'Đã cập nhật hình nền Màn Đăng nhập!';
+        _feedbackIsError = false;
+      });
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _feedbackMessage = CustomMediaImageHelper.friendlyPlatformError(e);
+        _feedbackIsError = true;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _feedbackMessage = 'Không thể tải ảnh lên: $e';
+        _feedbackIsError = true;
+      });
+    } finally {
+      if (mounted) setState(() => _isPicking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
+    return ValueListenableBuilder<LoginBackgroundState>(
+      valueListenable: LoginBackgroundNotifier.backgroundNotifier,
+      builder: (context, bgState, _) {
+        final hasCustom = bgState.hasCustomSaved && bgState.customSource != null;
+        final totalCount =
+            LoginBackgroundNotifier.presets.length + (hasCustom ? 1 : 0);
+
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: _w(.3),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Thay ảnh nền màn hình đăng nhập',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildDeviceActionBtn(
+                        key: const ValueKey('login_sheet_gallery_btn'),
+                        icon: CupertinoIcons.photo_on_rectangle,
+                        label: 'Tải từ thư viện',
+                        isPrimary: true,
+                        tokens: tokens,
+                        onTap: _isPicking
+                            ? null
+                            : () => _pickAndApply(ImageSource.gallery),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildDeviceActionBtn(
+                        key: const ValueKey('login_sheet_camera_btn'),
+                        icon: CupertinoIcons.camera_fill,
+                        label: 'Chụp ảnh',
+                        isPrimary: false,
+                        tokens: tokens,
+                        onTap: _isPicking
+                            ? null
+                            : () => _pickAndApply(ImageSource.camera),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_feedbackMessage != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: _feedbackIsError
+                          ? const Color(0xFF991B1B)
+                          : const Color(0xFF065F46),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _w(.22)),
+                    ),
+                    child: Text(
+                      _feedbackMessage!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 112,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: totalCount,
+                    separatorBuilder: (_, __) => const SizedBox(width: 10),
+                    itemBuilder: (_, index) {
+                      if (hasCustom && index == 0) {
+                        return _buildSavedCustomTile(bgState, tokens);
+                      }
+                      final presetIndex = hasCustom ? index - 1 : index;
+                      final preset =
+                          LoginBackgroundNotifier.presets[presetIndex];
+                      final selected = bgState.source == preset.assetPath;
+                      return _buildPresetTile(preset, selected, tokens);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDeviceActionBtn({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required bool isPrimary,
+    required SenThemeTokens tokens,
+    required VoidCallback? onTap,
+  }) {
+    final bgColor =
+        isPrimary ? tokens.buttonPrimaryBg : Colors.white.withValues(alpha: 0.14);
+    final fgColor = isPrimary ? tokens.buttonPrimaryFg : Colors.white;
+    return Material(
+      key: key,
+      color: bgColor,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (_isPicking && isPrimary)
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: fgColor,
+                    ),
+                  )
+                else
+                  Icon(icon, size: 17, color: fgColor),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fgColor,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSavedCustomTile(
+    LoginBackgroundState bgState,
+    SenThemeTokens tokens,
+  ) {
+    final selected = bgState.isCustom;
+    return GestureDetector(
+      key: const ValueKey('login_sheet_saved_custom_tile'),
+      onTap: () async {
+        HapticFeedback.selectionClick();
+        await LoginBackgroundNotifier.selectSavedCustom();
+        if (!mounted) return;
+        setState(() {
+          _feedbackMessage = 'Đã áp dụng lại ảnh nền tùy chỉnh!';
+          _feedbackIsError = false;
+        });
+      },
+      child: Container(
+        width: 96,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? tokens.accentGlow : _w(.35),
+            width: selected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            LoginBackgroundNotifier.buildBackgroundImage(
+              bgState.customSource!,
+              predecodedBytes: bgState.customDecodedBytes,
+              fit: BoxFit.cover,
+              cacheWidth: 280,
+            ),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: GestureDetector(
+                key: const ValueKey('login_sheet_clear_custom_btn'),
+                onTap: () async {
+                  HapticFeedback.selectionClick();
+                  await LoginBackgroundNotifier.clearCustomImage();
+                  if (!mounted) return;
+                  setState(() {
+                    _feedbackMessage = 'Đã xóa ảnh tùy chỉnh.';
+                    _feedbackIsError = false;
+                  });
+                },
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: const BoxDecoration(
+                    color: Color(0xB8000000),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 14,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                color: const Color(0xCC060C18),
+                child: const Text(
+                  'Ảnh của bạn',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPresetTile(
+    LoginBackgroundPreset preset,
+    bool selected,
+    SenThemeTokens tokens,
+  ) {
+    return GestureDetector(
+      onTap: () async {
+        HapticFeedback.selectionClick();
+        await AppThemeNotifier.syncFromLoginSelection(preset);
+        if (!mounted) return;
+        setState(() {
+          _feedbackMessage = null;
+        });
+      },
+      child: Container(
+        width: 92,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? tokens.accentGlow : _w(.22),
+            width: selected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (preset.assetPath ==
+                LoginBackgroundNotifier.glassLotusAssetPath)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      tokens.balanceCardColors[0],
+                      tokens.balanceCardColors[1],
+                    ],
+                  ),
+                ),
+              )
+            else
+              Image.asset(
+                preset.assetPath,
+                fit: BoxFit.cover,
+                cacheWidth: 320,
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                color: Color.lerp(
+                  Colors.black,
+                  tokens.brandPrimaryDark,
+                  0.45,
+                )!
+                    .withValues(alpha: 0.78),
+                child: Text(
+                  preset.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_constants.dart';
+import 'custom_media_image_helper.dart';
 
 /// Mô tả một mẫu Hero Banner cài sẵn cho màn hình Trang chủ.
 class HeroBannerPreset {
@@ -216,7 +217,17 @@ class HeroBannerNotifier {
       final validCustom =
           _isSourceValid(savedCustom, customBytes) ? savedCustom : null;
 
-      if (savedSource != null && savedSource.isNotEmpty) {
+      if (savedSource == CustomMediaImageHelper.customSentinel) {
+        if (validCustom != null) {
+          bannerNotifier.value = HeroBannerState(
+            source: validCustom,
+            customSource: validCustom,
+            decodedBytes: customBytes,
+            customDecodedBytes: customBytes,
+          );
+          return;
+        }
+      } else if (savedSource != null && savedSource.isNotEmpty) {
         final activeBytes = savedSource == validCustom
             ? customBytes
             : _tryDecodeDataUri(savedSource);
@@ -255,7 +266,7 @@ class HeroBannerNotifier {
 
   /// Lưu và áp dụng ảnh Hero Banner người dùng tải lên từ thiết bị.
   static Future<void> setCustomImageBytes(Uint8List bytes) async {
-    final mime = _detectImageMime(bytes);
+    final mime = CustomMediaImageHelper.detectMime(bytes);
     final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
     bannerNotifier.value = HeroBannerState(
       source: dataUri,
@@ -265,7 +276,8 @@ class HeroBannerNotifier {
     );
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(AppConstants.keyHeroBanner, dataUri);
+      await prefs.setString(
+          AppConstants.keyHeroBanner, CustomMediaImageHelper.customSentinel);
       await prefs.setString(AppConstants.keyCustomHeroBanner, dataUri);
     } catch (_) {}
   }
@@ -284,7 +296,8 @@ class HeroBannerNotifier {
     );
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(AppConstants.keyHeroBanner, customSource);
+      await prefs.setString(
+          AppConstants.keyHeroBanner, CustomMediaImageHelper.customSentinel);
     } catch (_) {}
   }
 
@@ -440,25 +453,4 @@ class HeroBannerNotifier {
     }
   }
 
-  static String _detectImageMime(Uint8List bytes) {
-    if (bytes.length >= 4 &&
-        bytes[0] == 0x89 &&
-        bytes[1] == 0x50 &&
-        bytes[2] == 0x4E &&
-        bytes[3] == 0x47) {
-      return 'image/png';
-    }
-    if (bytes.length >= 12 &&
-        bytes[0] == 0x52 &&
-        bytes[1] == 0x49 &&
-        bytes[2] == 0x46 &&
-        bytes[3] == 0x46 &&
-        bytes[8] == 0x57 &&
-        bytes[9] == 0x45 &&
-        bytes[10] == 0x42 &&
-        bytes[11] == 0x50) {
-      return 'image/webp';
-    }
-    return 'image/jpeg';
-  }
 }

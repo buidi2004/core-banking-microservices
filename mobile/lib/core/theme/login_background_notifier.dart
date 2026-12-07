@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_constants.dart';
+import 'custom_media_image_helper.dart';
 import 'sen_theme_tokens.dart';
 
 /// Mô tả một mẫu hình nền cài sẵn cho màn hình Đăng nhập.
@@ -200,7 +201,17 @@ class LoginBackgroundNotifier {
       final validCustom =
           _isSourceValid(savedCustom, customBytes) ? savedCustom : null;
 
-      if (savedSource != null && savedSource.isNotEmpty) {
+      if (savedSource == CustomMediaImageHelper.customSentinel) {
+        if (validCustom != null) {
+          backgroundNotifier.value = LoginBackgroundState(
+            source: validCustom,
+            customSource: validCustom,
+            decodedBytes: customBytes,
+            customDecodedBytes: customBytes,
+          );
+          return;
+        }
+      } else if (savedSource != null && savedSource.isNotEmpty) {
         final activeBytes = savedSource == validCustom
             ? customBytes
             : _tryDecodeDataUri(savedSource);
@@ -239,7 +250,7 @@ class LoginBackgroundNotifier {
 
   /// Lưu và áp dụng hình nền người dùng tải lên từ thiết bị.
   static Future<void> setCustomImageBytes(Uint8List bytes) async {
-    final mime = _detectImageMime(bytes);
+    final mime = CustomMediaImageHelper.detectMime(bytes);
     final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
     backgroundNotifier.value = LoginBackgroundState(
       source: dataUri,
@@ -249,7 +260,8 @@ class LoginBackgroundNotifier {
     );
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(AppConstants.keyLoginBackground, dataUri);
+      await prefs.setString(
+          AppConstants.keyLoginBackground, CustomMediaImageHelper.customSentinel);
       await prefs.setString(AppConstants.keyCustomLoginBackground, dataUri);
     } catch (_) {}
   }
@@ -268,7 +280,8 @@ class LoginBackgroundNotifier {
     );
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(AppConstants.keyLoginBackground, customSource);
+      await prefs.setString(
+          AppConstants.keyLoginBackground, CustomMediaImageHelper.customSentinel);
     } catch (_) {}
   }
 
@@ -413,11 +426,11 @@ class LoginBackgroundNotifier {
     if (tokens == null) return scrimGradient;
     const baseDark = Color(0xFF060C18);
     final topTint =
-        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.26)!.withValues(alpha: 0.48);
+        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.26)!.withValues(alpha: 0.56);
     final midTint =
-        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.20)!.withValues(alpha: 0.58);
+        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.20)!.withValues(alpha: 0.64);
     final bottomTint =
-        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.28)!.withValues(alpha: 0.80);
+        Color.lerp(baseDark, tokens.brandPrimaryDark, 0.28)!.withValues(alpha: 0.82);
     return LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -540,25 +553,4 @@ class LoginBackgroundNotifier {
     }
   }
 
-  static String _detectImageMime(Uint8List bytes) {
-    if (bytes.length >= 4 &&
-        bytes[0] == 0x89 &&
-        bytes[1] == 0x50 &&
-        bytes[2] == 0x4E &&
-        bytes[3] == 0x47) {
-      return 'image/png';
-    }
-    if (bytes.length >= 12 &&
-        bytes[0] == 0x52 &&
-        bytes[1] == 0x49 &&
-        bytes[2] == 0x46 &&
-        bytes[3] == 0x46 &&
-        bytes[8] == 0x57 &&
-        bytes[9] == 0x45 &&
-        bytes[10] == 0x42 &&
-        bytes[11] == 0x50) {
-      return 'image/webp';
-    }
-    return 'image/jpeg';
-  }
 }

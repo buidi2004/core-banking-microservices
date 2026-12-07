@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sen_hong_bank/core/constants/app_constants.dart';
+import 'package:sen_hong_bank/core/theme/custom_media_image_helper.dart';
 import 'package:sen_hong_bank/core/theme/login_background_notifier.dart';
 import 'package:sen_hong_bank/presentation/screens/auth/login_screen.dart';
 import 'package:sen_hong_bank/presentation/screens/settings/settings_screen.dart';
@@ -309,5 +310,128 @@ void main() {
     expect(memImageFinder, findsNothing);
     expect(_veilFinder, findsOneWidget); // nền mặc định vẫn có lớp phủ
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Tải ảnh trực tiếp trên LoginScreen (Thư viện / Chụp ảnh), xóa ảnh & từ chối tệp hỏng không Crash',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    Uint8List? nextPick = _validTestPngBytes;
+    PlatformException? nextException;
+    ImageSource? lastSource;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(
+          imagePickerOverride: (source) async {
+            lastSource = source;
+            final ex = nextException;
+            if (ex != null) throw ex;
+            return nextPick;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Mở sheet đổi hình nền ngay trên LoginScreen
+    await tester.tap(find.text('Thay ảnh nền'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('login_sheet_gallery_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('login_sheet_camera_btn')), findsOneWidget);
+
+    // 1. Tải ảnh PNG hợp lệ từ thư viện -> cập nhật nền LoginScreen ngay lập tức
+    await tester.tap(find.byKey(const ValueKey('login_sheet_gallery_btn')));
+    await tester.pumpAndSettle();
+
+    expect(lastSource, ImageSource.gallery);
+    expect(LoginBackgroundNotifier.backgroundNotifier.value.isCustom, isTrue);
+    expect(find.text('Đã cập nhật hình nền Màn Đăng nhập!'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('login_sheet_saved_custom_tile')), findsOneWidget);
+
+    final prefs = await SharedPreferences.getInstance();
+    // Không lưu trùng Base64 gấp đôi: key chính dùng sentinel, Base64 chỉ lưu 1 bản
+    expect(
+      prefs.getString(AppConstants.keyLoginBackground),
+      CustomMediaImageHelper.customSentinel,
+    );
+    expect(
+      prefs.getString(AppConstants.keyCustomLoginBackground),
+      startsWith('data:image/png;base64,'),
+    );
+
+    // Đóng sheet để kiểm tra Image.memory đang render trên LoginScreen
+    await tester.tapAt(const Offset(210, 40));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.key is ValueKey<String> &&
+            (w.key as ValueKey<String>).value.startsWith('mem_'),
+      ),
+      findsOneWidget,
+    );
+
+    // Re-init từ SharedPreferences vẫn khôi phục đúng ảnh custom từ sentinel
+    LoginBackgroundNotifier.backgroundNotifier.value =
+        const LoginBackgroundState(source: LoginBackgroundNotifier.defaultAssetPath);
+    await LoginBackgroundNotifier.init();
+    expect(LoginBackgroundNotifier.backgroundNotifier.value.isCustom, isTrue);
+
+    // 2. Mở lại sheet và thử tải tệp hỏng -> báo lỗi rõ, không ghi đè nền hiện tại
+    await tester.tap(find.text('Thay ảnh nền'));
+    await tester.pumpAndSettle();
+    nextPick = Uint8List.fromList(<int>[1, 2, 3, 4, 5, 6]);
+    await tester.tap(find.byKey(const ValueKey('login_sheet_camera_btn')));
+    await tester.pumpAndSettle();
+    expect(lastSource, ImageSource.camera);
+    expect(
+      find.text(
+          'Tệp ảnh không hợp lệ hoặc bị hỏng. Vui lòng chọn ảnh PNG, JPG hoặc WEBP.'),
+      findsOneWidget,
+    );
+    expect(LoginBackgroundNotifier.backgroundNotifier.value.isCustom, isTrue);
+
+    // 3. Từ chối quyền truy cập ảnh -> thông báo thân thiện, không văng exception
+    nextException = PlatformException(
+      code: 'photo_access_denied',
+      message: 'User denied permission',
+    );
+    await tester.tap(find.byKey(const ValueKey('login_sheet_gallery_btn')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Không thể truy cập ảnh'), findsOneWidget);
+    nextException = null;
+
+    // 4. Xóa ảnh tùy chỉnh ngay trên sheet LoginScreen -> về nền mặc định
+    await tester.tap(find.byKey(const ValueKey('login_sheet_clear_custom_btn')));
+    await tester.pumpAndSettle();
+    expect(LoginBackgroundNotifier.backgroundNotifier.value.hasCustomSaved,
+        isFalse);
+    expect(
+      LoginBackgroundNotifier.backgroundNotifier.value.source,
+      LoginBackgroundNotifier.defaultAssetPath,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('LoginBackgroundNotifier fallback an toàn khi sentinel custom bị hỏng',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      AppConstants.keyLoginBackground: CustomMediaImageHelper.customSentinel,
+      AppConstants.keyCustomLoginBackground: '',
+    });
+    await LoginBackgroundNotifier.init();
+    expect(
+      LoginBackgroundNotifier.backgroundNotifier.value.source,
+      LoginBackgroundNotifier.defaultAssetPath,
+    );
+    expect(LoginBackgroundNotifier.backgroundNotifier.value.hasCustomSaved,
+        isFalse);
   });
 }
