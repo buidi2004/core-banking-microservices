@@ -98,6 +98,7 @@ class ApiConstants {
   static const String userAvatar = '/users/me/avatar';
   static const String kycSubmit = '/kyc/submit';
   static const String kycStatus = '/kyc/status';
+  static const String kycNfcSync = '/kyc/nfc-sync';
   static const String ekycAiSession = '/ekyc/ai/session';
   static const String ekycAiVerify = '/ekyc/ai/verify';
   static const String ekycAiFaceVerify = '/ekyc/ai/face-verify';

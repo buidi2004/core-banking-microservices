@@ -123,7 +123,7 @@ internal final class IosCameraLivenessAnalyzer {
                 faceDetected: true,
                 inOval: false,
                 hintCode: "NOT_IN_OVAL",
-                hintMessage: "Vui lòng đưa mặt vào giữa khung bầu dục",
+                hintMessage: "Vui lòng đưa mặt vào giữa vòng tròn",
                 pitch: pitchDeg,
                 roll: rollDeg,
                 yaw: yawDeg,
@@ -132,7 +132,7 @@ internal final class IosCameraLivenessAnalyzer {
             )
         }
 
-        if abs(pitchDeg) > 16.0 {
+        if abs(pitchDeg) > 20.0 {
             let msg = pitchDeg > 0 ? "Vui lòng hạ cằm xuống, nhìn thẳng vào camera" : "Vui lòng nâng cằm lên, nhìn thẳng vào camera"
             return makeState(
                 faceDetected: true,
@@ -147,7 +147,7 @@ internal final class IosCameraLivenessAnalyzer {
             )
         }
 
-        if abs(rollDeg) > 16.0 {
+        if abs(rollDeg) > 18.0 {
             return makeState(
                 faceDetected: true,
                 inOval: true,

@@ -203,8 +203,8 @@ public class InternalUserController {
             if (dob != null) profile.setDateOfBirth(dob);
             String gender = normalizeGender(asNonBlank(nfcData.get("gender")));
             if (gender != null) profile.setGender(gender);
-            String addr = asNonBlank(nfcData.get("placeOfResidence"));
-            if (addr == null) addr = asNonBlank(nfcData.get("placeOfOrigin"));
+            String addr = sanitizeAddress(asNonBlank(nfcData.get("placeOfResidence")));
+            if (addr == null) addr = sanitizeAddress(asNonBlank(nfcData.get("placeOfOrigin")));
             if (addr != null) profile.setAddress(addr);
             LocalDate issueDate = parseFlexibleDate(asNonBlank(nfcData.get("issueDate")));
             if (issueDate != null) profile.setIdentityCardIssuedDate(issueDate);
@@ -241,6 +241,20 @@ public class InternalUserController {
                 .trim();
         if (cleaned.length() < 2) return null;
         return cleaned.length() > 100 ? cleaned.substring(0, 100) : cleaned;
+    }
+
+    /**
+     * Loại bỏ chuỗi hạn thẻ OCR bị dính vào cuối địa chỉ thường trú
+     * (vd "Hiêp Hưng, Co gatn d06/10/2030", "Ap Mỹ Đông Bn, Date of rgpiry").
+     */
+    private static String sanitizeAddress(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String cleaned = raw
+                .replaceAll("(?i)[,;:|\\s]*\\b(?:c[óoôơ]\\s*g[iíì]?[áa]?\\s*t[rnh]{1,3}|c[óo]\\s*g[a-z]{2,6}\\s*d?\\s*\\d{1,2}/\\d{2}/\\d{4}|date\\s*of\\s*[a-z]{0,4}p[a-z]{1,4}y?).*$", "")
+                .replaceAll("^[,;:|\\s]+|[,;:|\\s]+$", "")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     private static LocalDate parseFlexibleDate(String raw) {

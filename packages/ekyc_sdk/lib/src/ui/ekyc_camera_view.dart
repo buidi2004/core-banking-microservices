@@ -58,6 +58,43 @@ class BiometricOvalCutoutPainter extends CustomPainter {
   }
 }
 
+/// Tính hình chữ nhật hiển thị Camera Texture đúng tỷ lệ gốc (không bị `BoxFit.cover`
+/// zoom-crop ~1.62x trên màn hình 20:9), đồng thời căn tâm nhận diện (0.5, 0.45) của
+/// LivenessAnalyzer trùng khớp 1:1 với tâm vòng tròn Face ID.
+@visibleForTesting
+Rect computeFacePreviewRect({
+  required Size viewport,
+  required Offset circleCenter,
+  required double circleRadius,
+  required double previewWidth,
+  required double previewHeight,
+}) {
+  final safeW = previewWidth > 0 ? previewWidth : viewport.width;
+  final safeH = previewHeight > 0 ? previewHeight : viewport.height;
+  final aspect = safeW / safeH;
+
+  var displayW = (circleRadius * 2.0) / 0.68;
+  var displayH = displayW / aspect;
+
+  final minCoverage = circleRadius + 4.0;
+  if (displayW / 2.0 < minCoverage) {
+    displayW = minCoverage * 2.0;
+    displayH = displayW / aspect;
+  }
+  if (displayH * 0.45 < minCoverage) {
+    displayH = minCoverage / 0.45;
+    displayW = displayH * aspect;
+  }
+  if (displayH * 0.55 < minCoverage) {
+    displayH = minCoverage / 0.55;
+    displayW = displayH * aspect;
+  }
+
+  final left = circleCenter.dx - displayW / 2.0;
+  final top = circleCenter.dy - displayH * 0.45;
+  return Rect.fromLTWH(left, top, displayW, displayH);
+}
+
 class EkycCameraView extends StatefulWidget {
   final Function(XFile bestFrame)? onCompleted;
   final void Function(
@@ -152,6 +189,36 @@ class _EkycCameraViewState extends State<EkycCameraView>
   int _stepNumber = 1;
   late int _totalSteps;
   String _hintMessage = 'Đưa khuôn mặt vào chính giữa vòng tròn';
+
+  // Đèn bù sáng màn hình có trễ (hysteresis) + nút bật/tắt thủ công tránh nhấp nháy tắt/bật
+  bool _autoFillLight = false;
+  bool? _manualFillLightOverride;
+  int _brightFrameStreak = 0;
+  // Chống nháy cảnh báo TOO_BLURRY chỉ vì 1 frame rung thoáng qua (90ms)
+  int _blurryFrameStreak = 0;
+
+  static const double _autoFillLightOnLuma = 72.0;
+  static const double _autoFillLightOffLuma = 135.0;
+  static const int _autoFillLightOffStreak = 8;
+
+  bool get _isFillLightActive =>
+      _manualFillLightOverride ?? (_autoFillLight || _hintCode == 'TOO_DARK');
+
+  void _notifyNativeFillLight(bool enabled) {
+    final Object client = _client;
+    if (client is ScreenFillLightCapable) {
+      unawaited(client.setScreenFillLight(enabled));
+    }
+  }
+
+  void _toggleFillLight() {
+    HapticFeedback.selectionClick();
+    final next = !_isFillLightActive;
+    setState(() {
+      _manualFillLightOverride = next;
+    });
+    _notifyNativeFillLight(next);
+  }
 
   @override
   void initState() {
@@ -375,6 +442,44 @@ class _EkycCameraViewState extends State<EkycCameraView>
       _triggerRipple();
     }
 
+    // Tự động chốt bật đèn bù sáng màn hình khi thiếu sáng (kể cả khi chưa phát hiện mặt)
+    // và chỉ tự tắt sau nhiều frame sáng ổn định để loại bỏ hiện tượng nhấp nháy.
+    final luma = ev.meanBrightness;
+    if (ev.hintCode == 'TOO_DARK' ||
+        (luma != null && luma < _autoFillLightOnLuma)) {
+      _brightFrameStreak = 0;
+      if (!_autoFillLight) {
+        _autoFillLight = true;
+        if (_manualFillLightOverride == null) {
+          _notifyNativeFillLight(true);
+        }
+      }
+    } else if (_autoFillLight &&
+        luma != null &&
+        luma > _autoFillLightOffLuma) {
+      _brightFrameStreak++;
+      if (_brightFrameStreak >= _autoFillLightOffStreak) {
+        _autoFillLight = false;
+        _brightFrameStreak = 0;
+        if (_manualFillLightOverride == null) {
+          _notifyNativeFillLight(false);
+        }
+      }
+    } else {
+      _brightFrameStreak = 0;
+    }
+
+    final isTransientBlur = ev.hintCode == 'TOO_BLURRY' && !ev.isCompleted;
+    if (isTransientBlur) {
+      _blurryFrameStreak++;
+    } else {
+      _blurryFrameStreak = 0;
+    }
+    final suppressSingleBlurFrame = isTransientBlur &&
+        _blurryFrameStreak < 2 &&
+        _hintCode.isNotEmpty &&
+        _hintCode != 'TOO_BLURRY';
+
     final targetProgress = (ev.isCompleted || ev.hintCode == 'CAPTURING')
         ? 1.0
         : (ev.hintCode == 'HOLD_NEUTRAL'
@@ -386,8 +491,10 @@ class _EkycCameraViewState extends State<EkycCameraView>
     setState(() {
       _faceDetected = ev.faceDetected;
       _inOval = ev.inOval;
-      _hintCode = ev.hintCode;
-      _hintMessage = ev.hintMessage;
+      if (!suppressSingleBlurFrame) {
+        _hintCode = ev.hintCode;
+        _hintMessage = ev.hintMessage;
+      }
       _stepNumber = ev.stepNumber;
       _totalSteps = ev.totalSteps > 0 ? ev.totalSteps : _totalSteps;
       _currentChallenge = ev.currentChallenge;
@@ -456,10 +563,13 @@ class _EkycCameraViewState extends State<EkycCameraView>
 
   @override
   Widget build(BuildContext context) {
+    final fillLightOn = _isFillLightActive;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: fillLightOn
+          ? SystemUiOverlayStyle.dark
+          : SystemUiOverlayStyle.light,
       child: ColoredBox(
-        color: Colors.black,
+        color: fillLightOn ? const Color(0xFFF5F7FA) : Colors.black,
         child: _buildBody(context),
       ),
     );
@@ -579,46 +689,58 @@ class _EkycCameraViewState extends State<EkycCameraView>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
+        final safePad = MediaQuery.paddingOf(context);
+        final usableHeight = math.max(
+          260.0,
+          height - safePad.top - safePad.bottom,
+        );
 
         // Khung tròn Face ID tỷ lệ chuẩn iPhone (~68% chiều ngang, giữ vừa khít cả màn nhỏ 320x568).
         final maxDiameterByWidth = width * 0.68;
-        final maxDiameterByHeight = math.max(128.0, (height - 220.0) * 0.80);
+        final maxDiameterByHeight =
+            math.max(128.0, (usableHeight - 220.0) * 0.80);
         final circleRadius =
             (math.min(maxDiameterByWidth, maxDiameterByHeight) / 2.0)
                 .clamp(64.0, 154.0);
         final outerExtent =
             FaceIdCircleRingPainter.outerExtentForRadius(circleRadius);
 
-        final minCenterY = 60.0 + outerExtent + 12.0;
-        final maxCenterY = math.max(minCenterY, height - 148.0 - outerExtent);
+        final minCenterY = safePad.top + 60.0 + outerExtent + 12.0;
+        final maxCenterY = math.max(
+          minCenterY,
+          height - safePad.bottom - 148.0 - outerExtent,
+        );
         final circleCenter = Offset(
           width / 2.0,
-          (height * 0.42).clamp(minCenterY, maxCenterY),
+          (safePad.top + usableHeight * 0.42).clamp(minCenterY, maxCenterY),
         );
         final ringBottom = circleCenter.dy + outerExtent;
 
-        final previewW =
-            session.previewWidth > 0 ? session.previewWidth : width;
-        final previewH =
-            session.previewHeight > 0 ? session.previewHeight : height;
+        final previewRect = computeFacePreviewRect(
+          viewport: Size(width, height),
+          circleCenter: circleCenter,
+          circleRadius: circleRadius,
+          previewWidth: session.previewWidth,
+          previewHeight: session.previewHeight,
+        );
 
         final shouldMirror =
             session.lensFacing.toUpperCase() == 'FRONT' && !session.isMirrored;
         final previewWidget = Texture(textureId: session.textureId);
 
         final ringState = _resolveRingVisualState();
+        final fillLightOn = _isFillLightActive;
 
         return Stack(
           fit: StackFit.expand,
           children: [
-            // 1. Native Camera Texture (zero platform-view jank, giữ căn tâm 1:1 với LivenessAnalyzer)
+            // 1. Native Camera Texture giữ nguyên FOV góc rộng (không bị BoxFit.cover zoom-crop 1.62x)
+            // và căn tâm (0.5, 0.45) khớp 1:1 với LivenessAnalyzer
             ClipRect(
-              child: SizedBox.expand(
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  child: SizedBox(
-                    width: previewW,
-                    height: previewH,
+              child: Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: previewRect,
                     child: shouldMirror
                         ? Transform.flip(
                             flipX: true,
@@ -626,11 +748,11 @@ class _EkycCameraViewState extends State<EkycCameraView>
                           )
                         : previewWidget,
                   ),
-                ),
+                ],
               ),
             ),
 
-            // 2. Lớp phủ đen OLED đục lỗ tròn + Vòng vạch chia độ Face ID + Hiệu ứng viền quét sáng
+            // 2. Lớp phủ đen OLED (hoặc nền trắng bù sáng toàn màn hình) + Vòng Face ID
             IgnorePointer(
               child: RepaintBoundary(
                 child: AnimatedBuilder(
@@ -652,12 +774,13 @@ class _EkycCameraViewState extends State<EkycCameraView>
                         pulsePhase: pulse,
                         rippleProgress: _rippleController.value,
                         state: ringState,
-                        // Đèn bù sáng màn hình khi khung hình Android quá tối (TOO_DARK)
-                        overlayColor: _hintCode == 'TOO_DARK'
-                            ? const Color(0xF2F5F7FA)
+                        // Đèn bù sáng toàn màn hình ổn định (có hysteresis + bật/tắt thủ công)
+                        overlayColor: fillLightOn
+                            ? const Color(0xFFF5F7FA)
                             : Colors.black,
                         drawCutout: true,
                         reducedMotion: _reduceMotion,
+                        isLightOverlay: fillLightOn,
                       ),
                     );
                   },
@@ -665,21 +788,22 @@ class _EkycCameraViewState extends State<EkycCameraView>
               ),
             ),
 
-            // 3. Thanh điều hướng tối giản trên đỉnh (Hủy kiểu iOS + Huy hiệu bước)
+            // 3. Thanh điều hướng tối giản trên đỉnh (Hủy + Bật/tắt đèn màn hình + Huy hiệu bước)
             _buildTopBar(
               showStepBadge: true,
-              isDarkFillLight: _hintCode == 'TOO_DARK',
+              isDarkFillLight: fillLightOn,
+              showFillLightToggle: true,
             ),
 
             // 4. Vùng thông điệp & tiến trình thử thách phía dưới vòng tròn
             Positioned(
               top: ringBottom + 16,
-              bottom: 14,
+              bottom: safePad.bottom + 14,
               left: 24,
               right: 24,
               child: _buildBottomGuidance(
                 ringState,
-                isDarkFillLight: _hintCode == 'TOO_DARK',
+                isDarkFillLight: fillLightOn,
               ),
             ),
           ],
@@ -691,7 +815,9 @@ class _EkycCameraViewState extends State<EkycCameraView>
   Widget _buildTopBar({
     required bool showStepBadge,
     bool isDarkFillLight = false,
+    bool showFillLightToggle = false,
   }) {
+    final safeTop = MediaQuery.paddingOf(context).top;
     final titleColor =
         isDarkFillLight ? const Color(0xFF334155) : Colors.white70;
     final badgeBg = isDarkFillLight
@@ -707,7 +833,7 @@ class _EkycCameraViewState extends State<EkycCameraView>
         : FaceIdCircleRingPainter.faceIdCyan;
 
     return Positioned(
-      top: 6,
+      top: safeTop + 6,
       left: 10,
       right: 14,
       child: Row(
@@ -753,29 +879,80 @@ class _EkycCameraViewState extends State<EkycCameraView>
             )
           else
             const Spacer(),
-          if (showStepBadge)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-              decoration: BoxDecoration(
-                color: badgeBg,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: badgeBorder,
-                  width: 0.6,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showFillLightToggle)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Semantics(
+                    button: true,
+                    toggled: isDarkFillLight,
+                    label: isDarkFillLight
+                        ? 'Tắt đèn bù sáng màn hình'
+                        : 'Bật đèn bù sáng màn hình',
+                    child: IconButton(
+                      tooltip: 'Đèn bù sáng màn hình',
+                      onPressed: _toggleFillLight,
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isDarkFillLight
+                              ? const Color(0x26F59E0B)
+                              : badgeBg,
+                          border: Border.all(
+                            color: isDarkFillLight
+                                ? const Color(0x66D97706)
+                                : badgeBorder,
+                            width: 0.6,
+                          ),
+                        ),
+                        child: Icon(
+                          isDarkFillLight
+                              ? CupertinoIcons.sun_max_fill
+                              : CupertinoIcons.sun_max,
+                          size: 16,
+                          color: isDarkFillLight
+                              ? const Color(0xFFD97706)
+                              : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              child: Text(
-                'Bước $_stepNumber/$_totalSteps',
-                style: TextStyle(
-                  color: badgeTextColor,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            )
-          else
-            const SizedBox(width: 56),
+              if (showStepBadge)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: badgeBorder,
+                      width: 0.6,
+                    ),
+                  ),
+                  child: Text(
+                    'Bước $_stepNumber/$_totalSteps',
+                    style: TextStyle(
+                      color: badgeTextColor,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(width: 56),
+            ],
+          ),
         ],
       ),
     );

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
@@ -13,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Size
 import android.view.Surface
+import android.view.WindowManager
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -28,6 +30,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -81,6 +84,17 @@ class AndroidCameraModuleDelegate :
         private const val ANALYSIS_INTERVAL_MS = 90L
         private const val DEFAULT_BEST_MAX_WIDTH = 1080
         private const val DEFAULT_AUX_MAX_WIDTH = 480
+        internal const val MIN_WIDE_FRONT_ZOOM_RATIO = 0.65f
+
+        /**
+         * Uu tien goc rong tu nhien (minZoomRatio < 1.0f nhu 0.7x-0.85x tren camera truoc goc rong)
+         * thay vi mac dinh bi crop 1.0x, nhung gioi han >= 0.65x de tranh meo mat fisheye.
+         */
+        internal fun resolvePreferredFrontZoomRatio(minZoomRatio: Float, lensFacing: Int): Float {
+            if (lensFacing != CameraSelector.LENS_FACING_FRONT) return 1.0f
+            if (!minZoomRatio.isFinite() || minZoomRatio >= 0.99f || minZoomRatio <= 0f) return 1.0f
+            return minZoomRatio.coerceIn(MIN_WIDE_FRONT_ZOOM_RATIO, 1.0f)
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -124,6 +138,9 @@ class AndroidCameraModuleDelegate :
 
     @Volatile
     private var aeLockedForBurst = false
+
+    @Volatile
+    private var supportsAutofocus = false
 
     @Volatile
     private var latestQualityTelemetry: Map<String, Any> = emptyMap()
@@ -223,6 +240,7 @@ class AndroidCameraModuleDelegate :
             "captureVerificationBundle" -> handleCaptureVerificationBundle(result)
             "normalizeJpeg" -> handleNormalizeJpeg(call, result)
             "setTorch" -> handleSetTorch(call, result)
+            "setScreenFillLight" -> handleSetScreenFillLight(call, result)
             "dispose" -> {
                 val reqSessionId = call.argument<String>("sessionId")
                 val activeId = currentSessionId
@@ -381,6 +399,7 @@ class AndroidCameraModuleDelegate :
                     previewSurfaceEntry = textureEntry
 
                     val analysisResSelector = ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(
                             ResolutionStrategy(
                                 Size(960, 720),
@@ -438,6 +457,7 @@ class AndroidCameraModuleDelegate :
                     imageAnalysis = analysis
 
                     val captureResSelector = ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(
                             ResolutionStrategy(
                                 Size(1280, 960),
@@ -474,7 +494,29 @@ class AndroidCameraModuleDelegate :
                     }
                     camera = boundCamera
 
-                    val cameraId = runCatching { Camera2CameraInfo.from(boundCamera.cameraInfo).cameraId }.getOrNull()
+                    val cam2Info = runCatching { Camera2CameraInfo.from(boundCamera.cameraInfo) }.getOrNull()
+                    val cameraId = cam2Info?.cameraId
+                    val minFocusDist = runCatching {
+                        cam2Info?.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)
+                    }.getOrNull() ?: 0f
+                    supportsAutofocus = minFocusDist > 0f
+
+                    val minZoomFromState = boundCamera.cameraInfo.zoomState.value?.minZoomRatio
+                    val minZoomFromHal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        runCatching {
+                            cam2Info?.getCameraCharacteristic(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.lower
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                    val detectedMinZoom = minZoomFromState ?: minZoomFromHal ?: 1.0f
+                    val appliedZoom = resolvePreferredFrontZoomRatio(detectedMinZoom, preferredLensDirection)
+                    if (appliedZoom < 0.99f) {
+                        runCatching { boundCamera.cameraControl.setZoomRatio(appliedZoom) }
+                    }
+                    // Tang do sang man hinh va giu man hinh luon sang ngay khi mo camera
+                    boostWindowBrightnessForStream()
+
                     val profile = collector.inspectSelectedCamera(cameraId)
                     val sensorRotation = boundCamera.cameraInfo.sensorRotationDegrees
                     val resolutionInfo = preview.resolutionInfo?.resolution ?: analysis.resolutionInfo?.resolution
@@ -494,6 +536,8 @@ class AndroidCameraModuleDelegate :
                             "lensFacing" to profile.lensFacing,
                             "hardwareLevel" to profile.hardwareLevel,
                             "isMirrored" to false,
+                            "zoomRatio" to appliedZoom.toDouble(),
+                            "minZoomRatio" to detectedMinZoom.toDouble(),
                         ),
                     )
                 } catch (e: Exception) {
@@ -554,6 +598,35 @@ class AndroidCameraModuleDelegate :
             return
         }
         runCatching { cam.cameraControl.enableTorch(enabled) }
+        result.success(true)
+    }
+
+    private fun handleSetScreenFillLight(call: MethodCall, result: MethodChannel.Result) {
+        val enabled = call.argument<Boolean>("enabled") ?: false
+        val act = activity
+        if (act == null) {
+            result.success(false)
+            return
+        }
+        val apply = Runnable {
+            val win = act.window ?: return@Runnable
+            val lp = win.attributes
+            val target = synchronized(brightnessSession) {
+                brightnessSession.onManualFillLightChanged(enabled, lp.screenBrightness)
+            }
+            if (target != null && lp.screenBrightness != target) {
+                lp.screenBrightness = target
+                win.attributes = lp
+            }
+            if (enabled) {
+                win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            apply.run()
+        } else {
+            mainHandler.post(apply)
+        }
         result.success(true)
     }
 
@@ -668,7 +741,9 @@ class AndroidCameraModuleDelegate :
                             hasCompetingFace = hasCompeting,
                             quality = quality,
                         )
-                        maybeBoostWindowBrightnessForHint(evaluation.hintCode)
+                        val effectiveMeanBrightness = quality?.meanBrightness
+                            ?: FaceFrameQualityAnalyzer.measureCenterFrameBrightness(imageProxy)
+                        maybeBoostWindowBrightness(evaluation.hintCode, effectiveMeanBrightness)
 
                         if (evaluation.stepJustPassed) {
                             captureAuxFrameIfNeeded(imageProxy)
@@ -688,7 +763,7 @@ class AndroidCameraModuleDelegate :
                             } else {
                                 false
                             }
-                            emitEvaluationEvent(evaluation, quality?.meanBrightness)
+                            emitEvaluationEvent(evaluation, effectiveMeanBrightness)
                             val burstSelected = burstSelector.selectBestAndBurst(maxBurstExtras = 2)
                             val fallbackSnapshot = burstSelected?.best?.let {
                                 EncodedJpegResult(it.jpegBytes, it.width, it.height)
@@ -704,7 +779,7 @@ class AndroidCameraModuleDelegate :
                             return@addOnSuccessListener
                         }
 
-                        emitEvaluationEvent(evaluation, quality?.meanBrightness)
+                        emitEvaluationEvent(evaluation, effectiveMeanBrightness)
                     } finally {
                         releaseProxyOnce()
                     }
@@ -768,12 +843,14 @@ class AndroidCameraModuleDelegate :
     ) {
         val cam = camera ?: return
         if (previewW <= 0 || previewH <= 0) return
-        val nx = (metrics.centerX / previewW.toFloat()).coerceIn(0.1f, 0.9f)
+        val rawNx = metrics.centerX / previewW.toFloat()
+        val nx = (if (preferredLensDirection == CameraSelector.LENS_FACING_FRONT) 1.0f - rawNx else rawNx)
+            .coerceIn(0.1f, 0.9f)
         val ny = (metrics.centerY / previewH.toFloat()).coerceIn(0.1f, 0.9f)
         val moved = lastMeteringCenterX < 0f ||
-            abs(nx - lastMeteringCenterX) > 0.08f ||
-            abs(ny - lastMeteringCenterY) > 0.08f
-        if (!moved || (nowMs - lastMeteringAtMs) < 800L) return
+            abs(nx - lastMeteringCenterX) > 0.14f ||
+            abs(ny - lastMeteringCenterY) > 0.14f
+        if (!moved || (nowMs - lastMeteringAtMs) < 1800L) return
 
         lastMeteringAtMs = nowMs
         lastMeteringCenterX = nx
@@ -781,10 +858,14 @@ class AndroidCameraModuleDelegate :
         runCatching {
             val factory = SurfaceOrientedMeteringPointFactory(1.0f, 1.0f)
             val point = factory.createPoint(nx, ny)
-            val action = FocusMeteringAction.Builder(
-                point,
-                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE,
-            ).setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+            val flags = if (supportsAutofocus) {
+                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+            } else {
+                FocusMeteringAction.FLAG_AE
+            }
+            val action = FocusMeteringAction.Builder(point, flags)
+                .setAutoCancelDuration(4, TimeUnit.SECONDS)
+                .build()
             cam.cameraControl.startFocusAndMetering(action)
         }
     }
@@ -1038,6 +1119,7 @@ class AndroidCameraModuleDelegate :
         val act = activity ?: return
         val apply = Runnable {
             val win = act.window ?: return@Runnable
+            win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             val lp = win.attributes
             val target = synchronized(brightnessSession) {
                 brightnessSession.onStreamStarted(lp.screenBrightness)
@@ -1054,9 +1136,10 @@ class AndroidCameraModuleDelegate :
         }
     }
 
-    private fun maybeBoostWindowBrightnessForHint(hintCode: String?) {
+    private fun maybeBoostWindowBrightness(hintCode: String?, meanBrightness: Double?) {
         val target = synchronized(brightnessSession) {
             brightnessSession.onFrameHint(hintCode)
+                ?: brightnessSession.onFrameBrightness(meanBrightness)
         } ?: return
         val act = activity ?: return
         mainHandler.post {
@@ -1072,14 +1155,17 @@ class AndroidCameraModuleDelegate :
     private fun restoreWindowBrightness() {
         val restore = synchronized(brightnessSession) {
             brightnessSession.onRestoreRequested()
-        } ?: return
+        }
         val act = activity ?: return
         val apply = Runnable {
             val win = act.window ?: return@Runnable
-            val lp = win.attributes
-            if (lp.screenBrightness != restore) {
-                lp.screenBrightness = restore
-                win.attributes = lp
+            win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (restore != null) {
+                val lp = win.attributes
+                if (lp.screenBrightness != restore) {
+                    lp.screenBrightness = restore
+                    win.attributes = lp
+                }
             }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {

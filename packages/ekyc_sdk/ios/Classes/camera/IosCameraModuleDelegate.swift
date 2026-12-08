@@ -37,6 +37,8 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
     private var auxFramesJpeg: [Data] = []
     private var pendingBundle: [String: Any]?
     private var pendingCaptureResult: FlutterResult?
+    private var previousScreenBrightness: CGFloat?
+    private var brightnessBoosted: Bool = false
 
     public override init() {
         super.init()
@@ -84,6 +86,7 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
             sessionQueue.async { [weak self] in
                 self?.streamActive = false
             }
+            restoreScreenBrightness()
             result(true)
         case "captureVerificationBundle":
             handleCaptureVerificationBundle(result: result)
@@ -91,6 +94,15 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
             handleNormalizeJpeg(call, result: result)
         case "setTorch":
             handleSetTorch(call, result: result)
+        case "setScreenFillLight":
+            let args = call.arguments as? [String: Any]
+            let enabled = (args?["enabled"] as? Bool) ?? false
+            if enabled {
+                boostScreenBrightness(minLevel: 1.0)
+            } else {
+                boostScreenBrightness(minLevel: 0.85, allowDecrease: true)
+            }
+            result(true)
         case "dispose":
             let args = call.arguments as? [String: Any]
             let reqId = args?["sessionId"] as? String
@@ -166,9 +178,6 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
 
             let session = AVCaptureSession()
             session.beginConfiguration()
-            if session.canSetSessionPreset(.hd1280x720) {
-                session.sessionPreset = .hd1280x720
-            }
 
             do {
                 let input = try AVCaptureDeviceInput(device: selectedDevice)
@@ -181,6 +190,12 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
                     result(FlutterError(code: "camera_init_failed", message: error.localizedDescription, details: nil))
                 }
                 return
+            }
+
+            // Uu tien format 4:3 full-sensor FOV (~960x720..1440x1080) thay vi 16:9 hd1280x720 bi crop ngang
+            let appliedWideFormat = self.configureWideFourByThreeFormat(for: selectedDevice, in: session)
+            if !appliedWideFormat && session.canSetSessionPreset(.hd1280x720) {
+                session.sessionPreset = .hd1280x720
             }
 
             let output = AVCaptureVideoDataOutput()
@@ -211,6 +226,7 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
             let registeredId = registry.register(self)
             self.textureId = registeredId
             session.startRunning()
+            self.boostScreenBrightness(minLevel: 0.85)
 
             let dims = CMVideoFormatDescriptionGetDimensions(selectedDevice.activeFormat.formatDescription)
             let previewW = min(Int(dims.width), Int(dims.height))
@@ -277,6 +293,7 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
             self.capturingBest = false
             self.attestationCollector.resetSession()
             self.streamActive = true
+            self.boostScreenBrightness(minLevel: 0.85)
             DispatchQueue.main.async {
                 result(true)
             }
@@ -372,6 +389,10 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
         }
 
         let observations = request.results ?? []
+        let meanBrightness = measureCenterBrightness(pixelBuffer: pixelBuffer)
+        if let luma = meanBrightness, luma < 72.0 {
+            boostScreenBrightness(minLevel: 1.0)
+        }
         let evaluation = livenessAnalyzer.evaluate(
             observations: observations,
             previewWidth: width,
@@ -395,7 +416,7 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
                 attestationCollector.recordSample(sampleBuffer: sampleBuffer, device: activeDevice, width: aux.width, height: aux.height)
                 recordedAuxSample = true
             }
-            emitEvaluationEvent(evaluation)
+            emitEvaluationEvent(evaluation, meanBrightness: meanBrightness)
             if let bestJpeg = encodeJpeg(from: pixelBuffer, maxWidth: targetBestMaxWidth, quality: 0.92) {
                 if !recordedAuxSample {
                     attestationCollector.recordSample(sampleBuffer: sampleBuffer, device: activeDevice, width: bestJpeg.width, height: bestJpeg.height)
@@ -409,7 +430,7 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
             return
         }
 
-        emitEvaluationEvent(evaluation)
+        emitEvaluationEvent(evaluation, meanBrightness: meanBrightness)
     }
 
     private func finalizeBundle(bestJpeg: Data) {
@@ -454,7 +475,7 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
         }
     }
 
-    private func emitEvaluationEvent(_ ev: IosFrameEvaluation) {
+    private func emitEvaluationEvent(_ ev: IosFrameEvaluation, meanBrightness: Double? = nil) {
         DispatchQueue.main.async { [weak self] in
             self?.eventSink?([
                 "faceDetected": ev.faceDetected,
@@ -469,9 +490,109 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
                 "pitch": ev.pitch ?? NSNull(),
                 "roll": ev.roll ?? NSNull(),
                 "yaw": ev.yaw ?? NSNull(),
+                "meanBrightness": meanBrightness ?? NSNull(),
                 "stepJustPassed": ev.stepJustPassed,
                 "isCompleted": ev.isCompleted,
             ])
+        }
+    }
+
+    private func configureWideFourByThreeFormat(for device: AVCaptureDevice, in session: AVCaptureSession) -> Bool {
+        let candidates = device.formats.filter { fmt in
+            let dims = CMVideoFormatDescriptionGetDimensions(fmt.formatDescription)
+            let w = Int(dims.width)
+            let h = Int(dims.height)
+            guard w >= 640, h >= 480, w <= 1920 else { return false }
+            let ratio = Double(w) / Double(h)
+            return abs(ratio - (4.0 / 3.0)) < 0.05
+        }
+        guard let best = candidates.min(by: { a, b in
+            let da = CMVideoFormatDescriptionGetDimensions(a.formatDescription)
+            let db = CMVideoFormatDescriptionGetDimensions(b.formatDescription)
+            return abs(Int(da.width) - 1280) < abs(Int(db.width) - 1280)
+        }) else {
+            return false
+        }
+        do {
+            session.sessionPreset = .inputPriority
+            try device.lockForConfiguration()
+            device.activeFormat = best
+            let minZoom = device.minAvailableVideoZoomFactor
+            if minZoom > 0 && minZoom <= device.maxAvailableVideoZoomFactor {
+                device.videoZoomFactor = minZoom
+            }
+            device.unlockForConfiguration()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func measureCenterBrightness(pixelBuffer: CVPixelBuffer) -> Double? {
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        guard width >= 16, height >= 16 else { return nil }
+
+        let ptr = base.assumingMemoryBound(to: UInt8.self)
+        let xStart = width / 4
+        let xEnd = (width * 3) / 4
+        let yStart = height / 4
+        let yEnd = (height * 3) / 4
+        let stepX = max(1, (xEnd - xStart) / 16)
+        let stepY = max(1, (yEnd - yStart) / 16)
+
+        var sum = 0.0
+        var count = 0
+        var y = yStart
+        while y < yEnd {
+            let rowBase = y * bytesPerRow
+            var x = xStart
+            while x < xEnd {
+                let px = rowBase + x * 4
+                let b = Double(ptr[px])
+                let g = Double(ptr[px + 1])
+                let r = Double(ptr[px + 2])
+                sum += 0.299 * r + 0.587 * g + 0.114 * b
+                count += 1
+                x += stepX
+            }
+            y += stepY
+        }
+        return count > 0 ? (sum / Double(count)) : nil
+    }
+
+    private func boostScreenBrightness(minLevel: CGFloat, allowDecrease: Bool = false) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if !self.brightnessBoosted {
+                self.previousScreenBrightness = UIScreen.main.brightness
+                self.brightnessBoosted = true
+            }
+            UIApplication.shared.isIdleTimerDisabled = true
+            let current = UIScreen.main.brightness
+            if allowDecrease {
+                let floor = max(self.previousScreenBrightness ?? 0.0, minLevel)
+                UIScreen.main.brightness = floor
+            } else if current < minLevel {
+                UIScreen.main.brightness = minLevel
+            }
+        }
+    }
+
+    private func restoreScreenBrightness() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            UIApplication.shared.isIdleTimerDisabled = false
+            guard self.brightnessBoosted else { return }
+            self.brightnessBoosted = false
+            if let prev = self.previousScreenBrightness {
+                UIScreen.main.brightness = prev
+            }
+            self.previousScreenBrightness = nil
         }
     }
 
@@ -518,6 +639,7 @@ public final class IosCameraModuleDelegate: NSObject, CameraModuleDelegate, Flut
     }
 
     private func releaseCameraResources() {
+        restoreScreenBrightness()
         let oldTextureId = textureId
         textureId = -1
         if oldTextureId >= 0 {

@@ -14,6 +14,13 @@ import '../../../core/storage/app_secure_storage.dart';
 /// - Chống Replay Attack bằng nonce sử dụng 1 lần (Redis TTL cấu hình 15 phút)
 /// - Xác thực Passive Liveness (MiniFASNetV2) & So khớp khuôn mặt (ArcFace 512-d)
 class EkycAiRemoteDataSource {
+  /// Gói verify (selfie + ảnh CCCD + frame liveness, mã hóa lai) có thể vài MB; qua 4G/ngrok
+  /// upload thường >15s nên dùng timeout riêng, khớp route eKYC 60s phía API Gateway.
+  static const Duration uploadTimeout = Duration(seconds: 60);
+
+  /// Frame liveness phụ chỉ cần đủ cho MiniFASNet/ArcFace (mặt >= 72px) → thu nhỏ để giảm payload.
+  static const int auxFrameTargetWidth = 720;
+
   final Dio _dio;
   final FlutterSecureStorage _storage;
   final HybridCryptoClient _cryptoClient;
@@ -83,6 +90,8 @@ class EkycAiRemoteDataSource {
     final safeChip = await _prepareIfLarge(chipPhotoBytes);
     final safeFront = frontImageBytes != null ? await _prepareIfLarge(frontImageBytes) : null;
     final safeBack = backImageBytes != null ? await _prepareIfLarge(backImageBytes) : null;
+    final safeAux = await _prepareFrames(auxFrames);
+    final safeBurst = await _prepareFrames(burstFrames);
 
     final innerPayload = {
       'selfie': base64Encode(safeSelfie),
@@ -93,10 +102,8 @@ class EkycAiRemoteDataSource {
         'documentNumber': documentNumber,
       if (expiryDate != null && expiryDate.isNotEmpty)
         'expiryDate': expiryDate,
-      if (auxFrames != null && auxFrames.isNotEmpty)
-        'auxFrames': auxFrames.take(3).map(base64Encode).toList(),
-      if (burstFrames != null && burstFrames.isNotEmpty)
-        'burstFrames': burstFrames.take(3).map(base64Encode).toList(),
+      if (safeAux.isNotEmpty) 'auxFrames': safeAux.map(base64Encode).toList(),
+      if (safeBurst.isNotEmpty) 'burstFrames': safeBurst.map(base64Encode).toList(),
       if (challengesCompleted != null && challengesCompleted.isNotEmpty)
         'challengesCompleted': challengesCompleted,
       if (nfcData != null && nfcData.isNotEmpty) 'nfcData': nfcData,
@@ -122,12 +129,12 @@ class EkycAiRemoteDataSource {
     Map<String, dynamic>? cameraAttestation,
   }) async {
     final safeSelfie = await _prepareIfLarge(selfieBytes);
+    final safeAux = await _prepareFrames(auxFrames);
+    final safeBurst = await _prepareFrames(burstFrames);
     final innerPayload = {
       'selfie': base64Encode(safeSelfie),
-      if (auxFrames != null && auxFrames.isNotEmpty)
-        'auxFrames': auxFrames.take(3).map(base64Encode).toList(),
-      if (burstFrames != null && burstFrames.isNotEmpty)
-        'burstFrames': burstFrames.take(3).map(base64Encode).toList(),
+      if (safeAux.isNotEmpty) 'auxFrames': safeAux.map(base64Encode).toList(),
+      if (safeBurst.isNotEmpty) 'burstFrames': safeBurst.map(base64Encode).toList(),
       if (challengesCompleted != null && challengesCompleted.isNotEmpty)
         'challengesCompleted': challengesCompleted,
       if (cameraAttestation != null && cameraAttestation.isNotEmpty)
@@ -155,10 +162,27 @@ class EkycAiRemoteDataSource {
     final response = await _dio.post(
       path,
       data: encryptedEnvelope,
+      options: Options(
+        sendTimeout: uploadTimeout,
+        receiveTimeout: uploadTimeout,
+      ),
     );
 
     final data = Map<String, dynamic>.from(response.data as Map);
     return EkycVerificationResult.fromJson(data);
+  }
+
+  /// Nén tối đa 3 frame liveness phụ (trước đây gửi nguyên bản → payload phình gây timeout).
+  Future<List<Uint8List>> _prepareFrames(List<Uint8List>? frames) async {
+    if (frames == null || frames.isEmpty) return const [];
+    return Future.wait(frames.take(3).map((f) async {
+      if (f.length <= 128) return f;
+      try {
+        return await EkycImageUtils.prepareImageBytes(f, targetWidth: auxFrameTargetWidth);
+      } catch (_) {
+        return f;
+      }
+    }));
   }
 
   Future<Uint8List> _prepareIfLarge(Uint8List rawBytes) async {

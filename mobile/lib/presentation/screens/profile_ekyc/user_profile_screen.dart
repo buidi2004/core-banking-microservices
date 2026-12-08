@@ -72,6 +72,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     AppConstants.keyFullName,
     AppConstants.keyDateOfBirth,
     AppConstants.keyCitizenId,
+    AppConstants.keyChipOwnerUserId,
     AppConstants.keyAvatarUrl,
     AppConstants.keyUserId,
     'profile_email',
@@ -120,8 +121,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final savedName = local[AppConstants.keyFullName];
     final savedDob = local[AppConstants.keyDateOfBirth];
     final savedCccd = local[AppConstants.keyCitizenId];
+    final savedChipOwner = local[AppConstants.keyChipOwnerUserId];
     final savedAvatar = local[AppConstants.keyAvatarUrl];
     final savedUserId = local[AppConstants.keyUserId];
+    final chipBelongsToCurrentUser = savedChipOwner == null ||
+        savedChipOwner.isEmpty ||
+        savedUserId == null ||
+        savedUserId.isEmpty ||
+        savedChipOwner == savedUserId;
     final savedEmail = local['profile_email'];
     final savedAlias = local['profile_alias'];
     final savedCreated = local['profile_created_at'];
@@ -161,7 +168,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (pdfPass != null) _protectPdfWithPassword = pdfPass == 'true';
     }
 
-    if (savedCccd != null && savedCccd.isNotEmpty) {
+    if (chipBelongsToCurrentUser && savedCccd != null && savedCccd.isNotEmpty) {
       _cid = savedCccd;
     } else if (_cid.isEmpty && savedUserId != null && savedUserId.isNotEmpty) {
       _cid = savedUserId;

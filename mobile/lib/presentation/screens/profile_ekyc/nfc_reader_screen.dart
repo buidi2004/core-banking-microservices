@@ -125,6 +125,8 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
   Future<bool>? _persistFuture;
   FrontCccdResult? _frontOcr;
   BackCccdResult? _backOcr;
+  Uint8List? _frontCardBytes;
+  Uint8List? _backCardBytes;
 
   bool get _hasAutoCredentials {
     final doc = _docNumCtrl.text.replaceAll(RegExp(r'\s+'), '').trim();
@@ -371,6 +373,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     );
     final bytes = outcome?.frontBytes;
     if (outcome != null && bytes != null && mounted) {
+      _frontCardBytes = bytes;
       FrontCccdResult? front = outcome.frontData;
       if (front == null || front.cccdNumber == null) {
         setState(() => _statusMessage = 'Đang nhận diện mặt trước CCCD...');
@@ -448,6 +451,7 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
     );
     final bytes = outcome?.backBytes;
     if (outcome != null && bytes != null && mounted) {
+      _backCardBytes = bytes;
       final cleanDoc = _docNumCtrl.text.replaceAll(RegExp(r'\D'), '');
       final known12 = cleanDoc.length == 12 ? cleanDoc : _frontOcr?.cccdNumber;
       BackCccdResult? back = outcome.backData;
@@ -771,8 +775,14 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
           ? data.cccdNumber!
           : (cleanInput.length == 12 ? cleanInput : data.displayDocumentNumber);
 
+      final currentUserId = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyUserId,
+      );
       final preferredAddress = data.placeOfResidence ?? data.placeOfOrigin;
       final batch = <String, String>{
+        if (currentUserId != null && currentUserId.isNotEmpty)
+          AppConstants.keyChipOwnerUserId: currentUserId,
         AppConstants.keyCitizenId: effectiveCccd,
         if (data.fullName.isNotEmpty) AppConstants.keyFullName: data.fullName,
         if (data.dateOfBirth.isNotEmpty)
@@ -832,7 +842,49 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         UserAvatarNotifier.update('data:$mime;base64,$avatarB64');
       }
 
-      // Đồng bộ thông tin sang Backend Identity Service (bao gồm địa chỉ & giới tính)
+      // Đồng bộ toàn bộ thông tin chip CCCD + ảnh DG2 (+ mặt trước/sau nếu có) sang ekyc-service & identity-service.
+      final nfcPayload = <String, dynamic>{
+        'source': 'NFC_CHIP',
+        if (effectiveCccd.isNotEmpty) 'documentNumber': effectiveCccd,
+        if (data.fullName.isNotEmpty) 'fullName': data.fullName,
+        if (data.dateOfBirth.isNotEmpty) 'dateOfBirth': data.dateOfBirth,
+        if (data.gender.isNotEmpty) 'gender': data.gender,
+        if (data.expiryDate.isNotEmpty) 'expiryDate': data.expiryDate,
+        if (data.issueDate != null && data.issueDate!.isNotEmpty)
+          'issueDate': data.issueDate,
+        if (data.placeOfOrigin != null && data.placeOfOrigin!.isNotEmpty)
+          'placeOfOrigin': data.placeOfOrigin,
+        if (data.placeOfResidence != null && data.placeOfResidence!.isNotEmpty)
+          'placeOfResidence': data.placeOfResidence,
+        if (data.personalIdentification != null &&
+            data.personalIdentification!.isNotEmpty)
+          'personalIdentification': data.personalIdentification,
+        if (data.issuingAuthority != null && data.issuingAuthority!.isNotEmpty)
+          'issuingAuthority': data.issuingAuthority,
+        if (data.oldDocumentNumber != null &&
+            data.oldDocumentNumber!.isNotEmpty)
+          'oldDocumentNumber': data.oldDocumentNumber,
+        if (data.nationality != null && data.nationality!.isNotEmpty)
+          'nationality': data.nationality,
+        if (data.ethnicity != null && data.ethnicity!.isNotEmpty)
+          'ethnicity': data.ethnicity,
+        if (data.religion != null && data.religion!.isNotEmpty)
+          'religion': data.religion,
+        if (data.fatherName != null && data.fatherName!.isNotEmpty)
+          'fatherName': data.fatherName,
+        if (data.motherName != null && data.motherName!.isNotEmpty)
+          'motherName': data.motherName,
+        if (data.spouseName != null && data.spouseName!.isNotEmpty)
+          'spouseName': data.spouseName,
+        if (data.mrzRawLines.isNotEmpty) 'mrzRawLines': data.mrzRawLines,
+        if (data.readAt != null && data.readAt!.isNotEmpty)
+          'chipReadAt': data.readAt,
+        if (data.chipAuthMethod != null && data.chipAuthMethod!.isNotEmpty)
+          'chipAuthMethod': data.chipAuthMethod,
+        if (data.dataGroupsRead.isNotEmpty)
+          'dataGroupsRead': data.dataGroupsRead,
+      };
+
       String backendDob = '';
       if (data.dateOfBirth.contains('/')) {
         final p = data.dateOfBirth.split('/');
@@ -842,14 +894,33 @@ class _NfcReaderScreenState extends State<NfcReaderScreen>
         }
       }
       ProfileRemoteDataSource.invalidateCache();
-      ProfileRemoteDataSource()
-          .updateMe(
-            fullName: data.fullName,
-            dob: backendDob,
-            address: preferredAddress,
-            gender: data.gender,
-          )
-          .catchError((_) => <String, dynamic>{});
+      final profileDs = ProfileRemoteDataSource();
+      unawaited(
+        profileDs
+            .syncNfcChip(
+              documentNumber: effectiveCccd,
+              nfcData: nfcPayload,
+              chipPhotoBase64: avatarB64,
+              frontImageBase64: _frontCardBytes != null
+                  ? base64Encode(_frontCardBytes!)
+                  : null,
+              backImageBase64: _backCardBytes != null
+                  ? base64Encode(_backCardBytes!)
+                  : null,
+            )
+            .catchError((_) async {
+          // Fallback cập nhật các trường cơ bản nếu ekyc-service tạm thời không khả dụng.
+          await profileDs
+              .updateMe(
+                fullName: data.fullName,
+                dob: backendDob,
+                address: preferredAddress,
+                gender: data.gender,
+              )
+              .catchError((_) => <String, dynamic>{});
+          return null;
+        }),
+      );
       return true;
     } catch (e) {
       debugPrint('[SEN HỒNG NFC] Lỗi lưu trữ dữ liệu chip: $e');

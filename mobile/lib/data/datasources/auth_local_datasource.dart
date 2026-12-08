@@ -48,16 +48,33 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   @override
   Future<void> clearTokens() async {
-    await AppSecureStorage.safeDeleteMany(_secureStorage, const [
-      AppConstants.keyAccessToken,
-      AppConstants.keyRefreshToken,
-      AppConstants.keyPinToken,
-      AppConstants.keyWalletId,
-    ]);
+    await AppSecureStorage.safeDeleteMany(
+      _secureStorage,
+      AppConstants.userScopedSessionKeys,
+    );
   }
 
   @override
   Future<void> saveIdentity({required String userId, required String phoneNumber}) async {
+    final prevOwner = await AppSecureStorage.safeRead(
+      _secureStorage,
+      key: AppConstants.keyChipOwnerUserId,
+    );
+    final prevUserId = await AppSecureStorage.safeRead(
+      _secureStorage,
+      key: AppConstants.keyUserId,
+    );
+    final effectivePrev = (prevOwner != null && prevOwner.isNotEmpty)
+        ? prevOwner
+        : prevUserId;
+    if (effectivePrev != null &&
+        effectivePrev.isNotEmpty &&
+        effectivePrev != userId) {
+      await AppSecureStorage.safeDeleteMany(
+        _secureStorage,
+        AppConstants.chipIdentityStorageKeys,
+      );
+    }
     await AppSecureStorage.safeWriteBatch(_secureStorage, {
       AppConstants.keyUserId: userId,
       AppConstants.keyPhoneNumber: phoneNumber,

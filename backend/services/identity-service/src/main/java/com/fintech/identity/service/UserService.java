@@ -77,8 +77,14 @@ public class UserService {
 
         if (request.getAvatarUrl() != null) profile.setAvatarUrl(request.getAvatarUrl());
         if (request.getDateOfBirth() != null) profile.setDateOfBirth(request.getDateOfBirth());
-        if (request.getAddress() != null) profile.setAddress(request.getAddress());
-        if (request.getGender() != null) profile.setGender(request.getGender());
+        if (request.getAddress() != null) {
+            String cleanAddr = sanitizeAddress(request.getAddress());
+            if (cleanAddr != null) profile.setAddress(cleanAddr);
+        }
+        if (request.getGender() != null) {
+            String normGender = normalizeGender(request.getGender());
+            if (normGender != null) profile.setGender(normGender);
+        }
 
         userProfileRepository.save(profile);
         evictProfileCache(userId);
@@ -110,6 +116,24 @@ public class UserService {
         userRepository.save(user);
         evictProfileCache(userId);
         log.info("Set account alias {} for userId={}", alias, userId);
+    }
+
+    private static String normalizeGender(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String lower = raw.trim().toLowerCase();
+        if (lower.equals("nam") || lower.equals("m") || lower.equals("male")) return "MALE";
+        if (lower.equals("nữ") || lower.equals("nu") || lower.equals("f") || lower.equals("female")) return "FEMALE";
+        return "OTHER";
+    }
+
+    private static String sanitizeAddress(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String cleaned = raw
+                .replaceAll("(?i)[,;:|\\s]*\\b(?:c[óoôơ]\\s*g[iíì]?[áa]?\\s*t[rnh]{1,3}|c[óo]\\s*g[a-z]{2,6}\\s*d?\\s*\\d{1,2}/\\d{2}/\\d{4}|date\\s*of\\s*[a-z]{0,4}p[a-z]{1,4}y?).*$", "")
+                .replaceAll("^[,;:|\\s]+|[,;:|\\s]+$", "")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     private UserProfileResponse mapToResponse(UserEntity user, UserProfileEntity profile) {

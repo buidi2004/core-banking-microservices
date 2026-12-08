@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:dio/dio.dart';
@@ -71,6 +72,10 @@ class _EKycScreenState extends State<EKycScreen> {
   bool _prereqMissing = false;
   int _verifySessionRetries = 0;
 
+  /// Khóa chống bấm nút nhiều lần: trước đây chạm 2 lần sẽ tạo 2 phiên eKYC và push 2 màn
+  /// camera chồng nhau → quét xong màn trên, màn camera thứ 2 vẫn còn lại bên dưới.
+  bool _stepInFlight = false;
+
   @override
   void initState() {
     super.initState();
@@ -97,7 +102,20 @@ class _EKycScreenState extends State<EKycScreen> {
   /// Bước 1: Quét tự động 2 mặt CCCD trong 1 phiên camera -> auto kích hoạt Bước 2 NFC;
   /// Bước 2: Đọc Chip NFC; Bước 3: EkycCameraView tự hoàn tất liveness rồi gọi [_runVerification].
   Future<void> _nextStep() async {
-    if (_isCapturing) return;
+    if (_isCapturing || _stepInFlight) return;
+    setState(() => _stepInFlight = true);
+    try {
+      await _runNextStep();
+    } finally {
+      if (mounted) {
+        setState(() => _stepInFlight = false);
+      } else {
+        _stepInFlight = false;
+      }
+    }
+  }
+
+  Future<void> _runNextStep() async {
     HapticFeedback.mediumImpact();
 
     if (_isTestEnv) {
@@ -253,28 +271,26 @@ class _EKycScreenState extends State<EKycScreen> {
 
           return Scaffold(
             backgroundColor: Colors.black,
-            body: SafeArea(
-              child: EkycCameraView(
-                title: 'Xác Thực Khuôn Mặt',
-                ekycSessionId: activeSession?.sessionId,
-                challenges: activeSession!.challenges.isNotEmpty
-                    ? activeSession.challenges
-                    : null,
-                onCompletedWithBundle: (bundle) async {
-                  if (closed) return;
-                  final b = bundle.bestFrameJpegBytes.isNotEmpty
-                      ? bundle.bestFrameJpegBytes
-                      : await XFile(bundle.bestFramePath ?? '').readAsBytes();
-                  close({
-                    'selfie': b,
-                    'auxFrames': bundle.auxFramesJpegBytes,
-                    'burstFrames': bundle.burstFramesJpegBytes,
-                    'challenges': bundle.completedChallenges,
-                    'cameraAttestation': bundle.cameraAttestation,
-                  });
-                },
-                onCancel: close,
-              ),
+            body: EkycCameraView(
+              title: 'Xác Thực Khuôn Mặt',
+              ekycSessionId: activeSession?.sessionId,
+              challenges: activeSession!.challenges.isNotEmpty
+                  ? activeSession.challenges
+                  : null,
+              onCompletedWithBundle: (bundle) async {
+                if (closed) return;
+                final b = bundle.bestFrameJpegBytes.isNotEmpty
+                    ? bundle.bestFrameJpegBytes
+                    : await XFile(bundle.bestFramePath ?? '').readAsBytes();
+                close({
+                  'selfie': b,
+                  'auxFrames': bundle.auxFramesJpegBytes,
+                  'burstFrames': bundle.burstFramesJpegBytes,
+                  'challenges': bundle.completedChallenges,
+                  'cameraAttestation': bundle.cameraAttestation,
+                });
+              },
+              onCancel: close,
             ),
           );
         },
@@ -562,6 +578,17 @@ class _EKycScreenState extends State<EKycScreen> {
   /// được thay vì in raw DioException ra màn hình.
   String _describeVerifyError(Object e) {
     if (e is DioException) {
+      switch (e.type) {
+        case DioExceptionType.sendTimeout:
+          return 'Mạng đang chậm nên chưa gửi xong ảnh xác thực. Vui lòng chuyển sang Wi-Fi hoặc nơi sóng tốt hơn rồi thử lại.';
+        case DioExceptionType.receiveTimeout:
+          return 'Máy chủ đang xử lý sinh trắc học lâu hơn dự kiến. Vui lòng thử lại sau giây lát.';
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.connectionError:
+          return 'Không thể kết nối máy chủ xác thực. Vui lòng kiểm tra mạng và thử lại.';
+        default:
+          break;
+      }
       final status = e.response?.statusCode;
       String? serverMsg;
       final data = e.response?.data;
@@ -582,9 +609,13 @@ class _EKycScreenState extends State<EKycScreen> {
           return serverMsg ??
               'Phiên xác thực không thuộc tài khoản hiện tại. Vui lòng đăng nhập lại.';
         case 503:
+        case 504:
           return 'Dịch vụ xác thực sinh trắc học đang tạm gián đoạn. Vui lòng thử lại sau ít phút.';
         default:
           if (serverMsg != null && serverMsg.trim().isNotEmpty) return serverMsg;
+          if (status != null) {
+            return 'Máy chủ xác thực trả lỗi (HTTP $status). Vui lòng thử lại.';
+          }
           return 'Không thể kết nối máy chủ xác thực. Vui lòng kiểm tra mạng và thử lại.';
       }
     }
@@ -713,10 +744,16 @@ class _EKycScreenState extends State<EKycScreen> {
         back: _backCccdData,
         mrz: _mrzResult,
       );
+      final currentUserId = await AppSecureStorage.safeRead(
+        storage,
+        key: AppConstants.keyUserId,
+      );
       final effectiveCccd = merged.displayDocumentNumber;
       final preferredAddress = merged.placeOfResidence ?? merged.placeOfOrigin;
 
       final batch = <String, String>{
+        if (currentUserId != null && currentUserId.isNotEmpty)
+          AppConstants.keyChipOwnerUserId: currentUserId,
         AppConstants.keyCitizenId: effectiveCccd,
         if (merged.fullName.isNotEmpty)
           AppConstants.keyFullName: merged.fullName,
@@ -775,6 +812,25 @@ class _EKycScreenState extends State<EKycScreen> {
             ? merged.facePhotoMime!
             : 'image/jpeg';
         UserAvatarNotifier.update('data:$mime;base64,$avatarB64');
+      }
+      // Đồng bộ sớm hồ sơ Chip NFC + ảnh CCCD 2 mặt lên server ngay sau Bước 2
+      // để Web Portal hiển thị đầy đủ dữ liệu CCCD ngay cả khi khách chưa hoàn tất Bước 3.
+      if (!markVerified && !_isTestEnv) {
+        final payload = _buildNfcPayload();
+        unawaited(
+          ProfileRemoteDataSource()
+              .syncNfcChip(
+                documentNumber: effectiveCccd,
+                nfcData: payload,
+                chipPhotoBase64: avatarB64,
+                frontImageBase64: _frontIdBytes != null
+                    ? base64Encode(_frontIdBytes!)
+                    : null,
+                backImageBase64:
+                    _backIdBytes != null ? base64Encode(_backIdBytes!) : null,
+              )
+              .catchError((_) => null),
+        );
       }
       return true;
     } catch (_) {
@@ -1452,7 +1508,7 @@ class _EKycScreenState extends State<EKycScreen> {
                 backgroundColor: tokens.resolvedElevatedBg,
                 foregroundColor: tokens.resolvedElevatedFg,
               ),
-              onPressed: _isCapturing ? null : _nextStep,
+              onPressed: (_isCapturing || _stepInFlight) ? null : _nextStep,
               icon: Icon(
                 _step == 3
                     ? CupertinoIcons.person_crop_circle_badge_checkmark

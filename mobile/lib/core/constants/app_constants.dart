@@ -49,6 +49,54 @@ class AppConstants {
   static const String keyIssueDate = 'issue_date';
   static const String keyKycVerified = 'kyc_verified';
   static const String keyChipPhotoBase64 = 'chip_photo_base64';
+  static const String keyChipOwnerUserId = 'chip_owner_user_id';
+
+  /// Danh sách khóa dữ liệu định danh CCCD/Chip gắn với tài khoản hiện tại.
+  /// Bắt buộc xóa khi đăng xuất hoặc đổi userId để không rò rỉ CCCD sang tài khoản khác.
+  static const List<String> chipIdentityStorageKeys = [
+    keyCitizenId,
+    keyDateOfBirth,
+    keyGender,
+    keyExpiryDate,
+    keyAddress,
+    keyPlaceOfOrigin,
+    keyPlaceOfResidence,
+    keyPersonalIdentification,
+    keyIssuingAuthority,
+    keyOldIdNumber,
+    keyNationality,
+    keyEthnicity,
+    keyReligion,
+    keyFatherName,
+    keyMotherName,
+    keySpouseName,
+    keyMrzRawLines,
+    keyChipReadAt,
+    keyChipAuthMethod,
+    keyDataGroupsRead,
+    keyIssueDate,
+    keyKycVerified,
+    keyChipPhotoBase64,
+    keyChipOwnerUserId,
+    'profile_kyc_status',
+  ];
+
+  /// Toàn bộ khóa phiên + hồ sơ gắn với 1 tài khoản cần dọn sạch khi đăng xuất.
+  static const List<String> userScopedSessionKeys = [
+    keyAccessToken,
+    keyRefreshToken,
+    keyPinToken,
+    keyWalletId,
+    keyUserId,
+    keyPhoneNumber,
+    keyFullName,
+    keyAvatarUrl,
+    'profile_email',
+    'profile_alias',
+    'profile_dob',
+    'profile_created_at',
+    ...chipIdentityStorageKeys,
+  ];
 
   // Limits
   static const int pinLength = 6;

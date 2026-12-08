@@ -77,28 +77,26 @@ class Qd2345BiometricHelper {
 
           return Scaffold(
             backgroundColor: Colors.black,
-            body: SafeArea(
-              child: EkycCameraView(
-                title: 'Xác Thực QĐ 2345',
-                ekycSessionId: session.sessionId,
-                challenges: session.challenges.isNotEmpty
-                    ? session.challenges
-                    : const [LivenessChallenge.blink],
-                onCompletedWithBundle: (bundle) async {
-                  if (closed) return;
-                  final bytes = bundle.bestFrameJpegBytes.isNotEmpty
-                      ? bundle.bestFrameJpegBytes
-                      : await XFile(bundle.bestFramePath ?? '').readAsBytes();
-                  close({
-                    'selfie': bytes,
-                    'auxFrames': bundle.auxFramesJpegBytes,
-                    'burstFrames': bundle.burstFramesJpegBytes,
-                    'challenges': bundle.completedChallenges,
-                    'cameraAttestation': bundle.cameraAttestation,
-                  });
-                },
-                onCancel: close,
-              ),
+            body: EkycCameraView(
+              title: 'Xác Thực QĐ 2345',
+              ekycSessionId: session.sessionId,
+              challenges: session.challenges.isNotEmpty
+                  ? session.challenges
+                  : const [LivenessChallenge.blink],
+              onCompletedWithBundle: (bundle) async {
+                if (closed) return;
+                final bytes = bundle.bestFrameJpegBytes.isNotEmpty
+                    ? bundle.bestFrameJpegBytes
+                    : await XFile(bundle.bestFramePath ?? '').readAsBytes();
+                close({
+                  'selfie': bytes,
+                  'auxFrames': bundle.auxFramesJpegBytes,
+                  'burstFrames': bundle.burstFramesJpegBytes,
+                  'challenges': bundle.completedChallenges,
+                  'cameraAttestation': bundle.cameraAttestation,
+                });
+              },
+              onCancel: close,
             ),
           );
         },

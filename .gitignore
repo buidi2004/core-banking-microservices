@@ -107,3 +107,7 @@ so_do/**/*.png
 so_do/**/*.svg
 so_do/*.png
 so_do/*.svg
+
+### Local ML datasets (large CSV/ZIP files) ###
+data/
+

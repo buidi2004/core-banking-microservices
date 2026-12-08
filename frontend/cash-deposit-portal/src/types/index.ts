@@ -210,7 +210,7 @@ export interface KycApplication {
   faceImageUrl?: string;
   // Ảnh chip CCCD (DG2) BE nhúng sẵn trong response — dùng cho portal kiểm duyệt
   chipPhotoBase64?: string;
-  verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'VERIFIED' | 'NOT_SUBMITTED';
+  verificationStatus: 'PENDING' | 'CHIP_CAPTURED' | 'APPROVED' | 'REJECTED' | 'VERIFIED' | 'NOT_SUBMITTED';
   rejectReason?: string;
   currentKycTier?: string;
   livenessScore?: number;

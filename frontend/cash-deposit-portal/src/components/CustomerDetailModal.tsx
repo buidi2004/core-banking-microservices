@@ -298,7 +298,11 @@ export function CustomerDetailModal({ customer, staff, isOpen, onClose }: Custom
                     <div>
                       <StatusBadge
                         status={kycInfo?.verificationStatus || 'NOT_SUBMITTED'}
-                        label={`${kycInfo?.verificationStatus || 'NOT_SUBMITTED'}${kycInfo?.decision ? ` (${kycInfo.decision})` : ''}`}
+                        label={
+                          kycInfo?.verificationStatus === 'CHIP_CAPTURED'
+                            ? 'CHIP_CAPTURED (Chờ xác thực khuôn mặt)'
+                            : `${kycInfo?.verificationStatus || 'NOT_SUBMITTED'}${kycInfo?.decision ? ` (${kycInfo.decision})` : ''}`
+                        }
                       />
                     </div>
                   </div>

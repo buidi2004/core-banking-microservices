@@ -1,5 +1,7 @@
 package com.senhong.ekyc_sdk.camera
 
+import androidx.camera.core.CameraSelector
+import java.nio.ByteBuffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -225,5 +227,112 @@ class ActiveLivenessAndBrightnessTddTest {
         assertEquals(0.85f, brightness.onStreamStarted(0.85f))
         assertEquals(1.0f, brightness.onFrameHint("TOO_DARK"))
         assertEquals(0.40f, brightness.onRestoreRequested())
+    }
+
+    @Test
+    fun `FaceFrameQualityAnalyzer accepts realistic smooth-skin portrait face without false TOO_BLURRY`() {
+        // Mo phong anh camera truoc 480x640 (face 260x320): 80% la da mat min, chi mat/may/moi co canh net
+        val w = 480
+        val h = 640
+        val bytes = ByteArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var luma = 142 + ((x - 240) / 30) - ((y - 300) / 40)
+                // 2 mat + long may + moi (tuong phan tu nhien 35-45 luma)
+                val inLeftEye = x in 175..215 && y in 245..262
+                val inRightEye = x in 265..305 && y in 245..262
+                val inLips = x in 205..275 && y in 360..378
+                if (inLeftEye || inRightEye) {
+                    luma = if (y % 4 < 2) 85 else 132
+                } else if (inLips) {
+                    luma = if (y % 4 < 2) 102 else 138
+                }
+                bytes[y * w + x] = luma.coerceIn(0, 255).toByte()
+            }
+        }
+        val res = FaceFrameQualityAnalyzer.analyzeLumaRegion(
+            buffer = ByteBuffer.wrap(bytes),
+            rowStride = w,
+            pixelStride = 1,
+            imageWidth = w,
+            imageHeight = h,
+            rotationDegrees = 0,
+            faceLeft = 110f,
+            faceTop = 140f,
+            faceRight = 370f,
+            faceBottom = 460f,
+            config = FaceQualityConfig(),
+        )
+        assertTrue(res.passed, "Realistic face must pass IQA, got ${res.hintCode} (sharpness=${res.sharpnessScore})")
+        assertEquals("OK", res.hintCode)
+        assertTrue(res.sharpnessScore >= 14.0)
+    }
+
+    @Test
+    fun `LivenessAnalyzer tolerates mild motion blur during TURN challenge but stays strict in HOLD_NEUTRAL`() {
+        val analyzer = LivenessAnalyzer(
+            challengesInput = listOf(ChallengeType.TURN_LEFT),
+            requiredStableNeutralFrames = 1,
+            minChallengeStableFrames = 1,
+        )
+        val mildMotionBlur = FaceQualityResult(
+            passed = false,
+            hintCode = "TOO_BLURRY",
+            hintMessage = "Ảnh hơi mờ, vui lòng giữ yên điện thoại",
+            sharpnessScore = 8.5,
+            meanBrightness = 120.0,
+            highlightRatio = 0.01,
+            shadowRatio = 0.01,
+            symmetryDiff = 0.10,
+            compositeScore = 0.45,
+        )
+
+        // Khi dang quay dau lam thu thach -> khong bi chan boi mo chuyen dong nhe
+        val turnEv = analyzer.evaluate(neutralFrame(1000L).copy(yaw = 22f), quality = mildMotionBlur)
+        assertTrue(turnEv.stepJustPassed)
+        assertEquals("HOLD_NEUTRAL", turnEv.hintCode)
+
+        // Khi da vao HOLD_NEUTRAL de chup anh chan dung -> van chan TOO_BLURRY nghiem ngat
+        val neutralBlocked = analyzer.evaluate(neutralFrame(1200L), quality = mildMotionBlur)
+        assertFalse(neutralBlocked.shouldCaptureBestFrame)
+        assertEquals("TOO_BLURRY", neutralBlocked.hintCode)
+    }
+
+    @Test
+    fun `ScreenBrightnessSession boosts on low frame luma and manual fill-light then restores prior value`() {
+        val session = ScreenBrightnessSession()
+        assertEquals(0.85f, session.onStreamStarted(0.35f))
+        // Phong toi (meanBrightness = 48 < 72) ngay ca khi chua thay mat -> tang len 1.0f
+        assertEquals(1.0f, session.onFrameBrightness(48.0))
+        // Tat fill-light thu cong -> giu muc san 0.85f
+        assertEquals(0.85f, session.onManualFillLightChanged(enabled = false, currentWindowBrightness = 1.0f))
+        // Bat fill-light thu cong -> day len 1.0f
+        assertEquals(1.0f, session.onManualFillLightChanged(enabled = true, currentWindowBrightness = 0.85f))
+        // Thoat man -> khoi phuc dung 0.35f
+        assertEquals(0.35f, session.onRestoreRequested())
+    }
+
+    @Test
+    fun `resolvePreferredFrontZoomRatio selects wide front FOV instead of default 1x while clamping fisheye`() {
+        assertEquals(0.7f, AndroidCameraModuleDelegate.resolvePreferredFrontZoomRatio(0.7f, CameraSelector.LENS_FACING_FRONT))
+        assertEquals(0.8f, AndroidCameraModuleDelegate.resolvePreferredFrontZoomRatio(0.8f, CameraSelector.LENS_FACING_FRONT))
+        assertEquals(0.65f, AndroidCameraModuleDelegate.resolvePreferredFrontZoomRatio(0.5f, CameraSelector.LENS_FACING_FRONT))
+        assertEquals(1.0f, AndroidCameraModuleDelegate.resolvePreferredFrontZoomRatio(1.0f, CameraSelector.LENS_FACING_FRONT))
+        assertEquals(1.0f, AndroidCameraModuleDelegate.resolvePreferredFrontZoomRatio(0.6f, CameraSelector.LENS_FACING_BACK))
+    }
+
+    @Test
+    fun `measureCenterLumaBrightness accurately detects dark scene before face detection`() {
+        val w = 120
+        val h = 160
+        val darkBytes = ByteArray(w * h) { 24.toByte() }
+        val luma = FaceFrameQualityAnalyzer.measureCenterLumaBrightness(
+            buffer = ByteBuffer.wrap(darkBytes),
+            rowStride = w,
+            pixelStride = 1,
+            imageWidth = w,
+            imageHeight = h,
+        )
+        assertEquals(24.0, luma)
     }
 }

@@ -51,6 +51,7 @@ class NativeCameraEvent {
   final double progress;
   final String? currentChallenge;
   final List<String> completedChallenges;
+  final double? meanBrightness;
   final bool stepJustPassed;
   final bool isCompleted;
 
@@ -64,6 +65,7 @@ class NativeCameraEvent {
     required this.progress,
     this.currentChallenge,
     this.completedChallenges = const [],
+    this.meanBrightness,
     this.stepJustPassed = false,
     this.isCompleted = false,
   });
@@ -79,12 +81,13 @@ class NativeCameraEvent {
       inOval: map['inOval'] as bool? ?? false,
       hintCode: map['hintCode']?.toString() ?? '',
       hintMessage: map['hintMessage']?.toString() ??
-          'Căn chỉnh khuôn mặt vào giữa khung bầu dục',
+          'Căn chỉnh khuôn mặt vào giữa vòng tròn',
       stepNumber: (map['stepNumber'] as num?)?.toInt() ?? 1,
       totalSteps: (map['totalSteps'] as num?)?.toInt() ?? 3,
       progress: (map['progress'] as num?)?.toDouble() ?? 0.0,
       currentChallenge: map['currentChallenge']?.toString(),
       completedChallenges: completed,
+      meanBrightness: (map['meanBrightness'] as num?)?.toDouble(),
       stepJustPassed: map['stepJustPassed'] as bool? ?? false,
       isCompleted: map['isCompleted'] as bool? ?? false,
     );
@@ -199,7 +202,12 @@ abstract interface class NativeCameraClient {
   Future<void> dispose({String? sessionId});
 }
 
-class MethodChannelNativeCameraClient implements NativeCameraClient {
+abstract interface class ScreenFillLightCapable {
+  Future<void> setScreenFillLight(bool enabled);
+}
+
+class MethodChannelNativeCameraClient
+    implements NativeCameraClient, ScreenFillLightCapable {
   static const MethodChannel _method =
       MethodChannel(EkycSdkChannels.cameraMethod);
   static const EventChannel _eventsChannel =
@@ -292,6 +300,16 @@ class MethodChannelNativeCameraClient implements NativeCameraClient {
   @override
   Future<void> setTorch(bool enabled) async {
     await _method.invokeMethod<void>('setTorch', {'enabled': enabled});
+  }
+
+  @override
+  Future<void> setScreenFillLight(bool enabled) async {
+    try {
+      await _method
+          .invokeMethod<void>('setScreenFillLight', {'enabled': enabled});
+    } on MissingPluginException {
+      // Safe no-op in widget/unit test environments without native runner.
+    }
   }
 
   @override

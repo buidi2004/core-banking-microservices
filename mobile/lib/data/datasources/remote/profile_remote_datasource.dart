@@ -362,6 +362,49 @@ class ProfileRemoteDataSource {
     return res;
   }
 
+  /// Đồng bộ dữ liệu chip CCCD (NFC/OCR + ảnh DG2/mặt trước/mặt sau nếu có)
+  /// lên ekyc-service (`POST /api/v1/kyc/nfc-sync`) và sang identity-service
+  /// để Portal & các thiết bị khác thấy đầy đủ thông tin giấy tờ ngay sau Bước 2.
+  Future<Map<String, dynamic>?> syncNfcChip({
+    String? documentNumber,
+    Map<String, dynamic>? nfcData,
+    String? chipPhotoBase64,
+    String? frontImageBase64,
+    String? backImageBase64,
+  }) async {
+    final body = <String, dynamic>{
+      if (documentNumber != null && documentNumber.trim().isNotEmpty)
+        'documentNumber': documentNumber.trim(),
+      if (nfcData != null && nfcData.isNotEmpty) 'nfcData': nfcData,
+      if (chipPhotoBase64 != null && chipPhotoBase64.trim().isNotEmpty)
+        'chipPhotoBase64': chipPhotoBase64.trim(),
+      if (frontImageBase64 != null && frontImageBase64.trim().isNotEmpty)
+        'frontImageBase64': frontImageBase64.trim(),
+      if (backImageBase64 != null && backImageBase64.trim().isNotEmpty)
+        'backImageBase64': backImageBase64.trim(),
+    };
+    if (body.isEmpty) return null;
+
+    // Body có thể kèm ảnh DG2 + mặt trước/sau CCCD (base64) → upload qua 4G/ngrok cần >15s.
+    final response = await _dio.post(
+      ApiConstants.kycNfcSync,
+      data: body,
+      options: Options(
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 60),
+      ),
+    );
+    final json = Map<String, dynamic>.from(response.data as Map);
+    if (json['success'] != true) throw apiException(json);
+    if (_useSharedCache) {
+      invalidateCache();
+    }
+    if (json['data'] is Map) {
+      return Map<String, dynamic>.from(json['data'] as Map);
+    }
+    return null;
+  }
+
   /// Đặt biệt danh tài khoản (Alias / Shop VietQR)
   Future<Map<String, dynamic>> updateAlias(String alias) async {
     final normalized = alias.trim().toUpperCase();

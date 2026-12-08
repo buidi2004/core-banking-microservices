@@ -164,6 +164,8 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     try {
       // 1. Đọc song song dữ liệu đã xác thực từ Chip NFC / OCR trong Local Secure Storage trước
       final local = await AppSecureStorage.safeReadMany(storage, const [
+        AppConstants.keyUserId,
+        AppConstants.keyChipOwnerUserId,
         AppConstants.keyFullName,
         AppConstants.keyCitizenId,
         AppConstants.keyOldIdNumber,
@@ -184,31 +186,39 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         AppConstants.keySpouseName,
         AppConstants.keyMrzRawLines,
         AppConstants.keyChipReadAt,
+        AppConstants.keyChipAuthMethod,
         AppConstants.keyDataGroupsRead,
         AppConstants.keyChipPhotoBase64,
       ]);
-      final savedName = local[AppConstants.keyFullName];
-      final savedCitizenId = local[AppConstants.keyCitizenId];
-      final savedOldId = local[AppConstants.keyOldIdNumber];
-      final savedDob = local[AppConstants.keyDateOfBirth];
-      final savedGender = local[AppConstants.keyGender];
-      final savedNationality = local[AppConstants.keyNationality];
-      final savedEthnicity = local[AppConstants.keyEthnicity];
-      final savedReligion = local[AppConstants.keyReligion];
-      final savedOrigin = local[AppConstants.keyPlaceOfOrigin];
-      final savedResidence = local[AppConstants.keyPlaceOfResidence];
-      final savedPersonalId = local[AppConstants.keyPersonalIdentification];
-      final savedExpiry = local[AppConstants.keyExpiryDate];
-      final savedIssueDate = local[AppConstants.keyIssueDate];
-      final savedAuthority = local[AppConstants.keyIssuingAuthority];
-      final savedAddress = local[AppConstants.keyAddress];
-      final savedFather = local[AppConstants.keyFatherName];
-      final savedMother = local[AppConstants.keyMotherName];
-      final savedSpouse = local[AppConstants.keySpouseName];
-      final savedMrzJson = local[AppConstants.keyMrzRawLines];
-      final savedChipReadAt = local[AppConstants.keyChipReadAt];
-      final savedDgs = local[AppConstants.keyDataGroupsRead];
-      final savedPhotoB64 = local[AppConstants.keyChipPhotoBase64];
+      final currentUserId = local[AppConstants.keyUserId]?.trim() ?? '';
+      final savedChipOwner = local[AppConstants.keyChipOwnerUserId]?.trim() ?? '';
+      final isDifferentChipOwner = currentUserId.isNotEmpty &&
+          savedChipOwner.isNotEmpty &&
+          savedChipOwner != currentUserId;
+
+      final savedName = isDifferentChipOwner ? null : local[AppConstants.keyFullName];
+      final savedCitizenId = isDifferentChipOwner ? null : local[AppConstants.keyCitizenId];
+      final savedOldId = isDifferentChipOwner ? null : local[AppConstants.keyOldIdNumber];
+      final savedDob = isDifferentChipOwner ? null : local[AppConstants.keyDateOfBirth];
+      final savedGender = isDifferentChipOwner ? null : local[AppConstants.keyGender];
+      final savedNationality = isDifferentChipOwner ? null : local[AppConstants.keyNationality];
+      final savedEthnicity = isDifferentChipOwner ? null : local[AppConstants.keyEthnicity];
+      final savedReligion = isDifferentChipOwner ? null : local[AppConstants.keyReligion];
+      final savedOrigin = isDifferentChipOwner ? null : local[AppConstants.keyPlaceOfOrigin];
+      final savedResidence = isDifferentChipOwner ? null : local[AppConstants.keyPlaceOfResidence];
+      final savedPersonalId = isDifferentChipOwner ? null : local[AppConstants.keyPersonalIdentification];
+      final savedExpiry = isDifferentChipOwner ? null : local[AppConstants.keyExpiryDate];
+      final savedIssueDate = isDifferentChipOwner ? null : local[AppConstants.keyIssueDate];
+      final savedAuthority = isDifferentChipOwner ? null : local[AppConstants.keyIssuingAuthority];
+      final savedAddress = isDifferentChipOwner ? null : local[AppConstants.keyAddress];
+      final savedFather = isDifferentChipOwner ? null : local[AppConstants.keyFatherName];
+      final savedMother = isDifferentChipOwner ? null : local[AppConstants.keyMotherName];
+      final savedSpouse = isDifferentChipOwner ? null : local[AppConstants.keySpouseName];
+      final savedMrzJson = isDifferentChipOwner ? null : local[AppConstants.keyMrzRawLines];
+      final savedChipReadAt = isDifferentChipOwner ? null : local[AppConstants.keyChipReadAt];
+      final savedChipAuthMethod = isDifferentChipOwner ? null : local[AppConstants.keyChipAuthMethod];
+      final savedDgs = isDifferentChipOwner ? null : local[AppConstants.keyDataGroupsRead];
+      final savedPhotoB64 = isDifferentChipOwner ? null : local[AppConstants.keyChipPhotoBase64];
 
       Uint8List? localPhoto;
       if (savedPhotoB64 != null && savedPhotoB64.isNotEmpty) {
@@ -272,12 +282,110 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         profileDs.getMe().catchError((_) => <String, dynamic>{}),
       ]);
 
-      final kycData = (results[0] is Map)
+      var kycData = (results[0] is Map)
           ? Map<String, dynamic>.from(results[0] as Map)
           : null;
       final meData = (results[1] is Map)
           ? Map<String, dynamic>.from(results[1] as Map)
           : null;
+
+      // Tự động đồng bộ ngược (auto-backfill) dữ liệu chip NFC đã lưu cục bộ trên máy lên server
+      // nếu server vẫn đang ở trạng thái NOT_SUBMITTED / thiếu số CCCD hoặc ảnh chip (vd: khách đã đọc NFC trước đó nhưng chưa hoàn tất Bước 3).
+      final serverStatus = (kycData?['verificationStatus'] as String? ?? '').toUpperCase();
+      final serverDocNum = (kycData?['documentNumber'] as String? ?? '').trim();
+      final serverProfileDoc = (meData?['identityCardNumber'] as String? ?? '').trim();
+      final hasLocalChipData =
+          (savedCitizenId != null && savedCitizenId.trim().isNotEmpty) ||
+              (savedPhotoB64 != null && savedPhotoB64.trim().isNotEmpty);
+      final meFullNameNorm = (meData?['fullName'] as String? ?? '')
+          .trim()
+          .toUpperCase()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      final localNameNorm = (savedName ?? '')
+          .trim()
+          .toUpperCase()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      final ownerConfirmed = !isDifferentChipOwner &&
+          (savedChipOwner.isNotEmpty ||
+              (meFullNameNorm.isNotEmpty &&
+                  localNameNorm.isNotEmpty &&
+                  meFullNameNorm == localNameNorm));
+      final needsServerBackfill = hasLocalChipData &&
+          ownerConfirmed &&
+          (serverStatus.isEmpty ||
+              serverStatus == 'NOT_SUBMITTED' ||
+              (serverDocNum.isEmpty && serverProfileDoc.isEmpty));
+
+      if (needsServerBackfill) {
+        try {
+          final backfillNfc = <String, dynamic>{
+            'source': 'NFC_CHIP',
+            if (savedCitizenId != null && savedCitizenId.isNotEmpty)
+              'documentNumber': savedCitizenId,
+            if (savedName != null && savedName.isNotEmpty) 'fullName': savedName,
+            if (savedDob != null && savedDob.isNotEmpty) 'dateOfBirth': savedDob,
+            if (savedGender != null && savedGender.isNotEmpty) 'gender': savedGender,
+            if (savedExpiry != null && savedExpiry.isNotEmpty) 'expiryDate': savedExpiry,
+            if (savedIssueDate != null && savedIssueDate.isNotEmpty)
+              'issueDate': savedIssueDate,
+            if (savedOrigin != null && savedOrigin.isNotEmpty)
+              'placeOfOrigin': savedOrigin,
+            if (savedResidence != null && savedResidence.isNotEmpty)
+              'placeOfResidence': savedResidence
+            else if (savedAddress != null &&
+                savedAddress.isNotEmpty &&
+                savedAddress != 'Việt Nam')
+              'placeOfResidence': savedAddress,
+            if (savedPersonalId != null && savedPersonalId.isNotEmpty)
+              'personalIdentification': savedPersonalId,
+            if (savedAuthority != null && savedAuthority.isNotEmpty)
+              'issuingAuthority': savedAuthority,
+            if (savedOldId != null && savedOldId.isNotEmpty)
+              'oldDocumentNumber': savedOldId,
+            if (savedNationality != null && savedNationality.isNotEmpty)
+              'nationality': savedNationality,
+            if (savedEthnicity != null && savedEthnicity.isNotEmpty)
+              'ethnicity': savedEthnicity,
+            if (savedReligion != null && savedReligion.isNotEmpty)
+              'religion': savedReligion,
+            if (savedFather != null && savedFather.isNotEmpty)
+              'fatherName': savedFather,
+            if (savedMother != null && savedMother.isNotEmpty)
+              'motherName': savedMother,
+            if (savedSpouse != null && savedSpouse.isNotEmpty)
+              'spouseName': savedSpouse,
+            if (localMrzLines.isNotEmpty) 'mrzRawLines': localMrzLines,
+            if (savedChipReadAt != null && savedChipReadAt.isNotEmpty)
+              'chipReadAt': savedChipReadAt,
+            if (savedChipAuthMethod != null && savedChipAuthMethod.isNotEmpty)
+              'chipAuthMethod': savedChipAuthMethod,
+            if (savedDgs != null && savedDgs.isNotEmpty)
+              'dataGroupsRead': savedDgs
+                  .split(',')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList(),
+          };
+          final synced = await profileDs.syncNfcChip(
+            documentNumber: savedCitizenId,
+            nfcData: backfillNfc,
+            chipPhotoBase64: savedPhotoB64,
+          );
+          if (synced != null && synced.isNotEmpty) {
+            kycData = synced;
+            if (currentUserId.isNotEmpty && savedChipOwner.isEmpty) {
+              await AppSecureStorage.safeWrite(
+                storage,
+                key: AppConstants.keyChipOwnerUserId,
+                value: currentUserId,
+              );
+            }
+          }
+        } catch (_) {
+          // Không chặn màn hình nếu mất mạng tạm thời
+        }
+      }
+
       final ocrData = (kycData?['ocrExtractedData'] is Map)
           ? Map<String, dynamic>.from(kycData!['ocrExtractedData'] as Map)
           : null;
@@ -445,7 +553,9 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     if (raw == 'APPROVED' || raw == 'VERIFIED') return 'ĐÃ XÁC THỰC';
     if (raw == 'PENDING' || raw == 'MANUAL_REVIEW') return 'CHỜ DUYỆT';
     if (raw == 'REJECTED') return 'BỊ TỪ CHỐI';
-    if (_chipPhotoBytes != null && _idNumber.isNotEmpty) return 'ĐÃ ĐỌC CHIP';
+    if (raw == 'CHIP_CAPTURED' || (_chipPhotoBytes != null && _idNumber.isNotEmpty)) {
+      return 'CHỜ XÁC THỰC MẶT';
+    }
     return 'CHƯA XÁC THỰC';
   }
 
@@ -469,8 +579,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     final createdDisplay = _chipReadAt.isNotEmpty
         ? _chipReadAt
         : (_createdAt.isNotEmpty ? _createdAt : '—');
-    final verified =
-        statusLabel == 'ĐÃ XÁC THỰC' || statusLabel == 'ĐÃ ĐỌC CHIP';
+    final verified = statusLabel == 'ĐÃ XÁC THỰC';
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -531,7 +640,11 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                                 ProfileActionMenuItem(
                                   icon: LucideIcons.nfc,
                                   title: 'Quét lại chip NFC & Khuôn mặt',
-                                  trailingText: verified ? 'C06 OK' : 'Quét ngay',
+                                  trailingText: verified
+                                      ? 'C06 OK'
+                                      : (statusLabel == 'CHỜ XÁC THỰC MẶT'
+                                          ? 'Xác thực mặt'
+                                          : 'Quét ngay'),
                                   trailingColor: verified
                                       ? (SenThemeTokens.of(context).isDark
                                           ? const Color(0xFF34D399)

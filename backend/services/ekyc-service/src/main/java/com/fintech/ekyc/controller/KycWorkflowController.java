@@ -1,6 +1,7 @@
 package com.fintech.ekyc.controller;
 
 import com.fintech.ekyc.dto.ApiResponse;
+import com.fintech.ekyc.dto.KycNfcSyncRequest;
 import com.fintech.ekyc.dto.KycResponse;
 import com.fintech.ekyc.dto.KycSubmitRequest;
 import com.fintech.ekyc.service.EkycOrchestrationService;
@@ -32,6 +33,15 @@ public class KycWorkflowController {
         KycResponse response = orchestrationService.submitKyc(userId, request, servletReq.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(response, "Gửi hồ sơ eKYC thành công, vui lòng chờ duyệt"));
+    }
+
+    @PostMapping("/nfc-sync")
+    public ResponseEntity<ApiResponse<KycResponse>> syncNfcChip(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestBody KycNfcSyncRequest request,
+            HttpServletRequest servletReq) {
+        KycResponse response = orchestrationService.syncNfcDraft(userId, request, servletReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok(response, "Đã đồng bộ dữ liệu chip CCCD lên hệ thống"));
     }
 
     @GetMapping("/status")

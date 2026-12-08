@@ -130,6 +130,10 @@ spring:
               args:
                 name: ekycAiServiceCb
                 fallbackUri: forward:/fallback/default
+          # Upload selfie + ảnh CCCD + frame liveness (vài MB) qua 4G/ngrok thường >15s
+          metadata:
+            response-timeout: 60000
+            connect-timeout: 5000
 
         - id: notification-service-devices
           uri: http://notification-service:8085
@@ -250,8 +254,12 @@ spring:
             - name: JwtAuthenticationFilter
             - name: CircuitBreaker
               args:
-                name: identityServiceCb
+                # Route trỏ tới ekyc-service (nfc-sync kèm ảnh DG2/CCCD) → dùng CB/timelimiter 60s của eKYC
+                name: ekycAiServiceCb
                 fallbackUri: forward:/fallback/identity
+          metadata:
+            response-timeout: 60000
+            connect-timeout: 5000
 
         - id: identity-service-sessions
           uri: ${IDENTITY_SERVICE_URI:http://identity-service:8081}
@@ -642,4 +650,4 @@ resilience4j:
       identityServiceCb:
         timeoutDuration: 15s
       ekycAiServiceCb:
-        timeoutDuration: 15s
+        timeoutDuration: 60s

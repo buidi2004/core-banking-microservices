@@ -1081,8 +1081,10 @@ class MrzScanner {
       r'(?:^(?:Nơi\s*thường\s*trú|Nơi\s*cư\s*trú|Place\s*of\s*residence)|Nơi\s*thường\s*trú|Nơi\s*cư\s*trú)',
       caseSensitive: false,
     ),
-    RegExp(r'(?:^(?:Có\s*giá\s*trị|Date\s*of\s*expiry)|Có\s*giá\s*trị)',
-        caseSensitive: false),
+    RegExp(
+      r'(?:^(?:C[óoôơ]\s*g[iíì]?[áa]?\s*t[rnh]{1,3}|C[óo]\s*g[a-z]{2,6}\s*d?\s*\d{1,2}/\d{2}/\d{4}|Date\s*of\s*[a-z]{0,4}p[a-z]{1,4}y?)|C[óoôơ]\s*g[iíì]?[áa]?\s*t[rnh]{1,3}|Date\s*of\s*[a-z]{0,4}p[a-z]{1,4}y?)',
+      caseSensitive: false,
+    ),
   ];
 
   static final List<RegExp> _backStopLabels = [

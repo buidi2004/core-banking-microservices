@@ -160,14 +160,14 @@ internal class LivenessAnalyzer(
                 faceDetected = true,
                 inOval = false,
                 hintCode = "NOT_IN_OVAL",
-                hintMessage = "Vui lòng đưa mặt vào giữa khung bầu dục",
+                hintMessage = "Vui lòng đưa mặt vào giữa vòng tròn",
                 stepJustPassed = false,
                 shouldCaptureBestFrame = false,
                 metrics = metrics,
             )
         }
 
-        if (abs(metrics.pitch) > 16.0f) {
+        if (abs(metrics.pitch) > 20.0f) {
             neutralStableStreak = 0
             challengeStableStreak = 0
             val msg = if (metrics.pitch > 0f) {
@@ -186,7 +186,7 @@ internal class LivenessAnalyzer(
             )
         }
 
-        if (abs(metrics.roll) > 16.0f) {
+        if (abs(metrics.roll) > 18.0f) {
             neutralStableStreak = 0
             challengeStableStreak = 0
             return buildState(
@@ -250,8 +250,15 @@ internal class LivenessAnalyzer(
             quality.hintCode == "BACKLIGHT_UNEVEN" &&
             abs(metrics.yaw) >= 12.0f &&
             quality.symmetryDiff <= 0.62
+        // Khi dang thuc hien thu thach chuyen dong (quay dau/nhay mat/mim cuoi), bo qua mo nhe do chuyen dong
+        // de tranh canh bao "giu yen thiet bi" lien tuc; van giu kiem tra do net nghiem ngat o buoc chup anh chan dung.
+        val allowMildChallengeMotionBlur = activeChallenge != null &&
+            quality != null &&
+            !quality.passed &&
+            quality.hintCode == "TOO_BLURRY" &&
+            quality.sharpnessScore >= 6.0
 
-        if (quality != null && !quality.passed && !allowMildTurnAsymmetry) {
+        if (quality != null && !quality.passed && !allowMildTurnAsymmetry && !allowMildChallengeMotionBlur) {
             neutralStableStreak = 0
             challengeStableStreak = 0
             return buildState(

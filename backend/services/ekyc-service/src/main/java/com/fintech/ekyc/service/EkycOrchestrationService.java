@@ -20,6 +20,7 @@ import com.fintech.ekyc.domain.repository.EkycOutboxEventRepository;
 import com.fintech.ekyc.domain.repository.EkycReviewLabelRepository;
 import com.fintech.ekyc.domain.repository.EkycStepResultRepository;
 import com.fintech.ekyc.dto.HybridPayloadRequest;
+import com.fintech.ekyc.dto.KycNfcSyncRequest;
 import com.fintech.ekyc.dto.KycResponse;
 import com.fintech.ekyc.dto.KycSubmitRequest;
 import com.fintech.ekyc.dto.SessionRequest;
@@ -709,6 +710,137 @@ public class EkycOrchestrationService {
         return mapToResponse(entity, "UNVERIFIED");
     }
 
+    /**
+     * Đồng bộ dữ liệu CCCD đọc từ chip NFC / OCR (kèm ảnh DG2, mặt trước/sau nếu có) lên ekyc-service
+     * và identity-service ngay ở Bước 2 hoặc khi backfill từ thiết bị.
+     *
+     * Bảo mật QĐ 2345: KHÔNG tự nâng cấp kycTier=VERIFIED hay APPROVED khi chưa có đối soát sinh trắc học khuôn mặt.
+     */
+    @Transactional
+    public KycResponse syncNfcDraft(String userId, KycNfcSyncRequest request, String ipAddress) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu dữ liệu đồng bộ chip CCCD");
+        }
+        Map<String, Object> nfcData = request.getNfcData() != null
+                ? new LinkedHashMap<>(request.getNfcData())
+                : new LinkedHashMap<>();
+        String realDocNum = resolveRealDocumentNumber(request.getDocumentNumber(), nfcData);
+        if (realDocNum != null && !nfcData.containsKey("documentNumber")) {
+            nfcData.put("documentNumber", realDocNum);
+        }
+
+        byte[] chipBytes = decodeOptionalImage(request.getChipPhotoBase64());
+        byte[] frontBytes = decodeOptionalImage(request.getFrontImageBase64());
+        byte[] backBytes = decodeOptionalImage(request.getBackImageBase64());
+
+        if (realDocNum == null && nfcData.isEmpty() && chipBytes == null && frontBytes == null && backBytes == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không có dữ liệu CCCD hoặc ảnh chip để đồng bộ");
+        }
+
+        if (realDocNum != null
+                && applicationRepository.findFirstByDocumentNumberAndUserIdNot(realDocNum, userId).isPresent()) {
+            throw new EkycConflictException("Số CCCD/CMND này đã được liên kết với một tài khoản khác.");
+        }
+
+        EkycApplicationEntity existing = applicationRepository.findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
+        boolean alreadyApproved = existing != null
+                && ("APPROVED".equalsIgnoreCase(existing.getVerificationStatus())
+                || "VERIFIED".equalsIgnoreCase(existing.getVerificationStatus()));
+        boolean alreadyPendingReview = existing != null
+                && "PENDING".equalsIgnoreCase(existing.getVerificationStatus());
+
+        String mediaBucketSession = (existing != null && existing.getSessionId() != null && !existing.getSessionId().isBlank())
+                ? existing.getSessionId()
+                : "nfc-sync-" + UUID.randomUUID().toString().substring(0, 8);
+
+        String chipKey = chipBytes != null ? storeMedia(userId, mediaBucketSession, "chip", chipBytes) : null;
+        String frontKey = frontBytes != null ? storeMedia(userId, mediaBucketSession, "front", frontBytes) : null;
+        String backKey = backBytes != null ? storeMedia(userId, mediaBucketSession, "back", backBytes) : null;
+
+        EkycApplicationEntity app;
+        if (existing != null && (alreadyApproved || alreadyPendingReview
+                || "CHIP_CAPTURED".equalsIgnoreCase(existing.getVerificationStatus()))) {
+            app = existing;
+        } else {
+            app = EkycApplicationEntity.builder()
+                    .id(UUID.randomUUID().toString())
+                    .userId(userId)
+                    .documentType("CHIP_ID_CARD")
+                    .documentNumber(realDocNum != null ? realDocNum : "UNSPECIFIED")
+                    .frontImageUrl("NFC_CHIP_CAPTURED")
+                    .faceImageUrl("PENDING_SELFIE")
+                    .verificationStatus("CHIP_CAPTURED")
+                    .decision("PENDING_BIOMETRIC")
+                    .build();
+        }
+
+        if (realDocNum != null && (!alreadyApproved || !isValidDocNumber(app.getDocumentNumber()))) {
+            app.setDocumentNumber(realDocNum);
+            app.setDocumentNumberMasked(maskDocNumber(realDocNum));
+            app.setDocumentNumberHash(EkycSessionService.sha256Hex(realDocNum));
+        }
+
+        if (chipKey != null && (!alreadyApproved || app.getChipObjectKey() == null)) {
+            app.setChipObjectKey(chipKey);
+        }
+        if (frontKey != null && (!alreadyApproved || app.getFrontObjectKey() == null)) {
+            app.setFrontObjectKey(frontKey);
+            app.setFrontImageUrl("/api/v1/kyc/images/front");
+        } else if (app.getChipObjectKey() != null && (app.getFrontImageUrl() == null
+                || app.getFrontImageUrl().isBlank()
+                || "NFC_CHIP_CAPTURED".equals(app.getFrontImageUrl()))) {
+            app.setFrontImageUrl("/api/v1/kyc/images/chip");
+        }
+        if (backKey != null && (!alreadyApproved || app.getBackObjectKey() == null)) {
+            app.setBackObjectKey(backKey);
+            app.setBackImageUrl("/api/v1/kyc/images/back");
+        }
+        if (app.getFaceImageUrl() == null || app.getFaceImageUrl().isBlank()) {
+            app.setFaceImageUrl("PENDING_SELFIE");
+        }
+
+        if (!nfcData.isEmpty() && (!alreadyApproved || app.getOcrExtractedData() == null || app.getOcrExtractedData().isBlank())) {
+            try {
+                String nfcJson = objectMapper.writeValueAsString(nfcData);
+                app.setNfcData(nfcJson);
+                app.setOcrExtractedData(nfcJson);
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (!alreadyApproved && !alreadyPendingReview) {
+            app.setVerificationStatus("CHIP_CAPTURED");
+            app.setDecision("PENDING_BIOMETRIC");
+            app.setRejectReason("Đã đọc chip CCCD NFC — chờ khách hàng hoàn tất xác thực khuôn mặt (Bước 3)");
+        }
+
+        applicationRepository.save(app);
+
+        try {
+            // Chỉ đồng bộ thông tin nhân thân CCCD; truyền kycTier=null để KHÔNG nâng cấp VERIFIED khi chưa có khuôn mặt.
+            identitySyncClient.syncKycOutcome(userId, null, realDocNum, nfcData.isEmpty() ? null : nfcData);
+        } catch (IdentitySyncClient.IdentitySyncException syncEx) {
+            if (syncEx.getStatusCode() == 409) {
+                throw new EkycConflictException(syncEx.getMessage());
+            }
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Không thể đồng bộ thông tin CCCD sang identity-service: " + syncEx.getMessage());
+        }
+
+        recordAudit(app.getSessionId(), app.getId(), userId, userId, "ROLE_USER", "NFC_CHIP_SYNCED",
+                Map.of(
+                        "hasDocumentNumber", realDocNum != null,
+                        "hasChipPhoto", app.getChipObjectKey() != null,
+                        "hasFrontImage", app.getFrontObjectKey() != null,
+                        "hasBackImage", app.getBackObjectKey() != null,
+                        "status", app.getVerificationStatus()),
+                List.of(), ipAddress);
+
+        String tier = alreadyApproved ? "VERIFIED" : "UNVERIFIED";
+        return toKycResponseWithChip(app, tier);
+    }
+
     private List<Double> resolveOrBackfillEmbedding(String userId, String sessionId) {
         BiometricTemplateEntity template = templateRepository.findById(userId).orElse(null);
         if (template != null) {
@@ -816,6 +948,13 @@ public class EkycOrchestrationService {
         EkycApplicationEntity app = applicationRepository.findById(kycId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy hồ sơ eKYC ID: " + kycId));
         if ("APPROVED".equalsIgnoreCase(status)
+                && "CHIP_CAPTURED".equalsIgnoreCase(app.getVerificationStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Hồ sơ mới đọc chip CCCD NFC, chưa hoàn tất xác thực sinh trắc học khuôn mặt (QĐ 2345)"
+            );
+        }
+        if ("APPROVED".equalsIgnoreCase(status)
                 && app.getLivenessScore() != null
                 && app.getLivenessScore() < MIN_REVIEW_APPROVAL_LIVENESS) {
             throw new ResponseStatusException(
@@ -905,7 +1044,8 @@ public class EkycOrchestrationService {
             String backKey,
             String selfieKey) {
         EkycApplicationEntity app = applicationRepository.findTopByUserIdOrderByCreatedAtDesc(userId)
-                .filter(existing -> "PENDING".equalsIgnoreCase(existing.getVerificationStatus()))
+                .filter(existing -> "PENDING".equalsIgnoreCase(existing.getVerificationStatus())
+                        || "CHIP_CAPTURED".equalsIgnoreCase(existing.getVerificationStatus()))
                 .orElseGet(() -> EkycApplicationEntity.builder()
                         .id(UUID.randomUUID().toString())
                         .userId(userId)
@@ -915,12 +1055,15 @@ public class EkycOrchestrationService {
         app.setDocumentNumber(realDocNum != null ? realDocNum : "UNSPECIFIED");
         app.setDocumentNumberMasked(maskDocNumber(realDocNum));
         app.setDocumentNumberHash(realDocNum != null ? EkycSessionService.sha256Hex(realDocNum) : null);
-        app.setFrontObjectKey(frontKey);
-        app.setBackObjectKey(backKey);
-        app.setChipObjectKey(chipKey);
+        String effectiveFrontKey = frontKey != null ? frontKey : app.getFrontObjectKey();
+        String effectiveBackKey = backKey != null ? backKey : app.getBackObjectKey();
+        String effectiveChipKey = chipKey != null ? chipKey : app.getChipObjectKey();
+        app.setFrontObjectKey(effectiveFrontKey);
+        app.setBackObjectKey(effectiveBackKey);
+        app.setChipObjectKey(effectiveChipKey);
         app.setSelfieObjectKey(selfieKey);
-        app.setFrontImageUrl(frontKey != null ? "/api/v1/kyc/images/front" : "/api/v1/kyc/images/chip");
-        app.setBackImageUrl(backKey != null ? "/api/v1/kyc/images/back" : null);
+        app.setFrontImageUrl(effectiveFrontKey != null ? "/api/v1/kyc/images/front" : "/api/v1/kyc/images/chip");
+        app.setBackImageUrl(effectiveBackKey != null ? "/api/v1/kyc/images/back" : null);
         app.setFaceImageUrl("/api/v1/kyc/images/selfie");
         app.setLivenessScore(livenessScore);
         app.setFaceSimilarity(similarity);
@@ -1168,7 +1311,17 @@ public class EkycOrchestrationService {
         if (!(b64Obj instanceof String s) || s.isBlank()) {
             return null;
         }
-        byte[] raw = Base64.getDecoder().decode(s.replaceAll("\\s+", ""));
+        String clean = s.trim();
+        int commaIdx = clean.indexOf(',');
+        if (clean.startsWith("data:") && commaIdx > 0) {
+            clean = clean.substring(commaIdx + 1);
+        }
+        byte[] raw;
+        try {
+            raw = Base64.getDecoder().decode(clean.replaceAll("\\s+", ""));
+        } catch (IllegalArgumentException e) {
+            throw new EkycCryptoException("Dữ liệu ảnh base64 không hợp lệ");
+        }
         if (raw.length > MAX_IMAGE_BYTES) {
             throw new EkycCryptoException("Dung lượng file ảnh vượt quá 6MB");
         }

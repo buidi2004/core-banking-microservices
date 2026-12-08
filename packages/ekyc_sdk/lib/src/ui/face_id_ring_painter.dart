@@ -41,6 +41,7 @@ class FaceIdCircleRingPainter extends CustomPainter {
   final bool drawCutout;
   final int tickCount;
   final bool reducedMotion;
+  final bool isLightOverlay;
 
   const FaceIdCircleRingPainter({
     required this.center,
@@ -54,6 +55,7 @@ class FaceIdCircleRingPainter extends CustomPainter {
     this.drawCutout = true,
     this.tickCount = 76,
     this.reducedMotion = false,
+    this.isLightOverlay = false,
   });
 
   /// Khoảng hở + chiều dài vạch chia ngoài mép tròn để các widget cha tính bố cục không bị đè chữ.
@@ -101,9 +103,13 @@ class FaceIdCircleRingPainter extends CustomPainter {
 
     // 3. Viền tròn sát mép camera + hiệu ứng quét sáng xoay vòng (specular border sweep).
     final baseRimColor = switch (state) {
-      FaceIdRingVisualState.searching => Colors.white.withValues(alpha: 0.22),
-      FaceIdRingVisualState.reposition => faceIdAmber.withValues(alpha: 0.50),
-      FaceIdRingVisualState.aligned => faceIdGreen.withValues(alpha: 0.45),
+      FaceIdRingVisualState.searching => isLightOverlay
+          ? const Color(0xFF0F172A).withValues(alpha: 0.24)
+          : Colors.white.withValues(alpha: 0.22),
+      FaceIdRingVisualState.reposition => isLightOverlay
+          ? const Color(0xFFD97706).withValues(alpha: 0.65)
+          : faceIdAmber.withValues(alpha: 0.50),
+      FaceIdRingVisualState.aligned => faceIdGreen.withValues(alpha: 0.55),
       FaceIdRingVisualState.completed => faceIdGreen,
     };
 
@@ -219,9 +225,15 @@ class FaceIdCircleRingPainter extends CustomPainter {
     final tickWidth = (radius * 0.022).clamp(1.8, 2.8);
 
     final baseUnlitColor = switch (state) {
-      FaceIdRingVisualState.searching => Colors.white.withValues(alpha: 0.20),
-      FaceIdRingVisualState.reposition => faceIdAmber.withValues(alpha: 0.28),
-      FaceIdRingVisualState.aligned => Colors.white.withValues(alpha: 0.22),
+      FaceIdRingVisualState.searching => isLightOverlay
+          ? const Color(0xFF0F172A).withValues(alpha: 0.18)
+          : Colors.white.withValues(alpha: 0.20),
+      FaceIdRingVisualState.reposition => isLightOverlay
+          ? const Color(0xFFD97706).withValues(alpha: 0.34)
+          : faceIdAmber.withValues(alpha: 0.28),
+      FaceIdRingVisualState.aligned => isLightOverlay
+          ? const Color(0xFF0F172A).withValues(alpha: 0.20)
+          : Colors.white.withValues(alpha: 0.22),
       FaceIdRingVisualState.completed => faceIdGreen,
     };
 
@@ -308,7 +320,8 @@ class FaceIdCircleRingPainter extends CustomPainter {
         oldDelegate.overlayColor != overlayColor ||
         oldDelegate.drawCutout != drawCutout ||
         oldDelegate.tickCount != tickCount ||
-        oldDelegate.reducedMotion != reducedMotion;
+        oldDelegate.reducedMotion != reducedMotion ||
+        oldDelegate.isLightOverlay != isLightOverlay;
   }
 }
 

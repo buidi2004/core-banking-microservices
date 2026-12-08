@@ -124,12 +124,7 @@ class AuthRemoteDataSource {
     );
   }
 
-  static const List<String> _sessionCacheKeys = [
-    AppConstants.keyAccessToken,
-    AppConstants.keyRefreshToken,
-    AppConstants.keyPinToken,
-    AppConstants.keyWalletId,
-  ];
+  static const List<String> _sessionCacheKeys = AppConstants.userScopedSessionKeys;
 
   /// Đăng xuất UI tức thì (0ms): cắt WebSocket, xóa RAM token & cache ngay lập tức,
   /// đẩy toàn bộ thao tác KeyStore/Preferences/FCM/API chạy nền để nút Thoát phản hồi ngay.
