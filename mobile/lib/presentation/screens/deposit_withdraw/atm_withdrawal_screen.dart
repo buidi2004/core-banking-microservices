@@ -125,17 +125,20 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
   Widget build(BuildContext context) {
     final tokens = SenThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Rút tiền ATM không cần thẻ',
           style: TextStyle(
-            color: Color(0xFF1E293B),
+            color: tokens.isDark
+                ? tokens.pageTextPrimary
+                : const Color(0xFF1E293B),
             fontSize: 17.5,
             fontWeight: FontWeight.w700,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: tokens.isDark ? Colors.transparent : Colors.white,
         elevation: 0,
         centerTitle: true,
         leading: GlassBackButton(onTap: () => safePopOrGo(context)),
@@ -151,20 +154,29 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0.96),
-                    tokens.meshColors[1],
-                  ],
+                  colors: tokens.isDark
+                      ? [
+                          tokens.cardSurface,
+                          tokens.cardElevatedSurface,
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: 0.96),
+                          tokens.meshColors[1],
+                        ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 border: Border.all(
-                    color: tokens.brandPrimary.withValues(alpha: 0.25),
+                    color: tokens.isDark
+                        ? tokens.cardBorder
+                        : tokens.brandPrimary.withValues(alpha: 0.25),
                     width: 1.0),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: tokens.buttonShadow.withValues(alpha: 0.12),
+                    color: tokens.isDark
+                        ? Colors.black.withValues(alpha: 0.25)
+                        : tokens.buttonShadow.withValues(alpha: 0.12),
                     blurRadius: 16,
                     offset: const Offset(0, 4),
                   ),
@@ -176,23 +188,32 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         'Nguồn tiền rút',
                         style: TextStyle(
-                            color: AppColors.textSecondaryLight, fontSize: 13),
+                            color: tokens.pageTextSecondary, fontSize: 13),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: AppColors.successBg,
+                          color: tokens.isDark
+                              ? const Color(0xFF0E2920)
+                              : AppColors.successBg,
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppColors.successBorder),
+                          border: Border.all(
+                            color: tokens.isDark
+                                ? const Color(0xFF34D399)
+                                    .withValues(alpha: 0.4)
+                                : AppColors.successBorder,
+                          ),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Ví Sen Hồng',
                           style: TextStyle(
-                            color: AppColors.successText,
+                            color: tokens.isDark
+                                ? const Color(0xFF34D399)
+                                : AppColors.successText,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                           ),
@@ -202,19 +223,19 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                   ),
                   const SizedBox(height: 10),
                   if (_isLoading)
-                    const Text(
+                    Text(
                       'Đang tải số dư…',
                       style: TextStyle(
-                          color: AppColors.textSecondaryLight, fontSize: 15),
+                          color: tokens.pageTextSecondary, fontSize: 15),
                     )
                   else if (_availableBalance != null)
                     Text(
                       CurrencyFormatter.formatVND(_availableBalance!),
-                      style: const TextStyle(
-                        color: AppColors.textPrimaryLight,
+                      style: TextStyle(
+                        color: tokens.pageTextPrimary,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     )
                   else
@@ -244,10 +265,12 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
             const SizedBox(height: 22),
 
             // Nhập số tiền rút
-            const Text(
+            Text(
               'Số tiền cần rút tại cây ATM',
               style: TextStyle(
-                color: Color(0xFF1E293B),
+                color: tokens.isDark
+                    ? tokens.pageTextPrimary
+                    : const Color(0xFF1E293B),
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -256,9 +279,15 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: tokens.isDark
+                    ? tokens.cardElevatedSurface
+                    : Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(
+                  color: tokens.isDark
+                      ? tokens.cardBorder
+                      : const Color(0xFFE2E8F0),
+                ),
               ),
               child: Row(
                 children: [
@@ -266,13 +295,13 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                     child: TextField(
                       controller: _amountCtrl,
                       keyboardType: TextInputType.number,
-                      style: const TextStyle(
-                        color: Color(0xFF0F172A),
+                      style: TextStyle(
+                        color: tokens.pageTextPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         filled: false,
                         fillColor: Colors.transparent,
                         border: InputBorder.none,
@@ -280,6 +309,7 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                         focusedBorder: InputBorder.none,
                         disabledBorder: InputBorder.none,
                         hintText: '0',
+                        hintStyle: TextStyle(color: tokens.pageTextMuted),
                       ),
                       onChanged: (val) {
                         setState(() {
@@ -288,10 +318,10 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                       },
                     ),
                   ),
-                  const Text(
+                  Text(
                     'VND',
                     style: TextStyle(
-                      color: Color(0xFF64748B),
+                      color: tokens.pageTextSecondary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
@@ -312,18 +342,24 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                   selected: isSelected,
                   onSelected: (_) => _onPresetSelected(idx),
                   selectedColor: tokens.chipSelectedBg,
-                  backgroundColor: Colors.white,
+                  backgroundColor: tokens.isDark
+                      ? tokens.cardElevatedSurface
+                      : Colors.white,
                   checkmarkColor: tokens.chipSelectedFg,
                   side: BorderSide(
                     color: isSelected
                         ? tokens.chipSelectedBorder
-                        : const Color(0xFFE2E8F0),
+                        : (tokens.isDark
+                            ? tokens.cardBorder
+                            : const Color(0xFFE2E8F0)),
                     width: isSelected ? 1.5 : 1,
                   ),
                   labelStyle: TextStyle(
                     color: isSelected
                         ? tokens.chipSelectedFg
-                        : const Color(0xFF475569),
+                        : (tokens.isDark
+                            ? tokens.pageTextSecondary
+                            : const Color(0xFF475569)),
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     fontSize: 13,
                   ),
@@ -336,9 +372,13 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: tokens.isDark ? tokens.cardSurface : Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
+                border: Border.all(
+                    color: tokens.isDark
+                        ? tokens.cardBorder
+                        : const Color(0xFFE2E8F0),
+                    width: 0.8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,10 +388,12 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
                       Icon(CupertinoIcons.info_circle_fill,
                           color: tokens.brandPrimaryText, size: 18),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'Cách rút tiền tại cây ATM',
                         style: TextStyle(
-                          color: Color(0xFF1E293B),
+                          color: tokens.isDark
+                              ? tokens.pageTextPrimary
+                              : const Color(0xFF1E293B),
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -436,8 +478,8 @@ class _AtmWithdrawalScreenState extends State<AtmWithdrawalScreen> {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              color: Color(0xFF475569),
+            style: TextStyle(
+              color: tokens.pageTextSecondary,
               fontSize: 13,
               height: 1.35,
             ),

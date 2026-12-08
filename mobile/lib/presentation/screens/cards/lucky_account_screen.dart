@@ -138,17 +138,20 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
     final vipTextAccent = tokens.buttonPrimaryFg.withValues(alpha: 0.85);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Mở tài khoản số đẹp',
           style: TextStyle(
-            color: Color(0xFF1E293B),
+            color: tokens.isDark
+                ? tokens.pageTextPrimary
+                : const Color(0xFF1E293B),
             fontSize: 17.5,
             fontWeight: FontWeight.w700,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: tokens.isDark ? Colors.transparent : Colors.white,
         elevation: 0,
         centerTitle: true,
         leading: GlassBackButton(onTap: () => safePopOrGo(context)),
@@ -274,16 +277,22 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                     setState(() => _selectedCategoryIndex = idx);
                   },
                   selectedColor: tokens.buttonPrimaryBg,
-                  backgroundColor: Colors.white,
+                  backgroundColor: tokens.isDark
+                      ? tokens.cardElevatedSurface
+                      : Colors.white,
                   side: BorderSide(
                     color: isSelected
                         ? tokens.buttonPrimaryBg
-                        : const Color(0xFFE2E8F0),
+                        : (tokens.isDark
+                            ? tokens.cardBorder
+                            : const Color(0xFFE2E8F0)),
                   ),
                   labelStyle: TextStyle(
                     color: isSelected
                         ? tokens.buttonPrimaryFg
-                        : const Color(0xFF475569),
+                        : (tokens.isDark
+                            ? tokens.pageTextSecondary
+                            : const Color(0xFF475569)),
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     fontSize: 12.5,
                   ),
@@ -296,11 +305,11 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
           // Danh sách các số tài khoản khả dụng
           Expanded(
             child: list.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'Không tìm thấy số phù hợp.\nVui lòng thử cụm số khác.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+                      style: TextStyle(color: tokens.pageTextMuted, fontSize: 14),
                     ),
                   )
                 : ListView.builder(
@@ -315,13 +324,19 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: tokens.isDark
+                              ? tokens.cardSurface
+                              : Colors.white,
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
-                              color: const Color(0xFFE2E8F0), width: 0.8),
+                              color: tokens.isDark
+                                  ? tokens.cardBorder
+                                  : const Color(0xFFE2E8F0),
+                              width: 0.8),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.02),
+                              color: Colors.black.withOpacity(
+                                  tokens.isDark ? 0.20 : 0.02),
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -352,7 +367,9 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                                           item['tag'] as String,
                                           style: TextStyle(
                                             color: price == 0
-                                                ? const Color(0xFF0F766E)
+                                                ? (tokens.isDark
+                                                    ? const Color(0xFF34D399)
+                                                    : const Color(0xFF0F766E))
                                                 : tokens.brandPrimaryText,
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
@@ -364,12 +381,12 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                                   const SizedBox(height: 8),
                                   Text(
                                     item['account'] as String,
-                                    style: const TextStyle(
-                                      color: Color(0xFF0F172A),
+                                    style: TextStyle(
+                                      color: tokens.pageTextPrimary,
                                       fontSize: 18,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: 1.2,
-                                      fontFeatures: [
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures()
                                       ],
                                     ),
@@ -377,8 +394,9 @@ class _LuckyAccountScreenState extends State<LuckyAccountScreen> {
                                   const SizedBox(height: 4),
                                   Text(
                                     item['meaning'] as String,
-                                    style: const TextStyle(
-                                        color: Color(0xFF64748B), fontSize: 12),
+                                    style: TextStyle(
+                                        color: tokens.pageTextSecondary,
+                                        fontSize: 12),
                                   ),
                                 ],
                               ),
@@ -444,12 +462,13 @@ class _ConfirmRegisterSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final price = item['price'] as int;
+    final tokens = SenThemeTokens.of(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: tokens.sheetSurface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -460,16 +479,18 @@ class _ConfirmRegisterSheet extends StatelessWidget {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
+                color: tokens.isDark
+                    ? Colors.white24
+                    : const Color(0xFFCBD5E1),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'Xác nhận mở tài khoản số đẹp',
             style: TextStyle(
-              color: Color(0xFF0F172A),
+              color: tokens.pageTextPrimary,
               fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
@@ -478,24 +499,32 @@ class _ConfirmRegisterSheet extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: tokens.isDark
+                  ? tokens.cardElevatedSurface
+                  : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(
+                color: tokens.isDark
+                    ? tokens.cardBorder
+                    : const Color(0xFFE2E8F0),
+              ),
             ),
             child: Column(
               children: [
-                _row('Số tài khoản', item['account'] as String, isBold: true),
-                const Divider(height: 18),
-                _row('Loại số', item['tag'] as String),
-                const Divider(height: 18),
+                _row(context, 'Số tài khoản', item['account'] as String,
+                    isBold: true),
+                Divider(height: 18, color: tokens.subtleDivider),
+                _row(context, 'Loại số', item['tag'] as String),
+                Divider(height: 18, color: tokens.subtleDivider),
                 _row(
+                  context,
                   'Phí mở tài khoản',
                   price == 0
                       ? 'Miễn phí (0 đ)'
                       : CurrencyFormatter.formatVND(price),
                   color: price == 0
                       ? const Color(0xFF14B885)
-                      : const Color(0xFF0F172A),
+                      : tokens.pageTextPrimary,
                   isBold: true,
                 ),
               ],
@@ -524,16 +553,18 @@ class _ConfirmRegisterSheet extends StatelessWidget {
     );
   }
 
-  Widget _row(String label, String value, {bool isBold = false, Color? color}) {
+  Widget _row(BuildContext context, String label, String value,
+      {bool isBold = false, Color? color}) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label,
-            style: const TextStyle(color: Color(0xFF64748B), fontSize: 13.5)),
+            style: TextStyle(color: tokens.pageTextSecondary, fontSize: 13.5)),
         Text(
           value,
           style: TextStyle(
-            color: color ?? const Color(0xFF0F172A),
+            color: color ?? tokens.pageTextPrimary,
             fontSize: 14,
             fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
           ),

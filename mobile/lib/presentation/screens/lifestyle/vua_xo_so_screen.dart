@@ -235,18 +235,23 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final current = _lotteryResults[_selectedRegion]!;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFDF9),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFFFFDF9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFFFFFDF9),
+        backgroundColor:
+            tokens.isDark ? Colors.transparent : const Color(0xFFFFFDF9),
         elevation: 0,
         leading: const GlassBackButton(),
         title: Text(
           'Vua Xổ Số',
           style: AppTypography.titleMedium(
-            color: const Color(0xFF1E293B),
+            color: tokens.isDark
+                ? tokens.pageTextPrimary
+                : const Color(0xFF1E293B),
           ).copyWith(fontWeight: FontWeight.w700, fontSize: 17),
         ),
         actions: [
@@ -254,7 +259,9 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFFEE2E2),
+              color: tokens.isDark
+                  ? const Color(0xFF3A0C12)
+                  : const Color(0xFFFEE2E2),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: const Color(0xFFEF4444), width: 0.5),
             ),
@@ -264,18 +271,22 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                 Container(
                   width: 6,
                   height: 6,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFDC2626),
+                  decoration: BoxDecoration(
+                    color: tokens.isDark
+                        ? const Color(0xFFFF858C)
+                        : const Color(0xFFDC2626),
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   '18:15 Trực tiếp',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFFDC2626),
+                    color: tokens.isDark
+                        ? const Color(0xFFFF858C)
+                        : const Color(0xFFDC2626),
                   ),
                 ),
               ],
@@ -293,7 +304,9 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
               child: Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: tokens.isDark
+                      ? tokens.cardSurface
+                      : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
@@ -309,8 +322,11 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                           duration: const Duration(milliseconds: 200),
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
-                            color:
-                                isSelected ? Colors.white : Colors.transparent,
+                            color: isSelected
+                                ? (tokens.isDark
+                                    ? tokens.cardElevatedSurface
+                                    : Colors.white)
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
                             boxShadow: isSelected
                                 ? [
@@ -329,8 +345,8 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                             textAlign: TextAlign.center,
                             style: AppTypography.bodySmall(
                               color: isSelected
-                                  ? const Color(0xFF1E293B)
-                                  : const Color(0xFF64748B),
+                                  ? tokens.pageTextPrimary
+                                  : tokens.pageTextSecondary,
                             ).copyWith(
                                 fontWeight: isSelected
                                     ? FontWeight.w700
@@ -352,13 +368,17 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: tokens.isDark ? tokens.cardSurface : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
+                      color: tokens.isDark
+                          ? tokens.cardBorder
+                          : Colors.black.withOpacity(0.06),
+                      width: 0.5),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
+                      color: Colors.black
+                          .withOpacity(tokens.isDark ? 0.22 : 0.03),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -374,7 +394,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                           child: Text(
                             current['station'] as String,
                             style: AppTypography.bodyMedium(
-                              color: const Color(0xFF1E293B),
+                              color: tokens.pageTextPrimary,
                             ).copyWith(fontWeight: FontWeight.w700),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -383,7 +403,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                         Text(
                           current['date'] as String,
                           style: AppTypography.bodySmall(
-                            color: const Color(0xFF64748B),
+                            color: tokens.pageTextSecondary,
                           ),
                         ),
                       ],
@@ -393,15 +413,19 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF1F2),
+                        color: tokens.isDark
+                            ? const Color(0xFF3A0C12)
+                            : const Color(0xFFFFF1F2),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                             color: const Color(0xFFFDA4AF), width: 0.5),
                       ),
-                      child: const Text(
+                      child: Text(
                         'GIẢI ĐẶC BIỆT',
                         style: TextStyle(
-                          color: Color(0xFFE11D48),
+                          color: tokens.isDark
+                              ? const Color(0xFFFF858C)
+                              : const Color(0xFFE11D48),
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.2,
@@ -411,22 +435,24 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                     const SizedBox(height: 12),
                     Text(
                       current['special'] as String,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Be Vietnam Pro',
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                         fontSize: 38,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFFDC2626),
+                        color: tokens.isDark
+                            ? const Color(0xFFFF6B73)
+                            : const Color(0xFFDC2626),
                         letterSpacing: 6,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Trị giá giải thưởng: 2.000.000.000 đ',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF475569),
+                        color: tokens.pageTextSecondary,
                       ),
                     ),
                   ],
@@ -442,10 +468,13 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: tokens.isDark ? tokens.cardSurface : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
+                      color: tokens.isDark
+                          ? tokens.cardBorder
+                          : Colors.black.withOpacity(0.06),
+                      width: 0.5),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -453,13 +482,12 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                     Row(
                       children: [
                         Icon(CupertinoIcons.search,
-                            size: 20,
-                            color: SenThemeTokens.of(context).brandPrimary),
+                            size: 20, color: tokens.brandPrimary),
                         const SizedBox(width: 8),
                         Text(
                           'Dò vé số thần tốc',
                           style: AppTypography.bodyMedium(
-                            color: const Color(0xFF1E293B),
+                            color: tokens.pageTextPrimary,
                           ).copyWith(fontWeight: FontWeight.w700, fontSize: 15),
                         ),
                       ],
@@ -472,38 +500,42 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                             controller: _ticketCodeCtrl,
                             keyboardType: TextInputType.number,
                             maxLength: 6,
-                            style: const TextStyle(
-                              color: Color(0xFF0F172A),
+                            style: TextStyle(
+                              color: tokens.pageTextPrimary,
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
                             ),
                             decoration: InputDecoration(
                               counterText: '',
                               hintText: 'Nhập 5 hoặc 6 chữ số vé',
-                              hintStyle: const TextStyle(
-                                color: Color(0xFF94A3B8),
+                              hintStyle: TextStyle(
+                                color: tokens.pageTextMuted,
                                 fontSize: 13.5,
                               ),
                               filled: true,
-                              fillColor: const Color(0xFFF8FAFC),
+                              fillColor: tokens.isDark
+                                  ? tokens.cardElevatedSurface
+                                  : const Color(0xFFF8FAFC),
                               contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 12),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide(
-                                    color: Colors.black.withOpacity(0.08)),
+                                    color: tokens.isDark
+                                        ? tokens.cardBorder
+                                        : Colors.black.withOpacity(0.08)),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide(
-                                    color: Colors.black.withOpacity(0.08)),
+                                    color: tokens.isDark
+                                        ? tokens.cardBorder
+                                        : Colors.black.withOpacity(0.08)),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide(
-                                    color:
-                                        SenThemeTokens.of(context).brandPrimary,
-                                    width: 1.2),
+                                    color: tokens.brandPrimary, width: 1.2),
                               ),
                             ),
                           ),
@@ -539,10 +571,13 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: tokens.isDark ? tokens.cardSurface : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
+                      color: tokens.isDark
+                          ? tokens.cardBorder
+                          : Colors.black.withOpacity(0.06),
+                      width: 0.5),
                 ),
                 child: Column(
                   children: [
@@ -553,7 +588,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                           child: Text(
                             'Quay thử lồng cầu may mắn',
                             style: AppTypography.bodyMedium(
-                              color: const Color(0xFF1E293B),
+                              color: tokens.pageTextPrimary,
                             ).copyWith(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -561,10 +596,8 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                         FilledButton.tonal(
                           onPressed: _runSimulation,
                           style: FilledButton.styleFrom(
-                            backgroundColor: SenThemeTokens.of(context)
-                                .buttonSecondaryBg,
-                            foregroundColor: SenThemeTokens.of(context)
-                                .buttonSecondaryFg,
+                            backgroundColor: tokens.buttonSecondaryBg,
+                            foregroundColor: tokens.buttonSecondaryFg,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 8),
                             shape: RoundedRectangleBorder(
@@ -582,7 +615,9 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: tokens.isDark
+                            ? tokens.cardElevatedSurface
+                            : const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Center(
@@ -590,13 +625,15 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
                           valueListenable: _simulatedNumberNotifier,
                           builder: (_, simulatedNumber, __) => Text(
                             simulatedNumber,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'Be Vietnam Pro',
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
                               fontSize: 32,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 8,
-                              color: Color(0xFF1E293B),
+                              color: tokens.pageTextPrimary,
                             ),
                           ),
                         ),
@@ -615,7 +652,7 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
               child: Text(
                 'Bảng chi tiết các giải thưởng',
                 style: AppTypography.bodyMedium(
-                  color: const Color(0xFF1E293B),
+                  color: tokens.pageTextPrimary,
                 ).copyWith(fontWeight: FontWeight.w700),
               ),
             ),
@@ -625,10 +662,13 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: tokens.isDark ? tokens.cardSurface : Colors.white,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
+                      color: tokens.isDark
+                          ? tokens.cardBorder
+                          : Colors.black.withOpacity(0.06),
+                      width: 0.5),
                 ),
                 child: Column(
                   children: [
@@ -663,10 +703,15 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
   }
 
   Widget _buildPrizeRow(String title, String numbers, {required bool isEven}) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: isEven ? const Color(0xFFF8FAFC) : Colors.white,
+        color: isEven
+            ? (tokens.isDark
+                ? tokens.cardElevatedSurface
+                : const Color(0xFFF8FAFC))
+            : (tokens.isDark ? tokens.cardSurface : Colors.white),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -677,19 +722,19 @@ class _VuaXoSoScreenState extends State<VuaXoSoScreen> {
             child: Text(
               title,
               style: AppTypography.bodySmall(
-                color: const Color(0xFF475569),
+                color: tokens.pageTextSecondary,
               ).copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           Expanded(
             child: Text(
               numbers,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Be Vietnam Pro',
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+                color: tokens.pageTextPrimary,
               ),
             ),
           ),

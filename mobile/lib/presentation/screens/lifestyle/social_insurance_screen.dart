@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/currency_formatter.dart';
 import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
@@ -79,11 +80,13 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
         bool isPaying = false;
         String? errorText;
         return StatefulBuilder(
-          builder: (ctx, setModalState) => Container(
+          builder: (ctx, setModalState) {
+            final tokens = SenThemeTokens.of(ctx);
+            return Container(
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        decoration: BoxDecoration(
+          color: tokens.sheetSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -94,7 +97,9 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: tokens.isDark
+                      ? Colors.white24
+                      : const Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -106,8 +111,8 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                 const SizedBox(width: 8),
                 Text(
                   'Xác nhận nộp phí $title',
-                  style: const TextStyle(
-                    color: Color(0xFF0F172A),
+                  style: TextStyle(
+                    color: tokens.pageTextPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                   ),
@@ -118,20 +123,25 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: tokens.isDark
+                    ? tokens.cardElevatedSurface
+                    : const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(
+                    color: tokens.isDark
+                        ? tokens.cardBorder
+                        : const Color(0xFFE2E8F0)),
               ),
               child: Column(
                 children: [
                   _confirmRow('Người tham gia', _fullNameCtrl.text.toUpperCase(), isBold: true),
-                  const Divider(height: 16),
+                  Divider(height: 16, color: tokens.subtleDivider),
                   _confirmRow('Mã số BHXH', _bhxhCodeCtrl.text),
-                  const Divider(height: 16),
+                  Divider(height: 16, color: tokens.subtleDivider),
                   _confirmRow('Cơ quan thu BHXH', 'BHXH $_selectedProvince'),
-                  const Divider(height: 16),
+                  Divider(height: 16, color: tokens.subtleDivider),
                   _confirmRow('Thời hạn đóng', '$_durationMonths tháng'),
-                  const Divider(height: 16),
+                  Divider(height: 16, color: tokens.subtleDivider),
                   _confirmRow(
                     'Số tiền thực đóng',
                     CurrencyFormatter.formatVND(_totalAmount),
@@ -204,21 +214,24 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
         ),
       ),
         );
+          },
+        );
       },
     );
   }
 
   Widget _confirmRow(String label, String value, {bool isBold = false, Color? color}) {
+    final tokens = SenThemeTokens.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+        Text(label, style: TextStyle(color: tokens.pageTextSecondary, fontSize: 13)),
         Flexible(
           child: Text(
             value,
             textAlign: TextAlign.right,
             style: TextStyle(
-              color: color ?? const Color(0xFF0F172A),
+              color: color ?? tokens.pageTextPrimary,
               fontSize: 13.5,
               fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
             ),
@@ -230,18 +243,22 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Bảo hiểm xã hội Việt Nam',
           style: TextStyle(
-            color: Color(0xFF1E293B),
+            color: tokens.isDark
+                ? tokens.pageTextPrimary
+                : const Color(0xFF1E293B),
             fontSize: 17.5,
             fontWeight: FontWeight.w700,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: tokens.isDark ? Colors.transparent : Colors.white,
         elevation: 0,
         centerTitle: true,
         leading: GlassBackButton(onTap: () => safePopOrGo(context)),
@@ -270,17 +287,20 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: tokens.isDark ? tokens.cardSurface : Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(
+                    color: tokens.isDark
+                        ? tokens.cardBorder
+                        : const Color(0xFFE2E8F0)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Thông tin người tham gia',
                     style: TextStyle(
-                      color: Color(0xFF0F172A),
+                      color: tokens.pageTextPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
@@ -292,20 +312,35 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                   const SizedBox(height: 10),
                   _inputField('Số CCCD / Định danh cá nhân', _cccdCtrl, isNumber: true),
                   const SizedBox(height: 12),
-                  const Text('Cơ quan BHXH tỉnh/thành phố', style: TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+                  Text('Cơ quan BHXH tỉnh/thành phố',
+                      style: TextStyle(
+                          color: tokens.pageTextSecondary, fontSize: 13)),
                   const SizedBox(height: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: tokens.isDark
+                          ? tokens.cardElevatedSurface
+                          : const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(
+                          color: tokens.isDark
+                              ? tokens.cardBorder
+                              : const Color(0xFFE2E8F0)),
                     ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
                         value: _selectedProvince,
                         isExpanded: true,
-                        items: _provinces.map((p) => DropdownMenuItem(value: p, child: Text(p, style: const TextStyle(fontSize: 13.5)))).toList(),
+                        dropdownColor: tokens.sheetSurface,
+                        items: _provinces
+                            .map((p) => DropdownMenuItem(
+                                value: p,
+                                child: Text(p,
+                                    style: TextStyle(
+                                        fontSize: 13.5,
+                                        color: tokens.pageTextPrimary))))
+                            .toList(),
                         onChanged: (v) {
                           if (v != null) setState(() => _selectedProvince = v);
                         },
@@ -321,17 +356,20 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: tokens.isDark ? tokens.cardSurface : Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(
+                    color: tokens.isDark
+                        ? tokens.cardBorder
+                        : const Color(0xFFE2E8F0)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Thời hạn đóng bảo hiểm',
                     style: TextStyle(
-                      color: Color(0xFF0F172A),
+                      color: tokens.pageTextPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
@@ -349,10 +387,11 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                     ],
                   ),
                   if (_serviceType == 0) ...[
-                    const Divider(height: 24),
-                    const Text(
+                    Divider(height: 24, color: tokens.subtleDivider),
+                    Text(
                       'Mức thu nhập chọn đóng BHXH hàng tháng',
-                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      style: TextStyle(
+                          color: tokens.pageTextSecondary, fontSize: 13),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -360,15 +399,24 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
                       children: [
                         Text(
                           CurrencyFormatter.formatVND(_monthlyIncome),
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: tokens.pageTextPrimary),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
+                            color: tokens.isDark
+                                ? tokens.cardElevatedSurface
+                                : const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text('22% tỷ lệ đóng', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
+                          child: Text('22% tỷ lệ đóng',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.pageTextSecondary)),
                         ),
                       ],
                     ),
@@ -382,24 +430,35 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFECFDF5),
+                color: tokens.isDark
+                    ? const Color(0xFF0E2920)
+                    : const Color(0xFFECFDF5),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFF14B885).withOpacity(0.3)),
+                border: Border.all(
+                    color: const Color(0xFF14B885)
+                        .withOpacity(tokens.isDark ? 0.45 : 0.3)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Tổng tiền thanh toán:',
-                    style: TextStyle(color: Color(0xFF0F766E), fontSize: 14.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                        color: tokens.isDark
+                            ? const Color(0xFF34D399)
+                            : const Color(0xFF0F766E),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600),
                   ),
                   Text(
                     CurrencyFormatter.formatVND(_totalAmount),
-                    style: const TextStyle(
-                      color: Color(0xFF0F766E),
+                    style: TextStyle(
+                      color: tokens.isDark
+                          ? const Color(0xFF34D399)
+                          : const Color(0xFF0F766E),
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -440,6 +499,7 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
   }
 
   Widget _buildServiceTab(int type, String label) {
+    final tokens = SenThemeTokens.of(context);
     final isSelected = _serviceType == type;
     return InkWell(
       onTap: () {
@@ -451,14 +511,25 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
         padding: const EdgeInsets.symmetric(vertical: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF14B885) : Colors.white,
+          color: isSelected
+              ? const Color(0xFF14B885)
+              : (tokens.isDark ? tokens.cardSurface : Colors.white),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: isSelected ? const Color(0xFF14B885) : const Color(0xFFE2E8F0)),
+          border: Border.all(
+              color: isSelected
+                  ? const Color(0xFF14B885)
+                  : (tokens.isDark
+                      ? tokens.cardBorder
+                      : const Color(0xFFE2E8F0))),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isSelected ? Colors.white : const Color(0xFF475569),
+            color: isSelected
+                ? Colors.white
+                : (tokens.isDark
+                    ? tokens.pageTextSecondary
+                    : const Color(0xFF475569)),
             fontWeight: FontWeight.w700,
             fontSize: 13.5,
           ),
@@ -468,6 +539,7 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
   }
 
   Widget _buildMonthChip(int months, String label) {
+    final tokens = SenThemeTokens.of(context);
     final isSelected = _durationMonths == months;
     return Expanded(
       child: ChoiceChip(
@@ -478,12 +550,21 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
           setState(() => _durationMonths = months);
         },
         selectedColor: const Color(0xFF14B885).withOpacity(0.18),
-        backgroundColor: Colors.white,
+        backgroundColor:
+            tokens.isDark ? tokens.cardElevatedSurface : Colors.white,
         side: BorderSide(
-          color: isSelected ? const Color(0xFF14B885) : const Color(0xFFE2E8F0),
+          color: isSelected
+              ? const Color(0xFF14B885)
+              : (tokens.isDark ? tokens.cardBorder : const Color(0xFFE2E8F0)),
         ),
         labelStyle: TextStyle(
-          color: isSelected ? const Color(0xFF0F766E) : const Color(0xFF475569),
+          color: isSelected
+              ? (tokens.isDark
+                  ? const Color(0xFF34D399)
+                  : const Color(0xFF0F766E))
+              : (tokens.isDark
+                  ? tokens.pageTextSecondary
+                  : const Color(0xFF475569)),
           fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
           fontSize: 11.5,
         ),
@@ -492,19 +573,24 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
   }
 
   Widget _inputField(String label, TextEditingController ctrl, {bool isNumber = false}) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: tokens.isDark
+            ? tokens.cardElevatedSurface
+            : const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(
+            color:
+                tokens.isDark ? tokens.cardBorder : const Color(0xFFE2E8F0)),
       ),
       child: TextField(
         controller: ctrl,
         keyboardType: isNumber ? TextInputType.number : TextInputType.text,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
+          labelStyle: TextStyle(color: tokens.pageTextSecondary, fontSize: 12.5),
           filled: false,
           fillColor: Colors.transparent,
           border: InputBorder.none,
@@ -513,7 +599,10 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
           disabledBorder: InputBorder.none,
           isDense: true,
         ),
-        style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14, fontWeight: FontWeight.w600),
+        style: TextStyle(
+            color: tokens.pageTextPrimary,
+            fontSize: 14,
+            fontWeight: FontWeight.w600),
       ),
     );
   }

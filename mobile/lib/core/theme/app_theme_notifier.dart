@@ -79,6 +79,7 @@ class AppThemeNotifier {
 
   static final ValueNotifier<AppThemeState> themeNotifier =
       ValueNotifier<AppThemeState>(const AppThemeState());
+  static String? _presetIdBeforeDarkMode;
 
   static SenThemeTokens get currentTokens => themeNotifier.value.tokens;
 
@@ -168,7 +169,18 @@ class AppThemeNotifier {
   /// Bật/tắt Chế độ Tối Đỏ Huyền Bí (nền đen tuyền + hào quang đỏ) cho toàn app.
   static Future<void> setDarkMode(bool enabled) async {
     final current = themeNotifier.value;
-    final nextPresetId = enabled ? 'vietnam_crimson' : current.presetId;
+    if (enabled && !current.isDarkMode) {
+      _presetIdBeforeDarkMode = current.presetId;
+    }
+    final nextPresetId = enabled
+        ? 'vietnam_crimson'
+        : (_presetIdBeforeDarkMode ??
+            (current.presetId == 'vietnam_crimson'
+                ? AppThemePresets.defaultPresetId
+                : current.presetId));
+    if (!enabled) {
+      _presetIdBeforeDarkMode = null;
+    }
     final next = current.copyWith(
       isDarkMode: enabled,
       presetId: nextPresetId,
@@ -243,7 +255,7 @@ class AppThemeNotifier {
   }
 
   static Future<void> _syncHeroBannerForPreset(AppThemePreset preset) async {
-    if (themeNotifier.value.isDarkMode && preset.id == 'vietnam_crimson') {
+    if (themeNotifier.value.isDarkMode) {
       await Future.wait<void>([
         HeroBannerNotifier.selectPreset(HeroBannerNotifier.byId('crimson_aura')),
         LoginBackgroundNotifier.selectPreset(

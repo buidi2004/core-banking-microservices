@@ -272,10 +272,13 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFDF9),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFFFFDF9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFFFFFDF9),
+        backgroundColor:
+            tokens.isDark ? Colors.transparent : const Color(0xFFFFFDF9),
         elevation: 0,
         leading: GlassBackButton(
           onTap: () {
@@ -286,7 +289,9 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
         title: Text(
           'Vé máy bay',
           style: AppTypography.titleMedium(
-            color: const Color(0xFF1E293B),
+            color: tokens.isDark
+                ? tokens.pageTextPrimary
+                : const Color(0xFF1E293B),
           ).copyWith(fontWeight: FontWeight.w700, fontSize: 17),
         ),
         actions: [
@@ -294,17 +299,24 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
+              color: tokens.isDark
+                  ? tokens.cardElevatedSurface
+                  : const Color(0xFFF1F5F9),
               borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: Colors.black.withOpacity(0.06), width: 0.5),
+              border: Border.all(
+                  color: tokens.isDark
+                      ? tokens.cardBorder
+                      : Colors.black.withOpacity(0.06),
+                  width: 0.5),
             ),
-            child: const Text(
+            child: Text(
               'iMedia Travel',
               style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF334155)),
+                  color: tokens.isDark
+                      ? tokens.pageTextSecondary
+                      : const Color(0xFF334155)),
             ),
           ),
         ],
@@ -319,13 +331,17 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: tokens.isDark ? tokens.cardSurface : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
+                      color: tokens.isDark
+                          ? tokens.cardBorder
+                          : Colors.black.withOpacity(0.06),
+                      width: 0.5),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.02),
+                      color: Colors.black
+                          .withOpacity(tokens.isDark ? 0.22 : 0.02),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -337,12 +353,11 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                       width: 50,
                       height: 50,
                       decoration: BoxDecoration(
-                        color: SenThemeTokens.of(context).buttonSecondaryBg,
+                        color: tokens.buttonSecondaryBg,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(CupertinoIcons.ticket_fill,
-                          color: SenThemeTokens.of(context).brandPrimary,
-                          size: 26),
+                          color: tokens.brandPrimary, size: 26),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -354,21 +369,22 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                             style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color:
-                                    SenThemeTokens.of(context).brandPrimaryText),
+                                color: tokens.brandPrimaryText),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Giảm ngay tới 20% các chặng bay hot',
                             style: AppTypography.titleSmall(
-                                    color: const Color(0xFF1E293B))
+                                    color: tokens.isDark
+                                        ? tokens.pageTextPrimary
+                                        : const Color(0xFF1E293B))
                                 .copyWith(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
+                          Text(
                             'Áp dụng cho mọi chủ tài khoản Sen Hồng Bank',
                             style: TextStyle(
-                                fontSize: 11, color: Color(0xFF64748B)),
+                                fontSize: 11, color: tokens.pageTextSecondary),
                           ),
                         ],
                       ),
@@ -386,10 +402,13 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: tokens.isDark ? tokens.cardSurface : Colors.white,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                      color: Colors.black.withOpacity(0.06), width: 0.5),
+                      color: tokens.isDark
+                          ? tokens.cardBorder
+                          : Colors.black.withOpacity(0.06),
+                      width: 0.5),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,7 +416,9 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                     Text(
                       'Tiện ích chuyến bay cộng thêm',
                       style: AppTypography.bodySmall(
-                              color: const Color(0xFF1E293B))
+                              color: tokens.isDark
+                                  ? tokens.pageTextPrimary
+                                  : const Color(0xFF1E293B))
                           .copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 10),
@@ -407,14 +428,16 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                         value: _addInsurance,
                         onChanged: (val) =>
                             setState(() => _addInsurance = val ?? false),
-                        title: const Text(
+                        title: Text(
                             'Bảo hiểm trễ chuyến bay iMedia Care (+55.000 đ)',
                             style: TextStyle(
-                                fontSize: 13, fontWeight: FontWeight.w600)),
-                        subtitle: const Text(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.pageTextPrimary)),
+                        subtitle: Text(
                             'Tự động bồi thường 500.000 đ/giờ trễ vào tài khoản',
                             style: TextStyle(
-                                fontSize: 11, color: Color(0xFF64748B))),
+                                fontSize: 11, color: tokens.pageTextSecondary)),
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
                       ),
@@ -425,14 +448,16 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                         value: _addExtraBaggage,
                         onChanged: (val) =>
                             setState(() => _addExtraBaggage = val ?? false),
-                        title: const Text(
+                        title: Text(
                             'Mua thêm 20kg hành lý ký gửi (+180.000 đ)',
                             style: TextStyle(
-                                fontSize: 13, fontWeight: FontWeight.w600)),
-                        subtitle: const Text(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.pageTextPrimary)),
+                        subtitle: Text(
                             'Tiết kiệm 40% so với mua trực tiếp tại quầy sân bay',
                             style: TextStyle(
-                                fontSize: 11, color: Color(0xFF64748B))),
+                                fontSize: 11, color: tokens.pageTextSecondary)),
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
                       ),
@@ -449,7 +474,10 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: Text(
                 'Top chặng bay giá tốt nhất trong tuần',
-                style: AppTypography.bodyMedium(color: const Color(0xFF1E293B))
+                style: AppTypography.bodyMedium(
+                        color: tokens.isDark
+                            ? tokens.pageTextPrimary
+                            : const Color(0xFF1E293B))
                     .copyWith(fontWeight: FontWeight.w700),
               ),
             ),
@@ -465,10 +493,14 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color:
+                            tokens.isDark ? tokens.cardSurface : Colors.white,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                            color: Colors.black.withOpacity(0.06), width: 0.5),
+                            color: tokens.isDark
+                                ? tokens.cardBorder
+                                : Colors.black.withOpacity(0.06),
+                            width: 0.5),
                       ),
                       child: Row(
                         children: [
@@ -483,7 +515,9 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                                     Text(
                                       deal['route'] as String,
                                       style: AppTypography.bodyMedium(
-                                              color: const Color(0xFF1E293B))
+                                              color: tokens.isDark
+                                                  ? tokens.pageTextPrimary
+                                                  : const Color(0xFF1E293B))
                                           .copyWith(
                                               fontWeight: FontWeight.w800),
                                     ),
@@ -491,15 +525,19 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFFEE2E2),
+                                        color: tokens.isDark
+                                            ? const Color(0xFF3A0C12)
+                                            : const Color(0xFFFEE2E2),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
                                         deal['discount'] as String,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.w800,
-                                            color: Color(0xFFDC2626)),
+                                            color: tokens.isDark
+                                                ? const Color(0xFFFF858C)
+                                                : const Color(0xFFDC2626)),
                                       ),
                                     ),
                                   ],
@@ -508,7 +546,7 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                                 Text(
                                   '${deal['airline']} • Chuyến ${deal['code']} • Khởi hành ${deal['depart']}',
                                   style: AppTypography.bodySmall(
-                                      color: const Color(0xFF64748B)),
+                                      color: tokens.pageTextSecondary),
                                 ),
                               ],
                             ),
@@ -519,12 +557,16 @@ class _ImediaFlightScreenState extends State<ImediaFlightScreen> {
                             children: [
                               Text(
                                 '${CurrencyFormatter.format(deal['price'])} đ',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'Be Vietnam Pro',
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFFDC2626),
+                                  color: tokens.isDark
+                                      ? const Color(0xFFFF858C)
+                                      : const Color(0xFFDC2626),
                                 ),
                               ),
                               const SizedBox(height: 6),

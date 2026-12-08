@@ -142,6 +142,7 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     const carouselSliver =
         SliverToBoxAdapter(child: VietnamDestinationCarousel());
     final searchSliver = SliverToBoxAdapter(
@@ -151,20 +152,20 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
           controller: _searchCtrl,
           onChanged: (val) =>
               _searchKeywordNotifier.value = val.toLowerCase().trim(),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14.5,
-            color: Color(0xFF1F2937),
+            color: tokens.pageTextPrimary,
           ),
           decoration: InputDecoration(
             hintText: 'Tìm kiếm nhanh dịch vụ, tiện ích...',
-            hintStyle: const TextStyle(
+            hintStyle: TextStyle(
               fontSize: 14,
-              color: Color(0xFF94A3B8),
+              color: tokens.pageTextMuted,
             ),
-            prefixIcon: const Icon(
+            prefixIcon: Icon(
               LucideIcons.search,
               size: 19,
-              color: Color(0xFF64748B),
+              color: tokens.pageTextSecondary,
             ),
             suffixIconConstraints: const BoxConstraints(
               minWidth: 0,
@@ -174,10 +175,10 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
               valueListenable: _searchCtrl,
               builder: (_, val, __) => val.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         LucideIcons.circleX,
                         size: 17,
-                        color: Color(0xFF94A3B8),
+                        color: tokens.pageTextMuted,
                       ),
                       onPressed: () {
                         _searchCtrl.clear();
@@ -187,27 +188,32 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                   : const SizedBox.shrink(),
             ),
             filled: true,
-            fillColor: Colors.white,
+            fillColor:
+                tokens.isDark ? tokens.cardElevatedSurface : Colors.white,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(
-                color: Colors.black.withOpacity(0.07),
+                color: tokens.isDark
+                    ? tokens.cardBorder
+                    : Colors.black.withOpacity(0.07),
                 width: 0.5,
               ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(
-                color: Colors.black.withOpacity(0.07),
+                color: tokens.isDark
+                    ? tokens.cardBorder
+                    : Colors.black.withOpacity(0.07),
                 width: 0.5,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(
-                color: SenThemeTokens.of(context).brandPrimary,
+                color: tokens.brandPrimary,
                 width: 1.2,
               ),
             ),
@@ -217,16 +223,20 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFDF9),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFFFFDF9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFFFFFDF9),
+        backgroundColor:
+            tokens.isDark ? Colors.transparent : const Color(0xFFFFFDF9),
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: const GlassBackButton(),
-        title: const Text(
+        title: Text(
           'Tất Cả Dịch Vụ',
           style: TextStyle(
-            color: Color(0xFF111827),
+            color: tokens.isDark
+                ? tokens.pageTextPrimary
+                : const Color(0xFF111827),
             fontWeight: FontWeight.w700,
             fontSize: 17,
             letterSpacing: -0.3,
@@ -260,10 +270,12 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
                     child: Text(
                       section['title'] as String,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF111827),
+                        color: tokens.isDark
+                            ? tokens.pageTextPrimary
+                            : const Color(0xFF111827),
                         letterSpacing: -0.3,
                       ),
                     ),
@@ -296,7 +308,9 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                                   Icon(
                                     item['icon'] as IconData,
                                     size: 22,
-                                    color: const Color(0xFF616161),
+                                    color: tokens.isDark
+                                        ? tokens.pageTextSecondary
+                                        : const Color(0xFF616161),
                                   ),
                                   const SizedBox(width: 16),
                                   // Khối nội dung Tiêu đề & Chú thích
@@ -308,10 +322,12 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                                       children: [
                                         Text(
                                           item['name'] as String,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 15.5,
                                             fontWeight: FontWeight.w600,
-                                            color: Color(0xFF1F2937),
+                                            color: tokens.isDark
+                                                ? tokens.pageTextPrimary
+                                                : const Color(0xFF1F2937),
                                             letterSpacing: -0.2,
                                             height: 1.3,
                                           ),
@@ -319,10 +335,12 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                                         const SizedBox(height: 3),
                                         Text(
                                           item['sub'] as String,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w400,
-                                            color: Color(0xFF64748B),
+                                            color: tokens.isDark
+                                                ? tokens.pageTextSecondary
+                                                : const Color(0xFF64748B),
                                             height: 1.3,
                                           ),
                                         ),
@@ -331,10 +349,12 @@ class _AllServicesScreenState extends State<AllServicesScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   // Mũi tên dẫn hướng mảnh
-                                  const Icon(
+                                  Icon(
                                     LucideIcons.chevronRight,
                                     size: 16,
-                                    color: Color(0xFF9E9E9E),
+                                    color: tokens.isDark
+                                        ? tokens.pageTextMuted
+                                        : const Color(0xFF9E9E9E),
                                   ),
                                 ],
                               ),

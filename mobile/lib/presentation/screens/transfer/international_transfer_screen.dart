@@ -401,17 +401,20 @@ class _InternationalTransferScreenState
     final cur = _countries[_selectedCountryIndex];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor:
+          tokens.isDark ? Colors.transparent : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Chuyển tiền quốc tế',
           style: TextStyle(
-            color: Color(0xFF1E293B),
+            color: tokens.isDark
+                ? tokens.pageTextPrimary
+                : const Color(0xFF1E293B),
             fontSize: 17.5,
             fontWeight: FontWeight.w700,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: tokens.isDark ? Colors.transparent : Colors.white,
         elevation: 0,
         centerTitle: true,
         leading: GlassBackButton(onTap: () => safePopOrGo(context)),
@@ -423,10 +426,12 @@ class _InternationalTransferScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Thẻ chọn Quốc gia đến & Ngoại tệ
-            const Text(
+            Text(
               'Chọn quốc gia thụ hưởng',
               style: TextStyle(
-                color: Color(0xFF1E293B),
+                color: tokens.isDark
+                    ? tokens.pageTextPrimary
+                    : const Color(0xFF1E293B),
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
               ),
@@ -452,13 +457,17 @@ class _InternationalTransferScreenState
                         color: isSelected
                             ? SenThemeTokens.of(ctx)
                                 .brandPrimary
-                                .withValues(alpha: 0.08)
-                            : Colors.white,
+                                .withValues(alpha: tokens.isDark ? 0.18 : 0.08)
+                            : (tokens.isDark
+                                ? tokens.cardElevatedSurface
+                                : Colors.white),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isSelected
                               ? SenThemeTokens.of(ctx).brandPrimary
-                              : const Color(0xFFE2E8F0),
+                              : (tokens.isDark
+                                  ? tokens.cardBorder
+                                  : const Color(0xFFE2E8F0)),
                           width: isSelected ? 1.5 : 1,
                         ),
                       ),
@@ -478,7 +487,7 @@ class _InternationalTransferScreenState
                                   fontSize: 13.5,
                                   color: isSelected
                                       ? tokens.brandPrimaryText
-                                      : const Color(0xFF0F172A),
+                                      : tokens.pageTextPrimary,
                                 ),
                               ),
                             ],
@@ -488,8 +497,8 @@ class _InternationalTransferScreenState
                             c['country'] as String,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Color(0xFF64748B), fontSize: 11),
+                            style: TextStyle(
+                                color: tokens.pageTextSecondary, fontSize: 11),
                           ),
                         ],
                       ),
@@ -504,9 +513,13 @@ class _InternationalTransferScreenState
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: tokens.isDark ? tokens.cardSurface : Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(
+                  color: tokens.isDark
+                      ? tokens.cardBorder
+                      : const Color(0xFFE2E8F0),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,7 +527,7 @@ class _InternationalTransferScreenState
                   Text(
                     'Số tiền cần chuyển (${cur['currency']})',
                     style:
-                        const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        TextStyle(color: tokens.pageTextSecondary, fontSize: 13),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -523,10 +536,10 @@ class _InternationalTransferScreenState
                         child: TextField(
                           controller: _amountForeignCtrl,
                           keyboardType: TextInputType.number,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 26,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
+                            color: tokens.pageTextPrimary,
                           ),
                           decoration: const InputDecoration(
                               filled: false,
@@ -542,27 +555,31 @@ class _InternationalTransferScreenState
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: tokens.isDark
+                              ? tokens.cardElevatedSurface
+                              : const Color(0xFFF1F5F9),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           cur['currency'] as String,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 14),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: tokens.pageTextPrimary),
                         ),
                       ),
                     ],
                   ),
-                  const Divider(height: 20),
+                  Divider(height: 20, color: tokens.subtleDivider),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Tổng quy đổi (tỷ giá ước tính):',
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                          style: TextStyle(
+                              color: tokens.pageTextSecondary, fontSize: 13),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -591,10 +608,12 @@ class _InternationalTransferScreenState
             const SizedBox(height: 20),
 
             // Mục đích chuyển tiền
-            const Text(
+            Text(
               'Mục đích chuyển tiền',
               style: TextStyle(
-                color: Color(0xFF1E293B),
+                color: tokens.isDark
+                    ? tokens.pageTextPrimary
+                    : const Color(0xFF1E293B),
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
               ),
@@ -603,20 +622,26 @@ class _InternationalTransferScreenState
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color:
+                    tokens.isDark ? tokens.cardElevatedSurface : Colors.white,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(
+                  color: tokens.isDark
+                      ? tokens.cardBorder
+                      : const Color(0xFFE2E8F0),
+                ),
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
                   value: _selectedPurposeIndex,
                   isExpanded: true,
+                  dropdownColor: tokens.sheetSurface,
                   items: List.generate(_purposes.length, (i) {
                     return DropdownMenuItem(
                       value: i,
                       child: Text(_purposes[i],
-                          style: const TextStyle(
-                              fontSize: 14, color: Color(0xFF0F172A))),
+                          style: TextStyle(
+                              fontSize: 14, color: tokens.pageTextPrimary)),
                     );
                   }),
                   onChanged: (val) {
@@ -630,10 +655,12 @@ class _InternationalTransferScreenState
             const SizedBox(height: 20),
 
             // Thông tin ngân hàng & người nhận
-            const Text(
+            Text(
               'Thông tin ngân hàng thụ hưởng & người nhận',
               style: TextStyle(
-                color: Color(0xFF1E293B),
+                color: tokens.isDark
+                    ? tokens.pageTextPrimary
+                    : const Color(0xFF1E293B),
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
               ),
@@ -663,18 +690,21 @@ class _InternationalTransferScreenState
   }
 
   Widget _inputBox(String label, TextEditingController ctrl) {
+    final tokens = SenThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: tokens.isDark ? tokens.cardElevatedSurface : Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(
+          color: tokens.isDark ? tokens.cardBorder : const Color(0xFFE2E8F0),
+        ),
       ),
       child: TextField(
         controller: ctrl,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+          labelStyle: TextStyle(color: tokens.pageTextSecondary, fontSize: 13),
           filled: false,
           fillColor: Colors.transparent,
           border: InputBorder.none,
@@ -682,8 +712,8 @@ class _InternationalTransferScreenState
           focusedBorder: InputBorder.none,
           disabledBorder: InputBorder.none,
         ),
-        style: const TextStyle(
-            color: Color(0xFF0F172A),
+        style: TextStyle(
+            color: tokens.pageTextPrimary,
             fontSize: 14.5,
             fontWeight: FontWeight.w600),
       ),

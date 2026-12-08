@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_200.dart';
 
+import '../../core/theme/sen_theme_tokens.dart';
+
 /// Font bundle cục bộ (đăng ký trong pubspec.yaml) — offline 100%, không FOUT
 const String _kFontFamily = 'Be Vietnam Pro';
 
@@ -130,6 +132,7 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
           fontFamily: _kFontFamily,
         );
 
+    final tokens = SenThemeTokens.of(context);
     return Theme(
       data: Theme.of(context).copyWith(textTheme: textTheme),
       // Chặn phóng chữ hệ thống >1.35x: tránh tràn layout trên màn hẹp mà vẫn
@@ -137,8 +140,9 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: _kMaxTextScale,
         child: Scaffold(
-          backgroundColor:
-              const Color(0xFFFBFBF9), // Màu trắng ngà nhẹ chuẩn ảnh gốc
+          backgroundColor: tokens.isDark
+              ? Colors.transparent
+              : const Color(0xFFFBFBF9), // Màu trắng ngà nhẹ chuẩn ảnh gốc
           extendBody: true, // Cho phép nội dung trượt ra sau kính mờ
           body: SafeArea(
             bottom: false, // Danh sách tràn xuống tận mép đáy, tự tính padding
@@ -168,18 +172,20 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
                                   const EdgeInsets.fromLTRB(16, 20, 16, 8),
                               child: Text(
                                 section.header!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1A1A1A),
+                                  color: tokens.isDark
+                                      ? tokens.pageTextPrimary
+                                      : const Color(0xFF1A1A1A),
                                   letterSpacing: -0.2,
                                 ),
                               ),
                             ),
                           for (var i = 0; i < section.items.length; i++) ...[
-                            _buildMenuItem(section.items[i]),
+                            _buildMenuItem(section.items[i], tokens),
                             if (i < section.items.length - 1)
-                              _buildHairlineDivider(),
+                              _buildHairlineDivider(tokens),
                           ],
                         ],
                       ],
@@ -208,15 +214,19 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
   }
 
   // Đường phân cách siêu mỏng hairline 0.5dp thụt lề 56dp (thẳng cột chữ)
-  Widget _buildHairlineDivider() {
-    return const Padding(
-      padding: EdgeInsets.only(left: 56, right: 18),
-      child: Divider(height: 1, thickness: 0.5, color: Color(0xFFEDEDEA)),
+  Widget _buildHairlineDivider(SenThemeTokens tokens) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 56, right: 18),
+      child: Divider(
+        height: 1,
+        thickness: 0.5,
+        color: tokens.isDark ? tokens.subtleDivider : const Color(0xFFEDEDEA),
+      ),
     );
   }
 
   // Dòng menu chuẩn công thái học Fitts's Law, cao ≥52dp mọi hệ số chữ
-  Widget _buildMenuItem(_GreenSmItem item) {
+  Widget _buildMenuItem(_GreenSmItem item, SenThemeTokens tokens) {
     final isToggleRow = item.hasToggle;
 
     return Semantics(
@@ -238,8 +248,9 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
                 Icon(
                   item.icon,
                   size: 22,
-                  color:
-                      const Color(0xFF6B6E70), // Xám chì ánh xanh nhẹ chuẩn ảnh
+                  color: tokens.isDark
+                      ? tokens.pageTextSecondary
+                      : const Color(0xFF6B6E70), // Xám chì ánh xanh nhẹ chuẩn ảnh
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -248,10 +259,12 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
                     children: [
                       Text(
                         item.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF222222),
+                          color: tokens.isDark
+                              ? tokens.pageTextPrimary
+                              : const Color(0xFF222222),
                           letterSpacing: -0.1,
                           height: 1.25, // xuống dòng vẫn thoáng trên màn hẹp
                         ),
@@ -260,11 +273,13 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
                         const SizedBox(height: 3),
                         Text(
                           item.subtitle!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w400,
-                            color:
-                                Color(0xFF63666A), // Tương phản đạt chuẩn WCAG
+                            color: tokens.isDark
+                                ? tokens.pageTextSecondary
+                                : const Color(
+                                    0xFF63666A), // Tương phản đạt chuẩn WCAG
                             height: 1.35,
                           ),
                         ),
@@ -279,10 +294,12 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
                       item.trailingText!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w400,
-                        color: Color(0xFF8E8E93),
+                        color: tokens.isDark
+                            ? tokens.pageTextMuted
+                            : const Color(0xFF8E8E93),
                       ),
                     ),
                   ),
@@ -299,10 +316,12 @@ class _GreenSmSettingsScreenState extends State<GreenSmSettingsScreen> {
                     },
                   )
                 else
-                  const Icon(
+                  Icon(
                     LucideIcons200.chevronRight,
                     size: 18,
-                    color: Color(0xFF8E8E93),
+                    color: tokens.isDark
+                        ? tokens.pageTextMuted
+                        : const Color(0xFF8E8E93),
                   ),
               ],
             ),
@@ -330,6 +349,7 @@ class GreenSmGlassBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = SenThemeTokens.of(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final double safeBottomMargin = bottomInset > 0 ? bottomInset : 16.0;
 
@@ -356,11 +376,15 @@ class GreenSmGlassBottomBar extends StatelessWidget {
                   child: Container(
                     decoration: BoxDecoration(
                       // Nền trắng mờ 85% giữ độ tương phản chuẩn WCAG AA
-                      color: Colors.white.withValues(alpha: 0.85),
+                      color: tokens.isDark
+                          ? tokens.cardSurface
+                          : Colors.white.withValues(alpha: 0.85),
                       borderRadius: BorderRadius.circular(33),
                       // Viền vát quang học siêu mỏng 0.8dp
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: tokens.isDark
+                            ? tokens.cardBorder
+                            : Colors.white.withValues(alpha: 0.7),
                         width: 0.8,
                       ),
                       boxShadow: [
