@@ -1,16 +1,115 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sen_hong_bank/core/theme/app_theme.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/chat_icon_mapper.dart';
+import 'package:sen_hong_bank/data/datasources/chat_history_store.dart';
 import 'package:sen_hong_bank/presentation/screens/support/live_chat_screen.dart';
 import 'package:sen_hong_bank/presentation/widgets/chat_ui_cards.dart';
 
 import 'support/contrast_audit.dart';
 
+class _MockChatHistoryAdapter implements HttpClientAdapter {
+  bool deleteCalled = false;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.method == 'GET' && options.path == '/chat/sessions') {
+      final body = jsonEncode({
+        'status': 'OK',
+        'sessions': [
+          {
+            'session_id': 'server-sess-1',
+            'title': 'Hỏi lãi suất từ server',
+            'origin_screen': '/home',
+            'message_count': 1,
+            'last_message_preview': 'Lãi suất kỳ hạn 12 tháng là 5.8%/năm',
+            'created_at': '2026-12-08T05:00:00Z',
+            'updated_at': '2026-12-08T05:05:00Z',
+          }
+        ],
+      });
+      return ResponseBody.fromString(body, 200, headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      });
+    }
+    if (options.method == 'GET' && options.path == '/chat/sessions/server-sess-1') {
+      final body = jsonEncode({
+        'status': 'OK',
+        'session': {
+          'session_id': 'server-sess-1',
+          'title': 'Hỏi lãi suất từ server',
+          'message_count': 1,
+          'last_message_preview': 'Lãi suất kỳ hạn 12 tháng là 5.8%/năm',
+          'created_at': '2026-12-08T05:00:00Z',
+          'updated_at': '2026-12-08T05:05:00Z',
+        },
+        'messages': [
+          {
+            'id': 'm1',
+            'interaction_id': 'i1',
+            'question': 'Lãi suất 12 tháng bao nhiêu?',
+            'answer': 'Lãi suất kỳ hạn 12 tháng là **5.8%/năm**.',
+            'sources': ['lai_suat.md'],
+            'quick_replies': ['Mở sổ tiết kiệm'],
+            'suggested_action': {
+              'type': 'NAVIGATE',
+              'label': 'Mở sổ tiết kiệm',
+              'route': '/savings',
+            },
+            'ui_cards': [],
+            'feedback': 1,
+            'created_at': '2026-12-08T05:05:00Z',
+          }
+        ],
+      });
+      return ResponseBody.fromString(body, 200, headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      });
+    }
+    if (options.method == 'DELETE' && options.path == '/chat/sessions/server-sess-1') {
+      deleteCalled = true;
+      return ResponseBody.fromString(
+        jsonEncode({'status': 'OK', 'session_id': 'server-sess-1', 'deleted': true}),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromString('{}', 404);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+      (call) async {
+        if (call.method == 'readAll') return <String, String>{};
+        if (call.method == 'containsKey') return false;
+        return null;
+      },
+    );
+  });
 
   testWidgets(
       'LiveChatScreen renders dark crimson AI header, welcome bubble, zero RAG doc leaks, and capsule composer',
@@ -227,5 +326,140 @@ void main() {
     expect(find.byIcon(LucideIcons.checkCircle2), findsOneWidget);
     expect(find.byIcon(LucideIcons.alertTriangle), findsOneWidget);
     expect(find.byIcon(LucideIcons.xCircle), findsOneWidget);
+  });
+
+  test('ChatHistoryStore lưu cục bộ, hợp nhất server và tải chi tiết phiên', () async {
+    SharedPreferences.setMockInitialValues({});
+    final adapter = _MockChatHistoryAdapter();
+    final mockDio = Dio()..httpClientAdapter = adapter;
+    final store = ChatHistoryStore.forTesting(
+      dio: mockDio,
+      userIdProvider: () async => 'user-test-1',
+      tokenProvider: () async => 'fake-jwt',
+    );
+
+    await store.saveLocalSession(
+      sessionId: 'local-sess-1',
+      messages: [
+        ...ChatHistoryStore.defaultWelcomeMessages(),
+        {'sender': 'user', 'name': 'Tôi', 'text': 'Phí chuyển tiền Napas?', 'time': '10:00'},
+        {'sender': 'agent', 'name': 'Trợ Lý AI Sen Hồng', 'text': 'Miễn phí 24/7.', 'time': '10:00'},
+      ],
+      quickReplies: const ['Kiểm tra số dư ví'],
+      updatedAt: DateTime.utc(2026, 12, 8, 4, 0),
+    );
+
+    final merged = await store.fetchSessionsMerged();
+    expect(merged.length, 2);
+    expect(merged.first.sessionId, 'server-sess-1');
+    expect(merged.first.syncedFromServer, isTrue);
+
+    final detail = await store.loadSessionDetail('server-sess-1');
+    expect(detail, isNotNull);
+    expect(detail!.messages.any((m) => m['text'] == 'Lãi suất 12 tháng bao nhiêu?'), isTrue);
+    expect(detail.messages.last['feedback'], 1);
+    expect(detail.quickReplies, ['Mở sổ tiết kiệm']);
+
+    await store.deleteSession('server-sess-1');
+    expect(adapter.deleteCalled, isTrue);
+    final afterDelete = await store.loadLocalSessions();
+    expect(afterDelete.any((s) => s.sessionId == 'server-sess-1'), isFalse);
+  });
+
+  testWidgets(
+      'Nút 3 chấm mở được Lịch sử trò chuyện, khôi phục phiên cũ và tạo cuộc trò chuyện mới',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await ChatHistoryStore.instance.saveLocalSession(
+      sessionId: 'saved-sess-01',
+      messages: [
+        ...ChatHistoryStore.defaultWelcomeMessages(),
+        {
+          'sender': 'user',
+          'name': 'Tôi',
+          'text': 'Hạn mức chuyển tiền mỗi ngày?',
+          'time': '09:15',
+        },
+        {
+          'sender': 'agent',
+          'name': 'Trợ Lý AI Sen Hồng',
+          'text': 'Hạn mức mặc định là 500.000.000 VNĐ/ngày ạ.',
+          'time': '09:15',
+        },
+      ],
+      quickReplies: ChatHistoryStore.defaultQuickReplies(),
+      updatedAt: DateTime(2026, 12, 8, 9, 15),
+    );
+    await ChatHistoryStore.instance.saveLocalSession(
+      sessionId: 'saved-sess-02',
+      messages: [
+        ...ChatHistoryStore.defaultWelcomeMessages(),
+        {
+          'sender': 'user',
+          'name': 'Tôi',
+          'text': 'Phí mở thẻ Visa?',
+          'time': '10:00',
+        },
+        {
+          'sender': 'agent',
+          'name': 'Trợ Lý AI Sen Hồng',
+          'text': 'Miễn phí phát hành thẻ ảo Sen Hồng Visa.',
+          'time': '10:00',
+        },
+      ],
+      quickReplies: ChatHistoryStore.defaultQuickReplies(),
+      updatedAt: DateTime(2026, 12, 8, 10, 0),
+    );
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const LiveChatScreen(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Phiên mới nhất được khôi phục tự động
+    expect(find.text('Phí mở thẻ Visa?'), findsOneWidget);
+
+    // Bấm nút 3 chấm
+    await tester.tap(find.byIcon(LucideIcons.ellipsisVertical));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Lịch sử trò chuyện'), findsOneWidget);
+    expect(find.text('Cuộc trò chuyện mới'), findsOneWidget);
+
+    // Mở bottom sheet Lịch sử trò chuyện
+    await tester.tap(find.byKey(const Key('chat_history_menu_action')));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Hạn mức chuyển tiền mỗi ngày?'), findsOneWidget);
+    expect(find.text('1 lượt'), findsWidgets);
+
+    // Chọn lại phiên cũ saved-sess-01
+    await tester.tap(find.byKey(const Key('chat_history_item_saved-sess-01')));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Hạn mức chuyển tiền mỗi ngày?'), findsOneWidget);
+    expect(find.textContaining('500.000.000 VNĐ/ngày'), findsOneWidget);
+
+    // Tạo cuộc trò chuyện mới từ nút 3 chấm
+    await tester.tap(find.byIcon(LucideIcons.ellipsisVertical));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byKey(const Key('new_chat_menu_action')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Hạn mức chuyển tiền mỗi ngày?'), findsNothing);
+    expect(find.textContaining('Trợ lý AI Tài chính Thông minh 24/7'), findsOneWidget);
   });
 }

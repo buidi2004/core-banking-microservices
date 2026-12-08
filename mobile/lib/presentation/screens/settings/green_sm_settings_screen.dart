@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_200.dart';
 
-import '../../core/theme/sen_theme_tokens.dart';
+import '../../../core/theme/sen_theme_tokens.dart';
 
 /// Font bundle cục bộ (đăng ký trong pubspec.yaml) — offline 100%, không FOUT
 const String _kFontFamily = 'Be Vietnam Pro';

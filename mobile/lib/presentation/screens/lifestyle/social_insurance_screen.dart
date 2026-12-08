@@ -212,8 +212,7 @@ class _SocialInsuranceScreenState extends State<SocialInsuranceScreen> {
             const SizedBox(height: 16),
           ],
         ),
-      ),
-        );
+            );
           },
         );
       },

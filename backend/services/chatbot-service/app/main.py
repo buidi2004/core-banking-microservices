@@ -15,6 +15,9 @@ from app.rate_limiter import SlidingWindowRateLimiter, sanitize_user_id
 from app.schemas import (
     ChatRequest,
     ChatResponse,
+    ChatSessionListResponse,
+    ChatSessionDetailResponse,
+    ChatSessionDeleteResponse,
     IngestResponse,
     HealthResponse,
     FeedbackRequest,
@@ -280,6 +283,92 @@ def submit_feedback(
         status="OK" if recorded else "NOT_FOUND",
         interaction_id=payload.interaction_id,
         recorded=recorded,
+    )
+
+
+@app.get("/api/v1/chat/sessions", response_model=ChatSessionListResponse, tags=["Chat"])
+@app.get("/chat/sessions", response_model=ChatSessionListResponse, tags=["Chat"])
+def list_chat_sessions(
+    req_raw: Request,
+    limit: int = 30,
+    offset: int = 0,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Lấy danh sách các phiên trò chuyện AI của người dùng hiện tại."""
+    effective_user_id = _resolve_effective_user_id(req_raw, x_user_id, authorization, None)
+    if not effective_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập để xem lịch sử trò chuyện.",
+        )
+    sessions = rag_engine.learning_store.list_user_chat_sessions(
+        user_id=effective_user_id,
+        limit=limit,
+        offset=offset,
+    )
+    return ChatSessionListResponse(status="OK", sessions=sessions)
+
+
+@app.get("/api/v1/chat/sessions/{session_id}", response_model=ChatSessionDetailResponse, tags=["Chat"])
+@app.get("/chat/sessions/{session_id}", response_model=ChatSessionDetailResponse, tags=["Chat"])
+def get_chat_session_detail(
+    session_id: str,
+    req_raw: Request,
+    limit: int = 100,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Lấy chi tiết lịch sử tin nhắn của một phiên trò chuyện AI thuộc về người dùng."""
+    effective_user_id = _resolve_effective_user_id(req_raw, x_user_id, authorization, None)
+    if not effective_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập để xem lịch sử trò chuyện.",
+        )
+    detail = rag_engine.learning_store.get_user_chat_session_detail(
+        user_id=effective_user_id,
+        session_id=session_id,
+        limit=limit,
+    )
+    if not detail:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy phiên trò chuyện.",
+        )
+    return ChatSessionDetailResponse(
+        status="OK",
+        session=detail["session"],
+        messages=detail["messages"],
+    )
+
+
+@app.delete("/api/v1/chat/sessions/{session_id}", response_model=ChatSessionDeleteResponse, tags=["Chat"])
+@app.delete("/chat/sessions/{session_id}", response_model=ChatSessionDeleteResponse, tags=["Chat"])
+def delete_chat_session(
+    session_id: str,
+    req_raw: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    _auth: bool = Depends(verify_internal_key),
+):
+    """Xóa một phiên trò chuyện AI khỏi lịch sử của người dùng."""
+    effective_user_id = _resolve_effective_user_id(req_raw, x_user_id, authorization, None)
+    if not effective_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập để xóa lịch sử trò chuyện.",
+        )
+    deleted = rag_engine.learning_store.delete_user_chat_session(
+        user_id=effective_user_id,
+        session_id=session_id,
+    )
+    return ChatSessionDeleteResponse(
+        status="OK" if deleted else "NOT_FOUND",
+        session_id=session_id,
+        deleted=deleted,
     )
 
 

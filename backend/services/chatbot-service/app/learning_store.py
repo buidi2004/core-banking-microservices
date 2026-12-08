@@ -189,6 +189,50 @@ class LearningStore:
                         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                     );
                 """)
+
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS user_chat_sessions (
+                        session_id VARCHAR(128) NOT NULL,
+                        user_id_hash VARCHAR(64) NOT NULL,
+                        title VARCHAR(200) NOT NULL,
+                        origin_screen VARCHAR(128),
+                        message_count INTEGER NOT NULL DEFAULT 0,
+                        last_message_preview TEXT,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                        is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+                        PRIMARY KEY (user_id_hash, session_id)
+                    );
+                """)
+                cur.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_user_chat_sessions_user_updated
+                    ON user_chat_sessions (user_id_hash, is_deleted, updated_at DESC);
+                """)
+
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS user_chat_messages (
+                        id UUID PRIMARY KEY,
+                        session_id VARCHAR(128) NOT NULL,
+                        user_id_hash VARCHAR(64) NOT NULL,
+                        interaction_id VARCHAR(64),
+                        question TEXT NOT NULL,
+                        answer TEXT NOT NULL,
+                        sources JSONB NOT NULL DEFAULT '[]'::jsonb,
+                        quick_replies JSONB NOT NULL DEFAULT '[]'::jsonb,
+                        suggested_action JSONB,
+                        ui_cards JSONB NOT NULL DEFAULT '[]'::jsonb,
+                        feedback SMALLINT,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    );
+                """)
+                cur.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_user_chat_messages_session_created
+                    ON user_chat_messages (user_id_hash, session_id, created_at ASC);
+                """)
+                cur.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_user_chat_messages_interaction
+                    ON user_chat_messages (interaction_id);
+                """)
             logger.info("LearningStore schema (chat_logs, user_memories, rag_runtime_config, weakness_reports, user_spending_controls) ready.")
         except Exception as e:
             logger.warning("LearningStore init_schema notice: %s", e)
@@ -361,7 +405,18 @@ class LearningStore:
                             interaction_id,
                         ),
                     )
-                return cur.rowcount > 0
+                updated = cur.rowcount > 0
+                if feedback in (1, -1):
+                    cur.execute(
+                        """
+                        UPDATE user_chat_messages
+                        SET feedback = %s
+                        WHERE interaction_id = %s;
+                        """,
+                        (feedback, interaction_id),
+                    )
+                    updated = updated or (cur.rowcount > 0)
+                return updated
         except Exception as e:
             logger.warning("Failed to record feedback for %s: %s", interaction_id, e)
             return False
@@ -915,3 +970,242 @@ class LearningStore:
         except Exception as e:
             logger.warning("Could not persist user_spending_controls (%s), kept in memory.", e)
         return result
+
+    @staticmethod
+    def _derive_session_title(question: str) -> str:
+        clean = " ".join((question or "").split()).strip()
+        if not clean:
+            return "Cuộc trò chuyện với Trợ lý AI"
+        if len(clean) <= 84:
+            return clean
+        return clean[:81].rstrip() + "..."
+
+    @staticmethod
+    def _build_message_preview(answer: str) -> str:
+        clean = " ".join((answer or "").replace("**", "").replace("`", "").split()).strip()
+        if len(clean) <= 120:
+            return clean
+        return clean[:117].rstrip() + "..."
+
+    def save_user_chat_turn(
+        self,
+        user_id: Optional[str],
+        session_id: Optional[str],
+        question: str,
+        answer: str,
+        interaction_id: Optional[str] = None,
+        sources: Optional[List[str]] = None,
+        quick_replies: Optional[List[str]] = None,
+        suggested_action: Optional[Dict[str, Any]] = None,
+        ui_cards: Optional[List[Dict[str, Any]]] = None,
+        origin_screen: Optional[str] = None,
+    ) -> Optional[str]:
+        """Lưu lượt hỏi-đáp đầy đủ cho người dùng đã xác thực để đồng bộ lịch sử chat."""
+        user_hash = hash_user_id(user_id)
+        if not user_hash:
+            return None
+        eff_session = (session_id or "").strip()[:128] or "default"
+        msg_id = str(uuid.uuid4())
+        title = self._derive_session_title(question)
+        preview = self._build_message_preview(answer)
+        safe_origin = (origin_screen or "").strip()[:128] or None
+
+        try:
+            conn = self._get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO user_chat_sessions (
+                        session_id, user_id_hash, title, origin_screen,
+                        message_count, last_message_preview, created_at, updated_at, is_deleted
+                    )
+                    VALUES (%s, %s, %s, %s, 1, %s, NOW(), NOW(), FALSE)
+                    ON CONFLICT (user_id_hash, session_id) DO UPDATE SET
+                        message_count = user_chat_sessions.message_count + 1,
+                        last_message_preview = EXCLUDED.last_message_preview,
+                        updated_at = NOW(),
+                        is_deleted = FALSE;
+                    """,
+                    (eff_session, user_hash, title, safe_origin, preview),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO user_chat_messages (
+                        id, session_id, user_id_hash, interaction_id,
+                        question, answer, sources, quick_replies,
+                        suggested_action, ui_cards
+                    )
+                    VALUES (
+                        %s, %s, %s, %s,
+                        %s, %s, %s::jsonb, %s::jsonb,
+                        %s::jsonb, %s::jsonb
+                    );
+                    """,
+                    (
+                        msg_id,
+                        eff_session,
+                        user_hash,
+                        interaction_id,
+                        question,
+                        answer,
+                        json.dumps(sources or [], ensure_ascii=False),
+                        json.dumps(quick_replies or [], ensure_ascii=False),
+                        json.dumps(suggested_action, ensure_ascii=False) if suggested_action else None,
+                        json.dumps(ui_cards or [], ensure_ascii=False),
+                    ),
+                )
+            return msg_id
+        except Exception as e:
+            logger.warning("Failed to save user chat turn (session=%s): %s", eff_session, e)
+            return None
+
+    def list_user_chat_sessions(
+        self,
+        user_id: Optional[str],
+        limit: int = 30,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """Trả về danh sách các phiên chat AI gần đây của người dùng."""
+        user_hash = hash_user_id(user_id)
+        if not user_hash:
+            return []
+        safe_limit = max(1, min(int(limit or 30), 100))
+        safe_offset = max(0, int(offset or 0))
+        try:
+            conn = self._get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT session_id, title, origin_screen, message_count,
+                           last_message_preview, created_at, updated_at
+                    FROM user_chat_sessions
+                    WHERE user_id_hash = %s AND is_deleted = FALSE
+                    ORDER BY updated_at DESC
+                    LIMIT %s OFFSET %s;
+                    """,
+                    (user_hash, safe_limit, safe_offset),
+                )
+                rows = cur.fetchall()
+            return [
+                {
+                    "session_id": r[0],
+                    "title": r[1],
+                    "origin_screen": r[2],
+                    "message_count": int(r[3] or 0),
+                    "last_message_preview": r[4] or "",
+                    "created_at": r[5].isoformat() if hasattr(r[5], "isoformat") else str(r[5]),
+                    "updated_at": r[6].isoformat() if hasattr(r[6], "isoformat") else str(r[6]),
+                }
+                for r in rows
+            ]
+        except Exception as e:
+            logger.warning("Failed to list user chat sessions: %s", e)
+            return []
+
+    def get_user_chat_session_detail(
+        self,
+        user_id: Optional[str],
+        session_id: str,
+        limit: int = 100,
+    ) -> Optional[Dict[str, Any]]:
+        """Lấy chi tiết một phiên chat và toàn bộ các lượt hỏi-đáp thuộc phiên đó."""
+        user_hash = hash_user_id(user_id)
+        eff_session = (session_id or "").strip()
+        if not user_hash or not eff_session:
+            return None
+        safe_limit = max(1, min(int(limit or 100), 200))
+        try:
+            conn = self._get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT session_id, title, origin_screen, message_count,
+                           last_message_preview, created_at, updated_at
+                    FROM user_chat_sessions
+                    WHERE user_id_hash = %s AND session_id = %s AND is_deleted = FALSE;
+                    """,
+                    (user_hash, eff_session),
+                )
+                s_row = cur.fetchone()
+                if not s_row:
+                    return None
+
+                cur.execute(
+                    """
+                    SELECT id::text, interaction_id, question, answer,
+                           sources, quick_replies, suggested_action, ui_cards,
+                           feedback, created_at
+                    FROM user_chat_messages
+                    WHERE user_id_hash = %s AND session_id = %s
+                    ORDER BY created_at ASC
+                    LIMIT %s;
+                    """,
+                    (user_hash, eff_session, safe_limit),
+                )
+                m_rows = cur.fetchall()
+
+            session_obj = {
+                "session_id": s_row[0],
+                "title": s_row[1],
+                "origin_screen": s_row[2],
+                "message_count": int(s_row[3] or 0),
+                "last_message_preview": s_row[4] or "",
+                "created_at": s_row[5].isoformat() if hasattr(s_row[5], "isoformat") else str(s_row[5]),
+                "updated_at": s_row[6].isoformat() if hasattr(s_row[6], "isoformat") else str(s_row[6]),
+            }
+            messages = []
+            for r in m_rows:
+                sources = r[4] if isinstance(r[4], list) else json.loads(r[4] or "[]")
+                quick_replies = r[5] if isinstance(r[5], list) else json.loads(r[5] or "[]")
+                suggested_action = (
+                    r[6]
+                    if (r[6] is None or isinstance(r[6], dict))
+                    else json.loads(r[6])
+                )
+                ui_cards = r[7] if isinstance(r[7], list) else json.loads(r[7] or "[]")
+                messages.append(
+                    {
+                        "id": r[0],
+                        "interaction_id": r[1],
+                        "question": r[2],
+                        "answer": r[3],
+                        "sources": sources,
+                        "quick_replies": quick_replies,
+                        "suggested_action": suggested_action,
+                        "ui_cards": ui_cards,
+                        "feedback": r[8],
+                        "created_at": r[9].isoformat() if hasattr(r[9], "isoformat") else str(r[9]),
+                    }
+                )
+            return {"session": session_obj, "messages": messages}
+        except Exception as e:
+            logger.warning("Failed to get user chat session detail (%s): %s", eff_session, e)
+            return None
+
+    def delete_user_chat_session(self, user_id: Optional[str], session_id: str) -> bool:
+        """Xóa một phiên chat thuộc về người dùng."""
+        user_hash = hash_user_id(user_id)
+        eff_session = (session_id or "").strip()
+        if not user_hash or not eff_session:
+            return False
+        try:
+            conn = self._get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    DELETE FROM user_chat_messages
+                    WHERE user_id_hash = %s AND session_id = %s;
+                    """,
+                    (user_hash, eff_session),
+                )
+                cur.execute(
+                    """
+                    DELETE FROM user_chat_sessions
+                    WHERE user_id_hash = %s AND session_id = %s;
+                    """,
+                    (user_hash, eff_session),
+                )
+                return cur.rowcount > 0
+        except Exception as e:
+            logger.warning("Failed to delete user chat session (%s): %s", eff_session, e)
+            return False

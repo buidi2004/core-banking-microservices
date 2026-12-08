@@ -195,6 +195,8 @@ LQIDAQAB
   static const String chat = '/chat';
   static const String chatStream = '/chat/stream';
   static const String chatFeedback = '/chat/feedback';
+  static const String chatSessions = '/chat/sessions';
+  static String chatSessionDetail(String sessionId) => '/chat/sessions/$sessionId';
 
   // Live Chat CSKH & Realtime Presence (Elixir Phoenix :8097)
   static const String liveChatHandover = '/live-chat/handover';

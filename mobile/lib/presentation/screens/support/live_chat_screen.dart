@@ -16,8 +16,10 @@ import 'package:sen_hong_bank/core/theme/app_colors.dart';
 import 'package:sen_hong_bank/core/theme/sen_theme_tokens.dart';
 import 'package:sen_hong_bank/core/utils/chat_icon_mapper.dart';
 import 'package:sen_hong_bank/core/utils/navigation_utils.dart';
+import 'package:sen_hong_bank/data/datasources/chat_history_store.dart';
 import 'package:sen_hong_bank/data/datasources/remote/api_response.dart';
 import 'package:sen_hong_bank/data/datasources/remote/support_remote_datasource.dart';
+import 'package:sen_hong_bank/presentation/widgets/chat_history_sheet.dart';
 import 'package:sen_hong_bank/presentation/widgets/chat_ui_cards.dart';
 
 class LiveChatScreen extends StatefulWidget {
@@ -39,11 +41,49 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
   StreamSubscription<Map<String, dynamic>>? _liveWsSub;
   Timer? _livePollTimer;
   final Set<String> _seenLiveMsgIds = {};
+  late String _sessionId;
+  final ChatHistoryStore _historyStore = ChatHistoryStore.instance;
 
   static const Color _bgDark = Color(0xFF070709);
   static const Color _surfaceGlassDark = Color(0xD9141418);
   static const Color _crimsonGlow = Color(0xFFEF1A1A);
   static const Color _crimsonSoftText = Color(0xFFFCA5A5);
+
+  @override
+  void initState() {
+    super.initState();
+    _sessionId = ChatHistoryStore.newSessionId();
+    unawaited(_restoreLatestSessionIfAvailable());
+  }
+
+  Future<void> _restoreLatestSessionIfAvailable() async {
+    final sessions = await _historyStore.fetchSessionsMerged();
+    if (!mounted || _messages.length > 1 || _isLiveAgentMode || sessions.isEmpty) {
+      return;
+    }
+    final detail = await _historyStore.loadSessionDetail(sessions.first.sessionId);
+    if (!mounted || _messages.length > 1 || _isLiveAgentMode || detail == null || detail.messages.isEmpty) {
+      return;
+    }
+    setState(() {
+      _sessionId = sessions.first.sessionId;
+      _messages
+        ..clear()
+        ..addAll(detail.messages);
+      _quickReplies = detail.quickReplies;
+    });
+    _scrollToBottom();
+  }
+
+  void _persistCurrentSession() {
+    unawaited(
+      _historyStore.saveLocalSession(
+        sessionId: _sessionId,
+        messages: _messages,
+        quickReplies: _quickReplies,
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -54,28 +94,9 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     super.dispose();
   }
 
-  final List<Map<String, dynamic>> _messages = [
-    {
-      'sender': 'agent',
-      'name': 'Trợ Lý AI Sen Hồng',
-      'text':
-          'Xin chào quý khách! Em là Trợ lý AI Tài chính Thông minh 24/7 của Ngân hàng Số Sen Hồng. Em có thể giải đáp ngay mọi thông tin về biểu phí, lãi suất tiết kiệm, hạn mức giao dịch hay quản lý thẻ Visa ạ!',
-      'time': 'Vừa xong',
-    },
-  ];
+  final List<Map<String, dynamic>> _messages = ChatHistoryStore.defaultWelcomeMessages();
 
-  List<String> _quickReplies = [
-    'Tổng quan tài chính của tôi',
-    'Kiểm tra số dư ví',
-    'Thẻ Visa của tôi',
-    'Sổ tiết kiệm của tôi',
-    'Khoản vay của tôi',
-    'Thông tin eKYC của tôi',
-    'Biểu phí chuyển tiền Napas 247',
-    'Lãi suất tiết kiệm online',
-    'Quy định sinh trắc học QĐ 2345',
-    'Cách mở thẻ Visa miễn phí',
-  ];
+  List<String> _quickReplies = ChatHistoryStore.defaultQuickReplies();
 
   Future<void> _connectToLiveAgent() async {
     if (_isConnectingLiveAgent || _isLiveAgentMode) return;
@@ -207,6 +228,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
       _isAgentTyping = !_isLiveAgentMode;
       _msgCtrl.clear();
     });
+    _persistCurrentSession();
 
     _scrollToBottom();
 
@@ -246,7 +268,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
       final requestPayload = {
         'question': cleanText,
         'history': historyPayload,
-        'session_id': 'mobile-${widget.originScreen ?? "support"}',
+        'session_id': _sessionId,
         'client_context': {
           'platform': 'flutter_mobile',
           'current_screen': widget.originScreen ?? '/support/live-chat',
@@ -399,6 +421,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         _quickReplies = newQuickReplies;
       }
     });
+    _persistCurrentSession();
   }
 
   void _handleInChatTransferCompleted(
@@ -425,6 +448,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         },
       });
     });
+    _persistCurrentSession();
     _scrollToBottom();
   }
 
@@ -433,6 +457,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     setState(() {
       msg['feedback'] = value;
     });
+    _persistCurrentSession();
     final interactionId = msg['interaction_id']?.toString();
     if (interactionId == null || interactionId.isEmpty) return;
     try {
@@ -464,6 +489,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
         },
       });
     });
+    _persistCurrentSession();
   }
 
   void _showHotlineDialog(BuildContext context) {
@@ -638,29 +664,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              setState(() {
-                _messages.clear();
-                _messages.add({
-                  'sender': 'agent',
-                  'name': 'Trợ Lý AI Sen Hồng',
-                  'text':
-                      'Xin chào quý khách! Em là Trợ lý AI Tài chính Thông minh 24/7 của Ngân hàng Số Sen Hồng. Em có thể giải đáp ngay mọi thông tin về biểu phí, lãi suất tiết kiệm, hạn mức giao dịch hay quản lý thẻ Visa ạ!',
-                  'time': 'Vừa xong',
-                });
-                _quickReplies = [
-                  'Tổng quan tài chính của tôi',
-                  'Kiểm tra số dư ví',
-                  'Thẻ Visa của tôi',
-                  'Sổ tiết kiệm của tôi',
-                  'Khoản vay của tôi',
-                  'Thông tin eKYC của tôi',
-                  'Biểu phí chuyển tiền Napas 247',
-                  'Lãi suất tiết kiệm online',
-                  'Quy định sinh trắc học QĐ 2345',
-                  'Cách mở thẻ Visa miễn phí',
-                ];
-              });
-              HapticFeedback.mediumImpact();
+              _resetConversationState();
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: SenThemeTokens.of(ctx).resolvedElevatedBg,
@@ -687,6 +691,60 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     });
   }
 
+  void _resetConversationState() {
+    _liveWsSub?.cancel();
+    _livePollTimer?.cancel();
+    setState(() {
+      _isLiveAgentMode = false;
+      _isConnectingLiveAgent = false;
+      _liveTicketId = null;
+      _seenLiveMsgIds.clear();
+      _isAgentTyping = false;
+      _sessionId = ChatHistoryStore.newSessionId();
+      _messages
+        ..clear()
+        ..addAll(ChatHistoryStore.defaultWelcomeMessages());
+      _quickReplies = ChatHistoryStore.defaultQuickReplies();
+    });
+    HapticFeedback.mediumImpact();
+  }
+
+  void _startNewConversation() {
+    if (_isLiveAgentMode) {
+      _showResetConfirmDialog(context);
+      return;
+    }
+    _persistCurrentSession();
+    _resetConversationState();
+  }
+
+  Future<void> _openChatHistorySheet(BuildContext context) async {
+    _persistCurrentSession();
+    final selection = await ChatHistorySheet.show(
+      context,
+      currentSessionId: _sessionId,
+      store: _historyStore,
+    );
+    if (selection == null || !mounted) return;
+    _liveWsSub?.cancel();
+    _livePollTimer?.cancel();
+    setState(() {
+      _isLiveAgentMode = false;
+      _isConnectingLiveAgent = false;
+      _liveTicketId = null;
+      _seenLiveMsgIds.clear();
+      _isAgentTyping = false;
+      _sessionId = selection.sessionId;
+      _messages
+        ..clear()
+        ..addAll(selection.messages);
+      _quickReplies = selection.quickReplies.isNotEmpty
+          ? selection.quickReplies
+          : ChatHistoryStore.defaultQuickReplies();
+    });
+    _scrollToBottom();
+  }
+
   void _showChatOptionsSheet(BuildContext context) {
     HapticFeedback.selectionClick();
     showCupertinoModalPopup<void>(
@@ -694,6 +752,22 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
       builder: (ctx) => CupertinoActionSheet(
         title: const Text('Tùy chọn hỗ trợ Sen Hồng AI'),
         actions: [
+          CupertinoActionSheetAction(
+            key: const Key('chat_history_menu_action'),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openChatHistorySheet(context);
+            },
+            child: const Text('Lịch sử trò chuyện'),
+          ),
+          CupertinoActionSheetAction(
+            key: const Key('new_chat_menu_action'),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _startNewConversation();
+            },
+            child: const Text('Cuộc trò chuyện mới'),
+          ),
           CupertinoActionSheetAction(
             onPressed: () {
               Navigator.pop(ctx);
@@ -709,13 +783,6 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
               },
               child: const Text('Kết nối Chuyên viên CSKH trực tuyến'),
             ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _showResetConfirmDialog(context);
-            },
-            child: const Text('Làm mới cuộc trò chuyện'),
-          ),
         ],
         cancelButton: CupertinoActionSheetAction(
           isDefaultAction: true,

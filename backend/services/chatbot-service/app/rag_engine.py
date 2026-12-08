@@ -3848,6 +3848,31 @@ NGỮ CẢNH TÀI LIỆU CHÍNH THỐNG:
             user_id=user_id,
             session_id=session_id,
         )
+        if user_id:
+            suggested_action_dict = None
+            if enriched.suggested_action is not None:
+                suggested_action_dict = (
+                    enriched.suggested_action.model_dump()
+                    if hasattr(enriched.suggested_action, "model_dump")
+                    else dict(enriched.suggested_action)
+                )
+            origin_screen = (
+                eff_client_context.get("current_screen")
+                if isinstance(eff_client_context, dict)
+                else None
+            )
+            self.learning_store.save_user_chat_turn(
+                user_id=user_id,
+                session_id=session_id,
+                question=question,
+                answer=enriched.answer,
+                interaction_id=enriched.interaction_id,
+                sources=enriched.sources,
+                quick_replies=enriched.quick_replies,
+                suggested_action=suggested_action_dict,
+                ui_cards=enriched.ui_cards,
+                origin_screen=origin_screen,
+            )
         return enriched
 
     def _dispatch_answer_query(

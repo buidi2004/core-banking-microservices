@@ -119,3 +119,43 @@ class KbDocUpsertRequest(BaseModel):
     filename: str = Field(..., min_length=3, max_length=120, description="Tên file .md (chỉ chữ cái, số, _, -)")
     content: str = Field(..., min_length=20, max_length=100000, description="Nội dung tài liệu Markdown")
     auto_ingest: bool = Field(default=True, description="Tự động nạp tăng dần vào pgvector sau khi lưu")
+
+
+class ChatSessionSummary(BaseModel):
+    session_id: str
+    title: str
+    origin_screen: Optional[str] = None
+    message_count: int = 0
+    last_message_preview: str = ""
+    created_at: str
+    updated_at: str
+
+
+class ChatSessionListResponse(BaseModel):
+    status: str = "OK"
+    sessions: List[ChatSessionSummary] = []
+
+
+class ChatHistoryTurn(BaseModel):
+    id: str
+    interaction_id: Optional[str] = None
+    question: str
+    answer: str
+    sources: List[str] = []
+    quick_replies: List[str] = []
+    suggested_action: Optional[Dict[str, Any]] = None
+    ui_cards: List[Dict[str, Any]] = []
+    feedback: Optional[int] = None
+    created_at: str
+
+
+class ChatSessionDetailResponse(BaseModel):
+    status: str = "OK"
+    session: ChatSessionSummary
+    messages: List[ChatHistoryTurn] = []
+
+
+class ChatSessionDeleteResponse(BaseModel):
+    status: str
+    session_id: str
+    deleted: bool
