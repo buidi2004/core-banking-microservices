@@ -29,7 +29,6 @@ class _CardsScreenState extends State<CardsScreen> {
   bool _isExpanded = false;
 
   bool _showDetails = false;
-  bool _cardsLoadedFromBackend = false;
   String _cardHolderName = 'BUI VAN DI';
 
   Map<String, dynamic> get _activeCard =>
@@ -46,65 +45,7 @@ class _CardsScreenState extends State<CardsScreen> {
   bool get _intlPayment => _activeCard['intlPayment'] != false;
   bool get _atmWithdraw => _activeCard['atmWithdraw'] != false;
 
-  final List<Map<String, dynamic>> _cards = [
-    {
-      'id': 'card-master-hybrid-01',
-      'type': 'credit',
-      'title': 'Master Hybrid',
-      'tier': 'HYBRID',
-      'number': '5102 8888 9999 4821',
-      'maskedNumber': '**** 4821',
-      'maskedNumberSubtitle': 'HYBRID | **** 4821',
-      'holder': 'BUI VAN DI',
-      'expiry': '12/29',
-      'cvv': '889',
-      'limit': 100000000.0,
-      'available': 0.0,
-      'miniAsset': 'assets/icons/card_master_hybrid.png',
-      'status': 'ACTIVE',
-      'onlinePayment': true,
-      'intlPayment': true,
-      'atmWithdraw': true,
-    },
-    {
-      'id': 'card-vetc-green-02',
-      'type': 'debit',
-      'title': 'VETC Be',
-      'tier': 'VETC',
-      'number': '9704 6868 2200 1928',
-      'maskedNumber': '**** 1928',
-      'maskedNumberSubtitle': 'VETC | **** 1928',
-      'holder': 'BUI VAN DI',
-      'expiry': '08/30',
-      'cvv': '321',
-      'limit': 20000000.0,
-      'available': 0.0,
-      'miniAsset': 'assets/icons/card_vetc_green.png',
-      'status': 'ACTIVE',
-      'onlinePayment': true,
-      'intlPayment': false,
-      'atmWithdraw': true,
-    },
-    {
-      'id': 'card-visa-platinum-03',
-      'type': 'credit',
-      'title': 'SenBank Visa Signature',
-      'tier': 'SIGNATURE',
-      'number': '4288 9900 8899 6688',
-      'maskedNumber': '**** 6688',
-      'maskedNumberSubtitle': 'VISA | **** 6688',
-      'holder': 'BUI VAN DI',
-      'expiry': '12/29',
-      'cvv': '888',
-      'limit': 150000000.0,
-      'available': 112500000.0,
-      'miniAsset': 'assets/icons/card_visa_signature.png',
-      'status': 'ACTIVE',
-      'onlinePayment': true,
-      'intlPayment': true,
-      'atmWithdraw': true,
-    },
-  ];
+  final List<Map<String, dynamic>> _cards = [];
 
   @override
   void initState() {
@@ -126,59 +67,44 @@ class _CardsScreenState extends State<CardsScreen> {
   Future<void> _loadCards() async {
     try {
       final backendCards = await CardRemoteDataSource().getCards();
-      if (backendCards.isNotEmpty && mounted) {
+      if (mounted) {
         setState(() {
-          _cardsLoadedFromBackend = true;
-          for (int i = 0; i < backendCards.length; i++) {
-            final c = backendCards[i];
-            if (i < _cards.length) {
-              _cards[i]['id'] = c['id'] ?? _cards[i]['id'];
-              _cards[i]['number'] = c['number'] ?? _cards[i]['number'];
-              if (c['maskedNumber'] != null) {
-                _cards[i]['maskedNumber'] = c['maskedNumber'];
-                final scheme = c['scheme']?.toString() ??
-                    _cards[i]['tier']?.toString() ??
-                    'CARD';
-                final rawNum = c['number']?.toString() ?? '';
-                final last4 = rawNum.length >= 4
-                    ? rawNum.substring(rawNum.length - 4)
-                    : '';
-                if (last4.isNotEmpty) {
-                  _cards[i]['maskedNumberSubtitle'] = '$scheme | **** $last4';
-                }
-              }
-              if (c['holder'] != null && c['holder'].toString().isNotEmpty) {
-                _cards[i]['holder'] = c['holder'];
-              }
-              if (c['expiry'] != null) {
-                _cards[i]['expiry'] = c['expiry'];
-              }
-              if (c['cvv'] != null) {
-                _cards[i]['cvv'] = c['cvv'];
-              }
-              if (c['limit'] != null) {
-                _cards[i]['limit'] = (c['limit'] as num).toDouble();
-              }
-              if (c['available'] != null) {
-                _cards[i]['available'] = (c['available'] as num).toDouble();
-              }
-              if (c['status'] != null) {
-                _cards[i]['status'] = c['status'];
-              }
-              if (c['onlinePayment'] is bool) {
-                _cards[i]['onlinePayment'] = c['onlinePayment'];
-              }
-              if (c['intlPayment'] is bool) {
-                _cards[i]['intlPayment'] = c['intlPayment'];
-              }
-              if (c['atmWithdraw'] is bool) {
-                _cards[i]['atmWithdraw'] = c['atmWithdraw'];
-              }
-              if (c['contactless'] is bool) {
-                _cards[i]['contactless'] = c['contactless'];
-              }
-            }
-          }
+          _cards
+            ..clear()
+            ..addAll(backendCards.map((c) {
+              final rawNumber =
+                  (c['number'] ?? c['maskedNumber'] ?? '').toString();
+              final digits = rawNumber.replaceAll(RegExp(r'\D'), '');
+              final last4 = digits.length >= 4
+                  ? digits.substring(digits.length - 4)
+                  : '••••';
+              final scheme =
+                  (c['scheme'] ?? c['tier'] ?? c['type'] ?? 'CARD').toString();
+              return <String, dynamic>{
+                'id': c['id']?.toString() ?? '',
+                'type': c['type']?.toString() ?? 'CARD',
+                'title': c['title']?.toString() ?? scheme,
+                'tier': scheme,
+                'number':
+                    rawNumber.isEmpty ? '•••• •••• •••• $last4' : rawNumber,
+                'maskedNumber': c['maskedNumber']?.toString() ?? '•••• $last4',
+                'maskedNumberSubtitle': '$scheme | •••• $last4',
+                'holder': (c['holder']?.toString().trim().isNotEmpty ?? false)
+                    ? c['holder'].toString()
+                    : _cardHolderName,
+                'expiry': c['expiry']?.toString() ?? '••/••',
+                'cvv': c['cvv']?.toString() ?? '•••',
+                'limit': (c['limit'] as num?)?.toDouble() ?? 0.0,
+                'available': (c['available'] as num?)?.toDouble() ?? 0.0,
+                'miniAsset': 'assets/icons/card_master_hybrid.png',
+                'status': c['status']?.toString() ?? 'UNKNOWN',
+                'onlinePayment': c['onlinePayment'] == true,
+                'intlPayment': c['intlPayment'] == true,
+                'atmWithdraw': c['atmWithdraw'] == true,
+                'contactless': c['contactless'] == true,
+              };
+            }));
+          _currentCardIdxNotifier.value = 0;
         });
       }
     } catch (_) {}
@@ -196,19 +122,11 @@ class _CardsScreenState extends State<CardsScreen> {
           }
         });
       }
-
-      final wallet = await WalletRemoteDataSource().getMyWallet();
-      if (mounted && !_cardsLoadedFromBackend) {
-        setState(() {
-          if (_cards.isNotEmpty && wallet.balance > 0) {
-            _cards[0]['available'] = wallet.balance;
-          }
-        });
-      }
     } catch (_) {}
   }
 
   Future<void> _toggleOnlinePayment() async {
+    if (_activeCard['id'] == null || _cards.isEmpty) return;
     HapticFeedback.selectionClick();
     final cardId = _activeCard['id']?.toString();
     final newVal = !_onlinePayment;
@@ -239,6 +157,7 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Future<void> _toggleIntlPayment() async {
+    if (_activeCard['id'] == null || _cards.isEmpty) return;
     HapticFeedback.selectionClick();
     final cardId = _activeCard['id']?.toString();
     final newVal = !_intlPayment;
@@ -269,6 +188,7 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Future<void> _toggleAtmWithdraw() async {
+    if (_activeCard['id'] == null || _cards.isEmpty) return;
     HapticFeedback.selectionClick();
     final cardId = _activeCard['id']?.toString();
     final newVal = !_atmWithdraw;
@@ -299,6 +219,7 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Future<void> _confirmToggleLockCard(bool willLock) async {
+    if (_activeCard['id'] == null || _cards.isEmpty) return;
     HapticFeedback.mediumImpact();
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -522,6 +443,12 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   void _showCardInfoModal() {
+    if (_cards.isEmpty || _activeCard['id'] == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa có dữ liệu thẻ từ máy chủ.')),
+      );
+      return;
+    }
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
@@ -1492,7 +1419,27 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Widget _buildCardCarousel() {
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
+    if (_cards.isEmpty) {
+      return Container(
+        height: 130 * textScale,
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFEDE8E0)),
+        ),
+        child: const Center(
+          child: Text(
+            'Chưa có thẻ từ máy chủ. Phát hành thẻ để xem thông tin tại đây.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       height: 130 * textScale,
       child: PageView.builder(
@@ -1896,13 +1843,13 @@ class _CardsScreenState extends State<CardsScreen> {
                 ),
                 const SizedBox(height: 14),
                 _buildCardOption(
-                  icon: _isLocked ? LucideIcons.lock : LucideIcons.triangleAlert,
+                  icon:
+                      _isLocked ? LucideIcons.lock : LucideIcons.triangleAlert,
                   gradient: _isLocked
                       ? const [Color(0xFFEF4444), Color(0xFFDC2626)]
                       : const [Color(0xFFF59E0B), Color(0xFFD97706)],
-                  title: _isLocked
-                      ? 'Mở khóa thẻ'
-                      : 'Khóa thẻ tạm thời khẩn cấp',
+                  title:
+                      _isLocked ? 'Mở khóa thẻ' : 'Khóa thẻ tạm thời khẩn cấp',
                   subtitle: _isLocked
                       ? 'Thẻ đang bị tạm khóa giao dịch'
                       : 'Bảo vệ an toàn khi nghi ngờ lộ thông tin',

@@ -350,7 +350,13 @@ public sealed class LendingAppService(
             throw new LendingStateException($"Kỳ hạn số {request.TermNumber} đã được thanh toán trước đó");
         }
 
-        var payAmount = request.Amount ?? item.TotalAmount;
+        var payAmount = item.TotalAmount;
+        if (request.Amount.HasValue && request.Amount.Value != payAmount)
+        {
+            throw new LendingValidationException(
+                $"Số tiền thanh toán phải bằng số tiền của kỳ hạn: {payAmount:N2} VND");
+        }
+
         var payAmountVnd = (long)Math.Round(payAmount, 0, MidpointRounding.AwayFromZero);
         var repayIdemKey = $"idem:loan:repay:{contract.ContractNumber}_T{request.TermNumber}";
 

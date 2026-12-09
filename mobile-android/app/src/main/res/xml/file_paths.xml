@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="custom_backgrounds" path="." />
+    <cache-path name="camera_cache" path="." />
+</paths>

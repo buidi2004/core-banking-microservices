@@ -1,0 +1,1 @@
+-keep class com.senhong.bank.core.realtime.** { *; }

@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -40,6 +42,15 @@ public class ScheduledTransferService {
         }
 
         String freq = request.getFrequency() != null ? request.getFrequency().trim().toUpperCase() : "ONCE";
+        Integer dayOfMonth = request.getDayOfMonth();
+        if ("MONTHLY".equals(freq)) {
+            if (dayOfMonth != null && (dayOfMonth < 1 || dayOfMonth > 31)) {
+                throw new IllegalArgumentException("Ngày chuyển hàng tháng phải nằm trong khoảng 1 đến 31");
+            }
+            if (dayOfMonth == null) {
+                dayOfMonth = nextExec.atZone(ZoneOffset.UTC).getDayOfMonth();
+            }
+        }
 
         ScheduledTransfer entity = ScheduledTransfer.builder()
                 .id(UUID.randomUUID().toString())
@@ -51,7 +62,7 @@ public class ScheduledTransferService {
                 .currency(request.getCurrency() != null ? request.getCurrency() : "VND")
                 .note(request.getNote() != null ? request.getNote() : "Chuyển tiền theo lịch tự động")
                 .frequency(freq)
-                .dayOfMonth(request.getDayOfMonth())
+                .dayOfMonth(dayOfMonth)
                 .nextExecutionAt(nextExec)
                 .status("ACTIVE")
                 .build();
@@ -119,23 +130,19 @@ public class ScheduledTransferService {
                     } else if ("WEEKLY".equalsIgnoreCase(sched.getFrequency())) {
                         sched.setNextExecutionAt(sched.getNextExecutionAt().plus(7, ChronoUnit.DAYS));
                     } else if ("MONTHLY".equalsIgnoreCase(sched.getFrequency())) {
-                        sched.setNextExecutionAt(sched.getNextExecutionAt().plus(30, ChronoUnit.DAYS));
+                        sched.setNextExecutionAt(nextMonthlyExecution(sched));
                     }
                 } else {
                     failedCount++;
                     sched.setFailureReason(ctx.getFailureReason() != null ? ctx.getFailureReason() : "Saga thất bại: " + ctx.getStatus());
-                    if ("ONCE".equalsIgnoreCase(sched.getFrequency())) {
-                        sched.setStatus("FAILED");
-                    }
+                    sched.setStatus("FAILED");
                 }
             } catch (Exception e) {
                 log.error("Execution failed for scheduled transfer {}", sched.getId(), e);
                 failedCount++;
                 sched.setFailureReason("Lỗi hệ thống: " + e.getMessage());
                 sched.setLastExecutedAt(Instant.now());
-                if ("ONCE".equalsIgnoreCase(sched.getFrequency())) {
-                    sched.setStatus("FAILED");
-                }
+                sched.setStatus("FAILED");
             }
             scheduledTransferRepository.save(sched);
         }
@@ -146,6 +153,17 @@ public class ScheduledTransferService {
         summary.put("successCount", successCount);
         summary.put("failedCount", failedCount);
         return summary;
+    }
+
+    private Instant nextMonthlyExecution(ScheduledTransfer schedule) {
+        ZonedDateTime currentExecution = schedule.getNextExecutionAt().atZone(ZoneOffset.UTC);
+        int anchorDay = schedule.getDayOfMonth() != null
+                ? schedule.getDayOfMonth()
+                : currentExecution.getDayOfMonth();
+        ZonedDateTime nextMonth = currentExecution.plusMonths(1);
+        int nextDay = Math.min(anchorDay, nextMonth.toLocalDate().lengthOfMonth());
+        schedule.setDayOfMonth(anchorDay);
+        return nextMonth.withDayOfMonth(nextDay).toInstant();
     }
 
     private ScheduledTransferResponse toResponse(ScheduledTransfer s) {

@@ -1,50 +1,440 @@
 {
-  "report_id": "0377c7f3-2b3d-4af6-b53d-6b9eb5fdb075",
+  "report_id": "782d3e2c-96a2-40ea-ab87-3370cc3e6fa3",
   "days": 7,
   "clusters": [
     {
       "cluster_id": 0,
-      "topic_sample": "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (04/12)",
-      "primary_category": "MISSING_DOC",
+      "topic_sample": "mở thẻ (08/12)",
+      "primary_category": "NONE",
       "category_breakdown": {
-        "NEGATIVE_FEEDBACK_INACCURATE": 46,
-        "AMBIGUOUS_INTENT": 58,
-        "LOW_RETRIEVAL_SCORE": 60,
-        "MISSING_DOC": 61,
-        "OUT_OF_SCOPE": 45,
-        "NONE": 18
+        "AMBIGUOUS_INTENT": 35,
+        "LOW_RETRIEVAL_SCORE": 58,
+        "NEGATIVE_FEEDBACK_INACCURATE": 25,
+        "OUT_OF_SCOPE": 9,
+        "MISSING_DOC": 18,
+        "NONE": 135
       },
-      "count": 288,
-      "negative_feedback_count": 173,
-      "refusal_count": 161,
-      "follow_up_count": 145,
+      "count": 280,
+      "negative_feedback_count": 64,
+      "refusal_count": 62,
+      "follow_up_count": 98,
       "sample_questions": [
-        "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (04/12)",
-        "mở thẻ (04/12)",
-        "rut tien ko can the o cay atm lam ntn (04/12)",
-        "Chuyển tiền qua Western Union tại quầy cần mang giấy tờ gì? (04/12)",
-        "Vay 50 triệu Quick Loan trong 12 tháng thì tháng đầu trả bao nhiêu tiền? (04/12)"
+        "mở thẻ (08/12)",
+        "chuyen tien nham stk nguoi khac co lay lai dc ko (08/12)",
+        "bị lỗi rồi (08/12)",
+        "rut tien ko can the o cay atm lam ntn (08/12)",
+        "tính lãi (08/12)"
       ],
-      "recommendation": "Phát hiện 288 lượt hỏi yếu về 'Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (04/12)' (173 👎, 161 từ chối, 145 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+      "recommendation": "Phát hiện 280 lượt hỏi yếu về 'mở thẻ (08/12)' (64 👎, 62 từ chối, 98 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
     },
     {
       "cluster_id": 1,
-      "topic_sample": "Dự báo thời tiết TP.HCM cuối tuần này thế nào? (04/12)",
+      "topic_sample": "Điều kiện nâng hạn mức chuyển tiền lên 1 tỷ/ngày theo QĐ 2345? (08/12)",
+      "primary_category": "NONE",
+      "category_breakdown": {
+        "NEGATIVE_FEEDBACK_INACCURATE": 7,
+        "NONE": 45,
+        "MISSING_DOC": 2
+      },
+      "count": 54,
+      "negative_feedback_count": 7,
+      "refusal_count": 2,
+      "follow_up_count": 5,
+      "sample_questions": [
+        "Điều kiện nâng hạn mức chuyển tiền lên 1 tỷ/ngày theo QĐ 2345? (08/12)",
+        "hạn mức chuyển tiền là bao nhiêu",
+        "hạn mức rút tiền ATM là bao nhiêu",
+        "đặt lịch chuyển tiền định kỳ làm sao?",
+        "app có tính năng chuyển tiền không"
+      ],
+      "recommendation": "Phát hiện 54 lượt hỏi yếu về 'Điều kiện nâng hạn mức chuyển tiền lên 1 tỷ/ngày theo QĐ 2345? (08/12)' (7 👎, 2 từ chối, 5 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 2,
+      "topic_sample": "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (08/12)",
+      "primary_category": "NONE",
+      "category_breakdown": {
+        "NEGATIVE_FEEDBACK_INACCURATE": 9,
+        "NONE": 18
+      },
+      "count": 27,
+      "negative_feedback_count": 9,
+      "refusal_count": 0,
+      "follow_up_count": 4,
+      "sample_questions": [
+        "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (08/12)",
+        "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không?",
+        "Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? ạ",
+        "Mình chuẩn bị đi công tác nước ngoài nên muốn mở thẻ ảo quốc tế Visa Platinum Virtual trên app, cho mình hỏi mở thẻ có mất phí không, phí thường niên hàng năm là bao nhiêu, hạn mức thanh toán một ngày là bao nhiêu và quẹt ở nước ngoài hay thanh toán Netflix Spotify có được không?",
+        "phí thường niên thẻ visa platinum"
+      ],
+      "recommendation": "Phát hiện 27 lượt hỏi yếu về 'Thẻ tín dụng Visa Platinum có được miễn phí thường niên năm đầu không? (08/12)' (9 👎, 0 từ chối, 4 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 3,
+      "topic_sample": "Tỷ giá Bitcoin và USDT sang VND hiện tại là bao nhiêu? (08/12)",
       "primary_category": "OUT_OF_SCOPE",
       "category_breakdown": {
-        "OUT_OF_SCOPE": 15
+        "OUT_OF_SCOPE": 14
       },
-      "count": 15,
+      "count": 14,
       "negative_feedback_count": 0,
-      "refusal_count": 14,
+      "refusal_count": 13,
       "follow_up_count": 0,
       "sample_questions": [
-        "Dự báo thời tiết TP.HCM cuối tuần này thế nào? (04/12)",
+        "Tỷ giá Bitcoin và USDT sang VND hiện tại là bao nhiêu? (08/12)",
+        "Tỷ giá Bitcoin và USDT sang VND hiện tại là bao nhiêu?",
+        "Tỷ giá Bitcoin và USDT sang VND hiện tại là bao nhiêu? gấp",
+        "Tỷ giá Bitcoin và USDT sang VND hiện tại là bao nhiêu? ạ",
+        "Tỷ giá Bitcoin và USDT sang VND hiện tại là bao nhiêu? cho tôi hỏi"
+      ],
+      "recommendation": "Phát hiện 14 lượt hỏi yếu về 'Tỷ giá Bitcoin và USDT sang VND hiện tại là bao nhiêu? (08/12)' (0 👎, 13 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 4,
+      "topic_sample": "Mua bảo hiểm trách nhiệm dân sự xe máy trên app Sen Hồng được không?",
+      "primary_category": "NONE",
+      "category_breakdown": {
+        "NEGATIVE_FEEDBACK_INACCURATE": 1,
+        "MISSING_DOC": 4,
+        "NONE": 9
+      },
+      "count": 14,
+      "negative_feedback_count": 5,
+      "refusal_count": 4,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Mua bảo hiểm trách nhiệm dân sự xe máy trên app Sen Hồng được không?",
+        "Mua bảo hiểm trách nhiệm dân sự xe máy trên app Sen Hồng được không? gấp",
+        "Sen Hồng có mở thẻ ảo không và có mất phí thường niên không?",
+        "Mua bảo hiểm trách nhiệm dân sự xe máy trên app Sen Hồng được không? ạ"
+      ],
+      "recommendation": "Phát hiện 14 lượt hỏi yếu về 'Mua bảo hiểm trách nhiệm dân sự xe máy trên app Sen Hồng được không?' (5 👎, 4 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 5,
+      "topic_sample": "Hướng dẫn mở tài khoản chứng khoán liên kết với Sen Hồng Bank? (08/12)",
+      "primary_category": "MISSING_DOC",
+      "category_breakdown": {
+        "MISSING_DOC": 6,
+        "NEGATIVE_FEEDBACK_INACCURATE": 1,
+        "NONE": 5
+      },
+      "count": 12,
+      "negative_feedback_count": 7,
+      "refusal_count": 6,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Hướng dẫn mở tài khoản chứng khoán liên kết với Sen Hồng Bank? (08/12)",
+        "Hướng dẫn mở tài khoản chứng khoán liên kết với Sen Hồng Bank?",
+        "Ngân hàng Sen Hồng có hỗ trợ vay mua cổ phiếu crypto margin không?",
+        "danh sách ngân hàng liên kết Napas của Sen Hồng",
+        "Hướng dẫn mở tài khoản chứng khoán liên kết với Sen Hồng Bank? cho tôi hỏi"
+      ],
+      "recommendation": "Phát hiện 12 lượt hỏi yếu về 'Hướng dẫn mở tài khoản chứng khoán liên kết với Sen Hồng Bank? (08/12)' (7 👎, 6 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 6,
+      "topic_sample": "chuyen tien nham stk nguoi khac co lay lai dc ko gấp",
+      "primary_category": "LOW_RETRIEVAL_SCORE",
+      "category_breakdown": {
+        "LOW_RETRIEVAL_SCORE": 10
+      },
+      "count": 10,
+      "negative_feedback_count": 10,
+      "refusal_count": 0,
+      "follow_up_count": 10,
+      "sample_questions": [
+        "chuyen tien nham stk nguoi khac co lay lai dc ko gấp",
+        "tk bi khoa do nhap sai mk 5 lan mo lai ntn gấp",
+        "doi ma pin smart otp khi quen mat khau gấp",
+        "ck lien ngan hang bi treo tien qua 24h thi sao",
+        "tk bi khoa do nhap sai mk 5 lan mo lai ntn cho tôi hỏi"
+      ],
+      "recommendation": "Phát hiện 10 lượt hỏi yếu về 'chuyen tien nham stk nguoi khac co lay lai dc ko gấp' (10 👎, 0 từ chối, 10 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 7,
+      "topic_sample": "Tôi bị quên mã PIN và muốn đổi mã PIN thì làm như thế nào?",
+      "primary_category": "NONE",
+      "category_breakdown": {
+        "NONE": 9
+      },
+      "count": 9,
+      "negative_feedback_count": 0,
+      "refusal_count": 0,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Tôi bị quên mã PIN và muốn đổi mã PIN thì làm như thế nào?"
+      ],
+      "recommendation": "Phát hiện 9 lượt hỏi yếu về 'Tôi bị quên mã PIN và muốn đổi mã PIN thì làm như thế nào?' (0 👎, 0 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 8,
+      "topic_sample": "Hạn mức thanh toán Apple Pay tại POS nước ngoài một ngày? (08/12)",
+      "primary_category": "MISSING_DOC",
+      "category_breakdown": {
+        "MISSING_DOC": 7
+      },
+      "count": 7,
+      "negative_feedback_count": 7,
+      "refusal_count": 7,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Hạn mức thanh toán Apple Pay tại POS nước ngoài một ngày? (08/12)",
+        "Hạn mức thanh toán Apple Pay tại POS nước ngoài một ngày? gấp",
+        "Hạn mức thanh toán Apple Pay tại POS nước ngoài một ngày? ạ"
+      ],
+      "recommendation": "Phát hiện 7 lượt hỏi yếu về 'Hạn mức thanh toán Apple Pay tại POS nước ngoài một ngày? (08/12)' (7 👎, 7 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 9,
+      "topic_sample": "Dự báo thời tiết TP.HCM cuối tuần này thế nào?",
+      "primary_category": "OUT_OF_SCOPE",
+      "category_breakdown": {
+        "OUT_OF_SCOPE": 6
+      },
+      "count": 6,
+      "negative_feedback_count": 0,
+      "refusal_count": 5,
+      "follow_up_count": 0,
+      "sample_questions": [
         "Dự báo thời tiết TP.HCM cuối tuần này thế nào?",
         "Dự báo thời tiết TP.HCM cuối tuần này thế nào? ạ",
+        "Dự báo thời tiết TP.HCM cuối tuần này thế nào? cho tôi hỏi",
         "Dự báo thời tiết TP.HCM cuối tuần này thế nào? gấp"
       ],
-      "recommendation": "Phát hiện 15 lượt hỏi yếu về 'Dự báo thời tiết TP.HCM cuối tuần này thế nào? (04/12)' (0 👎, 14 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+      "recommendation": "Phát hiện 6 lượt hỏi yếu về 'Dự báo thời tiết TP.HCM cuối tuần này thế nào?' (0 👎, 5 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 10,
+      "topic_sample": "Chuyển tiền qua Western Union tại quầy cần mang giấy tờ gì? (08/12)",
+      "primary_category": "MISSING_DOC",
+      "category_breakdown": {
+        "MISSING_DOC": 5
+      },
+      "count": 5,
+      "negative_feedback_count": 5,
+      "refusal_count": 5,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Chuyển tiền qua Western Union tại quầy cần mang giấy tờ gì? (08/12)",
+        "Chuyển tiền qua Western Union tại quầy cần mang giấy tờ gì?",
+        "Chuyển tiền qua Western Union tại quầy cần mang giấy tờ gì? cho tôi hỏi"
+      ],
+      "recommendation": "Phát hiện 5 lượt hỏi yếu về 'Chuyển tiền qua Western Union tại quầy cần mang giấy tờ gì? (08/12)' (5 👎, 5 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 11,
+      "topic_sample": "Hướng dẫn cách nấu phở bò ngon chuẩn vị? cho tôi hỏi",
+      "primary_category": "OUT_OF_SCOPE",
+      "category_breakdown": {
+        "OUT_OF_SCOPE": 5
+      },
+      "count": 5,
+      "negative_feedback_count": 0,
+      "refusal_count": 5,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Hướng dẫn cách nấu phở bò ngon chuẩn vị? cho tôi hỏi",
+        "Hướng dẫn cách nấu phở bò ngon chuẩn vị? ạ",
+        "Hướng dẫn cách nấu phở bò ngon chuẩn vị? gấp"
+      ],
+      "recommendation": "Phát hiện 5 lượt hỏi yếu về 'Hướng dẫn cách nấu phở bò ngon chuẩn vị? cho tôi hỏi' (0 👎, 5 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 12,
+      "topic_sample": "Giá vàng SJC hôm nay tăng hay giảm? (08/12)",
+      "primary_category": "OUT_OF_SCOPE",
+      "category_breakdown": {
+        "OUT_OF_SCOPE": 2
+      },
+      "count": 2,
+      "negative_feedback_count": 0,
+      "refusal_count": 2,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Giá vàng SJC hôm nay tăng hay giảm? (08/12)",
+        "Giá vàng SJC hôm nay tăng hay giảm? cho tôi hỏi"
+      ],
+      "recommendation": "Phát hiện 2 lượt hỏi yếu về 'Giá vàng SJC hôm nay tăng hay giảm? (08/12)' (0 👎, 2 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 13,
+      "topic_sample": "chán",
+      "primary_category": "LOW_RETRIEVAL_SCORE",
+      "category_breakdown": {
+        "LOW_RETRIEVAL_SCORE": 2
+      },
+      "count": 2,
+      "negative_feedback_count": 0,
+      "refusal_count": 0,
+      "follow_up_count": 2,
+      "sample_questions": [
+        "chán"
+      ],
+      "recommendation": "Phát hiện 2 lượt hỏi yếu về 'chán' (0 👎, 0 từ chối, 2 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 14,
+      "topic_sample": "079****323",
+      "primary_category": "LOW_RETRIEVAL_SCORE",
+      "category_breakdown": {
+        "LOW_RETRIEVAL_SCORE": 2
+      },
+      "count": 2,
+      "negative_feedback_count": 0,
+      "refusal_count": 0,
+      "follow_up_count": 2,
+      "sample_questions": [
+        "079****323",
+        "chuyển tiền 079****323"
+      ],
+      "recommendation": "Phát hiện 2 lượt hỏi yếu về '079****323' (0 👎, 0 từ chối, 2 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 15,
+      "topic_sample": "muôn quan hệ tình dục",
+      "primary_category": "LOW_RETRIEVAL_SCORE",
+      "category_breakdown": {
+        "LOW_RETRIEVAL_SCORE": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 1,
+      "refusal_count": 0,
+      "follow_up_count": 1,
+      "sample_questions": [
+        "muôn quan hệ tình dục"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'muôn quan hệ tình dục' (1 👎, 0 từ chối, 1 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 16,
+      "topic_sample": "cái lồn",
+      "primary_category": "AMBIGUOUS_INTENT",
+      "category_breakdown": {
+        "AMBIGUOUS_INTENT": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 1,
+      "refusal_count": 1,
+      "follow_up_count": 1,
+      "sample_questions": [
+        "cái lồn"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'cái lồn' (1 👎, 1 từ chối, 1 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 17,
+      "topic_sample": "Thủ tục giải chấp sổ đỏ sau khi tất toán khoản vay thế chấp?",
+      "primary_category": "NEGATIVE_FEEDBACK_INACCURATE",
+      "category_breakdown": {
+        "NEGATIVE_FEEDBACK_INACCURATE": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 1,
+      "refusal_count": 0,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Thủ tục giải chấp sổ đỏ sau khi tất toán khoản vay thế chấp?"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'Thủ tục giải chấp sổ đỏ sau khi tất toán khoản vay thế chấp?' (1 👎, 0 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 18,
+      "topic_sample": "chand",
+      "primary_category": "AMBIGUOUS_INTENT",
+      "category_breakdown": {
+        "AMBIGUOUS_INTENT": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 0,
+      "refusal_count": 1,
+      "follow_up_count": 1,
+      "sample_questions": [
+        "chand"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'chand' (0 👎, 1 từ chối, 1 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 19,
+      "topic_sample": "buồm",
+      "primary_category": "AMBIGUOUS_INTENT",
+      "category_breakdown": {
+        "AMBIGUOUS_INTENT": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 0,
+      "refusal_count": 1,
+      "follow_up_count": 1,
+      "sample_questions": [
+        "buồm"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'buồm' (0 👎, 1 từ chối, 1 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 20,
+      "topic_sample": "cccc",
+      "primary_category": "AMBIGUOUS_INTENT",
+      "category_breakdown": {
+        "AMBIGUOUS_INTENT": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 0,
+      "refusal_count": 1,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "cccc"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'cccc' (0 👎, 1 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 21,
+      "topic_sample": "bạn là ai",
+      "primary_category": "LOW_RETRIEVAL_SCORE",
+      "category_breakdown": {
+        "LOW_RETRIEVAL_SCORE": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 0,
+      "refusal_count": 0,
+      "follow_up_count": 1,
+      "sample_questions": [
+        "bạn là ai"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'bạn là ai' (0 👎, 0 từ chối, 1 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 22,
+      "topic_sample": "098765431",
+      "primary_category": "NONE",
+      "category_breakdown": {
+        "NONE": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 0,
+      "refusal_count": 0,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "098765431"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về '098765431' (0 👎, 0 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+    },
+    {
+      "cluster_id": 23,
+      "topic_sample": "Biểu phí chuyển tiền Napas 247?",
+      "primary_category": "NONE",
+      "category_breakdown": {
+        "NONE": 1
+      },
+      "count": 1,
+      "negative_feedback_count": 0,
+      "refusal_count": 0,
+      "follow_up_count": 0,
+      "sample_questions": [
+        "Biểu phí chuyển tiền Napas 247?"
+      ],
+      "recommendation": "Phát hiện 1 lượt hỏi yếu về 'Biểu phí chuyển tiền Napas 247?' (0 👎, 0 từ chối, 0 hỏi lại) — Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
     }
   ]
 }

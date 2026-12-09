@@ -36,6 +36,8 @@ public class TransferRequest {
     private String note;
 
     @JsonAlias({"requestId", "request_id"})
+    @NotBlank(message = "idempotencyKey là bắt buộc")
+    @Size(max = 100, message = "idempotencyKey không được dài quá 100 ký tự")
     private String idempotencyKey;
 
     private String pinToken;

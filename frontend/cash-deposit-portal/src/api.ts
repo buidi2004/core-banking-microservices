@@ -2574,6 +2574,25 @@ export const ApiService = {
     }
   },
 
+  async draftChatbotKbFromWeaknesses(
+    staff: LoggedInStaff | null,
+    maxQuestions = 8
+  ): Promise<{ success: boolean; data?: { filename: string; content: string; candidate_count?: number; excluded_count?: number }; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE}/api/v1/chat/admin/weaknesses/draft-kb?max_questions=${maxQuestions}`, {
+        method: 'POST',
+        headers: getAuthHeaders(staff),
+      });
+      const json = await parseJsonSafe(res);
+      if (res.ok && (json.status === 'DRAFT_READY' || json.status === 'NO_WEAKNESSES')) {
+        return { success: true, data: json };
+      }
+      return { success: false, message: json.detail || 'AI tạo bản nháp KB thất bại' };
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Lỗi kết nối chatbot-service' };
+    }
+  },
+
   async triggerDailyLearn(staff: LoggedInStaff | null): Promise<{ success: boolean; data?: any; message?: string }> {
     try {
       const res = await authFetch(`${API_BASE}/api/v1/chat/admin/daily-learn`, {

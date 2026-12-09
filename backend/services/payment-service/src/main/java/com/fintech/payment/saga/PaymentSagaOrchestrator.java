@@ -11,13 +11,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,10 +39,9 @@ import java.util.function.Supplier;
  *   3. gRPC Debit ví người gửi -> thành công: DEBITED
  *   4. gRPC Credit ví người nhận ->
  *        - thành công: SUCCESS + Outbox TransactionCompletedEvent (publish TRANSACTION_COMPLETED)
- *        - thất bại/timeout: kích hoạt Auto-Reversal -> gRPC Credit hoàn tiền ví gửi
- *          + REVERSED + Outbox TransactionReversedEvent
- *
- * Auto-Reversal đảm bảo tiền không bị mất khi bước Credit thất bại sau khi Debit đã thành công.
+ *        - thất bại xác định: kích hoạt Auto-Reversal -> gRPC Credit hoàn tiền ví gửi
+ *        - kết quả không xác định: giữ Saga pending và retry cùng idempotency key
+ *          cho đến khi Wallet xác nhận kết quả
  */
 @Slf4j
 @Service
@@ -168,85 +170,238 @@ public class PaymentSagaOrchestrator {
         if (amount == null || amount <= 0) {
             throw new IllegalArgumentException("Số tiền phải lớn hơn 0");
         }
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Idempotency key là bắt buộc cho giao dịch chuyển tiền");
+        }
 
         // Guard idempotency bằng Redis (chống xử lý trùng request)
         String lockKey = IDEMPOTENCY_PREFIX + idempotencyKey;
         Boolean acquired = redisTemplate.opsForValue()
                 .setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
         if (Boolean.FALSE.equals(acquired)) {
-            // Đã có saga đang xử lý / đã xử lý với idempotency key này
+            // Saga đang xử lý; trạng thái hiện tại cho phép client poll hoặc retry cùng key.
             return transactionRepository.findByIdempotencyKey(idempotencyKey)
-                    .map(this::toContext)
+                    .map(transaction -> {
+                        validateIdempotencyRequest(transaction, sourceUserId, targetUserId, amount, currency);
+                        return toContext(transaction);
+                    })
                     .orElseThrow(() -> new IllegalStateException("Yêu cầu đang được xử lý, vui lòng thử lại sau"));
         }
 
-        SagaContext ctx = new SagaContext();
-        ctx.setIdempotencyKey(idempotencyKey);
-        ctx.setSourceUserId(sourceUserId);
-        ctx.setTargetUserId(targetUserId);
-        ctx.setAmount(amount);
-        ctx.setCurrency(currency != null ? currency : "VND");
-        ctx.setNote(note);
-        ctx.setStatus("INITIATED");
-        ctx.setCurrentStep("RESOLVE_WALLET");
-
-        Transaction transaction;
+        SagaContext ctx;
         try {
-            // Bước 0: Tra cứu ví nguồn & đích từ Wallet Service (gRPC ngoài DB TX)
-            resolveWallets(ctx);
+            Optional<Transaction> existing = transactionRepository.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) {
+                Transaction transaction = existing.get();
+                validateIdempotencyRequest(transaction, sourceUserId, targetUserId, amount, currency);
+                ctx = toContext(transaction);
+                if (isTerminalTransferStatus(ctx.getStatus())) {
+                    return ctx;
+                }
+            } else {
+                ctx = new SagaContext();
+                ctx.setIdempotencyKey(idempotencyKey);
+                ctx.setSourceUserId(sourceUserId);
+                ctx.setTargetUserId(targetUserId);
+                ctx.setAmount(amount);
+                ctx.setCurrency(currency != null ? currency : "VND");
+                ctx.setNote(note);
+                ctx.setStatus("INITIATED");
+                ctx.setCurrentStep("RESOLVE_WALLET");
 
-            // Bước 0.5: CHECK_RISK trước khi khóa/trừ tiền (off | shadow | enforce)
-            ctx.setCurrentStep("CHECK_RISK");
-            enforceOrShadowRiskCheck(
-                    idempotencyKey, sourceUserId, ctx.getSourceWalletId(),
-                    amount, ctx.getCurrency(), "TRANSFER");
+                // Bước 0: Tra cứu ví nguồn & đích từ Wallet Service (gRPC ngoài DB TX)
+                resolveWallets(ctx);
 
-            // Bước 1: Tạo transaction + outbox Initiated (cục bộ 1 DB transaction)
-            transaction = executeInTx(() -> createTransactionAndOutbox(ctx, "INITIATED", "TransactionInitiatedEvent"));
-            ctx.setTransactionId(transaction.getId());
-            ctx.setTransactionCode(transaction.getTransactionCode());
-            ctx.setStatus("INITIATED");
+                // Bước 0.5: CHECK_RISK trước khi khóa/trừ tiền (off | shadow | enforce)
+                ctx.setCurrentStep("CHECK_RISK");
+                enforceOrShadowRiskCheck(
+                        idempotencyKey, sourceUserId, ctx.getSourceWalletId(),
+                        amount, ctx.getCurrency(), "TRANSFER");
+
+                // Bước 1: Tạo transaction + outbox Initiated (cục bộ 1 DB transaction)
+                Transaction transaction = executeInTx(
+                        () -> createTransactionAndOutbox(ctx, "INITIATED", "TransactionInitiatedEvent"));
+                ctx.setTransactionId(transaction.getId());
+                ctx.setTransactionCode(transaction.getTransactionCode());
+            }
         } catch (Exception e) {
             redisTemplate.delete(lockKey);
             if (e instanceof RuntimeException re) throw re;
             throw new IllegalStateException("Saga P2P khởi tạo thất bại: " + e.getMessage(), e);
         }
 
-        try {
-            // Bước 2: Debit ví người gửi (gRPC ngoài DB TX)
-            ctx.setCurrentStep("PENDING_DEBIT");
-            WalletBalanceResult debit = walletGrpcClient.debit(
-                    ctx.getSourceWalletId(), amount, ctx.getTransactionId(), idempotencyKey);
-            if (!debit.isSuccess()) {
-                return executeInTx(() -> handleDebitFailure(ctx, debit.getErrorCode(), debit.getErrorMessage()));
-            }
-            ctx.sourceDebited(String.valueOf(debit.getBalanceAfter()));
-            executeInTx(() -> updateTransactionStatus(ctx.getTransactionId(), "DEBITED", debit.getBalanceAfter(), null));
+        SagaContext result = continueTransfer(ctx);
+        if (isPendingTransferStatus(result.getStatus())) {
+            // Cho phép client retry cùng idempotency key để tiếp tục xác định kết quả gRPC.
+            redisTemplate.delete(lockKey);
+        }
+        return result;
+    }
 
-            // Bước 3: Credit ví người nhận (gRPC ngoài DB TX)
-            ctx.setCurrentStep("PENDING_CREDIT");
-            WalletBalanceResult credit = walletGrpcClient.credit(
-                    ctx.getTargetWalletId(), amount, ctx.getTransactionId(), idempotencyKey + ":credit");
-            if (!credit.isSuccess()) {
-                // Auto-Reversal: hoàn tiền lại ví người gửi
-                return autoReverse(ctx, "Credit thất bại: " + (credit.getErrorMessage() != null ? credit.getErrorMessage() : credit.getErrorCode()));
+    private SagaContext continueTransfer(SagaContext ctx) {
+        try {
+            if ("PENDING_REVERSAL".equals(ctx.getStatus())) {
+                return autoReverse(ctx, ctx.getFailureReason() != null
+                        ? ctx.getFailureReason()
+                        : "Đang tiếp tục xác nhận hoàn tiền");
             }
-            ctx.targetCredited(String.valueOf(credit.getBalanceAfter()));
+            if ("INITIATED".equals(ctx.getStatus()) || "PENDING_DEBIT".equals(ctx.getStatus())) {
+                // Lưu checkpoint trước gRPC để retry cùng key có thể tiếp tục đúng bước.
+                markPending(ctx, "PENDING_DEBIT", "Đang xác nhận kết quả trừ tiền từ ví nguồn");
+                WalletBalanceResult debit = walletGrpcClient.debit(
+                        ctx.getSourceWalletId(), ctx.getAmount(), ctx.getTransactionId(), ctx.getIdempotencyKey());
+                if (!debit.isSuccess()) {
+                    if (isUnknownWalletOutcome(debit.getErrorCode())) {
+                        return markPending(ctx, "PENDING_DEBIT", debit.getErrorMessage());
+                    }
+                    return executeInTx(() -> handleDebitFailure(ctx, debit.getErrorCode(), debit.getErrorMessage()));
+                }
+                ctx.sourceDebited(String.valueOf(debit.getBalanceAfter()));
+                executeInTx(() -> updateTransactionStatus(ctx.getTransactionId(), "DEBITED", debit.getBalanceAfter(), null));
+            }
+
+            if ("DEBITED".equals(ctx.getStatus()) || "PENDING_CREDIT".equals(ctx.getStatus())) {
+                // Bước 3: Credit ví người nhận (gRPC ngoài DB TX)
+                markPending(ctx, "PENDING_CREDIT", "Đang xác nhận kết quả ghi có cho người nhận");
+                WalletBalanceResult credit = walletGrpcClient.credit(
+                        ctx.getTargetWalletId(), ctx.getAmount(), ctx.getTransactionId(), ctx.getIdempotencyKey() + ":credit");
+                if (!credit.isSuccess()) {
+                    if (isUnknownWalletOutcome(credit.getErrorCode())) {
+                        return markPending(ctx, "PENDING_CREDIT", credit.getErrorMessage());
+                    }
+                    // Chỉ bù trừ khi Wallet Service trả kết quả thất bại xác định.
+                    return autoReverse(ctx, "Credit thất bại: " + (credit.getErrorMessage() != null ? credit.getErrorMessage() : credit.getErrorCode()));
+                }
+                ctx.targetCredited(String.valueOf(credit.getBalanceAfter()));
+            } else if (!"PENDING_COMPLETION".equals(ctx.getStatus())) {
+                throw new IllegalStateException("Trạng thái Saga không hỗ trợ tiếp tục: " + ctx.getStatus());
+            }
 
             // Bước 4: Hoàn thành giao dịch (cục bộ 1 DB transaction)
+            ctx.setFailureReason(null);
             ctx.succeeded();
             executeInTx(() -> completeTransaction(ctx));
-            wakeupOutbox();
+            try {
+                wakeupOutbox();
+            } catch (Exception e) {
+                log.warn("Không thể đánh thức Outbox Relay cho giao dịch {}: {}", ctx.getTransactionId(), e.getMessage());
+            }
             return ctx;
 
         } catch (Exception e) {
-            // Ngoại lệ (timeout, connection) khi Credit -> Auto-Reversal
-            if (!ctx.isReversed() && ("DEBITED".equals(ctx.getStatus()) || "CREDITED".equals(ctx.getStatus()))) {
+            // Credit đã được xác nhận thì không hoàn tiền chỉ vì bước ghi trạng thái DB lỗi.
+            if ("CREDITED".equals(ctx.getStatus()) || "SUCCESS".equals(ctx.getStatus())) {
+                return markPending(ctx, "PENDING_COMPLETION", "Tiền đã ghi có; đang hoàn tất trạng thái giao dịch");
+            }
+            if (!ctx.isReversed() && "DEBITED".equals(ctx.getStatus())) {
                 return autoReverse(ctx, "Saga ngoại lệ: " + e.getMessage());
+            }
+            if ("PENDING_DEBIT".equals(ctx.getStatus())
+                    || "PENDING_CREDIT".equals(ctx.getStatus())
+                    || "PENDING_REVERSAL".equals(ctx.getStatus())) {
+                return markPending(ctx, ctx.getStatus(), e.getMessage());
             }
             ctx.failed(e.getMessage());
             executeInTx(() -> markTransactionFailed(ctx.getTransactionId(), e.getMessage()));
             throw new IllegalStateException("Saga P2P thất bại: " + e.getMessage(), e);
+        }
+    }
+
+    private SagaContext markPending(SagaContext ctx, String status, String reason) {
+        ctx.setStatus(status);
+        ctx.setCurrentStep(status);
+        ctx.setFailureReason(reason);
+        executeInTx(() -> transactionRepository.findById(ctx.getTransactionId()).ifPresent(tx -> {
+            tx.setStatus(status);
+            tx.setFailureReason(reason);
+            if (ctx.getSourceBalanceAfter() != null) {
+                tx.setSourceBalanceAfter(toLong(ctx.getSourceBalanceAfter()));
+            }
+            if (ctx.getTargetBalanceAfter() != null) {
+                tx.setTargetBalanceAfter(toLong(ctx.getTargetBalanceAfter()));
+            }
+            transactionRepository.save(tx);
+        }));
+        return ctx;
+    }
+
+    private boolean isPendingTransferStatus(String status) {
+        return "PENDING_DEBIT".equals(status)
+                || "PENDING_CREDIT".equals(status)
+                || "PENDING_REVERSAL".equals(status)
+                || "PENDING_COMPLETION".equals(status);
+    }
+
+    private boolean isUnknownWalletOutcome(String errorCode) {
+        return "GRPC_OUTCOME_UNKNOWN".equals(errorCode)
+                || "WALLET_OPERATION_OUTCOME_UNKNOWN".equals(errorCode)
+                || "DEBIT_IDEMPOTENT".equals(errorCode)
+                || "CREDIT_IDEMPOTENT".equals(errorCode);
+    }
+
+    private boolean isTerminalTransferStatus(String status) {
+        return "SUCCESS".equals(status)
+                || "FAILED".equals(status)
+                || "REVERSED".equals(status)
+                || "REVERSAL_FAILED".equals(status);
+    }
+
+    private void validateIdempotencyRequest(
+            Transaction transaction,
+            String sourceUserId,
+            String targetUserId,
+            Long amount,
+            String currency) {
+        String requestedCurrency = currency != null ? currency : "VND";
+        if (!sourceUserId.equals(transaction.getSenderId())
+                || !targetUserId.equals(transaction.getReceiverId())
+                || !amount.equals(transaction.getAmount())
+                || !requestedCurrency.equalsIgnoreCase(transaction.getCurrency())) {
+            throw new IllegalArgumentException("Idempotency key đã được dùng cho một yêu cầu khác");
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${saga.pending-retry-interval-ms:30000}")
+    public void retryPendingTransfers() {
+        var pendingTransactions = transactionRepository.findByStatusInAndTypeOrderByUpdatedAtAsc(
+                java.util.List.of("PENDING_DEBIT", "PENDING_CREDIT", "PENDING_REVERSAL", "PENDING_COMPLETION"),
+                "TRANSFER",
+                PageRequest.of(0, 100));
+
+        for (Transaction candidate : pendingTransactions) {
+            String idempotencyKey = candidate.getIdempotencyKey();
+            if (idempotencyKey == null || idempotencyKey.isBlank()) {
+                continue;
+            }
+
+            String lockKey = IDEMPOTENCY_PREFIX + idempotencyKey;
+            Boolean acquired = redisTemplate.opsForValue().setIfAbsent(
+                    lockKey, "1", java.time.Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
+            if (!Boolean.TRUE.equals(acquired)) {
+                continue;
+            }
+
+            try {
+                Transaction current = transactionRepository.findById(candidate.getId()).orElse(null);
+                if (current == null || !isPendingTransferStatus(current.getStatus())) {
+                    continue;
+                }
+                SagaContext result = continueTransfer(toContext(current));
+                if (!isPendingTransferStatus(result.getStatus())) {
+                    log.info("Pending transfer {} reconciled to status {}", current.getId(), result.getStatus());
+                }
+            } catch (Exception e) {
+                log.warn("Pending transfer reconciliation failed txId={}: {}", candidate.getId(), e.getMessage());
+            } finally {
+                try {
+                    Transaction latest = transactionRepository.findById(candidate.getId()).orElse(null);
+                    if (latest == null || isPendingTransferStatus(latest.getStatus())) {
+                        redisTemplate.delete(lockKey);
+                    }
+                } catch (Exception e) {
+                    log.warn("Could not release reconciliation guard txId={}: {}", candidate.getId(), e.getMessage());
+                }
+            }
         }
     }
 
@@ -874,6 +1029,9 @@ public class PaymentSagaOrchestrator {
             if (targetBalanceAfter != null) {
                 tx.setTargetBalanceAfter(targetBalanceAfter);
             }
+            if (!status.startsWith("PENDING_")) {
+                tx.setFailureReason(null);
+            }
             transactionRepository.save(tx);
         });
     }
@@ -881,6 +1039,7 @@ public class PaymentSagaOrchestrator {
     private void completeTransaction(SagaContext ctx) {
         transactionRepository.findById(ctx.getTransactionId()).ifPresent(tx -> {
             tx.setStatus("SUCCESS");
+            tx.setFailureReason(null);
             tx.setSourceBalanceAfter(toLong(ctx.getSourceBalanceAfter()));
             tx.setTargetBalanceAfter(toLong(ctx.getTargetBalanceAfter()));
             transactionRepository.save(tx);
@@ -906,12 +1065,15 @@ public class PaymentSagaOrchestrator {
         if (ctx.isReversed()) {
             return ctx;
         }
+        markPending(ctx, "PENDING_REVERSAL", reason);
         // Gọi gRPC Credit hoàn tiền vào ví người gửi (dùng amount + fee)
         Long refundAmount = ctx.getAmount() + (ctx.getFee() != null ? ctx.getFee() : 0L);
         WalletBalanceResult refund = walletGrpcClient.credit(
                 ctx.getSourceWalletId(), refundAmount, ctx.getTransactionId() + ":reversal", ctx.getIdempotencyKey() + ":reversal");
 
-        if (refund.isSuccess()) {
+        if (!refund.isSuccess() && isUnknownWalletOutcome(refund.getErrorCode())) {
+            return markPending(ctx, "PENDING_REVERSAL", reason);
+        } else if (refund.isSuccess()) {
             if (refund.getBalanceAfter() != null) {
                 ctx.setSourceBalanceAfter(String.valueOf(refund.getBalanceAfter()));
             }
@@ -1011,6 +1173,9 @@ public class PaymentSagaOrchestrator {
         ctx.setCurrency(tx.getCurrency());
         ctx.setStatus(tx.getStatus());
         ctx.setIdempotencyKey(tx.getIdempotencyKey());
+        ctx.setFee(tx.getFee());
+        ctx.setNote(tx.getNote());
+        ctx.setFailureReason(tx.getFailureReason());
         ctx.setSourceBalanceAfter(tx.getSourceBalanceAfter() != null ? String.valueOf(tx.getSourceBalanceAfter()) : null);
         ctx.setTargetBalanceAfter(tx.getTargetBalanceAfter() != null ? String.valueOf(tx.getTargetBalanceAfter()) : null);
         return ctx;

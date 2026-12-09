@@ -1,4 +1,4 @@
-export type Role = 'TELLER' | 'MANAGER';
+export type Role = 'TELLER' | 'MANAGER' | 'ADMIN';
 
 export type DepositStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'COMPLETED';
 

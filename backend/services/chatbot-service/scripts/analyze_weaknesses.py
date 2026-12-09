@@ -13,6 +13,7 @@ xuất báo cáo "Nên bổ sung tài liệu về chủ đề X" cho đội vậ
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -20,6 +21,27 @@ from typing import Any, Callable, Dict, List, Optional
 import numpy as np
 
 SERVICE_ROOT = Path(__file__).resolve().parent.parent
+NON_KB_CATEGORIES = {"OUT_OF_SCOPE", "SAFETY_BLOCKED", "ABUSE", "PROMPT_INJECTION"}
+DATE_SUFFIX_RE = re.compile(r"\\s*\\(\\d{1,2}/\\d{1,2}\\)\\s*$")
+
+
+def normalize_question(text: str) -> str:
+    """Bỏ hậu tố ngày/test data và chuẩn hóa khoảng trắng trước khi gom cụm."""
+    value = DATE_SUFFIX_RE.sub("", (text or "").strip())
+    return re.sub(r"\\s+", " ", value).strip()
+
+
+def is_kb_candidate(record: Dict[str, Any]) -> bool:
+    """Chỉ đưa lỗi nghiệp vụ/RAG vào đề xuất KB, không đưa safety hoặc OOS."""
+    category = str(record.get("failure_category") or "UNKNOWN").upper()
+    if category in NON_KB_CATEGORIES:
+        return False
+    return bool(
+        record.get("feedback") == -1
+        or record.get("is_refusal")
+        or record.get("is_follow_up")
+        or record.get("low_retrieval")
+    )
 if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
@@ -79,17 +101,24 @@ def cluster_weak_questions(
         samples = []
         seen_q = set()
         for x in items:
-            q = (x.get("question_clean") or "").strip()
+            q = normalize_question(x.get("question_clean") or "")
             if q and q.lower() not in seen_q:
                 seen_q.add(q.lower())
                 samples.append(q)
             if len(samples) >= 5:
                 break
         topic_sample = samples[0] if samples else "Chủ đề chưa xác định"
+        issue_count = sum(
+            1 for x in items
+            if x.get("feedback") == -1
+            or x.get("is_refusal")
+            or x.get("is_follow_up")
+            or x.get("low_retrieval")
+        )
         recommendation = (
-            f"Phát hiện {len(items)} lượt hỏi yếu về '{topic_sample[:80]}' "
+            f"Phát hiện {issue_count} lượt lỗi về '{topic_sample[:80]}' "
             f"({neg_cnt} 👎, {ref_cnt} từ chối, {fup_cnt} hỏi lại) — "
-            f"Nên bổ sung/làm rõ tài liệu trong backend/services/chatbot-service/data/."
+            f"Nên bổ sung/làm rõ tài liệu sau khi Manager duyệt."
         )
         formatted.append({
             "cluster_id": cid,
@@ -97,6 +126,7 @@ def cluster_weak_questions(
             "primary_category": primary_category,
             "category_breakdown": cat_counts,
             "count": len(items),
+            "issue_count": issue_count,
             "negative_feedback_count": neg_cnt,
             "refusal_count": ref_cnt,
             "follow_up_count": fup_cnt,
@@ -147,16 +177,25 @@ def fetch_weak_logs(conn: Any, days: int = 7, low_score_threshold: float = 0.015
     for row in rows:
         scores = row[5] if isinstance(row[5], list) else json.loads(row[5] or "[]")
         max_score = max((float(s) for s in scores), default=0.0)
-        if row[2] == -1 or row[3] or row[4] or max_score < low_score_threshold:
-            results.append({
-                "id": row[0],
-                "question_clean": row[1],
-                "feedback": row[2],
-                "is_refusal": bool(row[3]),
-                "is_follow_up": bool(row[4]),
-                "max_score": max_score,
-                "failure_category": row[6] if len(row) > 6 else "UNKNOWN",
-            })
+        category = str(row[6] or "UNKNOWN").upper()
+        # Empty retrieval is common for deterministic/tool answers; it is not
+        # evidence of a weak answer unless the interaction has an error signal.
+        explicit_signal = row[2] == -1 or bool(row[3]) or bool(row[4])
+        low_retrieval = bool(scores) and max_score < low_score_threshold and (
+            explicit_signal or category == "LOW_RETRIEVAL_SCORE"
+        )
+        record = {
+            "id": row[0],
+            "question_clean": normalize_question(row[1]),
+            "feedback": row[2],
+            "is_refusal": bool(row[3]),
+            "is_follow_up": bool(row[4]),
+            "max_score": max_score,
+            "low_retrieval": low_retrieval,
+            "failure_category": category,
+        }
+        if (explicit_signal or low_retrieval) and is_kb_candidate(record):
+            results.append(record)
     return results
 
 

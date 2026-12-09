@@ -91,6 +91,7 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [weaknessReport, setWeaknessReport] = useState<WeaknessReport | null>(null);
   const [learningRunning, setLearningRunning] = useState(false);
+  const [draftingKb, setDraftingKb] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'test_kb' | 'analytics' | 'logs_cache'>('test_kb');
   const [analytics, setAnalytics] = useState<ChatbotAnalyticsResponse | null>(null);
@@ -108,7 +109,7 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
   const [loadingDocName, setLoadingDocName] = useState<string | null>(null);
   const [deleteDocTarget, setDeleteDocTarget] = useState<string | null>(null);
 
-  const isManager = currentStaff.role === 'MANAGER';
+  const isManager = currentStaff.role === 'MANAGER' || currentStaff.role === 'ADMIN';
 
   const loadManagerData = useCallback(async () => {
     if (!isManager) return;
@@ -181,8 +182,8 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
       '',
       '## 1. Số liệu Request & Chất lượng',
       `- Tổng lượt chat (14 ngày): **${analytics?.totals.total_logs ?? 0}**`,
-      `- Tỷ lệ hài lòng (👍): **${analytics?.totals.satisfaction_rate ?? 0}%** (👍 ${analytics?.totals.thumbs_up ?? 0} / 👎 ${analytics?.totals.thumbs_down ?? 0})`,
-      `- Bot từ chối: **${analytics?.totals.refusal_count ?? 0}** | Khách hỏi lại: **${analytics?.totals.follow_up_count ?? 0}**`,
+      `- Tỷ lệ hài lòng trên lượt có feedback: **${analytics?.totals.satisfaction_rate ?? 0}%** (👍 ${analytics?.totals.thumbs_up ?? 0} / 👎 ${analytics?.totals.thumbs_down ?? 0})`,
+      `- Bot từ chối: **${analytics?.totals.refusal_count ?? 0}** | Khách hỏi lại: **${analytics?.totals.follow_up_count ?? 0}** (có thể giao nhau)`,
       `- Chặn Spam/Injection: **${(analytics?.totals.quarantined_count ?? 0) + (analytics?.totals.spam_count ?? 0)}**`,
       `- Cặp dữ liệu ML sẵn sàng: **${analytics?.totals.training_pairs_ready ?? 0}** | FAQ Cache: **${analytics?.totals.semantic_cache_count ?? 0}**`,
       '',
@@ -205,6 +206,40 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
     a.download = `senhong-rag-report-${today}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportLogsCsv = () => {
+    if (logs.length === 0) {
+      setFeedback({ type: 'error', text: 'Chưa có log phù hợp để xuất.' });
+      return;
+    }
+
+    const escapeCsv = (value: unknown) => {
+      const text = String(value ?? '');
+      return `"${text.replace(/"/g, '""').replace(/\\r?\\n/g, ' ')}"`;
+    };
+    const headers = ['id', 'created_at', 'question', 'answer', 'feedback', 'failure_category', 'latency_ms', 'is_refusal', 'is_follow_up', 'is_quarantined'];
+    const rows = logs.map((item) => [
+      item.id,
+      item.created_at,
+      item.question_clean,
+      item.answer,
+      item.feedback,
+      item.failure_category,
+      item.latency_ms,
+      item.is_refusal,
+      item.is_follow_up,
+      item.is_quarantined,
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\\n');
+    const blob = new Blob([`\\ufeff${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `senhong-chatbot-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setFeedback({ type: 'success', text: `Đã xuất ${logs.length} log đã ẩn danh ra CSV.` });
   };
 
   const handleIngest = async (force: boolean) => {
@@ -335,7 +370,7 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
           <ShieldAlert className="size-4" />
           <AlertTitle>Quyền Giao dịch viên (chỉ kiểm thử)</AlertTitle>
           <AlertDescription className="text-xs">
-            Tài khoản TELLER có thể kiểm tra sức khỏe RAG và thử nghiệm AI Chatbot. Thao tác nạp lại Vector KB (<code>/api/v1/chat/admin/ingest</code>) yêu cầu quyền Kiểm soát viên (MANAGER/ADMIN).
+            Tài khoản TELLER có thể kiểm tra sức khỏe RAG và thử nghiệm AI Chatbot. Thao tác nạp lại Vector KB (<code>/api/v1/chat/admin/ingest</code>) yêu cầu quyền MANAGER hoặc ADMIN.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -783,7 +818,7 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
               hint={`Latency TB: ${analytics?.totals.avg_latency_ms ?? 0} ms`}
             />
             <StatCardTone
-              label="Tỷ lệ hài lòng (👍)"
+              label="Tỷ lệ hài lòng trên feedback"
               value={`${analytics?.totals.satisfaction_rate ?? 0}%`}
               tone={(analytics?.totals.satisfaction_rate ?? 0) >= 75 ? 'positive' : 'warning'}
               hint={`👍 ${analytics?.totals.thumbs_up ?? 0} / 👎 ${analytics?.totals.thumbs_down ?? 0}`}
@@ -792,7 +827,7 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
               label="Từ chối & Hỏi lại"
               value={analytics ? `${analytics.totals.refusal_count + analytics.totals.follow_up_count}` : '0'}
               tone="warning"
-              hint={`Từ chối: ${analytics?.totals.refusal_count ?? 0} • Hỏi lại: ${analytics?.totals.follow_up_count ?? 0}`}
+              hint={`Từ chối: ${analytics?.totals.refusal_count ?? 0} • Hỏi lại: ${analytics?.totals.follow_up_count ?? 0} • có thể giao nhau`}
             />
             <StatCardTone
               label="Cặp dữ liệu ML & Cache"
@@ -1013,6 +1048,37 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
                   <Sparkles className="mr-1.5 size-3.5" />
                   Tự động Training AI
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={draftingKb}
+                  onClick={async () => {
+                    setDraftingKb(true);
+                    try {
+                      const res = await ApiService.draftChatbotKbFromWeaknesses(currentStaff, 8);
+                      if (res.success && res.data?.content) {
+                        setNewDocName(res.data.filename || '57_faq_bo_sung_tu_nhat_ky.md');
+                        setNewDocContent(res.data.content);
+                        setEditingDocName(null);
+                        setActiveTab('test_kb');
+                        setFeedback({
+                          type: 'success',
+                          text: `AI đã tạo bản nháp từ ${res.data.candidate_count ?? 0} log lỗi; đã loại ${res.data.excluded_count ?? 0} log ngoài phạm vi hoặc không an toàn. Hãy kiểm tra trước khi lưu.`,
+                        });
+                      } else if (res.success) {
+                        setFeedback({ type: 'error', text: 'Chưa có log lỗi nghiệp vụ đủ điều kiện để tạo bản nháp.' });
+                      } else {
+                        setFeedback({ type: 'error', text: res.message || 'AI tạo bản nháp KB thất bại' });
+                      }
+                    } finally {
+                      setDraftingKb(false);
+                    }
+                  }}
+                >
+                  <Sparkles className="mr-1.5 size-3.5" />
+                  {draftingKb ? 'AI đang tạo nháp...' : 'AI tạo bản sửa từ log'}
+                </Button>
                 <Button type="button" size="sm" variant="outline" onClick={handleExportMarkdown}>
                   <Download className="mr-1.5 size-3.5" />
                   Xuất Markdown
@@ -1108,6 +1174,10 @@ export function ChatbotManagement({ currentStaff }: ChatbotManagementProps) {
                 </select>
                 <Button type="button" size="sm" variant="outline" onClick={() => void loadLogs()}>
                   <RefreshCw className="size-3.5" />
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={handleExportLogsCsv} disabled={logs.length === 0}>
+                  <Download className="size-3.5" />
+                  Xuất CSV
                 </Button>
               </div>
             }

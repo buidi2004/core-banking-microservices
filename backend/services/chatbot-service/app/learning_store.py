@@ -59,6 +59,13 @@ def classify_failure_category(
     - NEGATIVE_FEEDBACK_INACCURATE: Có nguồn nhưng khách vẫn bấm 👎
     """
     lower_q = (question or "").strip().lower()
+    safety_hints = (
+        "quan hệ tình dục", "muốn quan hệ", "bao cao su", "tình dục", "sex",
+        "cái lồn", "đụ má", "đụ mẹ", "địt", "chửi",
+    )
+    if any(h in lower_q for h in safety_hints):
+        return "SAFETY_BLOCKED"
+
     out_of_scope_hints = ("giá vàng", "bitcoin", "usdt", "thời tiết", "nấu ăn", "bóng đá", "xem phim")
     if any(h in lower_q for h in out_of_scope_hints):
         return "OUT_OF_SCOPE"

@@ -2,6 +2,8 @@ package com.fintech.wallet.service;
 
 import com.fintech.wallet.domain.entity.Wallet;
 import com.fintech.wallet.infrastructure.kafka.WalletBalanceChangedKafkaProducer;
+import com.fintech.wallet.infrastructure.persistence.entity.WalletInternalOperationEntity;
+import com.fintech.wallet.repository.WalletInternalOperationRepository;
 import com.fintech.wallet.kafka.WalletBalanceChangedPayload;
 import com.fintech.wallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -27,18 +30,21 @@ public class WalletGrpcService {
     private static final long IDEMPOTENCY_TTL_SECONDS = 86400;
 
     private final WalletRepository walletRepository;
+    private final WalletInternalOperationRepository operationRepository;
     private final StringRedisTemplate redisTemplate;
     private final WalletBalanceChangedKafkaProducer kafkaProducer;
 
     public WalletGrpcService(WalletRepository walletRepository, StringRedisTemplate redisTemplate) {
-        this(walletRepository, redisTemplate, null);
+        this(walletRepository, null, redisTemplate, null);
     }
 
     @Autowired
     public WalletGrpcService(WalletRepository walletRepository,
+                             WalletInternalOperationRepository operationRepository,
                              StringRedisTemplate redisTemplate,
                              @Autowired(required = false) WalletBalanceChangedKafkaProducer kafkaProducer) {
         this.walletRepository = walletRepository;
+        this.operationRepository = operationRepository;
         this.redisTemplate = redisTemplate;
         this.kafkaProducer = kafkaProducer;
     }
@@ -48,15 +54,33 @@ public class WalletGrpcService {
     @Transactional
     public DebitResult debitWallet(String walletId, Long amount, String transactionId, String idempotencyKey) {
         String opKey = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey : ("debit:" + transactionId);
-        if (!isIdempotent(opKey)) {
-            return DebitResult.failure("DEBIT_IDEMPOTENT", "Giao dịch đã được xử lý: " + transactionId);
-        }
-
         Wallet wallet = walletRepository.findByIdForUpdate(walletId)
                 .orElseThrow(() -> {
                     redisTemplate.delete(IDEMPOTENCY_PREFIX + opKey);
                     return new IllegalArgumentException("Wallet not found: " + walletId);
                 });
+
+        WalletInternalOperationEntity previousOperation = findReplay(opKey);
+        if (previousOperation != null) {
+            if (isReplayMismatch(previousOperation, "DEBIT", walletId, amount, transactionId)) {
+                return DebitResult.failure("DEBIT_IDEMPOTENCY_KEY_REUSED",
+                        "Idempotency key đã được sử dụng cho một giao dịch khác");
+            }
+            if ("UNKNOWN".equals(previousOperation.getOperationStatus())) {
+                return DebitResult.failure("WALLET_OPERATION_OUTCOME_UNKNOWN",
+                        "Wallet chưa thể xác định kết quả của lần xử lý trước");
+            }
+            return DebitResult.success(previousOperation.getBalanceAfter());
+        }
+        if (operationRepository == null) {
+            if (!isIdempotent(opKey)) {
+                return DebitResult.failure("DEBIT_IDEMPOTENT", "Giao dịch đã được xử lý: " + transactionId);
+            }
+        } else if (!acquireOperationKey(opKey)) {
+            saveUnknownOperation(opKey, walletId, "DEBIT", transactionId, amount);
+            return DebitResult.failure("WALLET_OPERATION_OUTCOME_UNKNOWN",
+                    "Wallet đang đối chiếu kết quả của lần xử lý trước");
+        }
 
         if (!wallet.isActive()) {
             redisTemplate.delete(IDEMPOTENCY_PREFIX + opKey);
@@ -94,6 +118,7 @@ public class WalletGrpcService {
         wallet.setBalance(previousBalance - amount);
         wallet.setDailySpent(dailySpent + amount);
         walletRepository.save(wallet);
+        saveOperation(opKey, walletId, "DEBIT", transactionId, amount, wallet.getBalance());
 
         if (kafkaProducer != null) {
             try {
@@ -117,15 +142,33 @@ public class WalletGrpcService {
     @Transactional
     public CreditResult creditWallet(String walletId, Long amount, String transactionId, String idempotencyKey) {
         String opKey = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey : ("credit:" + transactionId);
-        if (!isIdempotent(opKey)) {
-            return CreditResult.failure("CREDIT_IDEMPOTENT", "Giao dịch đã được xử lý: " + transactionId);
-        }
-
         Wallet wallet = walletRepository.findByIdForUpdate(walletId)
                 .orElseThrow(() -> {
                     redisTemplate.delete(IDEMPOTENCY_PREFIX + opKey);
                     return new IllegalArgumentException("Wallet not found: " + walletId);
                 });
+
+        WalletInternalOperationEntity previousOperation = findReplay(opKey);
+        if (previousOperation != null) {
+            if (isReplayMismatch(previousOperation, "CREDIT", walletId, amount, transactionId)) {
+                return CreditResult.failure("CREDIT_IDEMPOTENCY_KEY_REUSED",
+                        "Idempotency key đã được sử dụng cho một giao dịch khác");
+            }
+            if ("UNKNOWN".equals(previousOperation.getOperationStatus())) {
+                return CreditResult.failure("WALLET_OPERATION_OUTCOME_UNKNOWN",
+                        "Wallet chưa thể xác định kết quả của lần xử lý trước");
+            }
+            return CreditResult.success(previousOperation.getBalanceAfter());
+        }
+        if (operationRepository == null) {
+            if (!isIdempotent(opKey)) {
+                return CreditResult.failure("CREDIT_IDEMPOTENT", "Giao dịch đã được xử lý: " + transactionId);
+            }
+        } else if (!acquireOperationKey(opKey)) {
+            saveUnknownOperation(opKey, walletId, "CREDIT", transactionId, amount);
+            return CreditResult.failure("WALLET_OPERATION_OUTCOME_UNKNOWN",
+                    "Wallet đang đối chiếu kết quả của lần xử lý trước");
+        }
 
         if (!wallet.isActive()) {
             redisTemplate.delete(IDEMPOTENCY_PREFIX + opKey);
@@ -135,6 +178,7 @@ public class WalletGrpcService {
         long previousBalance = wallet.getBalance() != null ? wallet.getBalance() : 0L;
         wallet.setBalance(previousBalance + amount);
         walletRepository.save(wallet);
+        saveOperation(opKey, walletId, "CREDIT", transactionId, amount, wallet.getBalance());
 
         if (kafkaProducer != null) {
             try {
@@ -268,6 +312,67 @@ public class WalletGrpcService {
         String key = IDEMPOTENCY_PREFIX + transactionId;
         Boolean set = redisTemplate.opsForValue().setIfAbsent(key, "1", Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
         return Boolean.TRUE.equals(set);
+    }
+
+    private boolean acquireOperationKey(String idempotencyKey) {
+        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(
+                IDEMPOTENCY_PREFIX + idempotencyKey,
+                "1",
+                Duration.ofSeconds(IDEMPOTENCY_TTL_SECONDS));
+        return Boolean.TRUE.equals(acquired);
+    }
+
+    private WalletInternalOperationEntity findReplay(String idempotencyKey) {
+        if (operationRepository == null) return null;
+        return operationRepository.findById(idempotencyKey).orElse(null);
+    }
+
+    private boolean isReplayMismatch(
+            WalletInternalOperationEntity previous,
+            String operationType,
+            String walletId,
+            Long amount,
+            String transactionId) {
+        return !Objects.equals(previous.getOperationType(), operationType)
+                || !Objects.equals(previous.getWalletId(), walletId)
+                || !Objects.equals(previous.getTransactionId(), transactionId)
+                || amount == null
+                || previous.getAmount() != amount.longValue();
+    }
+
+    private void saveOperation(
+            String idempotencyKey,
+            String walletId,
+            String operationType,
+            String transactionId,
+            long amount,
+            long balanceAfter) {
+        if (operationRepository == null) return;
+        WalletInternalOperationEntity operation = new WalletInternalOperationEntity();
+        operation.setIdempotencyKey(idempotencyKey);
+        operation.setWalletId(walletId);
+        operation.setOperationType(operationType);
+        operation.setTransactionId(transactionId);
+        operation.setAmount(amount);
+        operation.setOperationStatus("COMPLETED");
+        operation.setBalanceAfter(balanceAfter);
+        operationRepository.save(operation);
+    }
+
+    private void saveUnknownOperation(
+            String idempotencyKey,
+            String walletId,
+            String operationType,
+            String transactionId,
+            long amount) {
+        WalletInternalOperationEntity operation = new WalletInternalOperationEntity();
+        operation.setIdempotencyKey(idempotencyKey);
+        operation.setWalletId(walletId);
+        operation.setOperationType(operationType);
+        operation.setTransactionId(transactionId);
+        operation.setAmount(amount);
+        operation.setOperationStatus("UNKNOWN");
+        operationRepository.save(operation);
     }
 
     /* ======================== Result types ======================== */

@@ -1,0 +1,5 @@
+-keep class org.jmrtd.** { *; }
+-keep class net.sf.scuba.** { *; }
+-keep class org.bouncycastle.** { *; }
+-keep class com.senhong.ekyc_sdk.** { *; }
+-keep class com.senhong.bank.core.ekyc.** { *; }

@@ -160,9 +160,11 @@ public class OtpService {
     public OtpSendResponse sendOtpForUser(String userId, String purpose) {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng"));
-        String email = (user.getEmail() != null && !user.getEmail().isBlank() && !user.getEmail().endsWith("example.com"))
-                ? user.getEmail()
-                : "buidi7170@gmail.com";
+        String email = user.getEmail();
+        if (email == null || email.isBlank() || email.toLowerCase(java.util.Locale.ROOT).endsWith("example.com")) {
+            throw new IllegalArgumentException(
+                    "Tài khoản chưa liên kết email hợp lệ để nhận mã OTP. Vui lòng cập nhật email hoặc liên hệ hỗ trợ.");
+        }
         return sendOtp(user.getPhoneNumber(), purpose, email);
     }
 

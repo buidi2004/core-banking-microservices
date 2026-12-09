@@ -1,11 +1,18 @@
 {
-  "version": 1,
   "skills": {
+    "jetpack-compose-performance": {
+      "commit": "3b5552aefa4cdf0fe5996a002ff4dea7f0e14fe9",
+      "computedHash": "22e1854b3bd77e3619c1ccc72137bc13b338b474839e8e81409707933411b61a",
+      "skillPath": "jetpack-compose/jetpack-compose-performance/SKILL.md",
+      "source": "android/skills",
+      "sourceType": "github"
+    },
     "mobile-ios-design": {
-      "source": "wshobson/agents",
-      "sourceType": "github",
+      "computedHash": "5570323b61733522a95d857151be5114391694884c50ede155bdad620e018f20",
       "skillPath": "plugins/ui-design/skills/mobile-ios-design/SKILL.md",
-      "computedHash": "3902f919488d8ddc983e157bbcd5f16b739b84eeaab57002bf52b7f9601ed6ad"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

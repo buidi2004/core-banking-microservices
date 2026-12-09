@@ -20,6 +20,7 @@ public class WalletGrpcClient {
 
     private static final Logger log = LoggerFactory.getLogger(WalletGrpcClient.class);
     private static final long DEFAULT_DEADLINE_MS = 5000;
+    private static final int MAX_IDEMPOTENT_ATTEMPTS = 3;
 
     @GrpcClient("wallet-service")
     private WalletInternalServiceGrpc.WalletInternalServiceBlockingStub walletStub;
@@ -31,55 +32,95 @@ public class WalletGrpcClient {
     // ======================== DEBIT ========================
 
     public WalletBalanceResult debit(String walletId, Long amount, String transactionId, String idempotencyKey) {
-        try {
-            DebitRequest request = DebitRequest.newBuilder()
-                    .setWalletId(walletId)
-                    .setAmount(amount)
-                    .setTransactionId(transactionId)
-                    .setIdempotencyKey(idempotencyKey)
-                    .build();
-            DebitResponse response = getStub().debitWallet(request);
-            return WalletBalanceResult.builder()
-                    .success(response.getSuccess())
-                    .balanceAfter(response.getBalanceAfter())
-                    .errorCode(response.getErrorCode())
-                    .errorMessage(response.getErrorMessage())
-                    .build();
-        } catch (StatusRuntimeException e) {
-            log.error("gRPC DebitWallet failed walletId={} txId={}: {}", walletId, transactionId, e.getStatus().getDescription());
-            return WalletBalanceResult.builder()
-                    .success(false)
-                    .errorCode("GRPC_DEBIT_ERROR")
-                    .errorMessage(e.getStatus().getDescription())
-                    .build();
+        DebitRequest request = DebitRequest.newBuilder()
+                .setWalletId(walletId)
+                .setAmount(amount)
+                .setTransactionId(transactionId)
+                .setIdempotencyKey(idempotencyKey)
+                .build();
+        StatusRuntimeException lastException = null;
+        for (int attempt = 1; attempt <= MAX_IDEMPOTENT_ATTEMPTS; attempt++) {
+            try {
+                DebitResponse response = getStub().debitWallet(request);
+                return WalletBalanceResult.builder()
+                        .success(response.getSuccess())
+                        .balanceAfter(response.getBalanceAfter())
+                        .errorCode(response.getErrorCode())
+                        .errorMessage(response.getErrorMessage())
+                        .build();
+            } catch (StatusRuntimeException e) {
+                lastException = e;
+                log.warn("gRPC DebitWallet attempt {}/{} failed walletId={} txId={}: {}",
+                        attempt, MAX_IDEMPOTENT_ATTEMPTS, walletId, transactionId, e.getStatus().getDescription());
+                if (!isAmbiguousOutcome(e) || attempt == MAX_IDEMPOTENT_ATTEMPTS) break;
+                if (!pauseBeforeRetry(attempt)) break;
+            }
         }
+        return grpcFailure(grpcErrorCode("GRPC_DEBIT_ERROR", lastException), lastException);
     }
 
     // ======================== CREDIT ========================
 
     public WalletBalanceResult credit(String walletId, Long amount, String transactionId, String idempotencyKey) {
-        try {
-            CreditRequest request = CreditRequest.newBuilder()
-                    .setWalletId(walletId)
-                    .setAmount(amount)
-                    .setTransactionId(transactionId)
-                    .setIdempotencyKey(idempotencyKey)
-                    .build();
-            CreditResponse response = getStub().creditWallet(request);
-            return WalletBalanceResult.builder()
-                    .success(response.getSuccess())
-                    .balanceAfter(response.getBalanceAfter())
-                    .errorCode(response.getErrorCode())
-                    .errorMessage(response.getErrorMessage())
-                    .build();
-        } catch (StatusRuntimeException e) {
-            log.error("gRPC CreditWallet failed walletId={} txId={}: {}", walletId, transactionId, e.getStatus().getDescription());
-            return WalletBalanceResult.builder()
-                    .success(false)
-                    .errorCode("GRPC_CREDIT_ERROR")
-                    .errorMessage(e.getStatus().getDescription())
-                    .build();
+        CreditRequest request = CreditRequest.newBuilder()
+                .setWalletId(walletId)
+                .setAmount(amount)
+                .setTransactionId(transactionId)
+                .setIdempotencyKey(idempotencyKey)
+                .build();
+        StatusRuntimeException lastException = null;
+        for (int attempt = 1; attempt <= MAX_IDEMPOTENT_ATTEMPTS; attempt++) {
+            try {
+                CreditResponse response = getStub().creditWallet(request);
+                return WalletBalanceResult.builder()
+                        .success(response.getSuccess())
+                        .balanceAfter(response.getBalanceAfter())
+                        .errorCode(response.getErrorCode())
+                        .errorMessage(response.getErrorMessage())
+                        .build();
+            } catch (StatusRuntimeException e) {
+                lastException = e;
+                log.warn("gRPC CreditWallet attempt {}/{} failed walletId={} txId={}: {}",
+                        attempt, MAX_IDEMPOTENT_ATTEMPTS, walletId, transactionId, e.getStatus().getDescription());
+                if (!isAmbiguousOutcome(e) || attempt == MAX_IDEMPOTENT_ATTEMPTS) break;
+                if (!pauseBeforeRetry(attempt)) break;
+            }
         }
+        return grpcFailure(grpcErrorCode("GRPC_CREDIT_ERROR", lastException), lastException);
+    }
+
+    private boolean isAmbiguousOutcome(StatusRuntimeException exception) {
+        return switch (exception.getStatus().getCode()) {
+            case DEADLINE_EXCEEDED, UNAVAILABLE, CANCELLED, UNKNOWN, INTERNAL -> true;
+            default -> false;
+        };
+    }
+
+    private String grpcErrorCode(String deterministicErrorCode, StatusRuntimeException exception) {
+        return exception != null && isAmbiguousOutcome(exception)
+                ? "GRPC_OUTCOME_UNKNOWN"
+                : deterministicErrorCode;
+    }
+
+    private boolean pauseBeforeRetry(int attempt) {
+        try {
+            Thread.sleep(100L * attempt);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private WalletBalanceResult grpcFailure(String code, StatusRuntimeException exception) {
+        String message = exception != null && exception.getStatus().getDescription() != null
+                ? exception.getStatus().getDescription()
+                : "Wallet gRPC call ended without a definitive result";
+        return WalletBalanceResult.builder()
+                .success(false)
+                .errorCode(code)
+                .errorMessage(message)
+                .build();
     }
 
     // ======================== RESERVE ========================

@@ -88,9 +88,7 @@ public class TransferController {
             return ResponseEntity.badRequest().body(ApiResponse.error("SELF_TRANSFER_NOT_ALLOWED", "Không thể tự chuyển tiền cho chính mình"));
         }
 
-        String idempotencyKey = (request.getIdempotencyKey() != null && !request.getIdempotencyKey().isBlank())
-                ? request.getIdempotencyKey().trim()
-                : java.util.UUID.randomUUID().toString();
+        String idempotencyKey = request.getIdempotencyKey().trim();
 
         String pinToken = (request.getPinToken() != null && !request.getPinToken().isBlank())
                 ? request.getPinToken()
@@ -178,6 +176,13 @@ public class TransferController {
                 request.getNote(),
                 idempotencyKey
         );
+        if ("PENDING_DEBIT".equals(ctx.getStatus())
+                || "PENDING_CREDIT".equals(ctx.getStatus())
+                || "PENDING_REVERSAL".equals(ctx.getStatus())
+                || "PENDING_COMPLETION".equals(ctx.getStatus())) {
+            return ResponseEntity.status(HttpStatus.ACCEPTED)
+                    .body(ApiResponse.success("Transfer outcome is being confirmed", TransferResponse.from(ctx)));
+        }
         if (!"SUCCESS".equals(ctx.getStatus())) {
             String failureReason = ctx.getFailureReason() != null ? ctx.getFailureReason() : "Giao dịch chuyển tiền không thành công";
             log.warn("Chuyển tiền P2P thất bại cho sourceUserId={}, reason={}", sourceUserId, failureReason);

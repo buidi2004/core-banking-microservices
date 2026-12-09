@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 @Repository
 public interface TransactionRepository extends JpaRepository<Transaction, String> {
@@ -23,6 +24,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
     List<Transaction> findByTargetWalletId(String targetWalletId);
 
     List<Transaction> findByStatus(String status);
+
+    Page<Transaction> findByStatusInAndTypeOrderByUpdatedAtAsc(
+            Collection<String> statuses,
+            String type,
+            Pageable pageable);
 
     Page<Transaction> findByType(String type, Pageable pageable);
 
